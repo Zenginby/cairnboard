@@ -6,6 +6,8 @@ import { clearShadow, LANGUAGES, previewConfig, readSettings, setConfig, setFeat
   setLanguage } from '../core/settings.mjs';
 import { HOME_PROJECTS_MAX } from '../core/config.mjs';
 import { normalizeId } from '../core/ids.mjs';
+import * as entity from '../core/entity.mjs';
+import { homeView } from '../cli/views.mjs';
 import { cookieName, csrfToken, readCookie } from './session.mjs';
 import { BODY_LIMIT, createWrites } from './writes.mjs';
 import { useLanguage } from '../src/i18n/index.mjs';
@@ -30,6 +32,10 @@ const MINUTES = /^[1-9][0-9]{0,3}$/u;
 // A submitted label longer than this is refused as a malformed request; the core's own limit is far lower.
 const LABEL_FIELD_MAX = 200;
 const BOARD_SAVED = '/settings?saved=board#settings-board';
+const AGENTS_SAVED = '/settings?saved=agents#settings-agents';
+const HOME_SAVED = '/settings?saved=home#settings-home';
+// A project id submitted by the web is at most this long; the core's own id pattern is stricter.
+const PROJECT_FIELD_MAX = 64;
 const refused = (message) => Object.freeze({ status: 400, title: 'write.badRequestTitle', message });
 // The core's fixed reason codes for a refused board write. Only these keys ever reach the page; the core's message
 // and the submitted value never do.
@@ -62,6 +68,28 @@ function boardFailure(error) {
   const reason = error.code === 'validation' ? error.details?.reason : undefined;
   if (typeof reason === 'string' && Object.hasOwn(BOARD_REASONS, reason)) return BOARD_REASONS[reason];
   return failure(error);
+}
+
+// The core's fixed reason codes for a refused project choice; the submitted id and the core's message never reach
+// the page.
+const PROJECT_REASONS = Object.freeze({
+  project_invalid: refused('settings.projectInvalid'),
+  project_unknown: refused('settings.projectUnknown'),
+  featured_is_agents: refused('settings.featuredIsAgents'),
+});
+
+/** A project choice's refusal: a known reason code first, then the settings wording above. */
+function projectFailure(error) {
+  const reason = error.code === 'validation' ? error.details?.reason : undefined;
+  if (typeof reason === 'string' && Object.hasOwn(PROJECT_REASONS, reason)) return PROJECT_REASONS[reason];
+  return failure(error);
+}
+
+/** The project a form names: `null` for an empty choice, its normalized id, or `undefined` when it is not an id. */
+function projectChoice(project) {
+  if (project === '') return null;
+  if (typeof project !== 'string' || [...project].length > PROJECT_FIELD_MAX) return undefined;
+  return normalizeId(project) ?? undefined;
 }
 
 /** What one column action asks of the core, or null when its fields are not exactly the expected ones. */
@@ -99,6 +127,17 @@ function boardColumns(config, columns) {
       canUp: can({ move: { key: column.key, by: -1 } }),
       canDown: can({ move: { key: column.key, by: 1 } }) };
   });
+}
+
+/** Whether a project with this id exists, of any status; only a missing project counts as no. */
+function exists(ctx, id) {
+  try {
+    entity.resolve(ctx, 'project', id);
+    return true;
+  } catch (error) {
+    if (error instanceof CairnError && (error.code === 'not_found' || error.code === 'validation')) return false;
+    throw error;
+  }
 }
 
 /**
@@ -173,6 +212,18 @@ export function createSettings({ key, port, open, openWrite, now = Date.now, lim
           actor: 'web:owner' });
         return BOARD_SAVED;
       } },
+    // The Agents and Home project cards: one value each, an empty `project` clears it.
+    ...[['/settings/agents/project', 'agentsProject', AGENTS_SAVED],
+      ['/settings/home/featured', 'featuredProject', HOME_SAVED]].map(([path, field, saved]) => ({
+      path, form: 'settings', back: BACK, failure: projectFailure,
+      run({ values }) {
+        if (!exactly(values, ['project', 'revision']) || !REVISION.test(values.revision)) return BAD;
+        const project = projectChoice(values.project);
+        if (project === undefined) return PROJECT_REASONS.project_invalid;
+        setConfig(openWrite(), { changes: { [field]: project }, expectedRevision: values.revision,
+          actor: 'web:owner' });
+        return saved;
+      } })),
   ];
   const { handle } = createWrites({ key, port, routes, now, limit });
 
@@ -181,12 +232,19 @@ export function createSettings({ key, port, open, openWrite, now = Date.now, lim
     const session = readCookie(cookieHeader ?? undefined, name);
     const csrf = session ? csrfToken(key, port, session) : '';
     const invalid = (error) => ({ state: 'invalid', detail: error.message, csrf });
-    let settings, columns;
+    let settings, columns, projects, agentsProject, featuredProject;
     try {
       const ctx = open();
       settings = readSettings(ctx);
       // `readSettings` leaves the configuration it read in `ctx.config`, the one `settings.revision` names.
       columns = boardColumns(ctx.config, settings.columns);
+      // The Home picker's list: active projects in its title order (the agents project included, a project without
+      // an id cannot be chosen).
+      projects = homeView(ctx).data.projects.filter((item) => item.id !== null)
+        .map((item) => ({ id: item.id, title: item.content.title }));
+      const stored = (id) => ({ id, missing: id !== null && !exists(ctx, id) });
+      agentsProject = stored(settings.agentsProject);
+      featuredProject = stored(settings.featuredProject);
     } catch (error) {
       if (error instanceof CairnError) {
         if (error.code === 'locked') return { state: 'busy', csrf };
@@ -199,7 +257,11 @@ export function createSettings({ key, port, open, openWrite, now = Date.now, lim
     }
     // `columns`: `{ key, label, role, hidden, editable, canToggle, canUp, canDown }` per column, in board order; a
     // form is drawn only for an action whose flag is true. `leaseMinutes` comes with the rest of `settings`.
-    return { state: 'ready', csrf, ...settings, columns };
+    // `projects`: `{ id, title }` of the active projects one can choose. `agentsProject` and `featuredProject`:
+    // `{ id, missing }`, the stored id (or null) and whether no such project exists. `featuredOptions`: `projects`
+    // without the agents project, which Home never features.
+    return { state: 'ready', csrf, ...settings, columns, projects, agentsProject, featuredProject,
+      featuredOptions: projects.filter((item) => normalizeId(item.id) !== agentsProject.id) };
   }
 
   /** What the Home project picker needs to post: the CSRF token for this cookie and the config revision, or null. */
