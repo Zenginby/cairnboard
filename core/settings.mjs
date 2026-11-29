@@ -14,6 +14,8 @@ import { foldTr, oneLine, stripHidden } from './text.mjs';
 export const LANGUAGES = Object.freeze(['tr', 'en']);
 /** Limits the guarded writer enforces; `validate` stays looser, so a hand-written file still loads. */
 export const CONFIG_LIMITS = Object.freeze({ labelMax: 40, leaseMin: 5, leaseMax: 1440 });
+/** The most days `agents.archiveAfterDays` may hold. */
+export const ARCHIVE_DAYS_MAX = 365;
 const configPath = '.cairn/config.json';
 const statePath = '.cairn/settings-state.json';
 const configEvent = (event) => ['config.change', 'config.external'].includes(event.op);
@@ -23,8 +25,8 @@ const digestPattern = /^[0-9a-f]{16}$/u;
 const plain = (value) => value !== null && typeof value === 'object'
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 // The audited field names, sorted: events, the pending record and the stored digests all use exactly these.
-const FIELD_NAMES = Object.freeze(['agents.project', 'columns.hidden', 'columns.label', 'columns.order',
-  'home.featuredProject', 'home.hiddenProjects', 'language', 'leaseMinutes']);
+const FIELD_NAMES = Object.freeze(['agents.archiveAfterDays', 'agents.project', 'columns.hidden',
+  'columns.label', 'columns.order', 'home.featuredProject', 'home.hiddenProjects', 'language', 'leaseMinutes']);
 const ROLES = ['todo', 'doing', 'done'];
 
 // The raw stored value of a project setting (`agents.project`, `home.featuredProject`), null when absent or when the
@@ -35,10 +37,18 @@ const storedProject = (config, section, property) => plain(config[section]) ? co
 const projectView = (config, section, property) => plain(config[section]) && Object.hasOwn(config[section], property)
   ? ['set', config[section][property]] : null;
 
+const validArchiveDays = (value) => Number.isInteger(value) && value >= 0 && value <= ARCHIVE_DAYS_MAX;
+/** The stored `agents.archiveAfterDays` when it is an integer from 0 to 365, else 0 (off). */
+export const archiveDays = (config) => {
+  const value = storedProject(config, 'agents', 'archiveAfterDays');
+  return validArchiveDays(value) ? value : 0;
+};
+
 /** A 16-digit digest per audited field name; values never leave this module, only the names of changed fields do. */
 function digests(config) {
   const { columns, home } = config;
   const views = {
+    'agents.archiveAfterDays': projectView(config, 'agents', 'archiveAfterDays'),
     'agents.project': projectView(config, 'agents', 'project'),
     'columns.hidden': columns.filter((column) => column.hidden === true).map((column) => column.key).sort(),
     'columns.label': columns.map((column) => [column.key, column.label]).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0),
@@ -271,6 +281,7 @@ export function readSettings(ctx, { stats = true } = {}) {
       leaseMinutes: disk.config.leaseMinutes,
       agentsProject: normalizeId(storedProject(disk.config, 'agents', 'project')),
       featuredProject: normalizeId(storedProject(disk.config, 'home', 'featuredProject')),
+      agentsArchiveDays: archiveDays(disk.config),
       columns: disk.config.columns
         .map(({ key, label, role, hidden }) => ({ key, label, role, hidden: hidden === true })),
       revision: disk.rev,
@@ -511,6 +522,22 @@ const FIELDS = Object.freeze({
   }),
   columns: Object.freeze({ parse: parseColumns, apply: (ctx, config, value) => applyColumns(config, value) }),
   homeProjects: Object.freeze({ parse: parseHomeProjects, apply: applyHomeProjects }),
+  agentsArchiveDays: Object.freeze({
+    parse(input) {
+      if (!validArchiveDays(input)) throw refuse('agents.archiveAfterDays', 'archive_days_range');
+      return input;
+    },
+    apply(ctx, config, days) {
+      const current = plain(config.agents) ? config.agents : {};
+      if (days === 0) {
+        if (!Object.hasOwn(current, 'archiveAfterDays')) return config;
+        const { archiveAfterDays, ...rest } = current;
+        return { ...config, agents: rest };
+      }
+      if (current.archiveAfterDays === days) return config;
+      return { ...config, agents: { ...current, archiveAfterDays: days } };
+    },
+  }),
   agentsProject: projectField('agents.project', 'agents', 'project'),
   featuredProject: projectField('home.featuredProject', 'home', 'featuredProject'),
 });
@@ -557,7 +584,7 @@ export function previewConfig(config, changes) {
 
 /**
  * The one guarded writer for `language`, `leaseMinutes`, `columns` (labels, hidden flags, order), `homeProjects`,
- * `agentsProject` and `featuredProject` (a project id or null).
+ * `agentsProject`, `featuredProject` (a project id or null) and `agentsArchiveDays` (0 to 365; 0 removes it).
  * The event names the changed fields and never carries a value. An intent record is stored before the file is
  * replaced, so a write whose event could not be appended is completed by the next locked read or write.
  * @param {*} ctx @param {{ changes: *, expectedRevision: string, actor?: string }} options

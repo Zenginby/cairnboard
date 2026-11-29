@@ -78,6 +78,12 @@ test('schema needs no data and matches the public snapshot', async (t) => {
       summary: 'Delete stored shadow content blobs while keeping change-trail revisions.',
       args: [], options: common, mode: 'write', needsData: true, dangerous: false, actor: false,
       agentVisible: false });
+  // Additive: the command that archives finished agent cards.
+  expected.commands.splice(expected.commands.findIndex(({ name }) => name === 'agent print') + 1, 0, {
+    name: 'agent archive', summary: 'Move finished agent cards older than N days to the archive column.', args: [],
+    options: { ...common, days: { type: 'string',
+      summary: 'Archive after this many days, 0 to 365 (default: the setting; 0 is off).' } },
+    mode: 'write', needsData: true, dangerous: false });
   // Additive: a card's one-line status fields (now, next, needs) and their add and update options.
   expected.fields.card.push('now', 'next', 'needs');
   for (const name of ['card add', 'card update']) {
