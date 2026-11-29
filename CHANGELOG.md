@@ -14,6 +14,8 @@
 - Keep the top bar in place while scrolling as floating controls over a transparent bar with a soft top-edge fade.
   Controls use frosted glass when the Cam glass setting is on, opaque pills when off, and a solid bar under reduced
   transparency; the measured height still leaves room for in-page links and side panels.
+- `cairn agent archive` moves finished agent cards older than N days to the archive column. The
+  `agents-archive-days` setting (`cairn config set agents-archive-days <0-365>`) sets the default; 0 turns it off.
 
 ### Changed
 

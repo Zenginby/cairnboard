@@ -66,16 +66,24 @@ test('schema needs no data and matches the public snapshot', async (t) => {
   expected.commands.splice(expected.commands.findIndex(({ name }) => name === 'doctor'), 0,
     { name: 'config', summary: 'Show feature settings, shadow size and last change.', args: [], options: common,
       mode: 'read', needsData: true, dangerous: false },
-    { name: 'config get', summary: 'Get one feature setting, the language, the claim lease or the board columns.',
+    { name: 'config get',
+      summary: 'Get one feature setting, the language, the claim lease, the board columns or a project setting.',
       args: ['<feature>'], options: common, mode: 'read', needsData: true, dangerous: false },
     { name: 'config set',
-      summary: 'Enable or disable a feature, or set the language, the claim lease or a board column.',
+      summary: 'Enable or disable a feature, or set the language, the claim lease, a board column '
+        + 'or a project setting.',
       args: ['<feature>', '<value>'], options: common,
       mode: 'write', needsData: true, dangerous: false, actor: false, agentVisible: false },
     { name: 'config clear-shadow',
       summary: 'Delete stored shadow content blobs while keeping change-trail revisions.',
       args: [], options: common, mode: 'write', needsData: true, dangerous: false, actor: false,
       agentVisible: false });
+  // Additive: the command that archives finished agent cards.
+  expected.commands.splice(expected.commands.findIndex(({ name }) => name === 'agent print') + 1, 0, {
+    name: 'agent archive', summary: 'Move finished agent cards older than N days to the archive column.', args: [],
+    options: { ...common, days: { type: 'string',
+      summary: 'Archive after this many days, 0 to 365 (default: the setting; 0 is off).' } },
+    mode: 'write', needsData: true, dangerous: false });
   // Additive: a card's one-line status fields (now, next, needs) and their add and update options.
   expected.fields.card.push('now', 'next', 'needs');
   for (const name of ['card add', 'card update']) {
