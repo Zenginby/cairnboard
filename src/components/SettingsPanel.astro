@@ -7,6 +7,12 @@ const languages = ['en', 'tr'];
 const saved = [...names, 'shadow', 'language', 'board', 'agents', 'home'].includes(requested) ? requested : null;
 const label = (name) => t(`settings.${name}`);
 const board = (name) => t(`settings.board.${name}`);
+// A stored featured project that is not offered (a hand edit can make it the agents project) stays selected, so
+// saving the card never clears it silently.
+const featuredStored = view.featuredProject?.id && !view.featuredProject.missing
+  && !view.featuredOptions.some((project) => project.id === view.featuredProject.id)
+  ? view.projects.filter((project) => project.id === view.featuredProject.id) : [];
+const featuredList = [...featuredStored, ...(view.featuredOptions ?? [])];
 const kib = (bytes) => `${(bytes / 1024).toFixed(1)} KiB`;
 const ready = view.state === 'ready';
 const firstByRole = new Map();
@@ -162,7 +168,7 @@ const lastState = lastAfter.every(Boolean) ? t('settings.on') : t('settings.off'
                   {view.featuredProject.missing && <option value={view.featuredProject.id} selected>
                     {t('settings.home.missing')}
                   </option>}
-                  {view.featuredOptions.map((project) => <option value={project.id}
+                  {featuredList.map((project) => <option value={project.id}
                     selected={project.id === view.featuredProject.id}>
                     {project.title}
                   </option>)}

@@ -291,7 +291,9 @@
     flex-direction: column;
     align-items: stretch;
   }
-  .settings-text { flex: none; }
+  .settings-text,
+  .settings-agents .settings-control,
+  .settings-home .settings-control { flex: none; }
   .settings-control,
   .glass-choice-options,
   .settings-danger-actions {

@@ -154,6 +154,10 @@ test('Without a stored project the empty option is selected, and a vanished one 
     assert.deepEqual(flags(home.slice(0, 2)), [['', false], ['p-000008', true]]);
     assert.equal(home[1][2], 'The chosen project no longer exists. Pick another or use automatic.');
     assert.equal(home.filter(([, selected]) => selected).length, 1);
+    // A hand edit can make the featured project the agents project: it stays selected, so saving keeps it.
+    f.setConfig({ agents: { project: 'p-000001' }, home: { featuredProject: 'p-000001' } });
+    const same = options(form((await f.page()).body, '/settings/home/featured'));
+    assert.deepEqual(flags(same), [['', false], ['p-000001', true], ['p-000002', false], ['p-000003', false]]);
   });
 
 test('Saved notices for the agents and Home choices, and the headings in English and Turkish', { skip }, async (t) => {
