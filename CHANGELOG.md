@@ -19,6 +19,8 @@
 
 ### Fixed
 
+- Show Acceptance and other task-list checkboxes as aligned, themed boxes without list bullets on the card page and
+  in the Board card panel; long items wrap beside the box.
 - Validate column names and claim leases on the server, and explain unavailable column actions in Board settings.
 
 ## [0.4.1] - 2026-11-26

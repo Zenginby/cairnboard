@@ -631,7 +631,26 @@ a, button { -webkit-tap-highlight-color: transparent; }
 @media (max-width: 40rem) {
   .card-status-field { grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); }
 }
-.card-check { padding: var(--space-xs); color: var(--color-link); background: var(--color-surface-inset); }
+/* Acceptance items are submit buttons styled as checkboxes; one without text sits below the body with its label. */
+.card-check {
+  display: inline-grid; grid-auto-flow: column; place-items: center; gap: var(--space-sm); flex: none;
+  padding: var(--space-xs) var(--space-sm); border: var(--space-hairline) solid var(--color-line-strong);
+  border-radius: var(--radius-xs); color: var(--color-link); background: var(--color-surface-inset);
+  font: inherit; cursor: pointer;
+}
+.card-check:focus-visible { outline: var(--space-2xs) solid var(--color-focus); outline-offset: var(--space-2xs); }
+@media (hover: hover) and (pointer: fine) { .card-check:hover { border-color: var(--color-focus); } }
+.task-list-item > .card-check {
+  inline-size: var(--space-18); block-size: var(--space-18); padding: 0;
+  margin-block-start: calc((1lh - var(--space-18)) / 2);
+}
+.task-list-item > .card-check > span { display: none; }
+.task-list-item > .card-check[aria-checked="true"] {
+  border-color: var(--color-primary); color: var(--color-on-accent); background: var(--color-primary);
+}
+.task-list-item > .card-check[aria-checked="true"]::after {
+  content: "\2713"; font-size: var(--font-caption-size); line-height: 1;
+}
 .board-cards { display: grid; gap: var(--space-sm); list-style: none; margin: 0; padding: 0 var(--space-sm) var(--space-sm); }
 .board-card { display: block; scroll-margin-inline: var(--space-sm); padding: var(--space-md); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-box); text-decoration: none; }
 .board-card h3 { font-size: var(--font-small-size); font-weight: var(--font-title-weight); line-height: var(--font-small-line-height); }
@@ -729,6 +748,15 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .document-body :is(h2, h3) + * { margin-top: var(--space-sm); }
 .document-body :is(ul, ol) { padding-inline-start: var(--space-lg); }
 .document-body li + li { margin-top: var(--space-xs); }
+.document-body .contains-task-list { list-style: none; padding-inline-start: 0; }
+.document-body .task-list-item {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; column-gap: var(--space-sm);
+}
+.document-body .task-list-item > :is(ul, ol) { grid-column: 2; }
+.document-body .task-list-item > input[type="checkbox"] {
+  inline-size: var(--space-18); block-size: var(--space-18); margin: 0;
+  margin-block-start: calc((1lh - var(--space-18)) / 2); accent-color: var(--color-primary);
+}
 .document-body a {
   color: var(--color-link); text-decoration: underline;
   text-decoration-thickness: var(--space-hairline); text-underline-offset: var(--space-2xs);
