@@ -1,12 +1,21 @@
 import { build } from 'esbuild';
-import { mkdirSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { mkdirSync, readFileSync, writeFileSync, chmodSync, renameSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const text = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 mkdirSync(new URL('../dist/', import.meta.url), { recursive: true });
-await build({
-  absWorkingDir: root, entryPoints: ['cli/main.mjs'], outfile: 'dist/cairn-main.mjs',
+// Tests build in parallel and run these files meanwhile: each file is written beside its target and renamed over it,
+// so a reader sees the old file or the new one, never a missing or half-written one.
+const replace = (url, text, mode) => {
+  const temp = new URL(`${url.href}.${randomBytes(6).toString('hex')}.tmp`);
+  writeFileSync(temp, text);
+  if (mode) chmodSync(temp, mode);
+  renameSync(temp, url);
+};
+const output = await build({
+  absWorkingDir: root, write: false, entryPoints: ['cli/main.mjs'], outfile: 'dist/cairn-main.mjs',
   bundle: true, platform: 'node', format: 'esm', target: 'node22.23',
   banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
   define: {
@@ -20,14 +29,14 @@ await build({
   env: process.env, cwd: process.cwd(), isTTY: process.stdin.isTTY === true && process.stderr.isTTY === true,
 });` },
 });
+for (const file of output.outputFiles) replace(pathToFileURL(file.path), file.contents);
 // npm's Windows shims pass the target path, so each name needs its own entry point.
 for (const name of ['cairn', 'cairnboard']) {
   const entry = new URL(`../dist/${name}.mjs`, import.meta.url);
-  writeFileSync(entry, `#!/usr/bin/env node
+  replace(entry, `#!/usr/bin/env node
 import * as module from 'node:module';
 
 module.enableCompileCache?.();
 await import('./cairn-main.mjs');
-`);
-  chmodSync(entry, 0o755);
+`, 0o755);
 }
