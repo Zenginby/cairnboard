@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-import { mkdirSync, readFileSync, writeFileSync, chmodSync, renameSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, chmodSync, renameSync, rmSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -10,9 +10,14 @@ mkdirSync(new URL('../dist/', import.meta.url), { recursive: true });
 // so a reader sees the old file or the new one, never a missing or half-written one.
 const replace = (url, text, mode) => {
   const temp = new URL(`${url.href}.${randomBytes(6).toString('hex')}.tmp`);
-  writeFileSync(temp, text);
-  if (mode) chmodSync(temp, mode);
-  renameSync(temp, url);
+  try {
+    writeFileSync(temp, text);
+    if (mode) chmodSync(temp, mode);
+    renameSync(temp, url);
+  } catch (error) {
+    rmSync(temp, { force: true });
+    throw error;
+  }
 };
 const output = await build({
   absWorkingDir: root, write: false, entryPoints: ['cli/main.mjs'], outfile: 'dist/cairn-main.mjs',
