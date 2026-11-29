@@ -73,6 +73,7 @@ Finished agent cards can be moved to the archive automatically after a number of
 
 - `agents.archiveAfterDays` is a whole number from 0 to 365; 0 (or no value) turns it off. Set it with
   `cairn config set agents-archive-days <days>` and read it with `cairn config get agents-archive-days`.
+  It can also be set under Agents project on `/settings`.
 - `cairn agent archive` moves done cards of the agents project that were last updated more than that many days ago
   into the archive (hidden) column. `--days <n>` overrides the setting for one run, `--dry-run` lists the cards
   without moving them and `--json` prints the result as data. A card that changed after the list was made stops the

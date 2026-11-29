@@ -22,6 +22,8 @@
 .settings-nav li:has(> [hidden]) { display: none; }
 .settings-agents .card-field, .settings-home .card-field { flex: 1 1 calc(var(--space-xl) * 6); min-width: 0; }
 .settings-agents .settings-control, .settings-home .settings-control { flex: 1 1 calc(var(--space-xl) * 8); }
+/* The archive day count is a short number, laid out like the claim lease row. */
+.settings-agents .settings-days .settings-control, .settings-agents .settings-days .card-field { flex: none; }
 @media (min-width: 80rem) {
   .settings-page {
     grid-template-columns: calc(var(--space-xl) * 6) minmax(0, calc(var(--space-md) * 46));
@@ -53,7 +55,8 @@
 .settings-row form,
 .glass-choice .settings-item,
 .settings-language form,
-.settings-agents form,
+.settings-agents .settings-item > form:first-child,
+.settings-agents .settings-days,
 .settings-home form,
 .settings-board .settings-item,
 .settings-danger form {
@@ -69,7 +72,7 @@
 .glass-choice .settings-item:last-child,
 .settings-info:last-child,
 .settings-language .settings-item:last-child form,
-.settings-agents .settings-item:last-child form,
+.settings-agents .settings-days:last-child,
 .settings-board .settings-item:last-child,
 .settings-danger .settings-item:last-child form { padding-bottom: 0; }
 .settings-text { flex: 1 1 calc(var(--space-xl) * 6); min-width: 0; }
@@ -284,7 +287,8 @@
   .settings-row form,
   .glass-choice .settings-item,
   .settings-language form,
-  .settings-agents form,
+  .settings-agents .settings-item > form:first-child,
+  .settings-agents .settings-days,
   .settings-home form,
   .settings-board .settings-item,
   .settings-danger form {

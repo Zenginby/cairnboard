@@ -75,6 +75,7 @@ Biten ajan kartları belirli bir gün sayısından sonra kendiliğinden arşive 
 
 - `agents.archiveAfterDays` 0 ile 365 arasında bir tam sayıdır; 0 (ya da değer olmaması) kapalı demektir.
   `cairn config set agents-archive-days <days>` ile ayarlanır, `cairn config get agents-archive-days` ile okunur.
+  `/settings` sayfasında Ajan projesi kartından da ayarlanabilir.
 - `cairn agent archive`, ajan projesinin son güncellemesi bu gün sayısından eski olan bitmiş kartlarını arşiv (gizli)
   sütununa taşır. `--days <n>` tek bir çalıştırma için ayarın yerine geçer, `--dry-run` kartları taşımadan listeler,
   `--json` sonucu veri olarak yazar. Liste çıkarıldıktan sonra değişen bir kart çalışmayı durdurur; taşınmış kartlar

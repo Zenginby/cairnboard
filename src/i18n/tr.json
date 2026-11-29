@@ -201,6 +201,11 @@
   "settings.agents.missing": "Seçilen proje artık yok. Başka bir proje seç ya da seçimi kaldır.",
   "settings.agents.save": "Ajan projesini kaydet",
   "settings.agents.saved": "Ajan projesi kaydedildi.",
+  "settings.agents.archiveDays": "Arşive kadar gün",
+  "settings.agents.archiveDaysHint":
+    "Biten kartın arşivlenmeden önce bekleyeceği gün sayısı. 0 kapatır. cairn agent archive ile çalışır.",
+  "settings.agents.archiveDaysSave": "Günü kaydet",
+  "settings.agents.archiveDaysRange": "Arşiv günü 0 ile 365 arasında tam sayı olmalı.",
   "settings.home": "Ana sayfa projesi",
   "settings.home.about": "Ana sayfa bu projeyi öne çıkarır.",
   "settings.home.auto": "Otomatik: en çok açık kartı olan etkin proje",
