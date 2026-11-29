@@ -210,6 +210,10 @@ test('the shape of changes is checked before the lock', (t) => {
   }
   // The lock is never taken for a malformed request.
   withLock({ ...f.ctx, instance: 'other' }, '_config', () => {
+    for (const changes of [{ agentsProject: 'Bad Id' }, { featuredProject: 7 }, { agentsProject: '' }]) {
+      assert.throws(() => setConfig(f.ctx, { changes, expectedRevision: 'x' }),
+        (error) => error.code === 'validation' && error.details.reason === 'project_invalid');
+    }
     assert.throws(() => setConfig(f.ctx, { changes: { foo: 1 }, expectedRevision: 'x' }), { code: 'validation' });
     assert.throws(() => setConfig(f.ctx, { changes: { leaseMinutes: 1 }, expectedRevision: 'x' }),
       { code: 'validation' });
@@ -418,6 +422,8 @@ test('previewConfig is pure and reports the fields the writer then changes', (t)
   // Without a context a preview cannot look projects up, so an unknown id passes; the cross rule still applies.
   assert.deepEqual(previewConfig(config, { agentsProject: 'p-000009' }).fields, ['agents.project']);
   assert.deepEqual(previewConfig(config, { agentsProject: 'P-000009' }).config.agents, { project: 'p-000009' });
+  assert.throws(() => previewConfig({ ...config, agents: { project: 'p-000009' } }, { featuredProject: 'p-000009' }),
+    (error) => error.details.reason === 'featured_is_agents');
   assert.deepEqual(previewConfig(config, { agentsProject: 'p-000009', featuredProject: 'p-000008' }).fields,
     ['agents.project', 'home.featuredProject']);
   for (const [changes, field, reason] of [[{ agentsProject: 'p-000009', featuredProject: 'p-000009' },
@@ -680,6 +686,69 @@ test('intent recovery: the file was replaced but the event was not appended', (t
   f.edit({ leaseMinutes: 31 });
   assert.equal(checkConfigDrift(f.open()), true);
   assert.deepEqual(f.events().at(-1).fields, ['leaseMinutes']);
+});
+
+test('project fields: only an exact id counts, never a title or an alias', (t) => {
+  const f = fixture(t);
+  projects(f.root, 'p-000001');
+  fs.writeFileSync(join(f.root, 'projects/titled.md'), '---\nid: p-000002\ntitle: p-000009\n---\n');
+  fs.writeFileSync(join(f.root, 'projects/aliased.md'), '---\nid: p-000003\ntitle: Aliased\naliases: [p-000008]\n---\n');
+  for (const [key, name] of [['agentsProject', 'agents.project'], ['featuredProject', 'home.featuredProject']]) {
+    f.refused({ [key]: 'p-000009' }, name, 'project_unknown');
+    f.refused({ [key]: 'p-000008' }, name, 'project_unknown');
+    assert.equal(f.set({ [key]: 'p-000002' }).changed, true);
+    assert.equal(f.set({ [key]: null }).changed, true);
+  }
+});
+
+test('project fields: clearing a present value is a reported change, even a null or malformed one', (t) => {
+  const f = fixture(t);
+  f.edit({ home: { featuredProject: 7 } });
+  const config = loadConfig(f.root);
+  assert.deepEqual(previewConfig(config, { featuredProject: null }).fields, ['home.featuredProject']);
+  assert.deepEqual(f.set({ featuredProject: null }).fields, ['home.featuredProject']);
+  assert.deepEqual(loadConfig(f.root).home, {});
+  // A stored null: only `home` loads with one (`agents.project` must be a string).
+  f.edit({ home: { featuredProject: null } });
+  const stored = loadConfig(f.root);
+  const preview = previewConfig(stored, { featuredProject: null });
+  assert.deepEqual(preview.fields, ['home.featuredProject']);
+  assert.deepEqual(preview.config.home, {});
+  assert.deepEqual(f.set({ featuredProject: null }).fields, ['home.featuredProject']);
+  assert.deepEqual(loadConfig(f.root).home, {});
+  assert.deepEqual(previewConfig(loadConfig(f.root), { featuredProject: null }).fields, []);
+});
+
+test('project fields: one write with homeProjects and featuredProject keeps both edits of config.home', (t) => {
+  const f = fixture(t);
+  projects(f.root, 'p-000001', 'p-000002');
+  const result = f.set({ homeProjects: { listed: ['p-000001'], shown: [] }, featuredProject: 'p-000002' });
+  assert.deepEqual(result.fields, ['home.featuredProject', 'home.hiddenProjects']);
+  assert.deepEqual(loadConfig(f.root).home, { hiddenProjects: ['p-000001'], featuredProject: 'p-000002' });
+});
+
+test('intent recovery: an agentsProject write whose event was not appended yields one config.change', (t) => {
+  const f = fixture(t);
+  projects(f.root, 'p-000001');
+  const expectedRevision = readSettings(f.ctx).revision;
+  t.after(() => fs.__setFsHooks());
+  fs.__setFsHooks({ rename(from, to) {
+    fs.renameSync(from, to);
+    if (to === f.file) {
+      fs.__setFsHooks();
+      throw new Error('crash after rename');
+    }
+  } });
+  assert.throws(() => setConfig(f.ctx, { changes: { agentsProject: 'p-000001' }, expectedRevision }),
+    /crash after rename/u);
+  assert.deepEqual(f.events(), []);
+  assert.deepEqual(f.state().pending.fields, ['agents.project']);
+  readSettings(f.open());
+  const events = f.events();
+  assert.equal(events.length, 1);
+  assert.deepEqual([events[0].op, events[0].fields], ['config.change', ['agents.project']]);
+  assert.equal(checkConfigDrift(f.open()), false);
+  assert.equal(f.events().length, 1);
 });
 
 test('intent recovery: the event was appended but the state was not updated', (t) => {

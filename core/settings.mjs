@@ -30,16 +30,20 @@ const ROLES = ['todo', 'doing', 'done'];
 // The raw stored value of a project setting (`agents.project`, `home.featuredProject`), null when absent or when the
 // section is not a plain object.
 const storedProject = (config, section, property) => plain(config[section]) ? config[section][property] ?? null : null;
+// The digest view of a project setting: a present property keeps its raw value (even null or a malformed one), an
+// absent one is null, so clearing any present value is a reported change.
+const projectView = (config, section, property) => plain(config[section]) && Object.hasOwn(config[section], property)
+  ? ['set', config[section][property]] : null;
 
 /** A 16-digit digest per audited field name; values never leave this module, only the names of changed fields do. */
 function digests(config) {
   const { columns, home } = config;
   const views = {
-    'agents.project': storedProject(config, 'agents', 'project'),
+    'agents.project': projectView(config, 'agents', 'project'),
     'columns.hidden': columns.filter((column) => column.hidden === true).map((column) => column.key).sort(),
     'columns.label': columns.map((column) => [column.key, column.label]).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0),
     'columns.order': columns.map((column) => column.key),
-    'home.featuredProject': storedProject(config, 'home', 'featuredProject'),
+    'home.featuredProject': projectView(config, 'home', 'featuredProject'),
     'home.hiddenProjects': home && typeof home === 'object' && !Array.isArray(home) ? home.hiddenProjects ?? [] : [],
     language: config.language,
     leaseMinutes: config.leaseMinutes,
@@ -470,8 +474,13 @@ function projectField(field, section, property) {
       }
       let stored = id;
       if (ctx) {
-        try { stored = resolveEntity(ctx, 'project', id).id; } catch { stored = null; }
-        if (stored === null) throw refuse(field, 'project_unknown');
+        // Only an exact id match counts: resolveEntity also matches titles and aliases, and a raw id that does not
+        // normalize back to itself would later read as null.
+        try { stored = normalizeId(resolveEntity(ctx, 'project', id).id); } catch (error) {
+          if (error?.code !== 'not_found') throw error;
+          stored = null;
+        }
+        if (stored !== id) throw refuse(field, 'project_unknown');
       }
       if (current[property] === stored) return config;
       return { ...config, [section]: { ...current, [property]: stored } };
