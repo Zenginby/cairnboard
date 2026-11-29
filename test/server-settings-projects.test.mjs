@@ -330,10 +330,13 @@ test('at most five writes per second per session, project routes included', asyn
 test('the view lists the active projects in title order, and the stored choices', async (t) => {
   const f = fixture(t);
   f.put('p-000005', 'Paused one', 'paused');
-  f.put('p-000006', 'Done one', 'done');
+  f.put('p-000006', 'Archived one', 'archived');
+  f.put('ext-1', 'External', 'active');
+  f.put('P-00000I', 'Odd case', 'active');
   const ready = f.view();
   assert.equal(ready.state, 'ready');
-  // Numeric, case-insensitive title order as on Home; a paused or finished project cannot be picked.
+  // Numeric, case-insensitive title order as on Home; a paused or archived project, or one
+  // whose id is not canonical, is not offered.
   assert.deepEqual(ready.projects, [{ id: 'p-000002', title: 'alpha 2' }, { id: 'p-000001', title: 'Alpha 10' },
     { id: 'p-000004', title: 'Beta' }, { id: 'p-000003', title: 'Zulu' }]);
   assert.deepEqual([ready.agentsProject, ready.featuredProject], [{ id: null, missing: false },
@@ -360,8 +363,63 @@ test('a stored id with no project behind it is shown as missing; a paused projec
   assert.equal(ready.state, 'ready');
   assert.deepEqual(ready.agentsProject, { id: 'p-000099', missing: true });
   assert.deepEqual(ready.featuredProject, { id: 'p-000005', missing: false });
-  assert.equal(ready.featuredOptions.length, ready.projects.length);
+  // The stored paused project stays in the lists so the page can show it selected.
+  assert.ok(ready.projects.some(({ id }) => id === 'p-000005'));
+  assert.ok(ready.featuredOptions.some(({ id }) => id === 'p-000005'));
+  assert.deepEqual(ready.projects.map(({ title }) => title),
+    ['alpha 2', 'Alpha 10', 'Beta', 'Paused one', 'Zulu']);
   // A missing id can still be cleared from the page.
   assert.equal((await f.send(AGENTS, { project: '' })).status, 303);
   assert.deepEqual(f.view().agentsProject, { id: null, missing: false });
+});
+
+function store(f, patch) {
+  writeFileSync(f.configFile, JSON.stringify({ ...JSON.parse(f.stored()), ...patch }, null, 2));
+}
+
+test('a stored id that only another project\'s title or alias matches is missing', (t) => {
+  const f = fixture(t);
+  f.put('p-000007', 'p-000009', 'active');
+  writeFileSync(join(f.dataDir, 'projects/p-000008.md'),
+    '---\nid: p-000008\ntitle: Delta\nstatus: active\naliases: [p-00000a]\n---\n');
+  store(f, { agents: { project: 'p-000009' }, home: { featuredProject: 'p-00000a' } });
+  const view = f.view();
+  assert.equal(view.state, 'ready');
+  assert.deepEqual(view.agentsProject, { id: 'p-000009', missing: true });
+  assert.deepEqual(view.featuredProject, { id: 'p-00000a', missing: true });
+  store(f, { agents: { project: 'p-000007' }, home: { featuredProject: 'p-000008' } });
+  const exact = f.view();
+  assert.deepEqual([exact.agentsProject.missing, exact.featuredProject.missing], [false, false]);
+});
+
+test('odd hand-written values do not throw', (t) => {
+  const f = fixture(t);
+  silent(t);
+  const cases = [
+    [{ agents: { project: 'not-an-id' } }, [{ id: null, missing: false }, { id: null, missing: false }]],
+    [{ home: 'odd' }, [{ id: null, missing: false }, { id: null, missing: false }]],
+    [{ home: { featuredProject: 123 } }, [{ id: null, missing: false }, { id: null, missing: false }]],
+    [{ agents: { project: 'p-000001' }, home: { featuredProject: 'p-000001' } },
+      [{ id: 'p-000001', missing: false }, { id: 'p-000001', missing: false }]],
+  ];
+  for (const [patch, [agents, featured]] of cases) {
+    store(f, { agents: undefined, home: undefined, ...patch });
+    const view = f.view();
+    assert.equal(view.state, 'ready', JSON.stringify(patch));
+    assert.deepEqual([view.agentsProject, view.featuredProject], [agents, featured], JSON.stringify(patch));
+  }
+});
+
+test('saving the stored project again is a redirect and records nothing', async (t) => {
+  const f = fixture(t);
+  for (const [path, , , saved] of ROUTES) {
+    const first = await f.send(path, { project: path === AGENTS ? 'p-000001' : 'p-000002' });
+    assert.equal(first.status, 303);
+    const count = f.events().length, before = f.stored();
+    const again = await f.send(path, { project: path === AGENTS ? 'p-000001' : 'p-000002' });
+    assert.equal(again.status, 303, path);
+    assert.equal(again.headers.location, saved);
+    assert.equal(f.events().length, count, path);
+    assert.equal(f.stored(), before, path);
+  }
 });

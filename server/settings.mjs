@@ -7,7 +7,6 @@ import { clearShadow, LANGUAGES, previewConfig, readSettings, setConfig, setFeat
 import { HOME_PROJECTS_MAX } from '../core/config.mjs';
 import { normalizeId } from '../core/ids.mjs';
 import * as entity from '../core/entity.mjs';
-import { homeView } from '../cli/views.mjs';
 import { cookieName, csrfToken, readCookie } from './session.mjs';
 import { BODY_LIMIT, createWrites } from './writes.mjs';
 import { useLanguage } from '../src/i18n/index.mjs';
@@ -129,11 +128,17 @@ function boardColumns(config, columns) {
   });
 }
 
-/** Whether a project with this id exists, of any status; only a missing project counts as no. */
+// The Home picker's title order: numeric and case-insensitive, ties by path.
+const titles = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
+const titleOrder = (a, b) => titles.compare(a.title, b.title) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+
+/**
+ * Whether a project with exactly this id exists, of any status, the rule the core writer uses: a title or alias match
+ * does not count. Only a missing or ambiguous project counts as no.
+ */
 function exists(ctx, id) {
   try {
-    entity.resolve(ctx, 'project', id);
-    return true;
+    return normalizeId(entity.resolve(ctx, 'project', id).id) === id;
   } catch (error) {
     if (error instanceof CairnError && (error.code === 'not_found' || error.code === 'validation')) return false;
     throw error;
@@ -238,10 +243,14 @@ export function createSettings({ key, port, open, openWrite, now = Date.now, lim
       settings = readSettings(ctx);
       // `readSettings` leaves the configuration it read in `ctx.config`, the one `settings.revision` names.
       columns = boardColumns(ctx.config, settings.columns);
-      // The Home picker's list: active projects in its title order (the agents project included, a project without
-      // an id cannot be chosen).
-      projects = homeView(ctx).data.projects.filter((item) => item.id !== null)
-        .map((item) => ({ id: item.id, title: item.content.title }));
+      // Active projects one can choose, in the Home picker's title order (the agents project included). Only a
+      // canonical id can be stored, so a project with another id or none is left out; a stored project that is not
+      // active stays in the list so the page can show it selected.
+      const kept = new Set([settings.agentsProject, settings.featuredProject]);
+      projects = entity.list(ctx, 'project')
+        .filter((item) => item.id !== null && normalizeId(item.id) === item.id
+          && (item.data.status === undefined || item.data.status === 'active' || kept.has(item.id)))
+        .sort(titleOrder).map((item) => ({ id: item.id, title: item.title }));
       const stored = (id) => ({ id, missing: id !== null && !exists(ctx, id) });
       agentsProject = stored(settings.agentsProject);
       featuredProject = stored(settings.featuredProject);
@@ -257,7 +266,8 @@ export function createSettings({ key, port, open, openWrite, now = Date.now, lim
     }
     // `columns`: `{ key, label, role, hidden, editable, canToggle, canUp, canDown }` per column, in board order; a
     // form is drawn only for an action whose flag is true. `leaseMinutes` comes with the rest of `settings`.
-    // `projects`: `{ id, title }` of the active projects one can choose. `agentsProject` and `featuredProject`:
+    // `projects`: `{ id, title }` of the active projects one can choose, plus a stored one that
+    // is not active. `agentsProject` and `featuredProject`:
     // `{ id, missing }`, the stored id (or null) and whether no such project exists. `featuredOptions`: `projects`
     // without the agents project, which Home never features.
     return { state: 'ready', csrf, ...settings, columns, projects, agentsProject, featuredProject,
