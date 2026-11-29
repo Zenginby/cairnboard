@@ -158,9 +158,105 @@ test('matched import exception passes and stale exception fails', (t) => {
   ]);
 });
 
+test('regex after template ${ and division after keyword property names keep scanning imports', (t) => {
+  const root = fixture(t, {
+    'core/template-regex.mjs': [
+      'export const a = `${/`/.test(x)}`;',
+      "import { api } from '../server/api.mjs';",
+      'export const b = `${a} ${/`/.test(x)}`;',
+      "import { cmd } from '../cli/cmd.mjs';",
+      'export const out = [api, cmd];',
+      '',
+    ].join('\n'),
+    'core/keyword-prop.mjs': [
+      "export const a = obj.default / 2; import('../server/api.mjs'); const r1 = n / 3;",
+      "export const b = obj?.in / 2; import('../cli/cmd.mjs'); const r2 = m / 4;",
+      '',
+    ].join('\n'),
+  });
+  const result = runFixture(root);
+  assert.deepEqual(result.violations.map(formatViolation), [
+    'core/keyword-prop.mjs:1: layer-import (core -> server) ../server/api.mjs',
+    'core/keyword-prop.mjs:2: layer-import (core -> cli) ../cli/cmd.mjs',
+    'core/template-regex.mjs:2: layer-import (core -> server) ../server/api.mjs',
+    'core/template-regex.mjs:4: layer-import (core -> cli) ../cli/cmd.mjs',
+  ]);
+});
+
+test('root-relative specifiers are checked as repository-relative while // URLs are skipped', (t) => {
+  const root = fixture(t, {
+    'src/pages/demo.astro': [
+      '---',
+      "import '/src/scripts/app.js?url';",
+      "import '//cdn.example.com/lib.js';",
+      "import { rules } from '/core/rules.mjs';",
+      "import { api } from '/server/api.mjs';",
+      '---',
+      '<main></main>',
+      '',
+    ].join('\n'),
+  });
+  const result = runFixture(root);
+  assert.deepEqual(result.violations.map(formatViolation), [
+    'src/pages/demo.astro:4: layer-import (src -> core) /core/rules.mjs',
+    'src/pages/demo.astro:5: layer-import (src -> server) /server/api.mjs',
+  ]);
+});
+
+test('class and object methods named import are ignored while real dynamic imports still fail', (t) => {
+  const root = fixture(t, {
+    'core/methods.mjs': [
+      'export class Loader {',
+      '  import(src) { return src; }',
+      '}',
+      'export const a = { import(src) { return src; } };',
+      'export const b = { x: 1, import(src) { return src; } };',
+      'export const c = { import: 1 };',
+      '',
+    ].join('\n'),
+    'core/real-dynamic.mjs': [
+      'export class Loader {',
+      "  import(src) { return [src, import('../server/api.mjs')]; }",
+      '}',
+      'export function run(ok, name) { if (ok) { import(name); } }',
+      '',
+    ].join('\n'),
+  });
+  const result = runFixture(root);
+  assert.deepEqual(result.violations.map(formatViolation), [
+    'core/real-dynamic.mjs:2: layer-import (core -> server) ../server/api.mjs',
+    'core/real-dynamic.mjs:4: dynamic-import-non-literal name',
+  ]);
+});
+
+test('literal require() calls follow layer rules while property access require is ignored', (t) => {
+  const root = fixture(t, {
+    'core/cjs.mjs': [
+      "import { createRequire } from 'node:module';",
+      'const require = createRequire(import.meta.url);',
+      "const fs = require('node:fs');",
+      "const ok = require('./local.mjs');",
+      "const bad = require('../server/x.mjs');",
+      "const ignored1 = obj.require('../server/ignored.mjs');",
+      "const ignored2 = obj?.require('../cli/ignored.mjs');",
+      'export const out = [fs, ok, bad, ignored1, ignored2];',
+      '',
+    ].join('\n'),
+  });
+  const result = runFixture(root);
+  assert.deepEqual(result.violations.map(formatViolation), [
+    'core/cjs.mjs:5: layer-import (core -> server) ../server/x.mjs',
+  ]);
+});
+
 test('process.env in core fails unless listed, and stale env exception fails', (t) => {
   const root = fixture(t, {
-    'core/env-bad.mjs': "// process.env.IGNORED\nexport const v = process.env.SECRET;\n",
+    'core/env-bad.mjs': [
+      '// process.env.IGNORED',
+      'export const v = process.env.SECRET;',
+      'export const copy = { ...process.env };',
+      '',
+    ].join('\n'),
     'core/env-ok.mjs': 'export const v = process.env.ALLOWED;\n',
   });
   const failed = runFixture(root, {
@@ -168,6 +264,7 @@ test('process.env in core fails unless listed, and stale env exception fails', (
   });
   assert.deepEqual(failed.violations.map(formatViolation), [
     'core/env-bad.mjs:2: core-process-env process.env',
+    'core/env-bad.mjs:3: core-process-env process.env',
   ]);
 
   const staleEnv = runFixture(root, {

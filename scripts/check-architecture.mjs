@@ -64,7 +64,7 @@ export const IMPORT_EXCEPTIONS = Object.freeze([
   Object.freeze({
     from: 'server/read.mjs',
     to: 'src/i18n/index.mjs',
-    reason: 'Research sorting uses uiLanguage() for locale-aware collation.',
+    reason: 'notesResult() uses uiLanguage() to sort owner note folder topics, titles, and project chips by locale.',
   }),
   Object.freeze({
     from: 'server/settings.mjs',
@@ -224,7 +224,12 @@ function tokenize(source, startLine = 1) {
   const canStartRegex = () => {
     const prev = tokens[tokens.length - 1];
     if (!prev) return true;
-    if (prev.type === 'ident') return REGEX_BEFORE_KEYWORDS.has(prev.value);
+    if (prev.type === 'template_head' || prev.type === 'template_middle') return true;
+    if (prev.type === 'ident') {
+      const prev2 = tokens[tokens.length - 2];
+      if (prev2?.type === 'punct' && (prev2.value === '.' || prev2.value === '?.')) return false;
+      return REGEX_BEFORE_KEYWORDS.has(prev.value);
+    }
     if (prev.type === 'punct') {
       if (prev.value === ')') return lastClosedControlParen;
       return prev.value !== ']' && prev.value !== '++' && prev.value !== '--';
@@ -392,6 +397,12 @@ function tokenize(source, startLine = 1) {
       continue;
     }
     // Multi-char punctuation relevant to parsing or regex disambiguation.
+    if (source.slice(i, i + 3) === '...') {
+      tokens.push({ type: 'punct', value: '...', line, start: i, end: i + 3 });
+      i += 3;
+      lastClosedControlParen = false;
+      continue;
+    }
     const two = source.slice(i, i + 2);
     if (two === '++' || two === '--' || two === '=>' || (two === '?.' && !isDigit(source[i + 2] ?? ''))) {
       tokens.push({ type: 'punct', value: two, line, start: i, end: i + 2 });
@@ -419,6 +430,7 @@ function scanCode(code, startLine, checkEnv) {
     const isMemberAccess = prev?.type === 'punct' && (prev.value === '.' || prev.value === '?.');
     if (isMemberAccess) continue;
 
+    // Guardrail for accidental process.env reads in core, not a security boundary against intentional evasion.
     if (checkEnv && tok.value === 'process') {
       const n2 = tokens[i + 2];
       const n3 = tokens[i + 3];
@@ -453,7 +465,12 @@ function scanCode(code, startLine, checkEnv) {
         const closeIdx = j;
         const argEnd = firstArgEndIdx === -1 ? closeIdx : firstArgEndIdx;
         const firstArg = tokens.slice(i + 2, argEnd);
-        if (firstArg.length === 1 && (firstArg[0].type === 'string' || firstArg[0].type === 'template')) {
+        const isLiteral = firstArg.length === 1 && (firstArg[0].type === 'string' || firstArg[0].type === 'template');
+        // Method / object shorthand definitions (`class L { import(src) {} }`, `{ import(src) {} }`) place `{`
+        // directly after `)` with a non-literal parameter list; a dynamic import() expression cannot do that.
+        const afterClose = depth === 0 ? tokens[closeIdx + 1] : null;
+        if (!isLiteral && afterClose?.type === 'punct' && afterClose.value === '{') continue;
+        if (isLiteral) {
           imports.push({ kind: 'dynamic', specifier: firstArg[0].value, line: tok.line });
         } else {
           const endPos = argEnd < tokens.length ? tokens[argEnd].start : code.length;
@@ -484,6 +501,15 @@ function scanCode(code, startLine, checkEnv) {
           }
           if (t.type === 'punct' && (t.value === ';' || t.value === '(' || t.value === '=')) break;
         }
+      }
+      continue;
+    }
+
+    if (tok.value === 'require' && next?.type === 'punct' && next.value === '(') {
+      const arg = tokens[i + 2];
+      const close = tokens[i + 3];
+      if ((arg?.type === 'string' || arg?.type === 'template') && close?.type === 'punct' && close.value === ')') {
+        imports.push({ kind: 'static', specifier: arg.value, line: tok.line });
       }
       continue;
     }
@@ -536,12 +562,19 @@ function walkLayer(root, layer) {
   return files;
 }
 
-function isRelativeSpecifier(specifier) {
-  return specifier === '.' || specifier === '..' || specifier.startsWith('./') || specifier.startsWith('../');
+function isRootRelativeSpecifier(specifier) {
+  return specifier.startsWith('/') && !specifier.startsWith('//');
+}
+
+function isLocalSpecifier(specifier) {
+  return specifier === '.' || specifier === '..'
+    || specifier.startsWith('./') || specifier.startsWith('../')
+    || isRootRelativeSpecifier(specifier);
 }
 
 function resolveImportPath(fromFile, specifier) {
   const clean = specifier.split(/[?#]/u, 1)[0];
+  if (isRootRelativeSpecifier(clean)) return posix.normalize(clean.slice(1));
   return posix.normalize(posix.join(posix.dirname(fromFile), clean));
 }
 
@@ -578,7 +611,7 @@ export function checkArchitecture({
             violations.push({ file, line: item.line, rule: 'dynamic-import-non-literal', specifier: item.specifier });
             continue;
           }
-          if (!isRelativeSpecifier(item.specifier)) continue;
+          if (!isLocalSpecifier(item.specifier)) continue;
           const resolved = resolveImportPath(file, item.specifier);
           const targetLayer = resolved.includes('/') ? resolved.split('/', 1)[0] : resolved;
           if (allowedTargets.has(targetLayer)) continue;
