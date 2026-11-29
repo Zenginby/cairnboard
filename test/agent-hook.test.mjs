@@ -1,14 +1,16 @@
-import { test } from 'node:test';
+import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import * as fs from '../core/fsx.mjs';
 import { installHook, hookStatus, cliInvocation } from '../core/agent.mjs';
 import { checkData } from '../core/doctor.mjs';
 import { initDataDir } from '../core/roots.mjs';
+import { ensureCliBuild } from './support/cli-build.mjs';
 import { runCli } from './support/cli.mjs';
 import { tempDir, fixedClock } from './support/env.mjs';
 
 const clock = fixedClock('2026-11-01T12:34:56Z');
+before(ensureCliBuild);
 const invocation = 'node "/acme/cairnboard/dist/cairn.mjs"';
 const command = `${invocation} wiki hook`;
 const settingsOf = (home) => join(home, '.claude/settings.json');

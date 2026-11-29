@@ -123,7 +123,8 @@ test('every board route stores its value, redirects to the card and records the 
   assert.equal((await f.send(column('doing', 'hidden'), { value: 'off' })).status, 303);
   assert.equal(Object.hasOwn(f.columns()[2], 'hidden'), false);
   // The stored name, the lease and the language never appear in the log.
-  const log = JSON.stringify(f.events());
+  // Without the random transaction ids and hex revisions, where digits can occur by chance.
+  const log = JSON.stringify(f.events().map(({ tx, rev, ...rest }) => rest));
   for (const value of ['In progress', '"45"', ':45', 'Review']) assert.equal(log.includes(value), false, value);
   assert.deepEqual(loggedErrors(logged), []);
 });
