@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-29
+
 ### Added
 
 - Rename, hide, show, and reorder columns and change the claim lease from Board in Settings.
@@ -24,6 +26,8 @@
   `security/identity-allowlist.txt`. `CAIRN_ALLOW_IDENTITIES` now adds to that list and `user.email` instead of
   replacing them. The hooks keep the repository-local address when a worktree or global setting overrides it,
   follow `include` entries in the repository config and ignore an inherited `GIT_CONFIG`.
+- CI checks that imports between the core, server, CLI and web layers follow the allowed directions
+  (`npm run check:architecture`).
 - Developer tests skip disk flushes by default. Durability tests and nightly CI still exercise real flushes.
 
 ### Fixed
