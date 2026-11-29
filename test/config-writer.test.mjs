@@ -54,6 +54,10 @@ function projects(root, ...ids) {
     fs.writeFileSync(join(root, `projects/${id}.md`), `---\nid: ${id}\ntitle: Project ${id}\n---\n`);
   }
 }
+// The event log as text without its random transaction ids and hex revisions: a stored number such as 777 can occur
+// in those by chance, so value checks look only at what the writer chose to log.
+const loggedText = (root) => fs.readFileSync(join(root, '.cairn/events/2026-11.jsonl'), 'utf8').trim().split('\n')
+  .map((line) => { const { tx, rev, ...rest } = JSON.parse(line); return JSON.stringify(rest); }).join('\n');
 
 function tree(root, prefix = '') {
   return fs.readdirSync(join(root, prefix)).sort().flatMap((name) => {
@@ -373,7 +377,7 @@ test('the event names fields only: no value, no before or after, no feature', (t
   assert.deepEqual(logged, { v: 1, seq: 1, ts: f.ctx.clock.now().toISOString(), actor: 'web:owner',
     op: 'config.change', target: '.cairn/config.json', fields: FIELD_NAMES,
     features: { changeTrail: true, changeContent: true, liveUpdates: true, mentions: true }, rev: result.revision });
-  const log = fs.readFileSync(join(f.root, '.cairn/events/2026-11.jsonl'), 'utf8');
+  const log = loggedText(f.root);
   for (const value of ['Zebra', 'crossing', '"tr"', '"en"', '777', 'p-000042', 'p-000043', 'p-000044',
     'before', 'after', '"feature"',
     'backlog', 'review']) {
@@ -496,7 +500,7 @@ test('hand edits to each audited field are recorded once, by name, without value
   f.editColumns((columns) => [...columns, { key: 'parked', label: 'Parked', role: 'todo' }]);
   assert.equal(checkConfigDrift(f.open()), true);
   assert.deepEqual(f.events().at(-1).fields, ['columns.label', 'columns.order']);
-  const log = fs.readFileSync(join(f.root, '.cairn/events/2026-11.jsonl'), 'utf8');
+  const log = loggedText(f.root);
   for (const value of ['Handwritten', 'Again', 'Parked', '4321', 'p-000077', 'p-000078', 'p-000079', 'p-000080',
     '"tr"']) {
     assert.equal(log.includes(value), false, value);
@@ -869,7 +873,7 @@ test('a lost state cannot launder a hand edit or an interrupted write', (t) => {
       break;
     }
   }
-  assert.doesNotMatch(fs.readFileSync(join(f.root, '.cairn/events/2026-11.jsonl'), 'utf8'), /Secret label|999/u);
+  assert.doesNotMatch(loggedText(f.root), /Secret label|999/u);
 
   // A write that reached the disk before its state and event were lost is reported too.
   const expectedRevision = readSettings(f.ctx).revision, count = f.events().length;
