@@ -50,7 +50,9 @@ function fixture(t) {
 // Project files with the given ids, so the writer can resolve them.
 function projects(root, ...ids) {
   fs.mkdirSync(join(root, 'projects'), { recursive: true });
-  for (const id of ids) fs.writeFileSync(join(root, `projects/${id}.md`), `---\nid: ${id}\ntitle: Project ${id}\n---\n`);
+  for (const id of ids) {
+    fs.writeFileSync(join(root, `projects/${id}.md`), `---\nid: ${id}\ntitle: Project ${id}\n---\n`);
+  }
 }
 
 function tree(root, prefix = '') {
@@ -372,7 +374,8 @@ test('the event names fields only: no value, no before or after, no feature', (t
     op: 'config.change', target: '.cairn/config.json', fields: FIELD_NAMES,
     features: { changeTrail: true, changeContent: true, liveUpdates: true, mentions: true }, rev: result.revision });
   const log = fs.readFileSync(join(f.root, '.cairn/events/2026-11.jsonl'), 'utf8');
-  for (const value of ['Zebra', 'crossing', '"tr"', '"en"', '777', 'p-000042', 'p-000043', 'p-000044', 'before', 'after', '"feature"',
+  for (const value of ['Zebra', 'crossing', '"tr"', '"en"', '777', 'p-000042', 'p-000043', 'p-000044',
+    'before', 'after', '"feature"',
     'backlog', 'review']) {
     assert.equal(log.includes(value), false, value);
   }
@@ -493,7 +496,8 @@ test('hand edits to each audited field are recorded once, by name, without value
   assert.equal(checkConfigDrift(f.open()), true);
   assert.deepEqual(f.events().at(-1).fields, ['columns.label', 'columns.order']);
   const log = fs.readFileSync(join(f.root, '.cairn/events/2026-11.jsonl'), 'utf8');
-  for (const value of ['Handwritten', 'Again', 'Parked', '4321', 'p-000077', 'p-000078', 'p-000079', 'p-000080', '"tr"']) {
+  for (const value of ['Handwritten', 'Again', 'Parked', '4321', 'p-000077', 'p-000078', 'p-000079', 'p-000080',
+    '"tr"']) {
     assert.equal(log.includes(value), false, value);
   }
   // Our own write after all this is not mistaken for a hand edit.
@@ -602,7 +606,8 @@ test('project fields: set, normalize, remove and keep every other property', (t)
   f.edit({ agents: { project: 'p-000001' } });
   f.set({ agentsProject: null });
   assert.deepEqual(loadConfig(f.root).agents, {});
-  // A `home` that is not an object is replaced by one when an id is stored, and left alone when there is nothing to remove.
+  // A `home` that is not an object is replaced by one when an id is stored, and left alone when there is nothing
+  // to remove.
   f.edit({ home: 'x' });
   assert.equal(f.set({ featuredProject: null }).changed, false);
   assert.equal(loadConfig(f.root).home, 'x');
@@ -629,7 +634,8 @@ test('project fields: invalid ids, unknown projects and the featured-is-agents r
     f.refused({ [key]: 'c-000001' }, name, 'project_unknown');
   }
   // No user text reaches the error.
-  assert.throws(() => f.set({ agentsProject: 'Secret text' }), (error) => !JSON.stringify(error.details).includes('Secret'));
+  assert.throws(() => f.set({ agentsProject: 'Secret text' }),
+    (error) => !JSON.stringify(error.details).includes('Secret'));
   f.set({ agentsProject: 'p-000001' });
   f.refused({ featuredProject: 'p-000001' }, 'home.featuredProject', 'featured_is_agents');
   f.refused({ featuredProject: 'P-000001' }, 'home.featuredProject', 'featured_is_agents');
@@ -692,7 +698,8 @@ test('project fields: only an exact id counts, never a title or an alias', (t) =
   const f = fixture(t);
   projects(f.root, 'p-000001');
   fs.writeFileSync(join(f.root, 'projects/titled.md'), '---\nid: p-000002\ntitle: p-000009\n---\n');
-  fs.writeFileSync(join(f.root, 'projects/aliased.md'), '---\nid: p-000003\ntitle: Aliased\naliases: [p-000008]\n---\n');
+  fs.writeFileSync(join(f.root, 'projects/aliased.md'),
+    '---\nid: p-000003\ntitle: Aliased\naliases: [p-000008]\n---\n');
   for (const [key, name] of [['agentsProject', 'agents.project'], ['featuredProject', 'home.featuredProject']]) {
     f.refused({ [key]: 'p-000009' }, name, 'project_unknown');
     f.refused({ [key]: 'p-000008' }, name, 'project_unknown');
