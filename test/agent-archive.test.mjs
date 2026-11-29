@@ -8,6 +8,7 @@ import { addCard } from '../core/card.mjs';
 import * as entity from '../core/entity.mjs';
 import { create as createProject } from '../core/project.mjs';
 import { archiveAgentCards } from '../core/agent-archive.mjs';
+import { refresh } from '../core/index.mjs';
 import { loadConfig } from '../core/config.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
 import { runCli } from './support/cli.mjs';
@@ -147,4 +148,76 @@ test('cli: the setting off or --days 0 archives nothing, and bad days are refuse
   const anonymous = await runCli(['agent', 'archive', '--days', '5', '--json'],
     { home: f.home, data: f.data, clock: f.clock });
   assert.equal(anonymous.json.error.code, 'actor_required');
+});
+
+const rewrite = (f, card, change) => {
+  const file = join(f.data, card.path);
+  fs.writeFileSync(file, change(fs.readFileSync(file, 'utf8')));
+};
+
+test('a card changed after the scan stops the run with a conflict', (t) => {
+  const f = fixture(t);
+  let done = false;
+  // While the first card is written, the second one is edited behind the run's back.
+  f.ctx.faults = (name) => {
+    if (name !== 'after-check' || done) return;
+    done = true;
+    rewrite(f, f.cards.second, (text) => text.replace(/^---\n/u, '---\nnote: edited\n'));
+  };
+  assert.throws(() => archiveAgentCards(f.ctx, { days: 10 }), (error) => error.code === 'conflict');
+  assert.equal(f.state(f.cards.old), 'archive');
+  assert.equal(f.state(f.cards.second), 'done');
+});
+
+test('cards move by path: non-canonical ids and cards without an id work, and the real id is reported', (t) => {
+  const f = fixture(t);
+  const card = (name, id) => {
+    const path = `cards/${name}.md`;
+    fs.mkdirSync(join(f.data, 'cards'), { recursive: true });
+    fs.writeFileSync(join(f.data, path), `---\n${id ? `id: ${id}\n` : ''}title: ${name}\nproject: ${f.agentId}\n`
+      + `column: done\nupdated: 2026-10-01T00:00:00.000Z\n---\n`);
+    return path;
+  };
+  const external = card('external', 'JIRA-123'), bare = card('bare', null);
+  refresh(f.ctx);
+  const result = archiveAgentCards(f.ctx, { days: 10 });
+  const byTitle = Object.fromEntries(result.moved.map((item) => [item.title, item.id]));
+  assert.equal(byTitle.external, 'JIRA-123');
+  assert.match(byTitle.bare, /^c-[a-z0-9]{6}$/u);
+  for (const path of [external, bare]) assert.match(fs.readFileSync(join(f.data, path), 'utf8'), /column: archive/u);
+  assert.match(fs.readFileSync(join(f.data, bare), 'utf8'), new RegExp(`id: ${byTitle.bare}`, 'u'));
+});
+
+test('the agents project must match by exact id, never by an alias or a title', (t) => {
+  const f = fixture(t);
+  const other = createProject(f.ctx, { title: 'p-000009', aliases: ['p-000009'] }).entity;
+  assert.ok(other.id);
+  const file = join(f.data, '.cairn/config.json');
+  const config = JSON.parse(fs.readFileSync(file, 'utf8'));
+  fs.writeFileSync(file, JSON.stringify({ ...config, agents: { project: 'p-000009' } }));
+  assert.throws(() => archiveAgentCards(f.open(), { days: 10 }), (error) => error.code === 'not_found');
+});
+
+test('a destination that changes during the run stops it', (t) => {
+  const f = fixture(t);
+  let done = false;
+  f.ctx.faults = (name) => {
+    if (name !== 'after-check' || done) return;
+    done = true;
+    const file = join(f.data, '.cairn/config.json');
+    const config = JSON.parse(fs.readFileSync(file, 'utf8'));
+    config.columns = config.columns.map((column) => column.key === 'archive' ? { ...column, hidden: false } : column);
+    fs.writeFileSync(file, JSON.stringify(config));
+  };
+  assert.throws(() => archiveAgentCards(f.ctx, { days: 10 }), (error) => error.code === 'conflict');
+  assert.equal(f.state(f.cards.old), 'archive');
+  assert.equal(f.state(f.cards.second), 'done');
+});
+
+test('cli: --if-revision is refused for agent archive', async (t) => {
+  const f = fixture(t, { days: 10 });
+  const refused = await f.run(['--if-revision', 'abc', '--json']);
+  assert.equal(refused.code, 2);
+  assert.equal(refused.json.error.code, 'usage');
+  assert.equal(f.state(f.cards.old), 'done');
 });

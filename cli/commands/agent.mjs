@@ -59,6 +59,10 @@ export function agentCommands(commands) {
         summary: 'Archive after this many days, 0 to 365 (default: the setting; 0 is off).' } },
       mode: 'write', needsData: true, dangerous: false,
       prepare: (args, opts) => {
+        // A batch has no single revision to check; each card is written against the revision it was selected at.
+        if (opts['if-revision'] !== undefined) {
+          throw new CairnError('usage', '--if-revision does not apply to agent archive.');
+        }
         if (opts.days === undefined) return { days: null };
         const days = /^[0-9]{1,3}$/u.test(opts.days) ? Number(opts.days) : NaN;
         if (!(days >= 0 && days <= ARCHIVE_DAYS_MAX)) {
