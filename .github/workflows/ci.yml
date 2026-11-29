@@ -22,6 +22,7 @@ jobs:
         with:
           node-version: '22.23.4'
       - run: npm ci
+      - run: npm run check:architecture
       - run: npm run build:cli
       - run: npm run build:app
       - run: npm test
