@@ -29,6 +29,7 @@ jobs:
       - run: npm run check:style
         env:
           CAIRN_STYLE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - run: npm run check:architecture
       - run: npm run design:lint
       - run: node security/ci-scan.mjs
       - name: Scan secrets
