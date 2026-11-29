@@ -11,7 +11,7 @@ Last reviewed: 0.5.0.
 - **Configurable settings** ([#41]). Board columns, the claim lease, the agents and featured Home projects and the
   agent archive days are set from the Settings page since 0.5.0; wiki check options come next.
 - **Pomodoro timer** ([#33]), optional and off by default. Focus and break timer linked to a card, with an optional
-  comment on the card when a focus session ends. Contributed by the community.
+  comment on the card when a focus session ends.
 
 ## Next
 
