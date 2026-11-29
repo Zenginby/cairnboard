@@ -86,6 +86,8 @@ test('Settings dialog and fallback: switches save, closing reloads, axe and cons
   await dialog.locator('[data-settings-panel]').waitFor();
   assert.equal(page.url(), `${origin}/`, 'opening Settings keeps Home in the address bar');
   assert.equal(await dialog.locator('.settings-row').count(), 4);
+  assert.equal(await dialog.locator('.settings-nav').count(), 0, 'the dialog has no section list');
+  assert.equal(await page.locator('.settings-nav').count(), 0, 'and neither does Home');
   assert.equal(await dialog.getByRole('switch', { checked: true }).count(), 4);
 
   for (const width of [1280, 375]) {
@@ -226,6 +228,83 @@ test('Settings dialog and fallback: switches save, closing reloads, axe and cons
   await page.getByRole('button', { name: 'Gölgeyi temizle' }).click();
   assert.match(await page.locator('body').innerText(), /onay kutusunu işaretle/u,
     'an unticked box is refused with a message');
+
+  // The page's section list: visible, never widening the page, and each link scrolls to its card.
+  const axeScan = async () => {
+    await page.evaluate(axeSource);
+    return page.evaluate(async () => {
+      const result = await window.axe.run(document.querySelector('main'), { resultTypes: ['violations'] });
+      return result.violations.map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target) }));
+    });
+  };
+  for (const [width, height] of [[375, 800], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`${origin}/settings`);
+    const nav = page.getByRole('navigation', { name: 'Ayar bölümleri' });
+    await nav.waitFor();
+    assert.equal(await page.locator('.settings-nav').count(), 1);
+    assert.equal(await nav.isVisible(), true, `the section list shows at ${width}px`);
+    assert.equal(await nav.getByRole('link', { name: 'Görünüm', exact: true }).isVisible(), true,
+      'the Look link shows once script shows its card');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth
+      <= document.documentElement.clientWidth), true, `no horizontal page overflow at ${width}px`);
+    const layout = await page.evaluate(() => {
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+      return { navRight: box('.settings-nav').right, cardLeft: box('#settings-language').left,
+        navBottom: box('.settings-nav').bottom, cardTop: box('#settings-language').top,
+        sticky: getComputedStyle(document.querySelector('.settings-nav')).position };
+    });
+    if (width >= 1280) {
+      assert.ok(layout.navRight <= layout.cardLeft, 'wide: the list is a column beside the cards');
+      assert.equal(layout.sticky, 'sticky');
+    } else {
+      assert.ok(layout.navBottom <= layout.cardTop, 'narrow: the list sits above the cards');
+      assert.equal(await page.locator('.settings-nav ol').evaluate((list) => getComputedStyle(list).overflowX), 'auto');
+    }
+    await nav.getByRole('link', { name: 'Ajan projesi', exact: true }).click();
+    assert.equal(new URL(page.url()).hash, '#settings-agents');
+    const heading = await page.locator('#settings-agents-title')
+      .evaluate((element) => element.getBoundingClientRect().top);
+    const bar = await page.locator('.app-shell').evaluate((element) => element.getBoundingClientRect().bottom);
+    assert.ok(heading >= bar, 'the heading is not hidden under the top bar');
+    assert.deepEqual(await axeScan(), [], `axe clean on the Settings page at ${width}px`);
+    errors.length = 0;
+  }
+
+  // Light, dark or system, from the Look card; the top-bar toggle and the radios stay in step.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`${origin}/settings`);
+  await page.emulateMedia({ colorScheme: 'light' });
+  const modeState = () => page.evaluate(() =>
+    [document.documentElement.dataset.mode, localStorage.getItem('cairn-mode')]);
+  const modeGroup = page.getByRole('radiogroup', { name: 'Mod', exact: true });
+  const modeRadio = (name) => modeGroup.getByRole('radio', { name, exact: true });
+  await modeRadio('Koyu').check();
+  assert.deepEqual(await modeState(), ['dark', 'dark']);
+  await modeRadio('Açık').check();
+  assert.deepEqual(await modeState(), ['light', 'light']);
+  await modeRadio('Koyu').check();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await modeRadio('Sistemi izle').check();
+  assert.deepEqual(await modeState(), ['dark', null], 'System removes the stored choice and follows the system');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.waitForFunction(() => document.documentElement.dataset.mode === 'light');
+  assert.equal(await page.locator('[data-theme-toggle]').getAttribute('aria-label'), 'Koyu görünüme geç',
+    'the top-bar toggle follows the system again after System');
+  const toggle = page.locator('[data-theme-toggle]');
+  await toggle.click();
+  await page.waitForFunction(() => localStorage.getItem('cairn-mode') === 'dark');
+  assert.deepEqual(await modeState(), ['dark', 'dark']);
+  assert.equal(await modeRadio('Koyu').isChecked(), true, 'the radios follow the top-bar toggle');
+  await toggle.click();
+  await page.waitForFunction(() => localStorage.getItem('cairn-mode') === 'light');
+  assert.equal(await modeRadio('Açık').isChecked(), true);
+  await modeRadio('Sistemi izle').check();
+  assert.deepEqual(await modeState(), ['light', null]);
+  await page.reload();
+  assert.equal(await modeRadio('Sistemi izle').isChecked(), true, 'the radios reflect the state on load');
+  await page.emulateMedia({ colorScheme: null });
+  assert.deepEqual(errors, [], 'no app console errors');
 
   // Language, no-script path: the stored language is English while this server speaks Turkish, as after a CLI change.
   assert.equal(loadConfig(dataDir).language, 'en');

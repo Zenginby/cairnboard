@@ -7,6 +7,39 @@
   margin-inline: auto;
   min-width: 0;
 }
+/* Section list: one scrolling row above the cards, a sticky column beside them on wide screens. Section anchors
+ * clear the top bar through the root's scroll-padding-top (app.css), so the cards need no scroll-margin. */
+.settings-nav { min-width: 0; }
+.settings-nav ol {
+  display: flex;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: var(--space-xs);
+  overflow-x: auto;
+  list-style: none;
+}
+.settings-nav li { flex: none; }
+.settings-nav li:has(> [hidden]) { display: none; }
+.settings-agents .card-field, .settings-home .card-field { flex: 1 1 calc(var(--space-xl) * 6); min-width: 0; }
+.settings-agents .settings-control, .settings-home .settings-control { flex: 1 1 calc(var(--space-xl) * 8); }
+@media (min-width: 80rem) {
+  .settings-page {
+    grid-template-columns: calc(var(--space-xl) * 6) minmax(0, calc(var(--space-md) * 46));
+    justify-content: center;
+    align-items: start;
+    column-gap: var(--space-lg);
+    max-width: none;
+  }
+  .settings-page > * { grid-column: 2; }
+  .settings-page > .settings-nav {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+    position: sticky;
+    top: var(--shell-scroll-offset);
+  }
+  .settings-nav ol { flex-direction: column; overflow: visible; }
+  .settings-nav a { display: flex; }
+}
 .settings { display: grid; gap: var(--space-md); width: 100%; min-width: 0; }
 .settings .page-state { margin-block: 0; }
 .settings-list {
@@ -20,6 +53,8 @@
 .settings-row form,
 .glass-choice .settings-item,
 .settings-language form,
+.settings-agents form,
+.settings-home form,
 .settings-board .settings-item,
 .settings-danger form {
   display: flex;
@@ -34,6 +69,7 @@
 .glass-choice .settings-item:last-child,
 .settings-info:last-child,
 .settings-language .settings-item:last-child form,
+.settings-agents .settings-item:last-child form,
 .settings-board .settings-item:last-child,
 .settings-danger .settings-item:last-child form { padding-bottom: 0; }
 .settings-text { flex: 1 1 calc(var(--space-xl) * 6); min-width: 0; }
@@ -248,6 +284,8 @@
   .settings-row form,
   .glass-choice .settings-item,
   .settings-language form,
+  .settings-agents form,
+  .settings-home form,
   .settings-board .settings-item,
   .settings-danger form {
     flex-direction: column;

@@ -1,0 +1,188 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { IncomingMessage, ServerResponse } from 'node:http';
+import { Socket } from 'node:net';
+import { join } from 'node:path';
+import { Writable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
+import { openContext } from '../core/context.mjs';
+import { initDataDir } from '../core/roots.mjs';
+import { revision } from '../core/store.mjs';
+import { createApp } from '../server/app.mjs';
+import { createGuard } from '../server/guard.mjs';
+import { cookieName, csrfToken, mintCookie, siteHost, verifyCsrf } from '../server/session.mjs';
+import { createSettings } from '../server/settings.mjs';
+import { createWrites } from '../server/writes.mjs';
+import { fixedClock, tempDir } from './support/env.mjs';
+
+const repo = fileURLToPath(new URL('../', import.meta.url));
+const port = 4333, key = Buffer.alloc(32, 7), instance = 'run-dddddddddddddddd';
+const skip = !existsSync(join(repo, 'dist/app/server/entry.mjs'))
+  && 'Astro output missing; run npm run build:app to enable integration coverage.';
+
+async function fixture(t, language = 'en') {
+  const { handler } = await import('../dist/app/server/entry.mjs');
+  t.mock.property(process, 'env', { ...process.env, CAIRN_LANGUAGE: language });
+  const dataDir = tempDir(t), home = tempDir(t), clock = fixedClock('2026-11-08T12:00:00Z');
+  const options = { dataDir, home, env: {}, clock };
+  initDataDir(dataDir, options);
+  mkdirSync(join(dataDir, 'projects'), { recursive: true });
+  for (const [id, title] of [['p-000001', 'Alpha'], ['p-000002', 'Beta <b>'], ['p-000003', 'Gamma']]) {
+    writeFileSync(join(dataDir, `projects/${title.slice(0, 5).toLowerCase().replace(/\W/gu, '')}.md`),
+      `---\nid: ${id}\ntitle: ${title}\n---\n`);
+  }
+  const open = () => openContext({ mode: 'read', ...options });
+  const openWrite = () => openContext({ mode: 'write', actor: 'web:owner', ...options });
+  const settings = createSettings({ key, port, open, openWrite });
+  const { writable } = createWrites({ key, port, routes: settings.routes });
+  const app = createApp({ root: repo, handler, guard: createGuard({ port, key, instance, writable }),
+    writes: settings.handle, locals: { settings } });
+  const configFile = join(dataDir, '.cairn/config.json');
+  const session = mintCookie(key, port);
+  const page = async (path = '/settings', fields) => {
+    const req = new IncomingMessage(new Socket());
+    const host = `${siteHost(key)}:${port}`;
+    const headers = { host, cookie: `${cookieName(port)}=${session}` };
+    const data = fields && Buffer.from(new URLSearchParams({ csrf: csrfToken(key, port, session),
+      revision: revision(readFileSync(configFile)), ...fields }).toString());
+    if (data) {
+      Object.assign(headers, { origin: `http://${host}`, 'sec-fetch-site': 'same-origin',
+        'content-type': 'application/x-www-form-urlencoded', 'content-length': String(data.length) });
+      req.push(data);
+    }
+    Object.assign(req, { url: path, method: data ? 'POST' : 'GET', headers });
+    req.push(null);
+    let output = '';
+    const socket = new Writable({ write(chunk, encoding, done) { output += chunk.toString(); done(); } });
+    const res = new ServerResponse(req);
+    res.useChunkedEncodingByDefault = false;
+    res.assignSocket(socket);
+    const finished = new Promise((resolve) => res.once('finish', resolve));
+    await app(req, res);
+    await finished;
+    return { status: res.statusCode, body: output.slice(output.indexOf('\r\n\r\n') + 4) };
+  };
+  return { configFile, session, page, setConfig: (patch) => writeFileSync(configFile,
+    JSON.stringify({ ...JSON.parse(readFileSync(configFile, 'utf8')), ...patch })) };
+}
+
+const form = (body, action) => {
+  const found = body.match(new RegExp(`<form method="post" action="${action}">([^]*?)</form>`, 'u'));
+  assert.ok(found, action);
+  return found[1];
+};
+const flags = (list) => list.map(([value, selected]) => [value, selected]);
+const options = (markup) => [...markup.matchAll(/<option value="([^"]*)"( selected)?>\s*([^]*?)\s*<\/option>/gu)]
+  .map((match) => [match[1], Boolean(match[2]), match[3]]);
+
+test('Settings sections follow the documented order, with the section list outside the shared panel', { skip },
+  async (t) => {
+    const f = await fixture(t);
+    const { status, body } = await f.page();
+    assert.equal(status, 200);
+    const order = ['settings-language', 'settings-board', 'settings-agents', 'settings-home', 'settings-features',
+      'settings-shadow', 'settings-danger'];
+    const positions = order.map((id) => body.indexOf(`<section id="${id}"`));
+    assert.ok(positions.every((position, index) => position > 0 && (index === 0 || position > positions[index - 1])),
+      order.join(' < '));
+    for (const id of [...order, 'settings-look']) {
+      assert.equal([...body.matchAll(new RegExp(`id="${id}"`, 'gu'))].length, 1, id);
+    }
+    const nav = body.match(/<nav class="settings-nav" aria-label="Settings sections">([^]*?)<\/nav>/u)?.[1];
+    assert.ok(nav, 'the section list renders');
+    assert.deepEqual([...nav.matchAll(/href="#([^"]+)"/gu)].map((match) => match[1]), ['settings-look', ...order]);
+    assert.match(nav, /<a class="action-link" href="#settings-look" data-glass-choice-link hidden>Appearance<\/a>/u);
+    assert.match(nav, /<ol>/u);
+    const panel = body.match(/<div class="settings" data-settings-panel>[^]*?<p class="settings-last">/u)[0];
+    assert.doesNotMatch(panel, /settings-nav|data-mode-value|data-glass-choice/u, 'the dialog gets no list');
+    assert.ok(body.indexOf('class="settings-nav"') < body.indexOf('data-settings-panel'));
+    // The look card carries the mode row before glass, and stays hidden until script shows it.
+    const look = body.match(/<section[^>]*id="settings-look"[^]*?<\/section>/u)[0];
+    assert.match(look, /data-glass-choice hidden/u);
+    const radios = [...look.matchAll(/name="(cairn-[a-z-]+)" value="([a-z]+)"/gu)];
+    assert.deepEqual(radios.map((match) => match.slice(1, 3).join(':')),
+      ['cairn-mode-page:system', 'cairn-mode-page:light', 'cairn-mode-page:dark', 'cairn-glass-page:system',
+        'cairn-glass-page:on', 'cairn-glass-page:off', 'cairn-scene-motion-page:system', 'cairn-scene-motion-page:on',
+        'cairn-scene-motion-page:off']);
+    assert.ok(look.indexOf('cairn-mode-page') < look.indexOf('cairn-glass-page'));
+    assert.doesNotMatch(body, /<style\b|\sstyle=/u, 'no inline styles: the CSP stays as it is');
+    assert.doesNotMatch(body, /<script(?![^>]*src=)/u, 'no inline script: the CSP stays as it is');
+  });
+
+test('The Agents and Home cards post one project choice each, with the stored one selected', { skip }, async (t) => {
+  const f = await fixture(t);
+  f.setConfig({ agents: { project: 'p-000001' }, home: { featuredProject: 'p-000003' } });
+  const { body } = await f.page();
+  const current = revision(readFileSync(f.configFile));
+  const agents = form(body, '/settings/agents/project'), home = form(body, '/settings/home/featured');
+  for (const markup of [agents, home]) {
+    assert.ok(verifyCsrf(key, port, f.session, markup.match(/name="csrf" value="([^"]+)"/u)[1]));
+    assert.ok(markup.includes(`<input type="hidden" name="revision" value="${current}"`));
+    assert.deepEqual([...markup.matchAll(/\bname="([^"]+)"/gu)].map((match) => match[1]),
+      ['csrf', 'revision', 'project']);
+    assert.match(markup, /<button type="submit" class="action-link">/u);
+  }
+  assert.match(agents, /<select name="project" aria-labelledby="settings-agents-title">/u);
+  assert.match(home, /<select name="project" aria-labelledby="settings-home-title">/u);
+  const none = 'No project chosen. The Agents board shows setup steps. Choosing none changes no card files.';
+  assert.deepEqual(options(agents), [['', false, none], ['p-000001', true, 'Alpha'],
+    ['p-000002', false, 'Beta &lt;b&gt;'], ['p-000003', false, 'Gamma']]);
+  // Home never offers the agents project.
+  const auto = 'Automatic: the active project with the most open cards';
+  assert.deepEqual(options(home),
+    [['', false, auto], ['p-000002', false, 'Beta &lt;b&gt;'], ['p-000003', true, 'Gamma']]);
+  assert.match(body, /<a href="\/">Choose which projects Home shows<\/a>/u);
+  assert.ok(agents.includes('Choosing a project moves its cards and notes off your own boards onto the Agents board.'));
+  assert.ok(home.includes('Home features this project.'));
+});
+
+test('Without a stored project the empty option is selected, and a vanished one gets a missing option', { skip },
+  async (t) => {
+    const f = await fixture(t);
+    const unset = await f.page();
+    assert.deepEqual(flags(options(form(unset.body, '/settings/agents/project'))),
+      [['', true], ['p-000001', false], ['p-000002', false], ['p-000003', false]]);
+    assert.equal(options(form(unset.body, '/settings/home/featured'))[0][1], true);
+    f.setConfig({ agents: { project: 'p-000009' }, home: { featuredProject: 'p-000008' } });
+    const { body } = await f.page();
+    const agents = options(form(body, '/settings/agents/project'));
+    assert.deepEqual(flags(agents.slice(0, 2)), [['', false], ['p-000009', true]]);
+    assert.equal(agents[1][2], 'The chosen project no longer exists. Pick another or clear it.');
+    assert.equal(agents.filter(([, selected]) => selected).length, 1);
+    const home = options(form(body, '/settings/home/featured'));
+    assert.deepEqual(flags(home.slice(0, 2)), [['', false], ['p-000008', true]]);
+    assert.equal(home[1][2], 'The chosen project no longer exists. Pick another or use automatic.');
+    assert.equal(home.filter(([, selected]) => selected).length, 1);
+  });
+
+test('Saved notices for the agents and Home choices, and the headings in English and Turkish', { skip }, async (t) => {
+  const f = await fixture(t);
+  for (const [language, nav, agents, home, saved, look] of [
+    ['en', 'Settings sections', 'Agents project', 'Home project', 'Saved', 'Appearance'],
+    ['tr', 'Ayar bölümleri', 'Ajan projesi', 'Ana sayfa projesi', 'Kaydedildi', 'Görünüm'],
+  ]) {
+    process.env.CAIRN_LANGUAGE = language;
+    const { body } = await f.page();
+    assert.ok(body.includes(`<nav class="settings-nav" aria-label="${nav}">`), language);
+    assert.ok(body.includes(`<h2 id="settings-agents-title">${agents}</h2>`), language);
+    assert.ok(body.includes(`<h2 id="settings-home-title">${home}</h2>`), language);
+    assert.ok(body.includes(`href="#settings-agents">${agents}</a>`), language);
+    assert.ok(body.includes(`href="#settings-home">${home}</a>`), language);
+    assert.ok(body.includes(`data-glass-choice-link hidden>${look}</a>`), language);
+    for (const [name, title] of [['agents', agents], ['home', home]]) {
+      assert.match((await f.page(`/settings?saved=${name}`)).body,
+        new RegExp(`role="status"[^>]*>${saved}: ${title}`, 'u'), `${language} ${name}`);
+    }
+  }
+  process.env.CAIRN_LANGUAGE = 'en';
+  assert.doesNotMatch((await f.page('/settings?saved=other')).body, /Saved:/u);
+});
+
+test('The section list and the new cards are absent when settings are not ready', { skip }, async (t) => {
+  const f = await fixture(t);
+  writeFileSync(f.configFile, '{}');
+  const invalid = await f.page();
+  assert.match(invalid.body, /Invalid configuration/u);
+  assert.doesNotMatch(invalid.body, /class="settings-nav"|id="settings-agents"|id="settings-home"|<form\b/u);
+});
