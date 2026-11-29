@@ -18,6 +18,11 @@ kapatabilir. `.cairn/config.json` içinde yazılmayan özellik varsayılan olara
   `feature_disabled` hatası verir, `help` komutu `(disabled)` gösterir ve `agent install` ajanın skill belgesinden
   çıkarır. Önceki bağlantılara dokunulmaz.
 
+`/settings` sayfasındaki kartlar sabit bir sıradadır: Görünüm, Dil, Pano, Ajan projesi, Ana sayfa projesi,
+Özellikler, Değişiklik izi deposu ve Tehlikeli işlemler. Bir bölüm listesi her karta bağlanır: geniş ekranda kartların
+yanında sabit duran bir sütun, dar ekranda kartların üstünde kendi içinde kayan bir satırdır. Üst çubuktaki Ayarlar
+penceresi aynı kartları listesiz gösterir.
+
 ## Dil
 
 `language` (`en` ya da `tr`) veri klasörünün arayüz dilidir; değer yoksa arayüz İngilizce açılır. Yalnız arayüzü
@@ -54,6 +59,43 @@ Aynı ayarlara terminalden de ulaşabilirsiniz.
 - `cairn config set columns-order <key1>,<key2>,...` sütun sırasını belirler. Her anahtarı tam bir kez yazın.
 - `cairn config get lease-minutes` süreyi okur, `cairn config set lease-minutes <minutes>` değiştirir.
 
+## Ajan projesi
+
+`agents.project`, kartları ve notları kodlama ajanlarına ait olan projeyi belirtir. Bir proje seçmek onun kartlarını
+ve notlarını kendi panolarınızdan Ajanlar panosuna taşır; proje seçmemek orada kurulum adımlarını gösterir. İki seçim
+de hiçbir kart dosyasını değiştirmez.
+
+- **Web**: `/settings` sayfasındaki Ajan projesi bölümünden bir proje ya da "Proje seçilmedi" seçip kaydedin. Artık
+  bir projeye karşılık gelmeyen kayıtlı kimlik, başka bir seçim yapılana ya da seçim kaldırılana kadar seçili bir
+  "artık yok" seçeneği olarak görünür.
+- **CLI**: `cairn config get agents-project` kimliği ya da `none` yazar; `cairn config set agents-project <id>|none`
+  değiştirir. Kimlik var olan bir projenin tam kimliği olmalıdır; başlık ve takma ad kabul edilmez.
+
+Biten ajan kartları belirli bir gün sayısından sonra kendiliğinden arşive taşınabilir:
+
+- `agents.archiveAfterDays` 0 ile 365 arasında bir tam sayıdır; 0 (ya da değer olmaması) kapalı demektir.
+  `cairn config set agents-archive-days <days>` ile ayarlanır, `cairn config get agents-archive-days` ile okunur.
+- `cairn agent archive`, ajan projesinin son güncellemesi bu gün sayısından eski olan bitmiş kartlarını arşiv (gizli)
+  sütununa taşır. `--days <n>` tek bir çalıştırma için ayarın yerine geçer, `--dry-run` kartları taşımadan listeler,
+  `--json` sonucu veri olarak yazar. Liste çıkarıldıktan sonra değişen bir kart çalışmayı durdurur; taşınmış kartlar
+  taşınmış kalır.
+
+## Ana sayfa projesi
+
+`home.featuredProject`, ana sayfanın öne çıkardığı projedir. "Otomatik" (değer yok) seçiliyken ana sayfa en çok açık
+kartı olan etkin projeyi öne çıkarır. Ajan projesi öne çıkarılamaz.
+
+- **Web**: `/settings` sayfasındaki Ana sayfa projesi bölümünden bir proje ya da "Otomatik" seçip kaydedin. Ana
+  sayfanın hangi projeleri listelediği ana sayfanın kendisinden seçilir.
+- **CLI**: `cairn config get featured-project` kimliği ya da `none` yazar; `cairn config set featured-project
+  <id>|none` aynı tam kimlik kuralıyla değiştirir.
+
+## Görünüm
+
+Görünüm, sunucuya hiç gönderilmeyen ve tarayıcı başına saklanan seçimleri tutar: Mod (Sistemi izle, Açık ya da Koyu),
+Cam efekti ve Arka plan hareketi. Mod ile üst çubuktaki açık/koyu düğmesi birbirini izler; "Sistemi izle" seçilince
+sayfa yeniden işletim sisteminin açık ya da koyu tercihini izler. Kart JavaScript ister, JavaScript yoksa gizli kalır.
+
 ## Komutlar
 
 Ayarları herhangi bir terminalden okuyabilir, kendi etkileşimli terminalinizden ya da `/settings` sayfasından
@@ -78,13 +120,14 @@ sahte terminalini süren bir araç yanıt verebilir ve `.cairn/config.json` disk
 
 ## Ayar olayları
 
-- Dil ve pano ayarlarını web veya CLI üzerinden, ana sayfadaki proje görünürlüğünü web üzerinden değiştirmek
-  `config.change` olayı yazar. Olayın `fields` dizisi yalnız değişen alan adlarını taşır. Özellik açma ve kapatma
-  işlemleri de `config.change` yazar ve `feature`, `before`, `after` alanlarını kullanır. `config.language` ve
-  `config.home` olay adları artık kullanılmaz.
-- `features`, `language`, `home.hiddenProjects`, `leaseMinutes` ve sütun adı, görünürlüğü veya sırasındaki elle
-  düzenlemeler algılandığında `owner:external` aktörüyle `config.external` yazılır. Özellik değişiklikleri `changed`
-  ve `after`, diğer izlenen ayarlar `fields` ile kaydedilir. Sütun alanları `columns.label`, `columns.hidden` ve
-  `columns.order` adlarını kullanır. Elle sütun eklemek ya da silmek kaydedilen sütun sırasını değiştirir. Sürüm
-  değişmiş ve önceki alan özetleri bulunamıyorsa `unknown: true` listelenen alanların değişmiş olabileceğini belirtir.
+- Dil, pano, ajan projesi, öne çıkan ana sayfa projesi ve arşiv gün sayısı ayarlarını web veya CLI üzerinden, ana
+  sayfadaki proje görünürlüğünü web üzerinden değiştirmek `config.change` olayı yazar. Olayın `fields` dizisi yalnız
+  değişen alan adlarını taşır. Özellik açma ve kapatma işlemleri de `config.change` yazar ve `feature`, `before`,
+  `after` alanlarını kullanır. `config.language` ve `config.home` olay adları artık kullanılmaz.
+- `features`, `language`, `home.hiddenProjects`, `home.featuredProject`, `agents.project`, `agents.archiveAfterDays`,
+  `leaseMinutes` ve sütun adı, görünürlüğü veya sırasındaki elle düzenlemeler algılandığında `owner:external`
+  aktörüyle `config.external` yazılır. Özellik değişiklikleri `changed` ve `after`, diğer izlenen ayarlar `fields`
+  ile kaydedilir. Sütun alanları `columns.label`, `columns.hidden` ve `columns.order` adlarını kullanır. Elle sütun
+  eklemek ya da silmek kaydedilen sütun sırasını değiştirir. Sürüm değişmiş ve önceki alan özetleri bulunamıyorsa
+  `unknown: true` listelenen alanların değişmiş olabileceğini belirtir.
 - Gölge deposunu temizlemek `shadow.clear` olayı yazar.
