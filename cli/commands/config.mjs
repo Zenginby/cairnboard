@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { CairnError } from '../../core/errors.mjs';
 import { features, loadConfig } from '../../core/config.mjs';
+import { normalizeId } from '../../core/ids.mjs';
 import { readChecked, realRoot } from '../../core/paths.mjs';
 import { findDataDir } from '../../core/roots.mjs';
 import {
@@ -48,21 +49,27 @@ export function readConfiguredFeatures(opts = {}, io = {}) {
 
 // `language` is the one setting that is not an on/off feature; it shares `config get` and `config set`.
 const LANGUAGE = 'language';
-// Board settings go through the guarded `setConfig` writer; `columns` is read-only, one column is set by name.
+// Board and project settings go through the guarded `setConfig` writer; `columns` is read-only.
 const LEASE = 'lease-minutes';
 const COLUMNS = 'columns';
 const COLUMNS_ORDER = 'columns-order';
+const AGENTS_PROJECT = 'agents-project';
+const FEATURED_PROJECT = 'featured-project';
 const COLUMN_NAME = /^column\.([a-z][a-z0-9-]*)\.(label|hidden)$/u;
 const UNKNOWN_GET = 'Unknown setting. Use change-trail, change-content, live-updates, mentions, language, '
-  + 'lease-minutes or columns.';
+  + 'lease-minutes, columns, agents-project or featured-project.';
 const UNKNOWN_SET = 'Unknown setting. Use change-trail, change-content, live-updates, mentions, language, '
-  + 'lease-minutes, column.<key>.label, column.<key>.hidden or columns-order.';
+  + 'lease-minutes, column.<key>.label, column.<key>.hidden, columns-order, agents-project or featured-project.';
 
 function parseFeature(name, { write = false } = {}) {
   if (name === LANGUAGE) return { cli: name, key: name, language: true };
   if (name === LEASE) return { cli: name, key: 'leaseMinutes', board: 'lease' };
   if (!write && name === COLUMNS) return { cli: name, key: name, board: 'columns' };
   if (write && name === COLUMNS_ORDER) return { cli: name, key: 'columns.order', board: 'order' };
+  if (name === AGENTS_PROJECT) return { cli: name, key: 'agentsProject', field: 'agents.project', board: 'project' };
+  if (name === FEATURED_PROJECT) {
+    return { cli: name, key: 'featuredProject', field: 'home.featuredProject', board: 'project' };
+  }
   const column = write ? COLUMN_NAME.exec(name) : null;
   if (column) return { cli: name, key: `columns.${column[2]}`, board: column[2], column: column[1] };
   const key = cliToKey.get(name);
@@ -98,6 +105,15 @@ function boardChange(feature, input) {
       if (input !== 'on' && input !== 'off') throw new CairnError('validation', 'Invalid column value. Use on or off.');
       return { changes: { columns: { hidden: { [feature.column]: input === 'on' } } }, value: input === 'on' };
     }
+    case 'project': {
+      if (input === 'none') return { changes: { [feature.key]: null }, value: null };
+      const id = normalizeId(input);
+      if (id === null) {
+        throw new CairnError('validation', `Invalid setting: ${feature.field}`,
+          { field: feature.field, reason: 'project_invalid' });
+      }
+      return { changes: { [feature.key]: id }, value: id };
+    }
     default: {
       const order = input.split(',').map((key) => key.trim());
       return { changes: { columns: { order } }, value: order };
@@ -108,6 +124,7 @@ function boardChange(feature, input) {
 function boardText(feature, value) {
   if (feature.board === 'hidden') return value ? 'on' : 'off';
   if (feature.board === 'order') return value.join(',');
+  if (feature.board === 'project') return value ?? 'none';
   return oneLine(stripHidden(String(value)).text);
 }
 
@@ -145,6 +162,8 @@ function currentSettings(ctx) {
   if (ctx.ephemeral) {
     return { features: features(ctx.config), language: ctx.config.language,
       leaseMinutes: ctx.config.leaseMinutes,
+      agentsProject: normalizeId(ctx.config.agents?.project),
+      featuredProject: normalizeId(ctx.config.home?.featuredProject),
       columns: ctx.config.columns
         .map(({ key, label, role, hidden }) => ({ key, label, role, hidden: hidden === true })),
       revision: null, shadow: { blobs: 0, bytes: 0 }, lastChange: null };
@@ -196,7 +215,7 @@ export function configCommands() {
     },
     {
       name: 'config get',
-      summary: 'Get one feature setting, the language, the claim lease or the board columns.',
+      summary: 'Get one feature setting, the language, the claim lease, the board columns or a project setting.',
       args: ['<feature>'],
       options: {},
       mode: 'read',
@@ -217,6 +236,11 @@ export function configCommands() {
           const data = { name: COLUMNS, value: settings.columns, revision: settings.revision };
           return { data: opts.json ? data : settings.columns.map(columnLine).join('\n') };
         }
+        if (feature.board === 'project') {
+          const value = settings[feature.key];
+          const data = { name: feature.cli, value, revision: settings.revision };
+          return { data: opts.json ? data : (value ?? 'none') };
+        }
         const value = settings.features[feature.key];
         const data = { name: feature.cli, feature: feature.key, value, revision: settings.revision };
         return { data: opts.json ? data : (value ? 'on' : 'off') };
@@ -224,7 +248,8 @@ export function configCommands() {
     },
     {
       name: 'config set',
-      summary: 'Enable or disable a feature, or set the language, the claim lease or a board column.',
+      summary: 'Enable or disable a feature, or set the language, the claim lease, a board column '
+        + 'or a project setting.',
       args: ['<feature>', '<value>'],
       options: {},
       mode: 'write',
