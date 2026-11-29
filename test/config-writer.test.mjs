@@ -15,8 +15,8 @@ import { CONFIG_LIMITS, checkConfigDrift, previewConfig, readSettings, setConfig
   setFeature } from '../core/settings.mjs';
 import { fixedClock, tempDir } from './support/env.mjs';
 
-const FIELD_NAMES = ['columns.hidden', 'columns.label', 'columns.order', 'home.hiddenProjects', 'language',
-  'leaseMinutes'];
+const FIELD_NAMES = ['agents.project', 'columns.hidden', 'columns.label', 'columns.order', 'home.featuredProject',
+  'home.hiddenProjects', 'language', 'leaseMinutes'];
 const KEYS = ['backlog', 'doing', 'review', 'done'];
 
 function fixture(t) {
@@ -45,6 +45,12 @@ function fixture(t) {
     assert.equal(events().length, count);
   };
   return { ctx, root, open, file, stateFile, bytes, rev, edit, editColumns, set, state, events, refused };
+}
+
+// Project files with the given ids, so the writer can resolve them.
+function projects(root, ...ids) {
+  fs.mkdirSync(join(root, 'projects'), { recursive: true });
+  for (const id of ids) fs.writeFileSync(join(root, `projects/${id}.md`), `---\nid: ${id}\ntitle: Project ${id}\n---\n`);
 }
 
 function tree(root, prefix = '') {
@@ -348,9 +354,11 @@ test('the event names fields only: no value, no before or after, no feature', (t
   const f = fixture(t);
   fs.mkdirSync(join(f.root, 'projects'), { recursive: true });
   fs.writeFileSync(join(f.root, 'projects/one.md'), '---\nid: p-000042\ntitle: One\n---\n');
+  projects(f.root, 'p-000043', 'p-000044');
   const result = f.set({ language: 'tr', leaseMinutes: 777, columns: { labels: { review: 'Zebra crossing' },
     hidden: { review: true }, order: ['backlog', 'doing', 'done', 'review'] },
-  homeProjects: { listed: ['p-000042'], shown: [] } }, { actor: 'web:owner' });
+  homeProjects: { listed: ['p-000042'], shown: [] }, agentsProject: 'p-000043', featuredProject: 'p-000044' },
+  { actor: 'web:owner' });
   assert.deepEqual(result.fields, FIELD_NAMES);
   const [event, ...rest] = f.events();
   assert.deepEqual(rest, []);
@@ -360,7 +368,7 @@ test('the event names fields only: no value, no before or after, no feature', (t
     op: 'config.change', target: '.cairn/config.json', fields: FIELD_NAMES,
     features: { changeTrail: true, changeContent: true, liveUpdates: true, mentions: true }, rev: result.revision });
   const log = fs.readFileSync(join(f.root, '.cairn/events/2026-11.jsonl'), 'utf8');
-  for (const value of ['Zebra', 'crossing', '"tr"', '"en"', '777', 'p-000042', 'before', 'after', '"feature"',
+  for (const value of ['Zebra', 'crossing', '"tr"', '"en"', '777', 'p-000042', 'p-000043', 'p-000044', 'before', 'after', '"feature"',
     'backlog', 'review']) {
     assert.equal(log.includes(value), false, value);
   }
@@ -377,10 +385,13 @@ test('the event names fields only: no value, no before or after, no feature', (t
 
 test('previewConfig is pure and reports the fields the writer then changes', (t) => {
   const f = fixture(t);
+  projects(f.root, 'p-000001', 'p-000002');
   const config = deepFreeze(loadConfig(f.root)), copy = structuredClone(config);
   const samples = [{ language: 'tr' }, { leaseMinutes: 30 }, { columns: { labels: { review: ' Check ' } } },
     { columns: { hidden: { review: true }, move: { key: 'review', by: 1 } } }, { columns: { order: KEYS } },
-    { homeProjects: { listed: ['p-000001'], shown: [] } }, { language: 'en', leaseMinutes: 120 }];
+    { homeProjects: { listed: ['p-000001'], shown: [] } }, { language: 'en', leaseMinutes: 120 },
+    { agentsProject: 'p-000001' }, { featuredProject: 'P-000002' }, { agentsProject: 'p-000001' },
+    { agentsProject: null, featuredProject: 'p-000001' }, { featuredProject: null }];
   for (const changes of samples) {
     deepFreeze(changes);
     const before = structuredClone(changes);
@@ -404,6 +415,18 @@ test('previewConfig is pure and reports the fields the writer then changes', (t)
       && error.details.reason === reason);
   }
   assert.throws(() => previewConfig(config, {}), { code: 'validation' });
+  // Without a context a preview cannot look projects up, so an unknown id passes; the cross rule still applies.
+  assert.deepEqual(previewConfig(config, { agentsProject: 'p-000009' }).fields, ['agents.project']);
+  assert.deepEqual(previewConfig(config, { agentsProject: 'P-000009' }).config.agents, { project: 'p-000009' });
+  assert.deepEqual(previewConfig(config, { agentsProject: 'p-000009', featuredProject: 'p-000008' }).fields,
+    ['agents.project', 'home.featuredProject']);
+  for (const [changes, field, reason] of [[{ agentsProject: 'p-000009', featuredProject: 'p-000009' },
+    'home.featuredProject', 'featured_is_agents'], [{ featuredProject: 'Bad Id' }, 'home.featuredProject',
+    'project_invalid']]) {
+    assert.throws(() => previewConfig(config, changes), (error) => error.code === 'validation'
+      && error.message === `Invalid setting: ${field}` && error.details.field === field
+      && error.details.reason === reason);
+  }
   assert.deepEqual(f.events().every(({ op }) => op === 'config.change'), true);
 });
 
@@ -419,6 +442,8 @@ test('hand edits to each audited field are recorded once, by name, without value
       ? { ...column, hidden: true } : column))],
     ['columns.order', () => f.editColumns((columns) => [columns[1], columns[0], columns[2], columns[3]])],
     ['home.hiddenProjects', () => f.edit({ home: { hiddenProjects: ['p-000077'] } })],
+    ['agents.project', () => f.edit({ agents: { project: 'p-000079' } })],
+    ['home.featuredProject', () => f.edit({ home: { ...loadConfig(f.root).home, featuredProject: 'p-000078' } })],
   ];
   for (const [name, apply] of edits) {
     const count = f.events().length;
@@ -436,8 +461,9 @@ test('hand edits to each audited field are recorded once, by name, without value
     assert.equal(f.events().length, count + 1, name);
   }
   assert.equal(readSettings(f.ctx).lastChange, null, 'field edits do not move the last feature change');
-  // Edits the writer does not own stay silent: a reformat, a role, an agent project.
-  for (const patch of [{}, { agents: { project: 'p-000001' } }, { lint: { orphan: 'off' } }]) {
+  // Edits the writer does not own stay silent: a reformat, a role, other properties of `agents` and `home`.
+  for (const patch of [{}, { agents: { ...loadConfig(f.root).agents, note: 'x' } },
+    { home: { ...loadConfig(f.root).home, note: 'x' } }, { lint: { orphan: 'off' } }]) {
     f.edit(patch);
     assert.equal(checkConfigDrift(f.open()), false);
   }
@@ -447,7 +473,7 @@ test('hand edits to each audited field are recorded once, by name, without value
 
   // Everything at once, with a feature: one event carrying `changed`, `after` and `fields`.
   f.edit({ language: 'en', leaseMinutes: 15, features: { mentions: false, liveUpdates: false },
-    home: { hiddenProjects: [] } });
+    home: { hiddenProjects: [] }, agents: { project: 'p-000080' } });
   f.editColumns((columns) => [columns[1], columns[0], columns[3], { ...columns[2], hidden: false, label: 'Again' }]);
   assert.equal(checkConfigDrift(f.open()), true);
   assert.equal(f.events().length, edits.length + 1);
@@ -461,7 +487,7 @@ test('hand edits to each audited field are recorded once, by name, without value
   assert.equal(checkConfigDrift(f.open()), true);
   assert.deepEqual(f.events().at(-1).fields, ['columns.label', 'columns.order']);
   const log = fs.readFileSync(join(f.root, '.cairn/events/2026-11.jsonl'), 'utf8');
-  for (const value of ['Handwritten', 'Again', 'Parked', '4321', 'p-000077', '"tr"']) {
+  for (const value of ['Handwritten', 'Again', 'Parked', '4321', 'p-000077', 'p-000078', 'p-000079', 'p-000080', '"tr"']) {
     assert.equal(log.includes(value), false, value);
   }
   // Our own write after all this is not mistaken for a hand edit.
@@ -507,6 +533,117 @@ test('a state file from before field digests is baselined silently on the first 
     readSettings(again);
     assert.deepEqual(again.warnings, []);
   }
+});
+
+test('a state file without the project digests is baselined silently on the first read', (t) => {
+  const f = fixture(t);
+  readSettings(f.ctx);
+  f.edit({ agents: { project: 'p-000001' }, home: { featuredProject: 'p-000002' } });
+  assert.equal(checkConfigDrift(f.open()), true);
+  const count = f.events().length;
+  const old = f.state();
+  delete old.fields['agents.project'];
+  delete old.fields['home.featuredProject'];
+  fs.writeFileSync(f.stateFile, JSON.stringify(old) + '\n');
+  const fresh = f.open();
+  const settings = readSettings(fresh);
+  assert.equal(f.events().length, count);
+  assert.deepEqual(fresh.warnings, []);
+  assert.deepEqual([settings.agentsProject, settings.featuredProject], ['p-000001', 'p-000002']);
+  assert.deepEqual(Object.keys(f.state().fields).sort(), FIELD_NAMES);
+  // The digests are real: a later hand edit of one field reports only that field.
+  f.edit({ home: { featuredProject: 'p-000003' } });
+  assert.equal(checkConfigDrift(f.open()), true);
+  assert.deepEqual(f.events().at(-1).fields, ['home.featuredProject']);
+});
+
+test('project fields: set, normalize, remove and keep every other property', (t) => {
+  const f = fixture(t);
+  projects(f.root, 'p-000001', 'p-000002');
+  f.edit({ agents: { note: 'keep', nested: { a: [1] } }, home: { hiddenProjects: ['p-000009'], extra: true } });
+  const cases = [['agentsProject', 'agents.project', 'agents', 'project', 'p-000001'],
+    ['featuredProject', 'home.featuredProject', 'home', 'featuredProject', 'p-000002']];
+  for (const [key, name, section, property, id] of cases) {
+    const others = { ...loadConfig(f.root) };
+    const sectionBefore = structuredClone(others[section]);
+    const result = f.set({ [key]: id.toUpperCase() });
+    assert.deepEqual(result, { changed: true, revision: f.rev(), fields: [name] });
+    const config = loadConfig(f.root);
+    assert.deepEqual(config[section], { ...sectionBefore, [property]: id });
+    assert.deepEqual(f.ctx.config, config);
+    assert.equal(f.bytes().toString('utf8'), JSON.stringify(config, null, 2) + '\n');
+    assert.equal(readSettings(f.ctx)[key], id);
+    // The stored value again: no change, same bytes, no event.
+    const bytes = f.bytes(), count = f.events().length;
+    assert.deepEqual(f.set({ [key]: id }), { changed: false, revision: revision(bytes), fields: [] });
+    assert.deepEqual(f.bytes(), bytes);
+    assert.equal(f.events().length, count);
+    assert.equal(checkConfigDrift(f.open()), false);
+  }
+  assert.deepEqual(f.events().map(({ fields }) => fields), [['agents.project'], ['home.featuredProject']]);
+  // `null` removes the property and keeps the rest, even when the object is left empty.
+  for (const [key, name, section, property] of cases) {
+    const sectionBefore = structuredClone(loadConfig(f.root)[section]);
+    delete sectionBefore[property];
+    assert.deepEqual(f.set({ [key]: null }).fields, [name]);
+    assert.deepEqual(loadConfig(f.root)[section], sectionBefore);
+    assert.equal(readSettings(f.ctx)[key], null);
+    const bytes = f.bytes(), count = f.events().length;
+    assert.deepEqual(f.set({ [key]: null }), { changed: false, revision: revision(bytes), fields: [] });
+    assert.deepEqual(f.bytes(), bytes);
+    assert.equal(f.events().length, count);
+  }
+  f.edit({ agents: { project: 'p-000001' } });
+  f.set({ agentsProject: null });
+  assert.deepEqual(loadConfig(f.root).agents, {});
+  // A `home` that is not an object is replaced by one when an id is stored, and left alone when there is nothing to remove.
+  f.edit({ home: 'x' });
+  assert.equal(f.set({ featuredProject: null }).changed, false);
+  assert.equal(loadConfig(f.root).home, 'x');
+  f.set({ featuredProject: 'p-000001' });
+  assert.deepEqual(loadConfig(f.root).home, { featuredProject: 'p-000001' });
+  // Both in one write, and a swap in one write is judged on the result.
+  assert.deepEqual(f.set({ agentsProject: 'p-000002', featuredProject: 'p-000001' }).fields,
+    ['agents.project']);
+  assert.deepEqual(f.set({ agentsProject: 'p-000001', featuredProject: 'p-000002' }).fields,
+    ['agents.project', 'home.featuredProject']);
+  // Every `readSettings` value is the stored id normalized, even for a project that no longer exists.
+  f.edit({ agents: { project: 'P-0000OO' }, home: { featuredProject: 7 } });
+  assert.deepEqual([readSettings(f.ctx).agentsProject, readSettings(f.ctx).featuredProject], ['p-000000', null]);
+});
+
+test('project fields: invalid ids, unknown projects and the featured-is-agents rule', (t) => {
+  const f = fixture(t);
+  projects(f.root, 'p-000001', 'p-000002');
+  for (const [key, name] of [['agentsProject', 'agents.project'], ['featuredProject', 'home.featuredProject']]) {
+    for (const value of ['', 'Bad Id', 42, {}, [], true, undefined, 'p-00000']) {
+      f.refused({ [key]: value }, name, 'project_invalid');
+    }
+    f.refused({ [key]: 'p-000009' }, name, 'project_unknown');
+    f.refused({ [key]: 'c-000001' }, name, 'project_unknown');
+  }
+  // No user text reaches the error.
+  assert.throws(() => f.set({ agentsProject: 'Secret text' }), (error) => !JSON.stringify(error.details).includes('Secret'));
+  f.set({ agentsProject: 'p-000001' });
+  f.refused({ featuredProject: 'p-000001' }, 'home.featuredProject', 'featured_is_agents');
+  f.refused({ featuredProject: 'P-000001' }, 'home.featuredProject', 'featured_is_agents');
+  f.refused({ agentsProject: 'p-000002', featuredProject: 'p-000002' }, 'home.featuredProject', 'featured_is_agents');
+  f.set({ featuredProject: 'p-000002' });
+  f.refused({ agentsProject: 'p-000002' }, 'home.featuredProject', 'featured_is_agents');
+  assert.equal(f.set({ featuredProject: null, agentsProject: 'p-000002' }).changed, true);
+  // A hand-written file that has them equal still loads and blocks no unrelated write.
+  f.edit({ agents: { project: 'p-000001' }, home: { featuredProject: 'p-000001' } });
+  assert.equal(readSettings(f.open()).agentsProject, readSettings(f.open()).featuredProject);
+  assert.equal(f.set({ leaseMinutes: 30 }).changed, true);
+  assert.equal(f.set({ language: 'tr' }).changed, true);
+  assert.equal(f.set({ columns: { labels: { review: 'Checking' } } }).changed, true);
+  assert.equal(f.set({ agentsProject: 'p-000001' }).changed, false);
+  f.refused({ featuredProject: 'p-000009' }, 'home.featuredProject', 'project_unknown');
+  // A write that changes one of them is judged, and one that removes the clash is accepted.
+  f.refused({ homeProjects: { listed: [], shown: [] }, agentsProject: 'p-000002', featuredProject: 'p-000002' },
+    'home.featuredProject', 'featured_is_agents');
+  assert.equal(f.set({ featuredProject: 'p-000002' }).changed, true);
+  assert.deepEqual(loadConfig(f.root).agents, { project: 'p-000001' });
 });
 
 test('intent recovery: the file was replaced but the event was not appended', (t) => {
