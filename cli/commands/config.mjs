@@ -7,7 +7,8 @@ import { normalizeId } from '../../core/ids.mjs';
 import { readChecked, realRoot } from '../../core/paths.mjs';
 import { findDataDir } from '../../core/roots.mjs';
 import {
-  clearShadow, CONFIG_LIMITS, LANGUAGES, previewConfig, readSettings, setConfig, setFeature, setLanguage,
+  ARCHIVE_DAYS_MAX, archiveDays, clearShadow, CONFIG_LIMITS, LANGUAGES, previewConfig, readSettings, setConfig,
+  setFeature, setLanguage,
 } from '../../core/settings.mjs';
 import { shadowStats } from '../../core/shadow.mjs';
 import { revision } from '../../core/store.mjs';
@@ -55,11 +56,13 @@ const COLUMNS = 'columns';
 const COLUMNS_ORDER = 'columns-order';
 const AGENTS_PROJECT = 'agents-project';
 const FEATURED_PROJECT = 'featured-project';
+const AGENTS_ARCHIVE_DAYS = 'agents-archive-days';
 const COLUMN_NAME = /^column\.([a-z][a-z0-9-]*)\.(label|hidden)$/u;
 const UNKNOWN_GET = 'Unknown setting. Use change-trail, change-content, live-updates, mentions, language, '
-  + 'lease-minutes, columns, agents-project or featured-project.';
+  + 'lease-minutes, columns, agents-project, featured-project or agents-archive-days.';
 const UNKNOWN_SET = 'Unknown setting. Use change-trail, change-content, live-updates, mentions, language, '
-  + 'lease-minutes, column.<key>.label, column.<key>.hidden, columns-order, agents-project or featured-project.';
+  + 'lease-minutes, column.<key>.label, column.<key>.hidden, columns-order, agents-project, featured-project '
+  + 'or agents-archive-days.';
 
 function parseFeature(name, { write = false } = {}) {
   if (name === LANGUAGE) return { cli: name, key: name, language: true };
@@ -69,6 +72,9 @@ function parseFeature(name, { write = false } = {}) {
   if (name === AGENTS_PROJECT) return { cli: name, key: 'agentsProject', field: 'agents.project', board: 'project' };
   if (name === FEATURED_PROJECT) {
     return { cli: name, key: 'featuredProject', field: 'home.featuredProject', board: 'project' };
+  }
+  if (name === AGENTS_ARCHIVE_DAYS) {
+    return { cli: name, key: 'agentsArchiveDays', field: 'agents.archiveAfterDays', board: 'archive-days' };
   }
   const column = write ? COLUMN_NAME.exec(name) : null;
   if (column) return { cli: name, key: `columns.${column[2]}`, board: column[2], column: column[1] };
@@ -114,6 +120,14 @@ function boardChange(feature, input) {
       }
       return { changes: { [feature.key]: id }, value: id };
     }
+    case 'archive-days': {
+      const days = /^[0-9]{1,3}$/u.test(input) ? Number(input) : NaN;
+      if (!(days >= 0 && days <= ARCHIVE_DAYS_MAX)) {
+        throw new CairnError('validation', `Invalid setting: ${feature.field}`,
+          { field: feature.field, reason: 'archive_days_range' });
+      }
+      return { changes: { [feature.key]: days }, value: days };
+    }
     default: {
       const order = input.split(',').map((key) => key.trim());
       return { changes: { columns: { order } }, value: order };
@@ -125,6 +139,7 @@ function boardText(feature, value) {
   if (feature.board === 'hidden') return value ? 'on' : 'off';
   if (feature.board === 'order') return value.join(',');
   if (feature.board === 'project') return value ?? 'none';
+  if (feature.board === 'archive-days') return String(value);
   return oneLine(stripHidden(String(value)).text);
 }
 
@@ -164,6 +179,7 @@ function currentSettings(ctx) {
       leaseMinutes: ctx.config.leaseMinutes,
       agentsProject: normalizeId(ctx.config.agents?.project),
       featuredProject: normalizeId(ctx.config.home?.featuredProject),
+      agentsArchiveDays: archiveDays(ctx.config),
       columns: ctx.config.columns
         .map(({ key, label, role, hidden }) => ({ key, label, role, hidden: hidden === true })),
       revision: null, shadow: { blobs: 0, bytes: 0 }, lastChange: null };
@@ -236,10 +252,10 @@ export function configCommands() {
           const data = { name: COLUMNS, value: settings.columns, revision: settings.revision };
           return { data: opts.json ? data : settings.columns.map(columnLine).join('\n') };
         }
-        if (feature.board === 'project') {
+        if (feature.board === 'project' || feature.board === 'archive-days') {
           const value = settings[feature.key];
           const data = { name: feature.cli, value, revision: settings.revision };
-          return { data: opts.json ? data : (value ?? 'none') };
+          return { data: opts.json ? data : String(value ?? 'none') };
         }
         const value = settings.features[feature.key];
         const data = { name: feature.cli, feature: feature.key, value, revision: settings.revision };

@@ -15,8 +15,8 @@ import { CONFIG_LIMITS, checkConfigDrift, previewConfig, readSettings, setConfig
   setFeature } from '../core/settings.mjs';
 import { fixedClock, tempDir } from './support/env.mjs';
 
-const FIELD_NAMES = ['agents.project', 'columns.hidden', 'columns.label', 'columns.order', 'home.featuredProject',
-  'home.hiddenProjects', 'language', 'leaseMinutes'];
+const FIELD_NAMES = ['agents.archiveAfterDays', 'agents.project', 'columns.hidden', 'columns.label',
+  'columns.order', 'home.featuredProject', 'home.hiddenProjects', 'language', 'leaseMinutes'];
 const KEYS = ['backlog', 'doing', 'review', 'done'];
 
 function fixture(t) {
@@ -367,8 +367,8 @@ test('the event names fields only: no value, no before or after, no feature', (t
   projects(f.root, 'p-000043', 'p-000044');
   const result = f.set({ language: 'tr', leaseMinutes: 777, columns: { labels: { review: 'Zebra crossing' },
     hidden: { review: true }, order: ['backlog', 'doing', 'done', 'review'] },
-  homeProjects: { listed: ['p-000042'], shown: [] }, agentsProject: 'p-000043', featuredProject: 'p-000044' },
-  { actor: 'web:owner' });
+  homeProjects: { listed: ['p-000042'], shown: [] }, agentsProject: 'p-000043', featuredProject: 'p-000044',
+  agentsArchiveDays: 200 }, { actor: 'web:owner' });
   assert.deepEqual(result.fields, FIELD_NAMES);
   const [event, ...rest] = f.events();
   assert.deepEqual(rest, []);
@@ -492,7 +492,8 @@ test('hand edits to each audited field are recorded once, by name, without value
   assert.equal(f.events().length, edits.length + 1);
   const all = f.events().at(-1);
   assert.deepEqual([all.op, all.actor, all.changed, all.after, all.fields], ['config.external', 'owner:external',
-    ['liveUpdates', 'mentions'], { liveUpdates: false, mentions: false }, FIELD_NAMES]);
+    ['liveUpdates', 'mentions'], { liveUpdates: false, mentions: false },
+    FIELD_NAMES.filter((name) => name !== 'agents.archiveAfterDays')]);
   assert.deepEqual(readSettings(f.open()).lastChange,
     { ts: all.ts, actor: 'owner:external', feature: ['liveUpdates', 'mentions'], after: all.after });
   // A column added by hand shows as an order change (the key list changed) and a label change.
@@ -965,4 +966,50 @@ test('a rebuilt state takes no last change from a fields event and stays valid a
     assert.deepEqual(fresh.warnings, []);
     assert.equal(f.events().length, count);
   }
+});
+
+test('agentsArchiveDays: range, zero removes, stored value, audit names and preview parity', (t) => {
+  const f = fixture(t);
+  f.edit({ agents: { note: 'keep', project: 'p-000001' } });
+  for (const value of [-1, 366, 1.5, '7', null, true, undefined, [], {}, Number.NaN]) {
+    f.refused({ agentsArchiveDays: value }, 'agents.archiveAfterDays', 'archive_days_range');
+  }
+  assert.equal(readSettings(f.ctx).agentsArchiveDays, 0);
+  const preview = previewConfig(loadConfig(f.root), { agentsArchiveDays: 30 });
+  assert.deepEqual(preview.fields, ['agents.archiveAfterDays']);
+  const result = f.set({ agentsArchiveDays: 30 });
+  assert.deepEqual(result, { changed: true, revision: f.rev(), fields: ['agents.archiveAfterDays'] });
+  assert.deepEqual(loadConfig(f.root), preview.config);
+  assert.deepEqual(loadConfig(f.root).agents, { note: 'keep', project: 'p-000001', archiveAfterDays: 30 });
+  assert.equal(readSettings(f.ctx).agentsArchiveDays, 30);
+  const bytes = f.bytes(), count = f.events().length;
+  assert.equal(f.set({ agentsArchiveDays: 30 }).changed, false);
+  assert.deepEqual(f.bytes(), bytes);
+  assert.equal(f.events().length, count);
+  assert.equal(f.set({ agentsArchiveDays: 365 }).changed, true);
+  const event = f.events().findLast((item) => item.op === 'config.change');
+  assert.deepEqual(event.fields, ['agents.archiveAfterDays']);
+  assert.deepEqual(Object.keys(event).sort(),
+    ['actor', 'features', 'fields', 'op', 'rev', 'seq', 'target', 'ts', 'tx', 'v']);
+  // Zero removes only that property; another zero is no change.
+  const cleared = previewConfig(loadConfig(f.root), { agentsArchiveDays: 0 });
+  assert.deepEqual(cleared.config.agents, { note: 'keep', project: 'p-000001' });
+  assert.deepEqual(f.set({ agentsArchiveDays: 0 }).fields, ['agents.archiveAfterDays']);
+  assert.deepEqual(loadConfig(f.root), cleared.config);
+  assert.equal(f.set({ agentsArchiveDays: 0 }).changed, false);
+  assert.equal(checkConfigDrift(f.open()), false);
+  // A hand edit is audited by name only, and a malformed stored value reads as off.
+  f.edit({ agents: { archiveAfterDays: 237 } });
+  assert.equal(checkConfigDrift(f.open()), true);
+  const external = f.events().findLast((item) => item.op === 'config.external');
+  assert.deepEqual(external.fields, ['agents.archiveAfterDays', 'agents.project']);
+  assert.equal(Object.hasOwn(external, 'after'), false);
+  for (const bad of [12.5, 400, -3, '9', null]) {
+    f.edit({ agents: { archiveAfterDays: bad } });
+    assert.equal(readSettings(f.open()).agentsArchiveDays, 0);
+  }
+  // A non-plain agents section counts as empty.
+  const odd = previewConfig({ ...loadConfig(f.root), agents: 'text' }, { agentsArchiveDays: 7 });
+  assert.deepEqual(odd.config.agents, { archiveAfterDays: 7 });
+  assert.deepEqual(odd.fields, ['agents.archiveAfterDays']);
 });

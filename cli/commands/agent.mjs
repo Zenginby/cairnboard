@@ -1,9 +1,13 @@
 import { platform } from 'node:os';
 import { resolve } from 'node:path';
+import { oneLine } from '../../core/text.mjs';
 import {
   checkAgents, cliInvocation, hookStatus, prepareHook, prepareInstall, packageVersion,
   renderAgentsMd, repoRoot, requireStableAgentRoot,
 } from '../../core/agent.mjs';
+import { archiveAgentCards } from '../../core/agent-archive.mjs';
+import { CairnError } from '../../core/errors.mjs';
+import { ARCHIVE_DAYS_MAX, archiveDays, readSettings } from '../../core/settings.mjs';
 import { readConfiguredFeatures } from './config.mjs';
 
 export function agentCommands(commands) {
@@ -48,6 +52,36 @@ export function agentCommands(commands) {
         requireStableAgentRoot();
         const invocation = cliInvocation(repoRoot, platform());
         return { data: renderAgentsMd({ version: packageVersion, invocation, commands }) };
+      } },
+    { name: 'agent archive',
+      summary: 'Move finished agent cards older than N days to the archive column.', args: [],
+      options: { days: { type: 'string',
+        summary: 'Archive after this many days, 0 to 365 (default: the setting; 0 is off).' } },
+      mode: 'write', needsData: true, dangerous: false,
+      prepare: (args, opts) => {
+        // A batch has no single revision to check; each card is written against the revision it was selected at.
+        if (opts['if-revision'] !== undefined) {
+          throw new CairnError('usage', '--if-revision does not apply to agent archive.');
+        }
+        if (opts.days === undefined) return { days: null };
+        const days = /^[0-9]{1,3}$/u.test(opts.days) ? Number(opts.days) : NaN;
+        if (!(days >= 0 && days <= ARCHIVE_DAYS_MAX)) {
+          throw new CairnError('usage', 'Days must be an integer from 0 to 365.');
+        }
+        return { days };
+      },
+      run: (ctx, args, opts, io, prepared) => {
+        // A preview must not audit the configuration file, so it reads the loaded configuration instead.
+        const days = prepared.days ?? (opts['dry-run'] ? archiveDays(ctx.config)
+          : readSettings(ctx, { stats: false }).agentsArchiveDays);
+        const data = archiveAgentCards(ctx, { days, dryRun: opts['dry-run'] === true });
+        if (opts.json) return { data };
+        const lines = data.moved.map(({ id, title }) => `${id ?? '-'}  ${oneLine(title)}`);
+        const count = data.moved.length;
+        const verb = opts['dry-run'] ? 'would archive' : 'archived';
+        lines.push(days === 0 ? 'nothing to archive (archive days is off)'
+          : `${verb} ${count} ${count === 1 ? 'card' : 'cards'} older than ${days} days`);
+        return { data: lines.join('\n') };
       } },
   ];
 }
