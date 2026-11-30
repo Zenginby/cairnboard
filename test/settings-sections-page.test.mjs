@@ -68,7 +68,7 @@ async function fixture(t, language = 'en') {
 }
 
 const form = (body, action) => {
-  const found = body.match(new RegExp(`<form method="post" action="${action}">([^]*?)</form>`, 'u'));
+  const found = body.match(new RegExp(`<form method="post" action="${action}"[^>]*>([^]*?)</form>`, 'u'));
   assert.ok(found, action);
   return found[1];
 };
@@ -189,4 +189,20 @@ test('The section list and the new cards are absent when settings are not ready'
   const invalid = await f.page();
   assert.match(invalid.body, /Invalid configuration/u);
   assert.doesNotMatch(invalid.body, /class="settings-nav"|id="settings-agents"|id="settings-home"|<form\b/u);
+});
+
+test('The Agents card has an archive days form with the stored value and a saved notice', { skip }, async (t) => {
+  const f = await fixture(t);
+  f.setConfig({ agents: { archiveAfterDays: 14 } });
+  const { body } = await f.page();
+  const markup = form(body, '/settings/agents/archive-days');
+  assert.ok(verifyCsrf(key, port, f.session, markup.match(/name="csrf" value="([^"]+)"/u)[1]));
+  assert.ok(markup.includes(`<input type="hidden" name="revision" value="${revision(readFileSync(f.configFile))}"`));
+  assert.match(markup, /<input type="number" name="days" value="14" min="0" max="365" step="1" required/u);
+  assert.ok(body.includes('<h3>Archive after days</h3>'));
+  assert.ok(body.includes('0 turns it off.'));
+  assert.ok(form(body, '/settings/agents/project'));
+  assert.ok((await f.page('/settings?saved=agents')).body.includes('Saved: Agents project'));
+  f.setConfig({ agents: {} });
+  assert.match(form((await f.page()).body, '/settings/agents/archive-days'), /name="days" value="0" min="0"/u);
 });

@@ -28,6 +28,7 @@ const exactly = (values, names) => Object.keys(values).length === names.length &
 const COLUMN_PATH = /^\/settings\/board\/columns\/(?<key>[a-z][a-z0-9-]{0,63})\/(?<action>label|hidden|up|down)$/u;
 const COLUMN_KEY = /^[a-z][a-z0-9-]{0,63}$/u;
 const MINUTES = /^[1-9][0-9]{0,3}$/u;
+const DAYS = /^[0-9]{1,3}$/u;
 // A submitted label longer than this is refused as a malformed request; the core's own limit is far lower.
 const LABEL_FIELD_MAX = 200;
 const BOARD_SAVED = '/settings?saved=board#settings-board';
@@ -81,6 +82,17 @@ const PROJECT_REASONS = Object.freeze({
 function projectFailure(error) {
   const reason = error.code === 'validation' ? error.details?.reason : undefined;
   if (typeof reason === 'string' && Object.hasOwn(PROJECT_REASONS, reason)) return PROJECT_REASONS[reason];
+  return failure(error);
+}
+
+// The core's reason code for a refused archive day count; neither the submitted value nor the core's message
+// reaches the page.
+const ARCHIVE_REASONS = Object.freeze({ archive_days_range: refused('settings.agents.archiveDaysRange') });
+
+/** An archive day count's refusal: the known reason code first, then the settings wording above. */
+function archiveFailure(error) {
+  const reason = error.code === 'validation' ? error.details?.reason : undefined;
+  if (typeof reason === 'string' && Object.hasOwn(ARCHIVE_REASONS, reason)) return ARCHIVE_REASONS[reason];
   return failure(error);
 }
 
@@ -217,6 +229,14 @@ export function createSettings({ key, port, open, openWrite, now = Date.now, lim
           actor: 'web:owner' });
         return BOARD_SAVED;
       } },
+    { path: '/settings/agents/archive-days', form: 'settings', back: BACK, failure: archiveFailure,
+      run({ values }) {
+        if (!exactly(values, ['days', 'revision']) || !REVISION.test(values.revision)) return BAD;
+        if (!DAYS.test(values.days)) return ARCHIVE_REASONS.archive_days_range;
+        setConfig(openWrite(), { changes: { agentsArchiveDays: Number(values.days) },
+          expectedRevision: values.revision, actor: 'web:owner' });
+        return AGENTS_SAVED;
+      } },
     // The Agents and Home project cards: one value each, an empty `project` clears it.
     ...[['/settings/agents/project', 'agentsProject', AGENTS_SAVED],
       ['/settings/home/featured', 'featuredProject', HOME_SAVED]].map(([path, field, saved]) => ({
@@ -265,7 +285,8 @@ export function createSettings({ key, port, open, openWrite, now = Date.now, lim
       return { state: 'error', csrf };
     }
     // `columns`: `{ key, label, role, hidden, editable, canToggle, canUp, canDown }` per column, in board order; a
-    // form is drawn only for an action whose flag is true. `leaseMinutes` comes with the rest of `settings`.
+    // form is drawn only for an action whose flag is true. `leaseMinutes` and `agentsArchiveDays` come with the
+    // rest of `settings`.
     // `projects`: `{ id, title }` of the active projects one can choose, plus a stored one that
     // is not active. `agentsProject` and `featuredProject`:
     // `{ id, missing }`, the stored id (or null) and whether no such project exists. `featuredOptions`: `projects`

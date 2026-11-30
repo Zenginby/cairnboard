@@ -16,6 +16,7 @@
   transparency; the measured height still leaves room for in-page links and side panels.
 - `cairn agent archive` moves finished agent cards older than N days to the archive column. The
   `agents-archive-days` setting (`cairn config set agents-archive-days <0-365>`) sets the default; 0 turns it off.
+  The Agents card on `/settings` has a field for it.
 
 ### Changed
 

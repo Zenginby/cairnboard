@@ -149,6 +149,21 @@ const lastState = lastAfter.every(Boolean) ? t('settings.on') : t('settings.off'
             </div>
           </form>
         </li>
+        <li class="settings-item settings-days">
+          <div class="settings-text">
+            <h3>{t('settings.agents.archiveDays')}</h3>
+            <p class="panel-subtitle" id="settings-archive-days-hint">{t('settings.agents.archiveDaysHint')}</p>
+          </div>
+          <form method="post" action="/settings/agents/archive-days" class="settings-control">
+            <input type="hidden" name="csrf" value={view.csrf} />
+            <input type="hidden" name="revision" value={view.revision} />
+            <div class="card-field">
+              <input type="number" name="days" value={view.agentsArchiveDays} min="0" max="365" step="1" required
+                aria-label={t('settings.agents.archiveDays')} aria-describedby="settings-archive-days-hint" />
+            </div>
+            <button type="submit" class="action-link">{t('settings.agents.archiveDaysSave')}</button>
+          </form>
+        </li>
       </ul>
     </section>
     <section id="settings-home" class="panel settings-home" aria-labelledby="settings-home-title">

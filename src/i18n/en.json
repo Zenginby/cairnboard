@@ -198,6 +198,11 @@
   "settings.agents.missing": "The chosen project no longer exists. Pick another or clear it.",
   "settings.agents.save": "Save agents project",
   "settings.agents.saved": "Agents project saved.",
+  "settings.agents.archiveDays": "Archive after days",
+  "settings.agents.archiveDaysHint":
+    "Days a finished card waits before archiving. 0 turns it off. Runs with cairn agent archive.",
+  "settings.agents.archiveDaysSave": "Save days",
+  "settings.agents.archiveDaysRange": "The archive days must be a whole number from 0 to 365.",
   "settings.home": "Home project",
   "settings.home.about": "Home features this project.",
   "settings.home.auto": "Automatic: the active project with the most open cards",
