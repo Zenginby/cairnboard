@@ -23,17 +23,27 @@ const digestPattern = /^[0-9a-f]{16}$/u;
 const plain = (value) => value !== null && typeof value === 'object'
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 // The audited field names, sorted: events, the pending record and the stored digests all use exactly these.
-const FIELD_NAMES = Object.freeze(['columns.hidden', 'columns.label', 'columns.order', 'home.hiddenProjects',
-  'language', 'leaseMinutes']);
+const FIELD_NAMES = Object.freeze(['agents.project', 'columns.hidden', 'columns.label', 'columns.order',
+  'home.featuredProject', 'home.hiddenProjects', 'language', 'leaseMinutes']);
 const ROLES = ['todo', 'doing', 'done'];
+
+// The raw stored value of a project setting (`agents.project`, `home.featuredProject`), null when absent or when the
+// section is not a plain object.
+const storedProject = (config, section, property) => plain(config[section]) ? config[section][property] ?? null : null;
+// The digest view of a project setting: a present property keeps its raw value (even null or a malformed one), an
+// absent one is null, so clearing any present value is a reported change.
+const projectView = (config, section, property) => plain(config[section]) && Object.hasOwn(config[section], property)
+  ? ['set', config[section][property]] : null;
 
 /** A 16-digit digest per audited field name; values never leave this module, only the names of changed fields do. */
 function digests(config) {
   const { columns, home } = config;
   const views = {
+    'agents.project': projectView(config, 'agents', 'project'),
     'columns.hidden': columns.filter((column) => column.hidden === true).map((column) => column.key).sort(),
     'columns.label': columns.map((column) => [column.key, column.label]).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0),
     'columns.order': columns.map((column) => column.key),
+    'home.featuredProject': projectView(config, 'home', 'featuredProject'),
     'home.hiddenProjects': home && typeof home === 'object' && !Array.isArray(home) ? home.hiddenProjects ?? [] : [],
     language: config.language,
     leaseMinutes: config.leaseMinutes,
@@ -259,6 +269,8 @@ export function readSettings(ctx, { stats = true } = {}) {
     const last = state.lastChange;
     return { features: features(disk.config), language: disk.config.language,
       leaseMinutes: disk.config.leaseMinutes,
+      agentsProject: normalizeId(storedProject(disk.config, 'agents', 'project')),
+      featuredProject: normalizeId(storedProject(disk.config, 'home', 'featuredProject')),
       columns: disk.config.columns
         .map(({ key, label, role, hidden }) => ({ key, label, role, hidden: hidden === true })),
       revision: disk.rev,
@@ -443,6 +455,39 @@ function applyHomeProjects(ctx, config, { offered, ticked }) {
   return { ...config, home: { ...home, hiddenProjects: hidden } };
 }
 
+// A project setting stored under `section.property`: `null` removes it, an id is checked against the project list
+// (when there is a context) and stored in its normalized form. Everything else in the section stays as it is.
+function projectField(field, section, property) {
+  return Object.freeze({
+    parse(input) {
+      if (input === null) return null;
+      const id = normalizeId(input);
+      if (id === null) throw refuse(field, 'project_invalid');
+      return id;
+    },
+    apply(ctx, config, id) {
+      const current = plain(config[section]) ? config[section] : {};
+      if (id === null) {
+        if (!Object.hasOwn(current, property)) return config;
+        const { [property]: removed, ...rest } = current;
+        return { ...config, [section]: rest };
+      }
+      let stored = id;
+      if (ctx) {
+        // Only an exact id match counts: resolveEntity also matches titles and aliases, and a raw id that does not
+        // normalize back to itself would later read as null.
+        try { stored = normalizeId(resolveEntity(ctx, 'project', id).id); } catch (error) {
+          if (error?.code !== 'not_found') throw error;
+          stored = null;
+        }
+        if (stored !== id) throw refuse(field, 'project_unknown');
+      }
+      if (current[property] === stored) return config;
+      return { ...config, [section]: { ...current, [property]: stored } };
+    },
+  });
+}
+
 // The only fields `setConfig` writes. `parse` is pure and runs outside the lock; `apply` runs under it and returns a
 // new configuration without touching its input.
 const FIELDS = Object.freeze({
@@ -466,6 +511,8 @@ const FIELDS = Object.freeze({
   }),
   columns: Object.freeze({ parse: parseColumns, apply: (ctx, config, value) => applyColumns(config, value) }),
   homeProjects: Object.freeze({ parse: parseHomeProjects, apply: applyHomeProjects }),
+  agentsProject: projectField('agents.project', 'agents', 'project'),
+  featuredProject: projectField('home.featuredProject', 'home', 'featuredProject'),
 });
 
 function parseChanges(changes) {
@@ -487,6 +534,14 @@ function applyChanges(ctx, config, parsed) {
   if (visibility && ROLES.some((role) => next.columns.find((column) => column.role === role)?.hidden === true)) {
     throw refuse(visibility, 'role_first_hidden');
   }
+  // The agents project and the featured project must differ. Only a write that changes one of them is judged, so a
+  // hand-written file that has them equal blocks nothing else.
+  if (fields.includes('agents.project') || fields.includes('home.featuredProject')) {
+    const agents = normalizeId(storedProject(next, 'agents', 'project'));
+    if (agents !== null && agents === normalizeId(storedProject(next, 'home', 'featuredProject'))) {
+      throw refuse('home.featuredProject', 'featured_is_agents');
+    }
+  }
   return { config: next, fields };
 }
 
@@ -501,7 +556,8 @@ export function previewConfig(config, changes) {
 }
 
 /**
- * The one guarded writer for `language`, `leaseMinutes`, `columns` (labels, hidden flags, order) and `homeProjects`.
+ * The one guarded writer for `language`, `leaseMinutes`, `columns` (labels, hidden flags, order), `homeProjects`,
+ * `agentsProject` and `featuredProject` (a project id or null).
  * The event names the changed fields and never carries a value. An intent record is stored before the file is
  * replaced, so a write whose event could not be appended is completed by the next locked read or write.
  * @param {*} ctx @param {{ changes: *, expectedRevision: string, actor?: string }} options
