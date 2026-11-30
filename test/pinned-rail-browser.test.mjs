@@ -166,6 +166,10 @@ test('pinned rail layout, breakpoints, pre-paint persistence, Escape, unpin/undo
     // Below 90rem (1280px and 375px), rail and edge tab are removed from layout and marked inert.
     for (const width of [1280, 375]) {
       await page.setViewportSize({ width, height: 800 });
+      // pinned-rail.js syncs inert from the media query's change event, which the browser delivers after the resize
+      // resolves; under load the check could run a frame early.
+      await page.waitForFunction(() => document.querySelector('[data-pinned-panel]').inert
+        && document.querySelector('[data-pinned-tab]').inert);
       assert.equal(await rail.evaluate((el) => getComputedStyle(el).display === 'none' && el.inert), true);
       assert.equal(await tab.evaluate((el) => getComputedStyle(el).display === 'none' && el.inert), true);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
@@ -174,6 +178,7 @@ test('pinned rail layout, breakpoints, pre-paint persistence, Escape, unpin/undo
 
     // Hide persists across reload with pre-paint application and zero layout jump.
     await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForFunction(() => !document.querySelector('[data-pinned-panel]').inert);
     await page.locator('[data-pinned-close]').click();
     assert.equal(await page.evaluate(() => localStorage.getItem('cairn-pinned-rail')), 'closed');
     assert.equal(await rail.evaluate((el) => el.inert), true);

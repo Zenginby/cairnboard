@@ -37,6 +37,7 @@
     "design:lint": "node scripts/design-lint.mjs",
     "design:check": "node scripts/design-check.mjs",
     "check:style": "node scripts/check-style.mjs",
+    "check:architecture": "node scripts/check-architecture.mjs",
     "check:types": "tsc -p tsconfig.json",
     "check:app": "node scripts/check-app.mjs",
     "screenshots": "node scripts/screenshots.mjs",

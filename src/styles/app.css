@@ -631,7 +631,24 @@ a, button { -webkit-tap-highlight-color: transparent; }
 @media (max-width: 40rem) {
   .card-status-field { grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); }
 }
-.card-check { padding: var(--space-xs); color: var(--color-link); background: var(--color-surface-inset); }
+/* Acceptance items are submit buttons styled as checkboxes; one without text sits below the body with its label. */
+.card-check {
+  display: inline-grid; grid-auto-flow: column; place-items: center; gap: var(--space-sm); flex: none;
+  padding: var(--space-xs) var(--space-sm); border: var(--space-hairline) solid var(--color-text-3);
+  border-radius: var(--radius-xs); color: var(--color-link); background: var(--color-surface-inset);
+  font: inherit; cursor: pointer;
+}
+.card-check:focus-visible { outline: var(--space-2xs) solid var(--color-focus); outline-offset: var(--space-2xs); }
+@media (hover: hover) and (pointer: fine) { .card-check:hover { border-color: var(--color-focus); } }
+/* Inside the rendered body the button is the item's box (positioned by the task-list rules below). */
+.document-body .card-check { padding: 0; }
+.document-body .card-check > span { display: none; }
+.document-body .card-check[aria-checked="true"] {
+  border-color: var(--color-primary); color: var(--color-on-accent); background: var(--color-primary);
+}
+.document-body .card-check[aria-checked="true"]::after {
+  content: "\2713"; font-size: var(--font-caption-size); line-height: 1;
+}
 .board-cards { display: grid; gap: var(--space-sm); list-style: none; margin: 0; padding: 0 var(--space-sm) var(--space-sm); }
 .board-card { display: block; scroll-margin-inline: var(--space-sm); padding: var(--space-md); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-box); text-decoration: none; }
 .board-card h3 { font-size: var(--font-small-size); font-weight: var(--font-title-weight); line-height: var(--font-small-line-height); }
@@ -729,6 +746,16 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .document-body :is(h2, h3) + * { margin-top: var(--space-sm); }
 .document-body :is(ul, ol) { padding-inline-start: var(--space-lg); }
 .document-body li + li { margin-top: var(--space-xs); }
+.document-body .contains-task-list { list-style: none; padding-inline-start: 0; }
+/* The box sits in the item's start padding, so inline text, links and nested lists flow as in any list item;
+   in a loose list the box is the first child of the item's first paragraph. */
+.document-body .task-list-item { position: relative; padding-inline-start: calc(var(--space-18) + var(--space-sm)); }
+.document-body .task-list-item > :is(input[type="checkbox"], .card-check),
+.document-body .task-list-item > p:first-child > :is(input[type="checkbox"], .card-check) {
+  position: absolute; inset-inline-start: 0; inset-block-start: calc((1lh - var(--space-18)) / 2);
+  inline-size: var(--space-18); block-size: var(--space-18); margin: 0; line-height: inherit;
+  accent-color: var(--color-primary);
+}
 .document-body a {
   color: var(--color-link); text-decoration: underline;
   text-decoration-thickness: var(--space-hairline); text-underline-offset: var(--space-2xs);
