@@ -4,6 +4,8 @@ import SettingsPanel from '../components/SettingsPanel.astro';
 import GlassChoice from '../components/GlassChoice.astro';
 import { t } from '../i18n/index.mjs';
 
+const sections = ['language', 'board', 'agents', 'home', 'features', 'shadow', 'danger'];
+const headings = { shadow: 'settings.shadowTitle', danger: 'settings.dangerTitle' };
 const view = (await Astro.locals.settings?.view(Astro.request.headers.get('cookie'))) ?? { state: 'error' };
 Astro.response.status = { ready: 200, invalid: 200, notReady: 409, busy: 503, error: 500 }[view.state] ?? 500;
 // A same-origin form post must carry the real Origin header; the site-wide no-referrer policy would make it "null".
@@ -16,6 +18,14 @@ Astro.response.headers.set('Referrer-Policy', 'same-origin');
       <h1>{t('settings.title')}</h1>
       <p class="panel-subtitle">{t('settings.summary')}</p>
     </header>
+    {view.state === 'ready' && <nav class="settings-nav" aria-label={t('settings.nav')}>
+      <ol>
+        <li><a class="action-link" href="#settings-look" data-glass-choice-link hidden>{t('settings.look')}</a></li>
+        {sections.map((name) => <li>
+          <a class="action-link" href={`#settings-${name}`}>{t(headings[name] ?? `settings.${name}`)}</a>
+        </li>)}
+      </ol>
+    </nav>}
     <GlassChoice />
     <SettingsPanel view={view} requested={Astro.url.searchParams.get('saved')} />
   </div>

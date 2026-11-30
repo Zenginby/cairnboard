@@ -77,8 +77,10 @@ test('Board renders the default columns with one native POST form per allowed ac
   const { status, body } = await f.page();
   assert.equal(status, 200);
   assert.equal([...body.matchAll(/id="settings-board"/gu)].length, 1);
-  assert.ok(body.indexOf('id="settings-features"') < body.indexOf('id="settings-board"'));
-  assert.ok(body.indexOf('id="settings-board"') < body.indexOf('id="settings-shadow"'));
+  assert.ok(body.indexOf('id="settings-language"') < body.indexOf('id="settings-board"'));
+  assert.ok(body.indexOf('id="settings-board"') < body.indexOf('id="settings-agents"'));
+  assert.ok(body.indexOf('id="settings-home"') < body.indexOf('id="settings-features"'));
+  assert.ok(body.indexOf('id="settings-features"') < body.indexOf('id="settings-shadow"'));
   const board = boardMarkup(body);
   const forms = [...board.matchAll(/<form method="post" action="([^"]+)"[^>]*>([^]*?)<\/form>/gu)];
   const expected = [
@@ -195,10 +197,10 @@ test('Board forms are absent while settings are busy or invalid', { skip }, asyn
     instance: 'another-run', ts: '2026-11-08T12:00:00Z' }));
   const busy = await f.page();
   assert.equal(busy.status, 503);
-  assert.doesNotMatch(busy.body, /id="settings-board"|<form\b/u);
+  assert.doesNotMatch(busy.body, /id="settings-board"|class="settings-nav"|<form\b/u);
   writeFileSync(f.configFile, '{}');
   const invalid = await f.page();
   assert.equal(invalid.status, 200);
   assert.match(invalid.body, /Invalid configuration/u);
-  assert.doesNotMatch(invalid.body, /id="settings-board"|<form\b/u);
+  assert.doesNotMatch(invalid.body, /id="settings-board"|class="settings-nav"|<form\b/u);
 });

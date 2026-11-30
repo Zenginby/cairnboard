@@ -18,6 +18,8 @@ function apply() {
   }
 }
 
+// The Settings page's section list links to the card only while the card is shown.
+for (const link of document.querySelectorAll('[data-glass-choice-link]')) link.hidden = false;
 for (const box of document.querySelectorAll('[data-glass-choice]')) {
   box.hidden = false;
   for (const input of box.querySelectorAll('input[data-glass-value]')) {

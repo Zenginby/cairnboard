@@ -5,6 +5,12 @@
 ### Added
 
 - Rename, hide, show, and reorder columns and change the claim lease from Board in Settings.
+- Choose the agents project and the featured Home project in Settings (and with
+  `cairn config set agents-project|featured-project`).
+- Choose Light, Dark, or Follow system for the appearance in Settings; Follow system returns the top-bar toggle to the
+  system preference.
+- Jump between the cards on the Settings page from a section list: a sticky column on wide screens and a scrolling row
+  above the cards on narrow ones.
 - Keep the top bar in place while scrolling as floating controls over a transparent bar with a soft top-edge fade.
   Controls use frosted glass when the Cam glass setting is on, opaque pills when off, and a solid bar under reduced
   transparency; the measured height still leaves room for in-page links and side panels.

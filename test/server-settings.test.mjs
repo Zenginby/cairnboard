@@ -283,17 +283,23 @@ test('the built Settings page shows the forms, reflects the state and drops the 
   assert.doesNotMatch(page.body, /<div class="app-tabs">[^]*?href="\/settings"[^]*?<\/nav>/u);
   assert.equal([...page.body.matchAll(/<form method="post" action="\/settings\/feature"/gu)].length, 4);
   assert.match(page.body, /<div class="settings" data-settings-panel>/u);
-  assert.doesNotMatch(page.body, /settings-nav/u, 'the single-column layout has no side navigation');
-  for (const id of ['settings-look', 'settings-language', 'settings-features', 'settings-shadow',
-    'settings-danger']) {
+  const sections = ['settings-look', 'settings-language', 'settings-board', 'settings-agents', 'settings-home',
+    'settings-features', 'settings-shadow', 'settings-danger'];
+  for (const id of sections) {
     assert.equal([...page.body.matchAll(new RegExp(`id="${id}"`, 'gu'))].length, 1, 'unique section id');
   }
+  // The section list exists once, beside the page's cards, and every link lands on a section.
+  assert.equal([...page.body.matchAll(/<nav class="settings-nav"/gu)].length, 1);
+  const nav = page.body.match(/<nav class="settings-nav"[^]*?<\/nav>/u)[0];
+  assert.deepEqual([...nav.matchAll(/href="#([^"]+)"/gu)].map((match) => match[1]), sections);
+  assert.match(nav, /href="#settings-look" data-glass-choice-link hidden/u, 'the Look link waits for its card');
+  assert.ok(page.body.indexOf('<nav class="settings-nav"') < page.body.indexOf('data-settings-panel'));
   assert.match(page.body, /<section[^>]*id="settings-look"[^>]*data-glass-choice hidden/u);
   // The dialog imports only this subtree; page layout and the dialog's own glass choice stay outside it.
   const panel = page.body.match(
     /<div class="settings" data-settings-panel>[^]*?<p class="settings-last">[^]*?<\/p>\s*<\/div>/u);
   assert.ok(panel);
-  assert.doesNotMatch(panel[0], /settings-page|settings-nav|data-glass-choice/u);
+  assert.doesNotMatch(panel[0], /settings-page|settings-nav|data-glass-choice|data-mode-value/u);
   const forms = [...panel[0].matchAll(/<form method="post" action="([^"]+)">([^]*?)<\/form>/gu)];
   // Forms are found by their action, not by count or position, so a later section may add its own.
   const byAction = (action) => forms.filter((form) => form[1] === action);

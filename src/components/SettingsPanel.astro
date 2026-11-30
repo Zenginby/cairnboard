@@ -4,9 +4,15 @@ import { t } from '../i18n/index.mjs';
 const { view, requested } = Astro.props;
 const names = ['changeTrail', 'changeContent', 'liveUpdates', 'mentions'];
 const languages = ['en', 'tr'];
-const saved = [...names, 'shadow', 'language', 'board'].includes(requested) ? requested : null;
+const saved = [...names, 'shadow', 'language', 'board', 'agents', 'home'].includes(requested) ? requested : null;
 const label = (name) => t(`settings.${name}`);
 const board = (name) => t(`settings.board.${name}`);
+// A stored featured project that is not offered (a hand edit can make it the agents project) stays selected, so
+// saving the card never clears it silently.
+const featuredStored = view.featuredProject?.id && !view.featuredProject.missing
+  && !view.featuredOptions.some((project) => project.id === view.featuredProject.id)
+  ? view.projects.filter((project) => project.id === view.featuredProject.id) : [];
+const featuredList = [...featuredStored, ...(view.featuredOptions ?? [])];
 const kib = (bytes) => `${(bytes / 1024).toFixed(1)} KiB`;
 const ready = view.state === 'ready';
 const firstByRole = new Map();
@@ -48,37 +54,6 @@ const lastState = lastAfter.every(Boolean) ? t('settings.on') : t('settings.off'
             </div>
           </form>
         </li>
-      </ul>
-    </section>
-    <section id="settings-features" class="panel settings-features" aria-labelledby="settings-features-title">
-      <h2 id="settings-features-title">{t('settings.features')}</h2>
-      <p class="panel-subtitle">{t('settings.features.about')}</p>
-      <ul class="settings-list">
-        {names.map((name) => {
-          const on = view.features[name];
-          const passive = name === 'changeContent' && !view.features.changeTrail;
-          const action = on ? t('settings.turnOff') : t('settings.turnOn');
-          return <li class="settings-row">
-            <form method="post" action="/settings/feature">
-              <input type="hidden" name="csrf" value={view.csrf} />
-              <input type="hidden" name="name" value={name} />
-              <input type="hidden" name="value" value={on ? 'off' : 'on'} />
-              <input type="hidden" name="revision" value={view.revision} />
-              <div class="settings-text">
-                <h3>{label(name)}</h3>
-                <p class="panel-subtitle">{t(`settings.${name}.about`)}</p>
-                {passive && <p class="settings-hint">{t('settings.needsTrail')}</p>}
-              </div>
-              <div class="settings-control">
-                <p class="settings-state" data-state={on ? 'on' : 'off'}>{on ? t('settings.on') : t('settings.off')}</p>
-                <button type="submit" class="settings-switch" role="switch" aria-checked={String(on)}
-                  disabled={passive} aria-label={`${label(name)}: ${action}`}>
-                  <span class="settings-switch-track" aria-hidden="true"><span /></span>
-                </button>
-              </div>
-            </form>
-          </li>;
-        })}
       </ul>
     </section>
     <section id="settings-board" class="panel settings-board" aria-labelledby="settings-board-title">
@@ -145,6 +120,96 @@ const lastState = lastAfter.every(Boolean) ? t('settings.on') : t('settings.off'
             <button type="submit" class="action-link">{board('lease.save')}</button>
           </form>
         </li>
+      </ul>
+    </section>
+    <section id="settings-agents" class="panel settings-agents" aria-labelledby="settings-agents-title">
+      <h2 id="settings-agents-title">{t('settings.agents')}</h2>
+      <ul class="settings-list">
+        <li class="settings-item">
+          <form method="post" action="/settings/agents/project">
+            <input type="hidden" name="csrf" value={view.csrf} />
+            <input type="hidden" name="revision" value={view.revision} />
+            <div class="settings-text">
+              <p class="panel-subtitle">{t('settings.agents.about')}</p>
+            </div>
+            <div class="settings-control">
+              <div class="card-field">
+                <select name="project" aria-labelledby="settings-agents-title">
+                  <option value="" selected={!view.agentsProject.id}>{t('settings.agents.none')}</option>
+                  {view.agentsProject.missing && <option value={view.agentsProject.id} selected>
+                    {t('settings.agents.missing')}
+                  </option>}
+                  {view.projects.map((project) => <option value={project.id}
+                    selected={project.id === view.agentsProject.id}>
+                    {project.title}
+                  </option>)}
+                </select>
+              </div>
+              <button type="submit" class="action-link">{t('settings.agents.save')}</button>
+            </div>
+          </form>
+        </li>
+      </ul>
+    </section>
+    <section id="settings-home" class="panel settings-home" aria-labelledby="settings-home-title">
+      <h2 id="settings-home-title">{t('settings.home')}</h2>
+      <ul class="settings-list">
+        <li class="settings-item">
+          <form method="post" action="/settings/home/featured">
+            <input type="hidden" name="csrf" value={view.csrf} />
+            <input type="hidden" name="revision" value={view.revision} />
+            <div class="settings-text">
+              <p class="panel-subtitle">{t('settings.home.about')}</p>
+            </div>
+            <div class="settings-control">
+              <div class="card-field">
+                <select name="project" aria-labelledby="settings-home-title">
+                  <option value="" selected={!view.featuredProject.id}>{t('settings.home.auto')}</option>
+                  {view.featuredProject.missing && <option value={view.featuredProject.id} selected>
+                    {t('settings.home.missing')}
+                  </option>}
+                  {featuredList.map((project) => <option value={project.id}
+                    selected={project.id === view.featuredProject.id}>
+                    {project.title}
+                  </option>)}
+                </select>
+              </div>
+              <button type="submit" class="action-link">{t('settings.home.save')}</button>
+            </div>
+          </form>
+          <p class="panel-subtitle"><a href="/">{t('settings.home.hiddenLink')}</a></p>
+        </li>
+      </ul>
+    </section>
+    <section id="settings-features" class="panel settings-features" aria-labelledby="settings-features-title">
+      <h2 id="settings-features-title">{t('settings.features')}</h2>
+      <p class="panel-subtitle">{t('settings.features.about')}</p>
+      <ul class="settings-list">
+        {names.map((name) => {
+          const on = view.features[name];
+          const passive = name === 'changeContent' && !view.features.changeTrail;
+          const action = on ? t('settings.turnOff') : t('settings.turnOn');
+          return <li class="settings-row">
+            <form method="post" action="/settings/feature">
+              <input type="hidden" name="csrf" value={view.csrf} />
+              <input type="hidden" name="name" value={name} />
+              <input type="hidden" name="value" value={on ? 'off' : 'on'} />
+              <input type="hidden" name="revision" value={view.revision} />
+              <div class="settings-text">
+                <h3>{label(name)}</h3>
+                <p class="panel-subtitle">{t(`settings.${name}.about`)}</p>
+                {passive && <p class="settings-hint">{t('settings.needsTrail')}</p>}
+              </div>
+              <div class="settings-control">
+                <p class="settings-state" data-state={on ? 'on' : 'off'}>{on ? t('settings.on') : t('settings.off')}</p>
+                <button type="submit" class="settings-switch" role="switch" aria-checked={String(on)}
+                  disabled={passive} aria-label={`${label(name)}: ${action}`}>
+                  <span class="settings-switch-track" aria-hidden="true"><span /></span>
+                </button>
+              </div>
+            </form>
+          </li>;
+        })}
       </ul>
     </section>
     <section id="settings-shadow" class="panel settings-shadow" aria-labelledby="settings-shadow-title">
