@@ -4,20 +4,19 @@ What we plan to work on, in rough order. This is a direction, not a promise: pla
 Items under **Now** and **Next** link to an issue; add a 👍 there to show interest, or open a [feature request] for
 something that is missing. Shipped work is listed in the [CHANGELOG](CHANGELOG.md).
 
-Last reviewed: 0.4.1.
+Last reviewed: 0.5.0.
 
 ## Now
 
-- **Configurable settings** ([#41]). Rename, hide and reorder board columns, set the claim lease, the agent board
-  project and wiki check options from the Settings page instead of editing `config.json`.
+- **Configurable settings** ([#41]). Board columns, the claim lease, the agents and featured Home projects and the
+  agent archive days are set from the Settings page since 0.5.0; wiki check options come next.
 - **Pomodoro timer** ([#33]), optional and off by default. Focus and break timer linked to a card, with an optional
-  comment on the card when a focus session ends. Contributed by the community.
-- **Sticky header** ([#42]). The top bar stays in place and turns translucent while scrolling.
+  comment on the card when a focus session ends.
 
 ## Next
 
-- **Agent board** ([#43]). Show time spent and the last comment on agent cards; finished jobs move to the top and are
-  archived after a chosen number of days.
+- **Agent board** ([#43]). Show time spent and the last comment on agent cards, and move finished jobs to the top.
+  Archiving finished agent cards after a chosen number of days shipped in 0.5.0.
 - **Notifications** ([#44]). A floating notification button for finished or failed agent jobs and cards waiting on
   you, with optional browser notifications.
 - **"While you were away" summary** ([#45]) on the home page, and an inbox of cards that wait on your answer.
@@ -38,7 +37,6 @@ Last reviewed: 0.4.1.
 [feature request]: https://github.com/Zenginby/cairnboard/issues/new?template=feature_request.yml
 [#33]: https://github.com/Zenginby/cairnboard/issues/33
 [#41]: https://github.com/Zenginby/cairnboard/issues/41
-[#42]: https://github.com/Zenginby/cairnboard/issues/42
 [#43]: https://github.com/Zenginby/cairnboard/issues/43
 [#44]: https://github.com/Zenginby/cairnboard/issues/44
 [#45]: https://github.com/Zenginby/cairnboard/issues/45
