@@ -18,6 +18,11 @@ default to on when omitted from `.cairn/config.json`:
   `feature_disabled`, `help` labels it `(disabled)` and `agent install` omits it from the agent skill. Previous links
   stay intact.
 
+On `/settings` the cards follow a fixed order: Appearance, Language, Board, Agents project, Home project, Features,
+Change trail store and Dangerous actions. A section list links to each card: a sticky column beside the cards on wide
+screens, a row above them that scrolls on its own on narrow screens. The Settings dialog in the top bar shows the
+same cards without the list.
+
 ## Language
 
 `language` (`en` or `tr`) is the interface language of the data folder; the interface falls back to English. It is
@@ -53,6 +58,43 @@ The same settings are available from the terminal:
 - `cairn config set columns-order <key1>,<key2>,...` sets the order. Include every column key exactly once.
 - `cairn config get lease-minutes` reads the lease, and `cairn config set lease-minutes <minutes>` changes it.
 
+## Agents project
+
+`agents.project` names the project whose cards and notes belong to coding agents. Choosing one moves its cards and
+notes off your own boards onto the Agents board; choosing none shows setup steps there instead. Neither choice changes
+any card file.
+
+- **Web**: pick a project, or "No project chosen", under Agents project on `/settings` and save. A stored id that no
+  longer matches a project is shown as a selected "no longer exists" option until you pick another or clear it.
+- **CLI**: `cairn config get agents-project` prints the id or `none`; `cairn config set agents-project <id>|none`
+  changes it. The id must be an existing project's exact id; titles and aliases are not accepted.
+
+Finished agent cards can be moved to the archive automatically after a number of days:
+
+- `agents.archiveAfterDays` is a whole number from 0 to 365; 0 (or no value) turns it off. Set it with
+  `cairn config set agents-archive-days <days>` and read it with `cairn config get agents-archive-days`.
+- `cairn agent archive` moves done cards of the agents project that were last updated more than that many days ago
+  into the archive (hidden) column. `--days <n>` overrides the setting for one run, `--dry-run` lists the cards
+  without moving them and `--json` prints the result as data. A card that changed after the list was made stops the
+  run; cards already moved stay moved.
+
+## Home project
+
+`home.featuredProject` is the project Home features. With "Automatic" (no value) Home features the active project
+with the most open cards. The agents project cannot be featured.
+
+- **Web**: pick a project, or "Automatic", under Home project on `/settings` and save. Which projects Home lists at
+  all is chosen on Home itself.
+- **CLI**: `cairn config get featured-project` prints the id or `none`; `cairn config set featured-project <id>|none`
+  changes it, with the same exact-id rule.
+
+## Appearance
+
+Appearance holds per-browser choices that are never sent to the server: Mode (Follow system, Light or Dark), Glass
+effect and Background motion. Mode and the light/dark button in the top bar stay in step; choosing "Follow system"
+makes the page follow the operating system's light or dark preference again. The card needs JavaScript and stays
+hidden without it.
+
 ## Commands
 
 Inspect settings from any terminal, or change them and clear stored shadow content copies (leaving trail revisions
@@ -77,13 +119,14 @@ its own pseudo-terminal could respond, and `.cairn/config.json` can be edited on
 
 ## Settings events
 
-- Changes to language and Board settings from the web or CLI, and changes to Home project visibility from the web,
-  log `config.change`. Its `fields` array contains only the changed field names. Feature toggles also log
-  `config.change`, using `feature`, `before`, and `after`. The former `config.language` and `config.home` event
-  names are retired.
-- Detected hand edits to `features`, `language`, `home.hiddenProjects`, `leaseMinutes`, and column names, visibility,
-  or order log `config.external` with actor `owner:external`. Feature changes use `changed` and `after`, while
-  other tracked settings use `fields`. The column field names are `columns.label`, `columns.hidden`, and
-  `columns.order`. Adding or removing a column by hand affects the recorded column order. If the revision changed
-  and the previous field digests are unavailable, `unknown: true` marks the listed fields as possibly changed.
+- Changes to language, Board, agents project, featured Home project and archive days from the web or CLI, and changes
+  to Home project visibility from the web, log `config.change`. Its `fields` array contains only the changed field
+  names. Feature toggles also log `config.change`, using `feature`, `before`, and `after`. The former
+  `config.language` and `config.home` event names are retired.
+- Detected hand edits to `features`, `language`, `home.hiddenProjects`, `home.featuredProject`, `agents.project`,
+  `agents.archiveAfterDays`, `leaseMinutes`, and column names, visibility, or order log `config.external` with actor
+  `owner:external`. Feature changes use `changed` and `after`, while other tracked settings use `fields`. The column
+  field names are `columns.label`, `columns.hidden`, and `columns.order`. Adding or removing a column by hand affects
+  the recorded column order. If the revision changed and the previous field digests are unavailable, `unknown: true`
+  marks the listed fields as possibly changed.
 - Clearing the shadow store logs `shadow.clear`.
