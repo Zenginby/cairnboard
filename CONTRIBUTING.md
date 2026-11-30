@@ -26,6 +26,7 @@ To check an existing tarball, use `npm run test:pack -- --tarball cairnboard.tgz
 - Code, file, data-key and command names are English; user-facing text lives in `src/i18n/`.
 - Run `npm run check:types` to check JavaScript types in `core/` without emitting files.
 - Run `npm run check:style` to check changed lines against the Git base (override with `-- --base <ref>`).
+- Run `npm run check:architecture` to verify layer import boundaries and `process.env` restrictions in `core/`.
 - Tests: `npm test` (Node built-in test runner, no dependencies).
   Test workers skip filesystem and SQLite flushes by default. Durability and crash tests always use real flushes.
   Set `CAIRN_TEST_NO_FSYNC=0` in the environment to run the whole suite with real flushes, as nightly CI does.
