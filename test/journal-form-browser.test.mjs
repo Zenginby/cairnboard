@@ -99,7 +99,7 @@ test('journal day page: add form works, axe clean, console clean, saving works w
   await audit('/journal/2026-11-08');
   await page.getByLabel('Başlık').fill('Sample job');
   await page.getByLabel('Maddeler').fill('First item\nSecond item');
-  await page.getByLabel('Proje').selectOption({ label: 'Garden plan' });
+  await page.locator('#journal-project').selectOption({ label: 'Garden plan' });
   await page.getByRole('button', { name: 'İşi ekle' }).click();
   await page.waitForURL(`${origin}/journal/2026-11-08`);
   assert.equal(await page.getByRole('heading', { name: 'Sample job' }).count(), 1);

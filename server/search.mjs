@@ -97,7 +97,10 @@ function excerpt(body, terms) {
 
 // Project and document snippets show a Markdown link's text, not its address (a project's document list is mostly
 // addresses); images keep only their alt text.
-const LINKS = /!?\[((?:[^\[\]]|\[[^\]]*\])*)\]\([^)]*\)/gu;
+// Bounded, without line breaks or nested brackets, so a long run of `[` stays linear; a destination may hold one
+// level of balanced parentheses and a title.
+const LINKS = new RegExp(String.raw`!?\[((?:[^[\]\r\n]|\[[^[\]\r\n]{0,200}\]){0,300})\]`
+  + String.raw`\((?:[^()\s]|\([^()\s]{0,200}\)){0,2000}(?:\s+"[^"\r\n]{0,200}")?\)`, 'gu');
 const linkText = (body) => body.replace(LINKS, '$1');
 
 const clampLimit = (limit) => Number.isInteger(limit) && limit >= 1 ? Math.min(limit, MAX_LIMIT) : DEFAULT_LIMIT;
@@ -119,10 +122,11 @@ export function searchView(ctx, { q, type, limit }, projects) {
   const view = { query, type: type ?? null, results: {}, counts: {}, more: {} };
   for (const kind of WEB_SEARCH_TYPES) {
     if (kind === 'doc') {
-      const hits = terms.length ? searchDocuments(ctx, query) : [];
-      view.counts.doc = hits.length > COUNT_CEILING ? `${COUNT_CEILING}+` : hits.length;
-      view.more.doc = hits.length > max;
-      view.results.doc = type && type !== kind ? [] : hits.slice(0, max).map((hit) => {
+      const shown = !type || type === kind;
+      const { total, items } = terms.length ? searchDocuments(ctx, query, shown ? max : 0) : { total: 0, items: [] };
+      view.counts.doc = total > COUNT_CEILING ? `${COUNT_CEILING}+` : total;
+      view.more.doc = shown && total > max;
+      view.results.doc = items.map((hit) => {
         const project = projects.get(hit.project.id);
         return { type: kind, ref: hit.href, href: hit.href, title: hit.title,
           snippetHtml: snippetHtml(excerpt(linkText(hit.body), terms), { marked: false, terms }),

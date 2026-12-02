@@ -147,9 +147,19 @@ const labels = { project: texts.projects, card: texts.cards, note: texts.notes, 
   doc: texts.docs };
 const kinds = { project: texts.kindProject, card: texts.kindCard, note: texts.kindNote, research: texts.kindResearch,
   doc: texts.kindDoc };
-// The server gives every row its page; only a same-origin path is followed, else the type's detail page.
-const rowHref = (row) => (typeof row.href === 'string' && row.href.startsWith('/') && !row.href.startsWith('//')
-  ? row.href : PATHS[row.type] ? `/${PATHS[row.type]}/${encodeURIComponent(row.ref)}` : '/search');
+// The server gives every row its page; only a root-relative path that stays on this origin is followed, else the
+// type's detail page.
+function samePath(href) {
+  if (typeof href !== 'string' || !href.startsWith('/') || /[\\\u0000-\u001f]/u.test(href)) return null;
+  try {
+    const url = new URL(href, location.origin);
+    return url.origin === location.origin ? `${url.pathname}${url.search}${url.hash}` : null;
+  } catch {
+    return null;
+  }
+}
+const rowHref = (row) => samePath(row.href)
+  ?? (PATHS[row.type] ? `/${PATHS[row.type]}/${encodeURIComponent(row.ref)}` : '/search');
 
 // The /search page: ⌘K, `/` and the top bar link focus the page's own field; the dialog never opens there.
 if (searchPage) {

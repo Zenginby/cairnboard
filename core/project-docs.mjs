@@ -291,14 +291,19 @@ export function readDoc(projectId, root, rel) {
   try {
     const stat = fs.fstatSync(fd);
     if (stat.size > DOC_LIMITS.bytes) throw notFound();
-    // Read at most one byte past the limit, so a file that grew after the size check is refused too.
-    const buffer = Buffer.alloc(Math.min(stat.size, DOC_LIMITS.bytes) + 1);
-    let length = 0, read;
-    while (length < buffer.length && (read = fs.readSync(fd, buffer, length, buffer.length - length, null)) > 0) {
+    // Read to the end of the file, but never past one byte over the limit: a file that grew after the size check is
+    // read whole while it stays within the limit and refused once it is over.
+    const chunks = [];
+    let length = 0;
+    for (;;) {
+      const chunk = Buffer.alloc(Math.min(64 * 1024, DOC_LIMITS.bytes + 1 - length));
+      const read = fs.readSync(fd, chunk, 0, chunk.length, null);
+      if (read === 0) break;
+      chunks.push(read === chunk.length ? chunk : chunk.subarray(0, read));
       length += read;
+      if (length > DOC_LIMITS.bytes) throw notFound();
     }
-    if (length > DOC_LIMITS.bytes) throw notFound();
-    const text = buffer.toString('utf8', 0, length);
+    const text = Buffer.concat(chunks, length).toString('utf8');
     const { title, body, data } = titleOf(text, basename(rel).replace(/\.md$/iu, ''));
     return { kind: 'doc', rel, title, body, data, updated: stat.mtime.toISOString() };
   } finally {

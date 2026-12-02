@@ -27,19 +27,23 @@ try {
   // Match the API: unexpected failures reach the server log, the page shows only a generic message.
   if (state === 'server') console.error(error);
 }
-const data = result?.data;
+// A type the answer leaves out counts as empty, so the page never depends on the server's full list of types.
+const data = result?.data ? { ...result.data, results: result.data.results ?? {}, counts: result.data.counts ?? {},
+  more: result.data.more ?? {} } : undefined;
+const countIn = (kind) => data?.counts[kind] ?? 0;
 const query = data?.query ?? q.trim();
 const types = ['project', 'card', 'note', 'research', 'doc'];
 const labels = { '': 'search.all', project: 'search.projects', card: 'search.cards', note: 'search.notes',
   research: 'research.title', doc: 'search.docs' };
 // Counts may read "1000+" at the ceiling; a sum with a capped part stays capped.
-const total = data ? (types.some((kind) => typeof data.counts[kind] === 'string')
-  ? `${types.reduce((sum, kind) => sum + Number.parseInt(String(data.counts[kind]), 10), 0)}+`
-  : types.reduce((sum, kind) => sum + data.counts[kind], 0)) : 0;
-const countOf = (kind) => (kind ? data.counts[kind] : total);
+const total = data ? (types.some((kind) => typeof countIn(kind) === 'string')
+  ? `${types.reduce((sum, kind) => sum + Number.parseInt(String(countIn(kind)), 10), 0)}+`
+  : types.reduce((sum, kind) => sum + countIn(kind), 0)) : 0;
+const countOf = (kind) => (kind ? countIn(kind) : total);
 const filterHref = (kind) => `/search?${new URLSearchParams(kind ? { q: query, type: kind } : { q: query })}`;
 const groups = data ? types.filter((kind) => !type || kind === type)
-  .map((kind) => ({ type: kind, rows: data.results[kind], more: data.more[kind], count: data.counts[kind] })) : [];
+  .map((kind) => ({ type: kind, rows: data.results[kind] ?? [], more: data.more[kind] ?? false, count: countIn(kind) }))
+  : [];
 const shown = groups.reduce((sum, group) => sum + group.rows.length, 0);
 const shownCount = type ? countOf(type) : total;
 const title = query ? t('search.titleWithQuery', { q: query }) : t('search.title');

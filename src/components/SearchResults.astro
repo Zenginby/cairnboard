@@ -7,9 +7,21 @@ const language = uiLanguage();
 const { groups, query, headings = true } = Astro.props;
 const groupLabel = { project: 'search.projects', card: 'search.cards', note: 'search.notes',
   research: 'research.title', doc: 'search.docs' };
-// The server gives every row its page; only a same-origin path is followed.
-const rowHref = (row) => (typeof row.href === 'string' && row.href.startsWith('/') && !row.href.startsWith('//')
-  ? row.href : '/search');
+const path = { project: 'projects', card: 'cards', note: 'notes', research: 'research' };
+// The server gives every row its page; only a root-relative path that stays on this origin is followed, else the
+// type's detail page.
+const BASE = 'http://cairnboard.invalid';
+function samePath(href) {
+  if (typeof href !== 'string' || !href.startsWith('/') || /[\\\u0000-\u001f]/u.test(href)) return null;
+  try {
+    const url = new URL(href, BASE);
+    return url.origin === BASE ? `${url.pathname}${url.search}${url.hash}` : null;
+  } catch {
+    return null;
+  }
+}
+const rowHref = (row) => samePath(row.href)
+  ?? (path[row.type] ? `/${path[row.type]}/${encodeURIComponent(row.ref)}` : '/search');
 const toneOf = (project) => {
   const tone = project?.tone;
   return Number.isInteger(tone) && tone >= 1 && tone <= 8 ? tone : 7;

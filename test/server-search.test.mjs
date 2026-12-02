@@ -435,4 +435,33 @@ test('projects and project documents are searchable, each row with its page', (t
   assert.deepEqual(titled.results.card, []);
   assert.equal(searchView(ctx, { q: 'fuel', type: 'card' }, projects).results.doc.length, 0);
   assert.equal(searchView(ctx, { q: 'fuel', type: 'card' }, projects).counts.doc, 2);
+  const capped = searchView(ctx, { q: 'fuel', limit: 1 }, projects);
+  assert.deepEqual([capped.results.doc.length, capped.more.doc, capped.counts.doc], [1, true, 2]);
+  const filtered = searchView(ctx, { q: 'fuel', type: 'card', limit: 1 }, projects);
+  assert.deepEqual([filtered.results.doc.length, filtered.more.doc, filtered.counts.doc], [0, false, 2],
+    'a group the type filter hides keeps its count but never says there is more');
+
+  // A changed project body is seen at once, without waiting for the catalog to expire.
+  put('projects/alpha.md', { id: 'p-000001', title: 'Alpha', tone: 3 }, 'No documents now.\n');
+  const next = reopen();
+  assert.equal(searchView(next.ctx, { q: 'fuel' }, next.projects).counts.doc, 0);
+});
+
+test('document snippets show link text, and a run of brackets stays fast', (t) => {
+  clearDocSearch();
+  t.after(clearDocSearch);
+  const { data, put, reopen } = fixture(t);
+  const vault = tempDir(t);
+  writeFileSync(join(vault, 'links.md'),
+    `# Links\n\nSee [Guide](https://example.test/a(b)c) for orbit.\n${'['.repeat(200000)}\n`);
+  const configPath = join(data, '.cairn/config.json');
+  const config = JSON.parse(readFileSync(configPath, 'utf8'));
+  writeFileSync(configPath, JSON.stringify({ ...config, documents: { vaults: { Atlas: vault } } }));
+  put('projects/alpha.md', { id: 'p-000001', title: 'Alpha', tone: 3 },
+    'Docs: [Links](obsidian://open?vault=Atlas&file=links)\n');
+  const { ctx, projects } = reopen();
+  const started = Date.now();
+  const [row] = searchView(ctx, { q: 'orbit' }, projects).results.doc;
+  assert.ok(Date.now() - started < 2000, 'bounded link pattern');
+  assert.match(row.snippetHtml, /See Guide for <mark>orbit<\/mark>/u);
 });

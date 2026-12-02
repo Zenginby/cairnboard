@@ -33,6 +33,7 @@ function setup(t) {
   write(repo, 'docs/decisions/notes.txt', 'not markdown');
   write(repo, 'docs/turkish.md', '# Notes\n\nçğüşöı tail\n');
   write(repo, '.git/config.md', '# Git internals\n');
+  write(repo, 'notes.md/inside.md', '# A folder named like a file\n');
   write(outside, 'secret.md', '# Secret\n');
   write(data, 'projects/orbit.md', '---\nid: p-000001\ntitle: Orbit\n---\nOrbit keeps the launch notes.\n\n'
     + 'Docs: [Overview](obsidian://open?vault=Atlas&file=projects%2Forbit) · '
@@ -113,7 +114,8 @@ test('project doc refuses paths outside the sources, other files and missing sou
   for (const target of [`repo-orbit/../${basename(outside)}/secret.md`, 'repo-orbit/docs/decisions/notes.txt',
     'repo-orbit/.git/config.md', 'repo-nope/README.md', 'vault-gone/orbit.md', `repo-orbit/${'x'.repeat(256)}.md`,
     'https://github.com/someone/else/blob/main/README.md', 'obsidian://open?vault=Gone&file=orbit',
-    'https://github.com/acme-labs/orbit/tree/main/README.md', 'https://github.com/acme-labs/orbit/blob/main/docs']) {
+    'https://github.com/acme-labs/orbit/tree/main/README.md',
+    'https://github.com/acme-labs/orbit/blob/main/notes.md']) {
     const result = await run(['project', 'doc', 'Orbit', target, '--json']);
     assert.equal(result.code, 3, `${target}: ${result.stdout}`);
     assert.equal(result.json.error.code, 'not_found', target);

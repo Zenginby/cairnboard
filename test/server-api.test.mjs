@@ -577,7 +577,7 @@ test('search endpoint returns grouped results and validates type', async (t) => 
   const empty = await request(f.app, '/api/search?q=');
   assert.equal(empty.status, 200);
   assert.deepEqual([empty.json.data.results, empty.json.data.counts], [
-    { card: [], note: [], research: [] }, { card: 0, note: 0, research: 0 },
+    { project: [], card: [], note: [], research: [], doc: [] }, { project: 0, card: 0, note: 0, research: 0, doc: 0 },
   ]);
   for (let n = 2; n <= 8; n++) f.put(`cards/plan-${n}.md`, { id: `c-00000${n}`, title: `Plan ${n}`, column: 'doing' });
   assert.equal((await request(f.app, '/api/search?q=plan&type=card&limit=3')).json.data.results.card.length, 3);
@@ -585,7 +585,7 @@ test('search endpoint returns grouped results and validates type', async (t) => 
   assert.equal((await request(f.app, '/api/search?q=plan&type=card&limit=0')).json.data.results.card.length, 5);
   assert.equal((await request(f.app, '/api/search?q=plan&type=card&limit=99')).json.data.results.card.length, 7);
   assert.equal((await request(f.app, '/api/search?q=plan&type=')).status, 200, 'an empty type means every type');
-  const invalid = await request(f.app, '/api/search?q=plan&type=project');
+  const invalid = await request(f.app, '/api/search?q=plan&type=journal');
   assert.equal(invalid.status, 400);
   assert.deepEqual(invalid.json, {
     v: 1, ok: false, error: { code: 'validation', message: 'Invalid search type.' }, warnings: [],
