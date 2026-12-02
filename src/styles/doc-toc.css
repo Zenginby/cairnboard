@@ -89,7 +89,7 @@
 }
 
 @media (min-width: 64rem) {
-  .doc-toc {
+  .doc-toc:not(.doc-toc--container) {
     position: sticky;
     top: var(--shell-scroll-offset);
     max-height: calc(100vh - var(--shell-scroll-offset) - var(--space-md));
@@ -97,30 +97,30 @@
     overscroll-behavior: contain;
   }
 
-  .doc-toc-details {
+  .doc-toc:not(.doc-toc--container) .doc-toc-details {
     border: 0;
     background: none;
   }
 
   /* doc-toc.js opens the panel on wide screens; without it the summary stays as a toggle. */
-  .doc-toc-details[open] > .doc-toc-summary {
+  .doc-toc:not(.doc-toc--container) .doc-toc-details[open] > .doc-toc-summary {
     display: none;
   }
 
-  .doc-toc-body {
+  .doc-toc:not(.doc-toc--container) .doc-toc-body {
     padding: 0;
   }
 
-  .doc-toc-title {
+  .doc-toc:not(.doc-toc--container) .doc-toc-title {
     display: block;
     padding-inline-start: var(--space-sm);
   }
 
-  .doc-toc-list {
+  .doc-toc:not(.doc-toc--container) .doc-toc-list {
     border-inline-start: var(--space-hairline) solid var(--color-line);
   }
 
-  .doc-toc-link {
+  .doc-toc:not(.doc-toc--container) .doc-toc-link {
     margin-inline-start: calc(var(--space-hairline) * -1);
   }
 }
@@ -137,7 +137,7 @@
 
 /* On the page (not in a dialog) the wide rail is a box of its own, so it reads on any background. */
 @media (min-width: 64rem) {
-  .page-frame .doc-toc {
+  .page-frame .doc-toc:not(.doc-toc--container) {
     padding: var(--space-md) var(--space-sm);
     border-radius: var(--radius-md);
     background: var(--color-surface);

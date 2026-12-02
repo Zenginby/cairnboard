@@ -4,6 +4,7 @@ import { checkedPath, readChecked, realRoot } from './paths.mjs';
 import { CairnError } from './errors.mjs';
 import { resolveSchema } from './schema.mjs';
 import { LINT_CODES, RULE_NAMES, RULE_SEVERITIES, SEVERITIES } from './rules.mjs';
+import { validateDocuments } from './documents.mjs';
 
 const version = 1;
 const invalid = () => new CairnError('validation', 'Invalid configuration.');
@@ -83,6 +84,7 @@ export function validate(config) {
   validateLint(config.lint);
   validateRules(config.rules);
   features(config);
+  validateDocuments(config.documents);
   return config;
 }
 

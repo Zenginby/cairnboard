@@ -194,3 +194,107 @@ test('heading ids and the heading list come from the tree, only when asked for',
   assert.deepEqual(renderMarkdown(markdown, { headings: true }), { html: rendered, toc });
   assert.equal(renderMarkdown(markdown).html, plain.html);
 });
+
+test('Obsidian callouts and comments are opt-in', () => {
+  const callouts = '> [!caution] Handle with care\n> Check the seal.\n\n> [!tip]\n> Pack a spare.';
+  const markdown = `${callouts}\n\nVisible%% private\ncomment%% text.`;
+  const plain = '<blockquote>\n<p>[!caution] Handle with care\nCheck the seal.</p>\n</blockquote>\n'
+    + '<blockquote>\n<p>[!tip]\nPack a spare.</p>\n</blockquote>';
+  assert.equal(html(markdown), `${plain}\n<p>Visible%% private\ncomment%% text.</p>`);
+
+  const { html: rendered } = renderMarkdown(markdown, { obsidian: true });
+  assert.match(rendered,
+    /<blockquote class="callout callout-warning">\s*<p class="callout-title">Handle with care<\/p>/u);
+  assert.match(rendered, /<blockquote class="callout callout-tip">\s*<p class="callout-title">Tip<\/p>/u);
+  assert.match(rendered, /<p>Check the seal\.<\/p>/u);
+  assert.match(rendered, /<p>Pack a spare\.<\/p>/u);
+  assert.match(rendered, /<p>Visible text\.<\/p>/u);
+  assert.doesNotMatch(rendered, /private|comment|%%/u);
+  assert.equal(html(callouts), plain, 'the same callout syntax still renders as a plain blockquote');
+});
+
+test('document rendering rewrites links within configured sources and keeps escapes out of doc pages', () => {
+  const base = '/projects/p-000001/docs';
+  const markdown = [
+    '[Next](Next%20Step.md#First%20Step)',
+    '[Here](#Current%20Step)',
+    '[Outside](../../Outside.md)',
+    '![Diagram](images/diagram.png)',
+    '[Vault](obsidian://open?vault=Atlas&file=Field%20Notes)',
+    '[[Overview#First Step|Overview]]',
+  ].join('\n\n');
+  const { html: rendered } = renderMarkdown(markdown, {
+    obsidian: true,
+    docLinks: { base, key: 'repo-orbit', dir: 'guides',
+      resolutions: [['obsidian://open?vault=Atlas&file=Field%20Notes', `${base}/vault-atlas/Field%20Notes.md`]],
+      source: { kind: 'repo', name: 'acme-labs/orbit' } },
+    resolveLink: () => ({ type: 'href', href: `${base}/vault-atlas/Overview.md` }),
+  });
+  assert.ok(rendered.includes(`href="${base}/repo-orbit/guides/Next%20Step.md#sec-first-step"`));
+  assert.ok(rendered.includes('href="#sec-current-step"'));
+  assert.match(rendered, /<p>Outside<\/p>/u);
+  assert.ok(rendered.includes('href="https://github.com/acme-labs/orbit/blob/HEAD/guides/images/diagram.png"'));
+  assert.ok(rendered.includes(`href="${base}/vault-atlas/Field%20Notes.md"`));
+  assert.ok(rendered.includes(`href="${base}/vault-atlas/Overview.md#sec-first-step"`));
+
+  const plain = html(markdown);
+  assert.match(plain, /<p>Next<\/p>/u);
+  assert.ok(plain.includes('href="#Current%20Step"'));
+  assert.doesNotMatch(plain, /\/docs\/|blob\/HEAD/u);
+});
+
+test('document rewriting leaves resolved wikilink anchors alone, including Obsidian fallbacks', () => {
+  const base = '/projects/p-000001/docs';
+  const href = 'obsidian://open?vault=Atlas&file=Missing+Note';
+  const { html: rendered } = renderMarkdown(`[[Missing Note]] and [Folder](${href})`, {
+    resolveLink: () => ({ type: 'href', href }),
+    docLinks: { base, key: 'vault-atlas', resolutions: [[href, `${base}/vault-atlas/Missing%20Note`]] },
+  });
+  assert.match(rendered, /class="wikilink" href="obsidian:\/\/open\?vault=Atlas&#x26;file=Missing\+Note"/u);
+  assert.ok(rendered.includes(`href="${base}/vault-atlas/Missing%20Note">Folder</a>`));
+});
+
+test('an Obsidian callout whose type is an object prototype key falls back to note', () => {
+  const { html: rendered } = renderMarkdown('> [!constructor] Overview\n> Pack a spare.', { obsidian: true });
+  assert.match(rendered, /<blockquote class="callout callout-note">\s*<p class="callout-title">Overview<\/p>/u);
+});
+
+test('Obsidian comments leave percent markers in fenced code and inline code spans intact', () => {
+  const markdown = [
+    'Before ``%% x ` y %%`` after%% remove this\nand this%%.',
+    '', '```r', 'x %% 2; y %% 3', '```', '', '~~~', '%% literal %%', '~~~',
+  ].join('\n');
+  const { html: rendered } = renderMarkdown(markdown, { obsidian: true });
+  assert.match(rendered, /Before <code>%% x ` y %%<\/code> after\./u);
+  assert.match(rendered, /<pre><code>x %% 2; y %% 3\n<\/code><\/pre>/u);
+  assert.match(rendered, /<pre><code>%% literal %%\n<\/code><\/pre>/u);
+  assert.doesNotMatch(rendered, /remove this|and this/u);
+});
+
+test('document heading anchors include every level and headings beyond the TOC cap', () => {
+  const markdown = [
+    '# Start', '## Repeat', '### Repeat', '#### Repeat-2', '##### Detail', '###### End', '[Jump](#detail)',
+    ...Array.from({ length: 499 }, (_, index) => `## Section ${index + 1}`),
+  ].join('\n\n');
+  const docLinks = { base: '/projects/p-000001/docs', key: 'vault-atlas' };
+  const { html: rendered, toc } = renderMarkdown(markdown, { docLinks, headings: true });
+  for (const [level, slug] of [[1, 'start'], [2, 'repeat'], [3, 'repeat-2'], [4, 'repeat-2-2'],
+    [5, 'detail'], [6, 'end'], [2, 'section-499']]) {
+    assert.ok(rendered.includes(`<h${level} id="sec-${slug}">`), slug);
+  }
+  assert.ok(rendered.includes('href="#sec-detail"'));
+  const ordinary = renderMarkdown(markdown, { headings: true });
+  assert.deepEqual(toc, ordinary.toc);
+  assert.match(ordinary.html, /<h4>Repeat-2<\/h4>/u);
+  assert.match(ordinary.html, /<h2>Section 499<\/h2>/u);
+  assert.match(renderMarkdown('# Start', { docLinks }).html, /<h1 id="sec-start">/u);
+});
+
+test('an Obsidian comment hides code it contains, and an unclosed marker stays', () => {
+  const markdown = ['Visible %% private `code` note %% after.', '', 'Shown', '%%', '```js', 'const hidden = 1;',
+    '```', '%%', 'End %% open'].join('\n');
+  const { html: rendered } = renderMarkdown(markdown, { obsidian: true });
+  assert.doesNotMatch(rendered, /private|code|hidden/u);
+  assert.match(rendered, /Visible\s+after\./u);
+  assert.match(rendered, /End %% open/u);
+});

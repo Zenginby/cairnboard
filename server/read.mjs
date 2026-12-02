@@ -1,4 +1,4 @@
-import { basename } from 'node:path';
+import { basename, posix } from 'node:path';
 import { validateDate } from '../core/dates.mjs';
 import * as index from '../core/index.mjs';
 import { safeRelative } from '../core/paths.mjs';
@@ -9,7 +9,10 @@ import * as journal from '../core/journal.mjs';
 import * as entity from '../core/entity.mjs';
 import { effectiveColumn } from '../core/card.mjs';
 import { parseFile } from '../core/frontmatter.mjs';
-import { extractProjectLinks } from '../core/project-links.mjs';
+import { extractProjectLinks, markdownCode, parseProjectMarkdown } from '../core/project-links.mjs';
+import { documentRoots } from '../core/documents.mjs';
+import { docLinkResolutions, markCurrent, projectDocTree, readDoc, sourceHref, wikiResolutions }
+  from '../core/project-docs.mjs';
 import { readFile } from '../core/store.mjs';
 import { homeView, boardView, showView, projectsView, projectSummary, result, agentProject } from '../cli/views.mjs';
 import { okEnvelope } from '../cli/output.mjs';
@@ -86,7 +89,34 @@ export function projectMap(ctx) {
 // Project cover extras: the project's open cards on the owner board (with their column), the count of done cards and
 // its newest notes. Hidden (archive) columns and the agents project's cards are left out, as on the owner board.
 const COVER_NOTES = 8;
-function projectCover(ctx, view, projects) {
+// The project's documents: links into a configured vault or repository become a tree, the rest stay links.
+function projectDocs(ctx, id, body) {
+  const roots = documentRoots(ctx);
+  return { roots, tree: projectDocTree(id, extractProjectLinks(body), roots) };
+}
+
+// A line made only of links (after an optional short label such as "Docs:"), every one of which is in the tree, is
+// the project's document list; the cover shows it as the tree, so the description leaves it out.
+const LINK = /\[((?:[^\[\]]|\[[^\]]*\])*)\]\(\s*<?([^\s)>]+)>?(?:\s+"[^"]*")?\s*\)/gu;
+export function withoutDocLines(body, hrefs) {
+  if (!hrefs.size) return body;
+  const tree = parseProjectMarkdown(body);
+  if (!tree) return body;
+  const codeLines = new Set();
+  for (const { type, position } of markdownCode(tree)) {
+    if (type !== 'code') continue;
+    for (let line = position.start.line; line <= position.end.line; line++) codeLines.add(line);
+  }
+  return body.split('\n').filter((line, index) => {
+    if (codeLines.has(index + 1)) return true;
+    const found = [...line.matchAll(LINK)].map((match) => match[2]);
+    if (!found.length || !found.every((href) => hrefs.has(href))) return true;
+    const rest = line.replace(LINK, '');
+    return !/^\s*(?:[-*+]\s+)?(?:[^\s:[\]][^:[\]]{0,39}:)?[\s·•|,;–-]*$/u.test(rest);
+  }).join('\n');
+}
+
+function projectCover(ctx, view, projects, docs) {
   const self = projects.get(`@${view.entity.path}`) ?? null;
   const refs = new Set([...projects].filter(([, value]) => value === self).map(([ref]) => ref));
   const board = boardView(ctx, {}, { scope: 'owner', project: refs });
@@ -106,7 +136,8 @@ function projectCover(ctx, view, projects) {
   const { jobs, jobsTotal } = projectJobs(ctx, refs);
   view.data.jobs = jobs;
   view.data.jobsTotal = jobsTotal;
-  view.data.links = extractProjectLinks(view.entity.body);
+  view.data.docs = { items: docs.tree.items, truncated: docs.tree.truncated };
+  view.data.links = docs.tree.links;
 }
 
 function joinProjects(view, projects) {
@@ -130,10 +161,16 @@ export function createRead({ open, render = createRenderPool().render }) {
       if (error instanceof CairnError && error.code === 'not_found') throw missing();
       throw error;
     }
-    const rendered = await renderView(ctx, view, render, type === 'research' ? { headings: true } : undefined);
+    const docs = type === 'project' ? projectDocs(ctx, ref, view.entity.body) : null;
+    // The description leaves out the document list the tree now shows; the stored body is untouched.
+    const consumed = new Set(docs ? extractProjectLinks(view.entity.body).map((link) => link.href)
+      .filter((href) => !docs.tree.links.some((link) => link.href === href)) : []);
+    const shown = consumed.size
+      ? { ...view, entity: { ...view.entity, body: withoutDocLines(view.entity.body, consumed) } } : view;
+    const rendered = await renderView(ctx, shown, render, type === 'research' ? { headings: true } : undefined);
     const projects = projectMap(ctx);
     if (type === 'project') {
-      projectCover(ctx, view, projects);
+      projectCover(ctx, view, projects, docs);
       return okEnvelope(view.data, [...ctx.warnings, ...view.warnings]);
     }
     const project = projects.get(view.data.content.project) ?? null;
@@ -185,6 +222,49 @@ export function createRead({ open, render = createRenderPool().render }) {
     async notes(query) { return notesResult(await openRead(), query); },
     async pinnedNotes() { return pinnedNotesResult(await openRead()); },
     project(id) { return document('project', id); },
+    /** One document or folder of a project's tree; `path` is `<source key>/<path in the source>`. */
+    async projectDoc(id, path) {
+      const ref = normalizeId(id);
+      if (!ref || typeof path !== 'string' || !path) throw new EntityNotFoundError();
+      const ctx = await openRead();
+      let view;
+      try { view = showView(ctx, 'project', ref); } catch (error) {
+        if (error instanceof CairnError && error.code === 'not_found') throw new EntityNotFoundError();
+        throw error;
+      }
+      const self = projectMap(ctx).get(`@${view.entity.path}`) ?? null;
+      const { roots, tree } = projectDocs(ctx, ref, view.entity.body);
+      const [key, ...parts] = path.split('/');
+      const root = roots.find((item) => item.key === key);
+      let doc;
+      try { doc = readDoc(ref, root, parts.join('/')); } catch (error) {
+        if (error?.code === 'not_found') throw new EntityNotFoundError();
+        throw error;
+      }
+      markCurrent(tree.items, key, doc.rel);
+      const top = tree.items.find((item) => item.current || item.open);
+      const source = { kind: root.kind, name: root.name, href: sourceHref(root, doc.rel, doc.kind === 'folder') };
+      const data = { project: { id: ref, title: view.data.content.title, tone: self?.tone ?? 1 },
+        tree: tree.items, truncated: tree.truncated, group: top && !top.current ? top.label : null,
+        // A folder that is a tree group takes the group's name ("Decisions"), not the folder's ("decisions").
+        doc: { kind: doc.kind, title: doc.kind === 'folder' && top?.current ? top.label : doc.title, rel: doc.rel,
+          source } };
+      const warnings = [...ctx.warnings, ...view.warnings];
+      if (doc.kind === 'folder') {
+        data.doc.items = doc.items;
+        return okEnvelope(data, warnings);
+      }
+      const base = `/projects/${encodeURIComponent(ref)}/docs`;
+      const dir = posix.dirname(doc.rel);
+      const rendered = await render(doc.body, wikiResolutions(ref, root, doc.body), { headings: true,
+        obsidian: root.kind === 'vault', docLinks: { base, key, dir: dir === '.' ? '' : dir,
+          source: { kind: root.kind, name: root.name },
+          resolutions: docLinkResolutions(ref, doc.body, roots, root.kind === 'vault') } });
+      for (const [flag, warning] of RENDER_WARNINGS) if (rendered[flag]) warnings.push(warning);
+      Object.assign(data.doc, { html: rendered.html ?? null, body: rendered.html == null ? doc.body : null,
+        toc: Array.isArray(rendered.toc) ? rendered.toc : [], updated: doc.updated });
+      return okEnvelope(data, warnings);
+    },
     research(id) { return document('research', id); },
     async researchList() { return researchListResult(await openRead()); },
     async tools() {

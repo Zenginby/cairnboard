@@ -1,0 +1,34 @@
+---
+// One level of the project document tree (DocTree.astro); groups render their children with this component again.
+import { t } from '../i18n/index.mjs';
+
+interface Item {
+  type: 'doc' | 'group' | 'unavailable';
+  label: string;
+  href: string;
+  current?: boolean;
+  open?: boolean;
+  children?: Item[];
+}
+const { items = [], depth = 0 } = Astro.props as { items: Item[]; depth?: number };
+---
+<ul class="doc-nav-list" data-depth={String(depth)}>
+  {items.map((item) => item.type === 'group' && item.children?.length ? (
+    <li class="doc-nav-group">
+      <details open={item.open || item.current ? true : undefined}>
+        <summary class="doc-nav-summary">
+          <span class="doc-nav-label">{item.label}</span>
+          <svg class="doc-nav-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
+        </summary>
+        <Astro.self items={item.children} depth={depth + 1} />
+      </details>
+    </li>
+  ) : item.type !== 'unavailable' ? (
+    <li><a class="doc-nav-link" href={item.href} aria-current={item.current ? 'page' : undefined}>{item.label}</a></li>
+  ) : (
+    <li><a class="doc-nav-link is-missing" href={item.href} rel="noreferrer noopener">
+      <span class="doc-nav-label">{item.label}</span>
+      <span class="doc-nav-note">{t('docs.missing')}</span>
+    </a></li>
+  ))}
+</ul>

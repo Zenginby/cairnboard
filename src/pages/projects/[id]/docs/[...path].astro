@@ -1,0 +1,91 @@
+---
+import AppShell from '../../../../layouts/AppShell.astro';
+import PageState from '../../../../components/PageState.astro';
+import ReadWarnings from '../../../../components/ReadWarnings.astro';
+import DocTree from '../../../../components/DocTree.astro';
+import DocTreeItems from '../../../../components/DocTreeItems.astro';
+import DocToc from '../../../../components/DocToc.astro';
+import { uiLanguage, t } from '../../../../i18n/index.mjs';
+import '../../../../styles/doc-site.css';
+
+let result = null;
+let state = null;
+const id = Astro.params.id ?? '';
+try {
+  let path = '';
+  // Astro.url is normalized for routing. The request URL keeps the original percent escapes.
+  const encodedPath = /^\/projects\/[^/]+\/docs\/(.*)$/u.exec(new URL(Astro.request.url).pathname)?.[1];
+  if (encodedPath !== undefined) {
+    const segments = encodedPath.split('/').map(decodeURIComponent);
+    if (segments.every((segment) => !/[\\/]/u.test(segment))) path = segments.join('/');
+  }
+  result = await Astro.locals.cairn.projectDoc(id, path);
+} catch (error) {
+  const code = (error as { code?: string })?.code;
+  state = code === 'data_not_ready' ? 'notReady'
+    : code === 'entity_not_found' || error instanceof URIError ? 'notFound' : 'server';
+  Astro.response.status = state === 'notReady' ? 409 : state === 'notFound' ? 404 : 500;
+  if (state === 'server') console.error(error);
+}
+const data = result?.data ?? null;
+const doc = data?.doc ?? null;
+const project = data?.project ?? null;
+const coverHref = project ? `/projects/${encodeURIComponent(project.id)}` : '/projects';
+const toc = Array.isArray(doc?.toc) && doc.toc.length >= 2 ? doc.toc : [];
+const updated = typeof doc?.updated === 'string' ? new Date(doc.updated) : null;
+const dateLabel = updated && !Number.isNaN(updated.getTime())
+  ? new Intl.DateTimeFormat(uiLanguage(), { day: 'numeric', month: 'long', year: 'numeric' }).format(updated) : null;
+const stateTitle = state === 'notReady' ? 'state.notReadyTitle' : state === 'notFound' ? 'docs.notFoundTitle'
+  : `error.${state}Title`;
+const stateBody = state === 'notReady' ? 'state.notReadyBody' : state === 'notFound' ? 'docs.notFoundBody'
+  : `error.${state}Body`;
+const openLabel = doc?.source?.kind === 'vault' ? t('docs.openInObsidian') : t('docs.openOnGitHub');
+const sourcePath = doc ? `${doc.source.name}${doc.rel ? ` / ${doc.rel}` : ''}` : '';
+---
+<AppShell live="project" title={doc?.title || t('docs.title')} current="/projects" surface>
+  {state ? (
+    <PageState
+      title={stateTitle}
+      message={stateBody}
+      init={state === 'notReady'}
+      status={Astro.response.status}
+    />
+  ) : (
+    <>
+      <ReadWarnings codes={result?.warnings} />
+      <div class="doc-site">
+        <DocTree project={project} items={data.tree} truncated={data.truncated} />
+        <div class="doc-site-main">
+          <div class:list={['doc-page', toc.length > 0 && 'has-toc']}>
+            <article class="document doc-article">
+              <nav class="doc-crumbs" aria-label={t('docs.breadcrumb')}>
+                <a href={coverHref}>{project.title || t('home.untitled')}</a>
+                {data.group && <><span aria-hidden="true">/</span><span>{data.group}</span></>}
+              </nav>
+              <h1 class="doc-title">{doc.title || t('home.untitled')}</h1>
+              <div class="doc-source-row">
+                <p class="doc-source-path"><code>{sourcePath}</code>
+                  {dateLabel && <> · {t('docs.updated', { date: dateLabel })}</>}</p>
+                <a class="doc-open" href={doc.source.href} rel="noreferrer noopener">{openLabel}</a>
+              </div>
+              {toc.length > 0 && <div class="doc-page-toc">
+                <DocToc toc={toc} title={t('docToc.title')} layout="container" />
+              </div>}
+              {doc.kind === 'folder' ? (
+                doc.items.length ? <div class="doc-folder"><DocTreeItems items={doc.items} /></div>
+                  : <p class="empty-copy">{t('docs.folderEmpty')}</p>
+              ) : doc.html != null ? (
+                doc.html.trim() ? <div class="document-body doc-body-content" set:html={doc.html} />
+                  : <p class="empty-copy">{t('document.empty')}</p>
+              ) : (
+                <pre class="plain-body">{doc.body}</pre>
+              )}
+            </article>
+          </div>
+        </div>
+      </div>
+    </>
+  )}
+  <script src="../../../../scripts/doc-site.js"></script>
+  <script src="../../../../scripts/doc-toc.js"></script>
+</AppShell>

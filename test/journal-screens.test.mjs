@@ -163,7 +163,7 @@ test('the built shell is sticky and leaves room for fragment targets', async (t)
   assert.match(styles,
     /:root\s*\{[^}]*\bscroll-padding-top:\s*calc\(var\(--shell-scroll-offset\)\s*\+\s*var\(--space-md\)\)/u);
   assert.match(styles, /--shell-scroll-offset:\s*calc\(var\(--shell-height\)\s*\+\s*var\(--space-md\)\)/u);
-  assert.match(styles, /\bdoc-toc\s*\{[^}]*\btop:\s*var\(--shell-scroll-offset\)/u);
+  assert.match(styles, /\bdoc-toc(?::not\([^)]*\))?\s*\{[^}]*\btop:\s*var\(--shell-scroll-offset\)/u);
   assert.doesNotMatch(styles, /\.(?:document-body|journal-day-job)[^{}]*\{[^}]*\bscroll-margin-top:/u);
 
   const shellScript = [...body.matchAll(/<script[^>]*\bsrc="(\/_astro\/[^"]+\.js)"/gu)]

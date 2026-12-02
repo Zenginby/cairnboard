@@ -54,3 +54,17 @@ proje. Kaydetmek, formun açıldığı sürümle `POST /notes/<ref>` gönderir. 
 metniniz korunarak geri gelir (409); `error` düzeyindeki bir yazma kuralı da formu kuralın adıyla döndürür (422), `warn`
 düzeyindeki bir kural kaydı engellemez ve not sayfasında tek bir uyarı satırı gösterir. Genel bakış sayfası, kimliği
 bozuk notlar ve ajan projesinin notlarında Düzenle eylemi yoktur; bunlar dosyalarında düzenlenir.
+
+**Proje sayfası ve belgeler.** Proje sayfası bir belge sitesinin kapağı gibi çalışır: solda belge ağacı, yanında proje
+özeti, açık kartlar, işler ve notlar yer alır. Proje gövdesinde yapılandırılmış bir belge kaynağına
+([Ayarlar](ayarlar.md)) giden bağlantılar ağaç öğesine dönüşür: `obsidian://open?vault=…&file=…` (örneğin
+`obsidian://open?vault=Atlas&file=Overview`), GitHub `blob/…/*.md` (tek dosya) ve GitHub `tree/…` (bir klasör: içindeki
+Markdown dosyaları `README.md` başta olacak biçimde, alt klasörler grup olarak listelenir; gizli klasörler ve
+`node_modules` atlanır, en çok 4 derinlik ve 300 dosya taranır). Yalnız bu tür bağlantılardan oluşan bir satır
+açıklamada yinelenmez; diğer bağlantılar Bağlantılar panelinde kalır.
+
+Bir belge aynı çerçevede `/projects/<id>/docs/<source>/<path>` adresinde açılır; sağda "Bu sayfada" içindekiler
+tablosu (h2 ve h3 başlıkları), Obsidian çağrı kutuları (callouts), kasa içinde çözülen `[[wikilinks]]`, belge sayfası
+olarak açılan göreli bağlantılar ve dosyayı Obsidian'da ya da GitHub'da açabileceğin bir düğme bulunur. Belge
+kaynakları yalnız salt okunur açılır. Bir kaynak bu makinede yoksa ya da bağlı dosya bulunamıyorsa öğe ağaçta
+kullanılamıyor olarak görünür ve özgün bağlantısını korur.

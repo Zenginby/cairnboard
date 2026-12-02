@@ -1,0 +1,27 @@
+---
+// Left side of a project's document site: the project, its overview (the cover) and the document tree.
+// Below 50rem the list folds behind a "Page menu" button (src/scripts/doc-site.js); without the script it stays open.
+import DocTreeItems from './DocTreeItems.astro';
+import { t } from '../i18n/index.mjs';
+
+const { project, items = [], overview = false, truncated = false } = Astro.props;
+const tone = Number.isInteger(project?.tone) && project.tone >= 1 && project.tone <= 8 ? project.tone : 1;
+const coverHref = `/projects/${encodeURIComponent(project.id)}`;
+---
+<nav class:list={['doc-nav', `tone-${tone}`]} aria-label={t('docs.menuLabel')} data-doc-nav>
+  <button class="doc-nav-toggle" type="button" aria-expanded="true" aria-controls="doc-nav-panel" data-doc-nav-toggle>
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" /></svg>
+    {t('docs.menu')}
+  </button>
+  <div class="doc-nav-panel" id="doc-nav-panel" data-doc-nav-panel>
+    <p class="doc-nav-project">
+      <span class="doc-nav-dot" aria-hidden="true"></span>{project.title || t('home.untitled')}
+    </p>
+    <ul class="doc-nav-list">
+      <li><a class="doc-nav-link" href={coverHref} aria-current={overview ? 'page' : undefined}>
+        {t('docs.overview')}</a></li>
+    </ul>
+    {items.length > 0 && <DocTreeItems items={items} />}
+    {truncated && <p class="doc-nav-truncated">{t('docs.truncated')}</p>}
+  </div>
+</nav>

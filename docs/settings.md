@@ -89,6 +89,26 @@ with the most open cards. The agents project cannot be featured.
 - **CLI**: `cairn config get featured-project` prints the id or `none`; `cairn config set featured-project <id>|none`
   changes it, with the same exact-id rule.
 
+## Document sources
+
+`.cairn/config.json` may hold `documents.vaults` (Obsidian vault name to local folder) and `documents.repos`
+(`owner/repo` to the folder of a local clone), for example vault `"Atlas"` mapped to `"../atlas"` and repository
+`"acme-labs/orbit"` mapped to `"../orbit"`. A relative folder is resolved against the data folder, so a data folder
+synced between machines can use the same sibling paths on each. Up to 50 sources are allowed in total.
+
+The web interface reads Markdown files from these folders read-only and never writes to them; see
+[Web interface](web-interface.md) for how configured sources appear on project pages.
+
+- `cairn config get documents` prints one `kind<TAB>name<TAB>folder` line per source (vaults first, then repositories),
+  or `none` when no sources are configured. Pass `--json` for structured output (`cairn config --json` also includes
+  `documents`).
+- `cairn config set documents.vault.<name> <folder>|none` sets or removes a vault folder (for example,
+  `cairn config set documents.vault.Atlas ../atlas` or `none` to remove it).
+- `cairn config set documents.repo.<owner/repo> <folder>|none` sets or removes a local repository clone (for example,
+  `cairn config set documents.repo.acme-labs/orbit ../orbit` or `none` to remove it).
+- Both `config set` commands require the owner's interactive terminal and typed confirmation of the setting name, like
+  the other `config set` commands, and support `--dry-run`.
+
 ## Appearance
 
 Appearance holds per-browser choices that are never sent to the server: Mode (Follow system, Light or Dark), Glass
@@ -120,14 +140,14 @@ its own pseudo-terminal could respond, and `.cairn/config.json` can be edited on
 
 ## Settings events
 
-- Changes to language, Board, agents project, featured Home project and archive days from the web or CLI, and changes
-  to Home project visibility from the web, log `config.change`. Its `fields` array contains only the changed field
-  names. Feature toggles also log `config.change`, using `feature`, `before`, and `after`. The former
-  `config.language` and `config.home` event names are retired.
+- Changes to language, Board, agents project, featured Home project and archive days from the web or CLI, changes to
+  document sources from the CLI, and changes to Home project visibility from the web, log `config.change`. Its `fields`
+  array contains only the changed field names. Feature toggles also log `config.change`, using `feature`, `before`, and
+  `after`. The former `config.language` and `config.home` event names are retired.
 - Detected hand edits to `features`, `language`, `home.hiddenProjects`, `home.featuredProject`, `agents.project`,
-  `agents.archiveAfterDays`, `leaseMinutes`, and column names, visibility, or order log `config.external` with actor
-  `owner:external`. Feature changes use `changed` and `after`, while other tracked settings use `fields`. The column
-  field names are `columns.label`, `columns.hidden`, and `columns.order`. Adding or removing a column by hand affects
-  the recorded column order. If the revision changed and the previous field digests are unavailable, `unknown: true`
-  marks the listed fields as possibly changed.
+  `agents.archiveAfterDays`, `documents`, `leaseMinutes`, and column names, visibility, or order log `config.external`
+  with actor `owner:external`. Feature changes use `changed` and `after`, while other tracked settings use `fields`.
+  The column field names are `columns.label`, `columns.hidden`, and `columns.order`. Adding or removing a column by
+  hand affects the recorded column order. If the revision changed and the previous field digests are unavailable,
+  `unknown: true` marks the listed fields as possibly changed.
 - Clearing the shadow store logs `shadow.clear`.

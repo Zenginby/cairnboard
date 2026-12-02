@@ -6,6 +6,8 @@ import EntityMeta from '../../components/EntityMeta.astro';
 import ProjectOpen from '../../components/ProjectOpen.astro';
 import ProjectJobs from '../../components/ProjectJobs.astro';
 import ProjectLinks from '../../components/ProjectLinks.astro';
+import DocTree from '../../components/DocTree.astro';
+import '../../styles/doc-site.css';
 import { t } from '../../i18n/index.mjs';
 
 let result, state;
@@ -26,6 +28,10 @@ const boardHref = item?.id ? `/board?${new URLSearchParams({ project: item.id })
     message={state === 'notReady' ? 'state.notReadyBody' : `error.${state}Body`} init={state === 'notReady'}
     status={Astro.response.status} /> : <>
     <ReadWarnings codes={result.warnings} />
+    <div class="doc-site">
+    <DocTree project={{ id: item.id ?? Astro.params.id, title: item.content.title, tone }}
+      items={item.docs?.items ?? []} truncated={item.docs?.truncated} overview />
+    <div class="doc-site-main">
     <div class="project-page">
       <header class:list={['panel', 'project-hero', `tone-${tone}`]}>
         <div class="project-cover">
@@ -73,5 +79,8 @@ const boardHref = item?.id ? `/board?${new URLSearchParams({ project: item.id })
         </div>
       </div>
     </div>
+    </div>
+    </div>
   </>}
+  <script src="../../scripts/doc-site.js"></script>
 </AppShell>

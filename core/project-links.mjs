@@ -7,6 +7,57 @@ const ALLOWED_SCHEMES = new Set(['https:', 'http:', 'obsidian:']);
 const MAX_INPUT = 5 * 1024 * 1024;
 const parser = unified().use(remarkParse).use(remarkGfm);
 
+export function parseProjectMarkdown(markdown) {
+  if (Buffer.byteLength(markdown, 'utf8') > MAX_INPUT) return null;
+  try { return parser.parse(markdown); } catch (error) {
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
+}
+
+export function markdownCode(tree) {
+  const code = [];
+  function walk(node) {
+    if (node.type === 'code' || node.type === 'inlineCode') code.push(node);
+    else for (const child of node.children ?? []) walk(child);
+  }
+  walk(tree);
+  return code;
+}
+
+// Percent markers in Markdown code cannot open an Obsidian comment; once open, a comment runs to the next `%%`
+// whatever it holds, code included (Obsidian hides all of it). An unclosed `%%` stays as written.
+export function stripObsidianComments(markdown) {
+  if (!markdown.includes('%%')) return markdown;
+  const tree = parseProjectMarkdown(markdown);
+  if (!tree) return markdown;
+  const code = markdownCode(tree).map(({ position }) => [position.start.offset, position.end.offset])
+    .sort((a, b) => a[0] - b[0]);
+  let cleaned = '';
+  let at = 0;
+  let next = 0;
+  while (at < markdown.length) {
+    while (next < code.length && code[next][1] <= at) next++;
+    if (next < code.length && code[next][0] <= at) {
+      cleaned += markdown.slice(at, code[next][1]);
+      at = code[next][1];
+      continue;
+    }
+    const end = next < code.length ? code[next][0] : markdown.length;
+    const open = markdown.indexOf('%%', at);
+    if (open < 0 || open >= end) {
+      cleaned += markdown.slice(at, end);
+      at = end;
+      continue;
+    }
+    cleaned += markdown.slice(at, open);
+    const close = markdown.indexOf('%%', open + 2);
+    if (close < 0) return cleaned + markdown.slice(open);
+    at = close + 2;
+  }
+  return cleaned;
+}
+
 /**
  * Returns true only for `https:` and `http:` URLs and for `obsidian://open?vault=…&file=…` (the one action the
  * body renderer allows), without whitespace, control characters, or backslashes. Rejects relative paths,
@@ -23,7 +74,7 @@ export function isAllowedLinkScheme(href) {
     // Same rule as the body renderer: only the `open` action with a vault and a file, nothing else.
     const params = [...parsed.searchParams];
     return parsed.hostname === 'open' && !parsed.hash && ['', '/'].includes(parsed.pathname) && params.length === 2
-      && Boolean(parsed.searchParams.get('vault')) && Boolean(parsed.searchParams.get('file'));
+      && Boolean(parsed.searchParams.get('vault')) && parsed.searchParams.has('file');
   } catch {
     return false;
   }
@@ -45,16 +96,12 @@ function hostHint(parsed) {
  * @param {unknown} markdown
  * @returns {Array<{ href: string, label: string, host: string, external: boolean }>}
  */
-export function extractProjectLinks(markdown) {
+export function extractProjectLinks(markdown, { images = false, obsidian = false } = {}) {
   if (typeof markdown !== 'string' || !markdown.trim()) return [];
   if (Buffer.byteLength(markdown, 'utf8') > MAX_INPUT) return [];
-  let tree;
-  try {
-    tree = parser.parse(stripHidden(markdown).text);
-  } catch (error) {
-    if (error instanceof RangeError) return [];
-    throw error;
-  }
+  const visible = stripHidden(markdown).text;
+  const tree = parseProjectMarkdown(obsidian ? stripObsidianComments(visible) : visible);
+  if (!tree) return [];
   const definitions = new Map();
   const collectDefinitions = (node) => {
     if (node.type === 'definition' && typeof node.identifier === 'string') {
@@ -69,8 +116,9 @@ export function extractProjectLinks(markdown) {
   const links = [];
   const walk = (node) => {
     if (node.type === 'code' || node.type === 'inlineCode') return;
-    if (node.type === 'link' || node.type === 'linkReference') {
-      const url = node.type === 'link' ? node.url : definitions.get(node.identifier?.toLowerCase());
+    if (node.type === 'link' || node.type === 'linkReference'
+      || (images && (node.type === 'image' || node.type === 'imageReference'))) {
+      const url = node.url ?? definitions.get(node.identifier?.toLowerCase());
       if (isAllowedLinkScheme(url)) {
         const parsed = new URL(url);
         if (!seen.has(parsed.href)) {

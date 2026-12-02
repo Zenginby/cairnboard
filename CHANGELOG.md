@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added
+
+- Project pages become a document site: a document tree on the left built from the project's Obsidian and GitHub
+  links, and each linked Markdown file (from a configured vault or local clone) opens at `/projects/<id>/docs/…` with
+  an "On this page" contents column, Obsidian callouts and wikilinks, and an "Open in Obsidian" or "Open on GitHub"
+  button. Configure the folders with `cairn config set documents.vault.<name>|documents.repo.<owner/repo> <folder>`.
+
 ## [0.5.0] - 2026-11-29
 
 ### Added
