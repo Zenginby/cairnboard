@@ -4,7 +4,8 @@ import { CairnError } from './errors.mjs';
 import { parseFile } from './frontmatter.mjs';
 import { linkTarget } from './links.mjs';
 import { checkedPath, openForRead, safeRelative } from './paths.mjs';
-import { oneLine, stripHidden } from './text.mjs';
+import { extractProjectLinks } from './project-links.mjs';
+import { docAnchor, oneLine, stripHidden } from './text.mjs';
 
 // Project documents: the links in a project's body that point at a configured vault or repository (see
 // `documents.mjs`) become a read-only document tree. Nothing here ever writes.
@@ -18,7 +19,7 @@ const notFound = () => new CairnError('not_found', 'Document not found.');
 
 const isMarkdown = (name) => /\.md$/iu.test(name);
 const hidden = (name) => name.startsWith('.') || SKIP_DIRS.has(name);
-/** `a/b c.md` → `a/b%20c.md`: each segment encoded, slashes kept. */
+/** Slashes separate segments; spaces and reserved characters within each segment are encoded. */
 export const encodePath = (rel) => rel.split('/').map(encodeURIComponent).join('/');
 export const docHref = (projectId, key, rel = '') =>
   `/projects/${encodeURIComponent(projectId)}/docs/${encodeURIComponent(key)}${rel ? `/${encodePath(rel)}` : ''}`;
@@ -30,35 +31,53 @@ function githubTarget(parsed) {
     try { return decodeURIComponent(part); } catch { return null; }
   });
   if (parts.length < 2 || parts.includes(null)) return null;
-  const [owner, repo, mode, , ...rest] = parts;
+  const [owner, repo, mode, ...refPath] = parts;
   const name = `${owner}/${repo.replace(/\.git$/iu, '')}`;
-  if (parts.length === 2) return { repo: name, folder: true, rel: '' };
+  if (parts.length === 2) return { repo: name, folder: true, refPath: [] };
   if (!['blob', 'tree'].includes(mode) || parts.length < 4) return null;
-  return { repo: name, folder: mode === 'tree', rel: rest.join('/') };
+  return { repo: name, folder: mode === 'tree', refPath };
+}
+
+function githubRel(root, { refPath, folder }) {
+  for (let split = 1; root.path && split < refPath.length; split++) {
+    const rel = refPath.slice(split).join('/');
+    if (existsAt(root, rel, folder)) return rel;
+  }
+  return refPath.slice(1).join('/');
+}
+
+function vaultTarget(root, file) {
+  const rel = file.replace(/^\/+|\/+$/gu, '');
+  if (!rel || file.endsWith('/')) return { root, rel, folder: true };
+  const note = isMarkdown(rel) ? rel : `${rel}.md`;
+  const folder = rel.replace(/\.md$/iu, '');
+  if (root.path && !existsAt(root, note, false) && existsAt(root, folder, true)) {
+    return { root, rel: folder, folder: true };
+  }
+  return { root, rel: note, folder: false };
 }
 
 /**
  * Where a link points among the configured sources.
- * @returns {null | { root: *, rel: string, folder: boolean }} null for a link to anything else; `root.path` is null
- * when the source is configured but missing on this machine.
+ * @returns {null | { root: *, rel: string, folder: boolean, anchor?: string }} null for other links.
+ * `root.path` is null when the source is configured but missing on this machine.
  */
-export function locateLink(href, roots) {
+export function locateLink(href, roots, { repoHome = true } = {}) {
   let parsed;
   try { parsed = new URL(href); } catch { return null; }
   if (parsed.protocol === 'obsidian:') {
     const vault = parsed.searchParams.get('vault');
-    const file = parsed.searchParams.get('file');
     const root = roots.find((item) => item.kind === 'vault' && item.name === vault);
-    if (!root || !file) return root ? { root, rel: '', folder: true } : null;
-    const rel = file.replace(/^\/+/u, '');
-    return { root, rel: isMarkdown(rel) ? rel : `${rel}.md`, folder: false };
+    return root ? vaultTarget(root, parsed.searchParams.get('file') ?? '') : null;
   }
   const target = githubTarget(parsed);
-  if (!target) return null;
+  if (!target || (!repoHome && !target.refPath.length)) return null;
   const root = roots.find((item) => item.kind === 'repo' && item.name.toLowerCase() === target.repo.toLowerCase());
   if (!root) return null;
-  if (!target.folder && !isMarkdown(target.rel)) return null;
-  return { root, rel: target.rel, folder: target.folder };
+  const rel = githubRel(root, target);
+  if (!target.folder && !isMarkdown(rel)) return null;
+  const anchor = docAnchor(parsed.hash.slice(1));
+  return { root, rel, folder: target.folder, ...(anchor ? { anchor } : {}) };
 }
 
 /** The original link to open a document where it lives: Obsidian for a vault, GitHub for a repository. */
@@ -120,7 +139,10 @@ export function titleOf(text, fallback) {
 }
 
 function sortEntries(a, b) {
-  const rank = (entry) => entry.isFile() ? (FIRST.includes(entry.name.toLowerCase()) ? 0 : 2) : 1;
+  const rank = (entry) => {
+    const first = FIRST.indexOf(entry.name.toLowerCase());
+    return entry.isFile() && first >= 0 ? first : entry.isDirectory() ? 2 : 3;
+  };
   return rank(a) - rank(b) || collator.compare(a.name, b.name);
 }
 
@@ -130,24 +152,31 @@ function folderItems(projectId, root, rel, depth, budget) {
   try {
     entries = fs.readdirSync(rel ? checkedPath(root.path, rel) : root.path, { withFileTypes: true });
   } catch {
-    return [];
+    return { items: [], truncated: false };
   }
   const items = [];
-  for (const entry of entries.filter((item) => !hidden(item.name) && !item.isSymbolicLink()).sort(sortEntries)) {
-    if (budget.left <= 0) { budget.truncated = true; break; }
+  let truncated = false;
+  const eligible = entries.filter((item) => !hidden(item.name)
+    && (item.isDirectory() || (item.isFile() && isMarkdown(item.name))));
+  for (const entry of eligible.sort(sortEntries)) {
+    if (budget.left <= 0) { truncated = true; break; }
     const child = rel ? `${rel}/${entry.name}` : entry.name;
-    if (entry.isFile() && isMarkdown(entry.name)) {
+    if (entry.isFile()) {
       budget.left--;
       items.push({ type: 'doc', label: docTitle(root, child), key: root.key, rel: child,
         href: docHref(projectId, root.key, child) });
-    } else if (entry.isDirectory()) {
-      if (depth >= DOC_LIMITS.depth) { budget.truncated = true; continue; }
-      const children = folderItems(projectId, root, child, depth + 1, budget);
-      if (children.length) items.push({ type: 'group', label: entry.name, key: root.key, rel: child,
-        href: docHref(projectId, root.key, child), children });
+    } else {
+      if (depth >= DOC_LIMITS.depth) { truncated = true; continue; }
+      const subtree = folderItems(projectId, root, child, depth + 1, budget);
+      const children = subtree.items;
+      truncated ||= subtree.truncated;
+      if (children.length || subtree.truncated) {
+        items.push({ type: 'group', label: entry.name, key: root.key, rel: child,
+          href: docHref(projectId, root.key, child), children });
+      }
     }
   }
-  return items;
+  return { items, truncated };
 }
 
 function isFolder(root, rel) {
@@ -156,6 +185,26 @@ function isFolder(root, rel) {
 
 function isFile(root, rel) {
   try { return fs.statSync(checkedPath(root.path, rel)).isFile(); } catch { return false; }
+}
+
+function existsAt(root, rel, folder) {
+  try { rel = cleanRel(rel); } catch { return false; }
+  return folder ? isFolder(root, rel) : isFile(root, rel);
+}
+
+/** Absolute document links resolved on the server, before rendering in the worker. */
+export function docLinkResolutions(projectId, body, roots, obsidian = false) {
+  const resolutions = [];
+  for (const { href } of extractProjectLinks(body, { images: true, obsidian })) {
+    const place = locateLink(href, roots, { repoHome: false });
+    if (!place?.root.path) continue;
+    const { root, folder, anchor = '' } = place;
+    let rel;
+    try { rel = cleanRel(place.rel); } catch { continue; }
+    if (root.kind === 'vault' && !existsAt(root, rel, folder)) continue;
+    resolutions.push([new URL(href).href, `${docHref(projectId, root.key, rel)}${anchor}`]);
+  }
+  return resolutions;
 }
 
 /**
@@ -169,7 +218,8 @@ function isFile(root, rel) {
 export function projectDocTree(projectId, links, roots) {
   const items = [];
   const rest = [];
-  const budget = { left: DOC_LIMITS.files, truncated: false };
+  const budget = { left: DOC_LIMITS.files };
+  let truncated = false;
   for (const link of links) {
     const place = locateLink(link.href, roots);
     if (!place) { rest.push(link); continue; }
@@ -178,23 +228,23 @@ export function projectDocTree(projectId, links, roots) {
     try { rel = cleanRel(place.rel); } catch { rest.push(link); continue; }
     if (!root.path) {
       items.push({ type: 'unavailable', label: link.label, href: link.href, reason: 'source_missing' });
-    } else if (place.folder
-      || (root.kind === 'vault' && !isFile(root, rel) && isFolder(root, rel.replace(/\.md$/iu, '')))) {
-      const folder = place.folder ? rel : rel.replace(/\.md$/iu, '');
-      if (!isFolder(root, folder)) {
+    } else if (place.folder) {
+      if (!isFolder(root, rel)) {
         items.push({ type: 'unavailable', label: link.label, href: link.href, reason: 'file_missing' });
         continue;
       }
-      items.push({ type: 'group', label: link.label, key: root.key, rel: folder,
-        href: docHref(projectId, root.key, folder),
-        children: folderItems(projectId, root, folder, 1, budget) });
+      const children = folderItems(projectId, root, rel, 1, budget);
+      truncated ||= children.truncated;
+      items.push({ type: 'group', label: link.label, key: root.key, rel,
+        href: docHref(projectId, root.key, rel), children: children.items });
     } else if (isFile(root, rel)) {
-      items.push({ type: 'doc', label: link.label, key: root.key, rel, href: docHref(projectId, root.key, rel) });
+      items.push({ type: 'doc', label: link.label, key: root.key, rel,
+        href: `${docHref(projectId, root.key, rel)}${place.anchor ?? ''}` });
     } else {
       items.push({ type: 'unavailable', label: link.label, href: link.href, reason: 'file_missing' });
     }
   }
-  return { items, links: rest, truncated: budget.truncated };
+  return { items, links: rest, truncated };
 }
 
 /** The tree items a document page marks as current: the document and every group that holds it. */
@@ -219,7 +269,7 @@ export function readDoc(projectId, root, rel) {
   rel = cleanRel(rel);
   if (isFolder(root, rel)) {
     return { kind: 'folder', rel, title: rel ? basename(rel) : root.name,
-      items: folderItems(projectId, root, rel, 1, { left: DOC_LIMITS.files, truncated: false }) };
+      items: folderItems(projectId, root, rel, 1, { left: DOC_LIMITS.files }).items };
   }
   if (!isMarkdown(rel)) throw notFound();
   let fd;
@@ -241,7 +291,9 @@ export function readDoc(projectId, root, rel) {
 }
 
 const indexes = new Map();
-// Every Markdown file in a vault by lower-case name and path without `.md`, rebuilt at most every 30 seconds.
+const wikiPath = (name) => name.normalize('NFC').toLowerCase();
+
+// Keep the original paths for links and index their normalized names for matching.
 function vaultIndex(root, now = Date.now()) {
   const hit = indexes.get(root.path);
   if (hit && now - hit.at < DOC_LIMITS.indexTtlMs) return hit.files;
@@ -256,7 +308,9 @@ function vaultIndex(root, now = Date.now()) {
       if (hidden(entry.name) || entry.isSymbolicLink()) continue;
       const child = rel ? `${rel}/${entry.name}` : entry.name;
       if (entry.isDirectory()) walk(child);
-      else if (entry.isFile() && isMarkdown(entry.name)) files.push(child);
+      else if (entry.isFile() && isMarkdown(entry.name)) {
+        files.push({ file: child, path: wikiPath(child.replace(/\.md$/iu, '')) });
+      }
     }
   };
   walk('');
@@ -267,12 +321,10 @@ function vaultIndex(root, now = Date.now()) {
 // Obsidian's rule for `[[name]]`: a path-qualified target matches the end of a path, a bare one any file of that name;
 // the shortest path wins.
 function resolveWiki(files, targetName) {
-  const wanted = targetName.replace(/^\/+/u, '').toLowerCase();
+  const wanted = wikiPath(targetName.replace(/^\/+/u, ''));
   if (!wanted) return null;
-  const matches = files.filter((file) => {
-    const path = file.replace(/\.md$/iu, '').toLowerCase();
-    return wanted.includes('/') ? path === wanted || path.endsWith(`/${wanted}`) : posix.basename(path) === wanted;
-  });
+  const matches = files.filter(({ path }) => wanted.includes('/')
+    ? path === wanted || path.endsWith(`/${wanted}`) : posix.basename(path) === wanted).map(({ file }) => file);
   return matches.sort((a, b) => a.split('/').length - b.split('/').length || a.length - b.length
     || collator.compare(a, b))[0] ?? null;
 }
@@ -289,7 +341,11 @@ export function wikiResolutions(projectId, root, body) {
   for (const match of body.matchAll(/\[\[([^[\]\n]+)\]\]/gu)) {
     const { targetName, heading } = linkTarget(match[0]);
     const key = JSON.stringify([stripHidden(targetName).text, stripHidden(heading ?? '').text]);
-    if (out.has(key) || !targetName) continue;
+    if (out.has(key) || (!targetName && !heading)) continue;
+    if (!targetName) {
+      out.set(key, { type: 'href', href: '#' });
+      continue;
+    }
     files ??= vaultIndex(root);
     const found = resolveWiki(files, targetName);
     out.set(key, { type: 'href', href: found ? docHref(projectId, root.key, found)

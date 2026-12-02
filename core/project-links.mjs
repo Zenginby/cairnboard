@@ -7,6 +7,40 @@ const ALLOWED_SCHEMES = new Set(['https:', 'http:', 'obsidian:']);
 const MAX_INPUT = 5 * 1024 * 1024;
 const parser = unified().use(remarkParse).use(remarkGfm);
 
+export function parseProjectMarkdown(markdown) {
+  if (Buffer.byteLength(markdown, 'utf8') > MAX_INPUT) return null;
+  try { return parser.parse(markdown); } catch (error) {
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
+}
+
+export function markdownCode(tree) {
+  const code = [];
+  function walk(node) {
+    if (node.type === 'code' || node.type === 'inlineCode') code.push(node);
+    else for (const child of node.children ?? []) walk(child);
+  }
+  walk(tree);
+  return code;
+}
+
+// Percent markers in Markdown code cannot start or end Obsidian comments.
+export function stripObsidianComments(markdown) {
+  if (!markdown.includes('%%')) return markdown;
+  const tree = parseProjectMarkdown(markdown);
+  if (!tree) return markdown;
+  let cleaned = '';
+  let start = 0;
+  const strip = (text) => text.replace(/%%[\s\S]*?%%/gu, '');
+  for (const { position } of markdownCode(tree)) {
+    const { start: { offset: from }, end: { offset: to } } = position;
+    cleaned += strip(markdown.slice(start, from)) + markdown.slice(from, to);
+    start = to;
+  }
+  return cleaned + strip(markdown.slice(start));
+}
+
 /**
  * Returns true only for `https:` and `http:` URLs and for `obsidian://open?vault=…&file=…` (the one action the
  * body renderer allows), without whitespace, control characters, or backslashes. Rejects relative paths,
@@ -23,7 +57,7 @@ export function isAllowedLinkScheme(href) {
     // Same rule as the body renderer: only the `open` action with a vault and a file, nothing else.
     const params = [...parsed.searchParams];
     return parsed.hostname === 'open' && !parsed.hash && ['', '/'].includes(parsed.pathname) && params.length === 2
-      && Boolean(parsed.searchParams.get('vault')) && Boolean(parsed.searchParams.get('file'));
+      && Boolean(parsed.searchParams.get('vault')) && parsed.searchParams.has('file');
   } catch {
     return false;
   }
@@ -45,16 +79,12 @@ function hostHint(parsed) {
  * @param {unknown} markdown
  * @returns {Array<{ href: string, label: string, host: string, external: boolean }>}
  */
-export function extractProjectLinks(markdown) {
+export function extractProjectLinks(markdown, { images = false, obsidian = false } = {}) {
   if (typeof markdown !== 'string' || !markdown.trim()) return [];
   if (Buffer.byteLength(markdown, 'utf8') > MAX_INPUT) return [];
-  let tree;
-  try {
-    tree = parser.parse(stripHidden(markdown).text);
-  } catch (error) {
-    if (error instanceof RangeError) return [];
-    throw error;
-  }
+  const visible = stripHidden(markdown).text;
+  const tree = parseProjectMarkdown(obsidian ? stripObsidianComments(visible) : visible);
+  if (!tree) return [];
   const definitions = new Map();
   const collectDefinitions = (node) => {
     if (node.type === 'definition' && typeof node.identifier === 'string') {
@@ -69,8 +99,9 @@ export function extractProjectLinks(markdown) {
   const links = [];
   const walk = (node) => {
     if (node.type === 'code' || node.type === 'inlineCode') return;
-    if (node.type === 'link' || node.type === 'linkReference') {
-      const url = node.type === 'link' ? node.url : definitions.get(node.identifier?.toLowerCase());
+    if (node.type === 'link' || node.type === 'linkReference'
+      || (images && (node.type === 'image' || node.type === 'imageReference'))) {
+      const url = node.url ?? definitions.get(node.identifier?.toLowerCase());
       if (isAllowedLinkScheme(url)) {
         const parsed = new URL(url);
         if (!seen.has(parsed.href)) {

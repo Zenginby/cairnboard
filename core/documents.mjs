@@ -1,4 +1,5 @@
 import { isAbsolute, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
 import * as fs from './fsx.mjs';
 import { CairnError } from './errors.mjs';
 import { slugify } from './text.mjs';
@@ -58,12 +59,24 @@ export function documentSources(config) {
  * @returns {Array<{ kind: 'vault'|'repo', name: string, key: string, path: string|null }>}
  */
 export function documentRoots(ctx) {
-  const used = new Set();
-  return documentSources(ctx.config).map(({ kind, name, folder }) => {
-    const base = `${kind}-${slugify(kind === 'repo' ? name.split('/')[1] : name)}`;
+  const sources = documentSources(ctx.config).map((source) => ({ ...source,
+    base: `${source.kind}-${slugify(source.kind === 'repo' ? source.name.split('/')[1] : source.name)}` }));
+  const counts = new Map();
+  for (const { base } of sources) counts.set(base, (counts.get(base) ?? 0) + 1);
+  const candidates = sources.map(({ kind, name, folder, base }) => {
+    const hash = createHash('sha256').update(name).digest('hex').slice(0, 12);
     let key = base;
-    for (let n = 2; used.has(key); n++) key = `${base}-${n}`;
-    used.add(key);
+    if (counts.get(base) > 1) {
+      key = kind === 'repo' ? `repo-${name.split('/').map(slugify).join('-')}` : `${base}-${hash}`;
+    }
+    return { kind, name, folder, base, key, hash };
+  });
+  const reserved = new Set(candidates.map(({ key }) => key));
+  return candidates.map(({ kind, name, folder, base, key, hash }) => {
+    // A longer key can itself match another source's readable key.
+    if (counts.get(base) > 1 && candidates.some((other) => other.name !== name && other.key === key)) {
+      do { key = `${key}-${hash}`; } while (reserved.has(key));
+    }
     let path = null;
     try {
       const real = fs.realpathSync(isAbsolute(folder) ? folder : resolve(ctx.root, folder));

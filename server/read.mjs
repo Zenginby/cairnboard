@@ -9,9 +9,10 @@ import * as journal from '../core/journal.mjs';
 import * as entity from '../core/entity.mjs';
 import { effectiveColumn } from '../core/card.mjs';
 import { parseFile } from '../core/frontmatter.mjs';
-import { extractProjectLinks } from '../core/project-links.mjs';
+import { extractProjectLinks, markdownCode, parseProjectMarkdown } from '../core/project-links.mjs';
 import { documentRoots } from '../core/documents.mjs';
-import { markCurrent, projectDocTree, readDoc, sourceHref, wikiResolutions } from '../core/project-docs.mjs';
+import { docLinkResolutions, markCurrent, projectDocTree, readDoc, sourceHref, wikiResolutions }
+  from '../core/project-docs.mjs';
 import { readFile } from '../core/store.mjs';
 import { homeView, boardView, showView, projectsView, projectSummary, result, agentProject } from '../cli/views.mjs';
 import { okEnvelope } from '../cli/output.mjs';
@@ -99,7 +100,15 @@ function projectDocs(ctx, id, body) {
 const LINK = /\[((?:[^\[\]]|\[[^\]]*\])*)\]\(\s*<?([^\s)>]+)>?(?:\s+"[^"]*")?\s*\)/gu;
 export function withoutDocLines(body, hrefs) {
   if (!hrefs.size) return body;
-  return body.split('\n').filter((line) => {
+  const tree = parseProjectMarkdown(body);
+  if (!tree) return body;
+  const codeLines = new Set();
+  for (const { type, position } of markdownCode(tree)) {
+    if (type !== 'code') continue;
+    for (let line = position.start.line; line <= position.end.line; line++) codeLines.add(line);
+  }
+  return body.split('\n').filter((line, index) => {
+    if (codeLines.has(index + 1)) return true;
     const found = [...line.matchAll(LINK)].map((match) => match[2]);
     if (!found.length || !found.every((href) => hrefs.has(href))) return true;
     const rest = line.replace(LINK, '');
@@ -250,9 +259,7 @@ export function createRead({ open, render = createRenderPool().render }) {
       const rendered = await render(doc.body, wikiResolutions(ref, root, doc.body), { headings: true,
         obsidian: root.kind === 'vault', docLinks: { base, key, dir: dir === '.' ? '' : dir,
           source: { kind: root.kind, name: root.name },
-          vaults: roots.filter((item) => item.kind === 'vault' && item.path).map((item) => [item.name, item.key]),
-          repos: roots.filter((item) => item.kind === 'repo' && item.path)
-            .map((item) => [item.name.toLowerCase(), item.key]) } });
+          resolutions: docLinkResolutions(ref, doc.body, roots, root.kind === 'vault') } });
       for (const [flag, warning] of RENDER_WARNINGS) if (rendered[flag]) warnings.push(warning);
       Object.assign(data.doc, { html: rendered.html ?? null, body: rendered.html == null ? doc.body : null,
         toc: Array.isArray(rendered.toc) ? rendered.toc : [], updated: doc.updated });

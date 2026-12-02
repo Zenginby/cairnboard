@@ -1,12 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { loadConfig } from '../core/config.mjs';
 import { openContext } from '../core/context.mjs';
 import { documentRoots } from '../core/documents.mjs';
 import { CairnError } from '../core/errors.mjs';
-import { locateLink, markCurrent, projectDocTree, readDoc, wikiResolutions } from '../core/project-docs.mjs';
+import {
+  encodePath, locateLink, markCurrent, projectDocTree, readDoc, wikiResolutions,
+} from '../core/project-docs.mjs';
 import { initDataDir } from '../core/roots.mjs';
 import { createRead, withoutDocLines } from '../server/read.mjs';
 import { createRenderPool } from '../server/render-pool.mjs';
@@ -38,6 +40,10 @@ test('locateLink recognizes configured vault notes and GitHub Markdown files and
   for (const [href, expected] of [
     [vaultHref('Field Notes/Plan'), { root: vault, rel: 'Field Notes/Plan.md', folder: false }],
     [vaultHref('Plan.md'), { root: vault, rel: 'Plan.md', folder: false }],
+    [vaultHref('/Plan'), { root: vault, rel: 'Plan.md', folder: false }],
+    [vaultHref('/guides//'), { root: vault, rel: 'guides', folder: true }],
+    [vaultHref('/'), { root: vault, rel: '', folder: true }],
+    [vaultHref(''), { root: vault, rel: '', folder: true }],
     ['obsidian://open?vault=Unknown&file=Plan', null],
     ['https://github.com/ACME-LABS/ORBIT/blob/main/Field%20Notes/Plan.md',
       { root: repo, rel: 'Field Notes/Plan.md', folder: false }],
@@ -48,6 +54,20 @@ test('locateLink recognizes configured vault notes and GitHub Markdown files and
   ]) {
     assert.deepEqual(locateLink(href, roots), expected, href);
   }
+});
+
+test('GitHub refs use the first local path match, fall back to a single segment and keep the section', (t) => {
+  const { roots, repo } = fixture(t);
+  const href = `${github}/blob/feature/docs/README.md#First%20Step`;
+  const links = [{ href, label: 'First step' }];
+  assert.equal(locateLink(href, roots).rel, 'docs/README.md');
+  put(repo, 'README.md', '## First step');
+  assert.equal(locateLink(href, roots).rel, 'README.md');
+  const { items } = projectDocTree(projectId, links, roots);
+  assert.equal(items[0].href, `${docsBase}/repo-orbit/README.md#sec-first-step`);
+  put(repo, 'docs/README.md', '');
+  assert.equal(locateLink(href, roots).rel, 'docs/README.md');
+  assert.equal(locateLink(`${github}/tree/feature/docs/docs`, roots).rel, 'docs');
 });
 
 test('projectDocTree groups Markdown, preserves unrelated links and reports unavailable documents', (t) => {
@@ -111,16 +131,46 @@ test('projectDocTree includes the fourth folder level but truncates deeper folde
   assert.deepEqual(three.children.map(({ rel }) => rel), ['one/two/three/Last.md']);
 });
 
+test('folder listings put README ahead of index and sort numbered documents numerically', (t) => {
+  const { roots, repo } = fixture(t);
+  for (const name of ['index.md', 'README.md', 'Part 10.md', 'Part 2.md']) put(repo, name, '');
+  assert.deepEqual(readDoc(projectId, roots[2], '').items.map(({ rel }) => rel),
+    ['README.md', 'index.md', 'Part 2.md', 'Part 10.md']);
+});
+
 test('projectDocTree truncates after 300 Markdown files in a folder', (t) => {
   const { roots, repo } = fixture(t);
   const links = [{ label: 'Repo', href: github }];
   for (let index = 1; index <= 300; index++) put(repo, `Part ${index}.md`, '');
+  put(repo, 'zz.png', '');
   assert.equal(projectDocTree(projectId, links, roots).truncated, false);
   put(repo, 'Part 301.md', '');
   const { items: [group], truncated } = projectDocTree(projectId, links, roots);
   assert.equal(truncated, true);
   assert.equal(group.children.length, 300);
   assert.equal(group.children.at(-1).rel, 'Part 300.md');
+  put(repo, 'appendix/Extra.md', '');
+  const appendix = { label: 'Appendix', href: `${github}/tree/main/appendix` };
+  const capped = projectDocTree(projectId, [...links, appendix], roots);
+  assert.equal(capped.truncated, true);
+  assert.deepEqual(capped.items[1].children, []);
+  assert.equal(capped.items[1].href, `${docsBase}/repo-orbit/appendix`);
+});
+
+test('vault wiki matching uses NFC while links keep the stored path spelling', (t) => {
+  const { vault, roots: [root] } = fixture(t);
+  put(vault, 'Cafe\u0301/De\u0301part.md', '');
+  const [dir] = readdirSync(vault);
+  const [file] = readdirSync(join(vault, dir));
+  const encoded = `${encodeURIComponent(dir)}/${encodeURIComponent(file)}`;
+  assert.deepEqual(wikiResolutions(projectId, root, '[[Café/Départ]] [[De\u0301part]]'), [
+    ['["Café/Départ",""]', { type: 'href', href: `${docsBase}/vault-atlas/${encoded}` }],
+    ['["Départ",""]', { type: 'href', href: `${docsBase}/vault-atlas/${encoded}` }],
+  ]);
+});
+
+test('document URLs encode reserved characters within each path segment', () => {
+  assert.equal(encodePath('R&D/C#?/100%.md'), 'R%26D/C%23%3F/100%25.md');
 });
 
 test('document trees skip symlinks and readDoc rejects symlinked files and directories', (t) => {
@@ -174,13 +224,16 @@ test('readDoc rejects traversal, absolute paths, hidden components, non-Markdown
 
 test('wikiResolutions uses the shortest matching vault path and falls back to Obsidian for unknown notes', (t) => {
   const { roots: [vault, , repo], vault: folder } = fixture(t);
-  for (const path of ['archive/field/Plan.md', 'field/Plan.md', 'Plan.md', 'Overview.md']) put(folder, path, '');
-  const body = '[[Overview]] [[Plan]] [[field/Plan#Steps]] [[Missing Note]]';
+  for (const path of ['archive/field/Plan.md', 'field/Plan.md', 'Plan.md', 'Overview.md', 'Notes.md.md']) {
+    put(folder, path, '');
+  }
+  const body = '[[Overview]] [[Plan]] [[field/Plan#Steps]] [[Missing Note]] [[Notes.md.md]]';
   assert.deepEqual(wikiResolutions(projectId, vault, body), [
     ['["Overview",""]', { type: 'href', href: `${docsBase}/vault-atlas/Overview.md` }],
     ['["Plan",""]', { type: 'href', href: `${docsBase}/vault-atlas/Plan.md` }],
     ['["field/Plan","Steps"]', { type: 'href', href: `${docsBase}/vault-atlas/field/Plan.md` }],
     ['["Missing Note",""]', { type: 'href', href: 'obsidian://open?vault=Atlas&file=Missing+Note' }],
+    ['["Notes.md",""]', { type: 'href', href: `${docsBase}/vault-atlas/Notes.md.md` }],
   ]);
   assert.deepEqual(wikiResolutions(projectId, repo, body), []);
 });
@@ -194,6 +247,13 @@ test('withoutDocLines removes a link-only line when every link was consumed', ()
   const body = [docLine, mixed, list, prose].join('\n');
   assert.equal(withoutDocLines(body, new Set([a, b])), [mixed, list, prose].join('\n'));
   assert.equal(withoutDocLines(body, new Set([a])), body);
+});
+
+test('withoutDocLines preserves backtick, tilde and indented Markdown examples', () => {
+  const href = `${github}/blob/main/README.md`;
+  const line = `Docs: [Guide](${href})`;
+  const examples = ['````md', '```', line, '````', '', '~~~md', line, '~~~', '', `    ${line}`, '', `\t${line}`];
+  assert.equal(withoutDocLines([line, '', ...examples].join('\n'), new Set([href])), ['', ...examples].join('\n'));
 });
 
 test('project and projectDoc expose the document tree, rendered note and folder view', async (t) => {
@@ -241,4 +301,41 @@ test('project and projectDoc expose the document tree, rendered note and folder 
   for (const path of ['repo-unknown/guides/Plan.md', 'repo-orbit/../vault/Plan.md']) {
     await assert.rejects(read.projectDoc(projectId, path), { code: 'entity_not_found' }, path);
   }
+});
+
+test('Obsidian folders and slash refs resolve the same way in the cover and the render worker', async (t) => {
+  const { data, documents, repo, vault } = fixture(t);
+  const home = tempDir(t), clock = fixedClock('2026-11-12T12:00:00Z');
+  initDataDir(data, { home, env: {}, clock });
+  put(data, '.cairn/config.json', JSON.stringify({ ...loadConfig(data), documents }));
+  put(repo, 'README.md', '## Setup');
+  put(vault, 'guides/README.md', '# Guides');
+  put(vault, 'plans/README.md', '# Plans');
+  put(vault, 'plans.md', '# Plan');
+  const links = [
+    ['Guides', vaultHref('guides'), 'vault-atlas/guides'],
+    ['Plan', vaultHref('/plans'), 'vault-atlas/plans.md'],
+    ['Plans folder', vaultHref('/plans/'), 'vault-atlas/plans'],
+    ['Root', vaultHref('/'), 'vault-atlas'],
+    ['Empty file', vaultHref(''), 'vault-atlas'],
+    ['Draft', vaultHref('draft'), null],
+    ['Setup', `${github}/blob/feature/docs/README.md#setup`, 'repo-orbit/README.md#sec-setup'],
+  ];
+  const body = links.map(([label, href]) => `[${label}](${href})`).join('\n\n');
+  put(data, 'projects/atlas.md', `---\nid: p-000001\ntitle: Atlas\n---\n${body}`);
+  put(vault, 'Start.md', `# Start\n\n${body}\n\n## Setup\n\n[[#Setup]] and [[#Setup|Jump]]`);
+
+  const pool = createRenderPool();
+  t.after(() => pool.close());
+  const open = () => openContext({ mode: 'read', dataDir: data, home, env: {}, clock });
+  const read = createRead({ open, render: pool.render });
+  const { docs } = (await read.project(projectId)).data;
+  const { doc } = (await read.projectDoc(projectId, 'vault-atlas/Start.md')).data;
+  for (const [label, original, target] of links) {
+    const href = target ? `${docsBase}/${target}` : original;
+    assert.equal(docs.items.find((item) => item.label === label).href, href);
+    assert.ok(doc.html.includes(`href="${href.replaceAll('&', '&#x26;')}">${label}</a>`), label);
+  }
+  assert.match(doc.html, /<a class="wikilink" href="#sec-setup">Setup<\/a>/u);
+  assert.match(doc.html, /<a class="wikilink" href="#sec-setup">Jump<\/a>/u);
 });

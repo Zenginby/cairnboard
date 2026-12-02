@@ -55,14 +55,52 @@ test('document roots resolve sibling folders and keep distinct stable keys for c
   writeFileSync(join(root, 'file.md'), 'A file instead of a folder.');
   const config = { documents: {
     vaults: { 'Atlas Notes': '../vault', 'Atlas-Notes': '../missing', Draft: '../file.md' },
-    repos: { 'acme-labs/orbit': '../repo' },
+    repos: { 'acme-labs/orbit': '../repo', 'dune-labs/orbit': '../missing', 'dune-labs/ledger': '../missing' },
   } };
-  assert.deepEqual(documentRoots({ root: data, config }), [
-    { kind: 'vault', name: 'Atlas Notes', key: 'vault-atlas-notes', path: vault },
-    { kind: 'vault', name: 'Atlas-Notes', key: 'vault-atlas-notes-2', path: null },
+  const roots = documentRoots({ root: data, config });
+  assert.match(roots[0].key, /^vault-atlas-notes-[0-9a-f]{12}$/u);
+  assert.match(roots[1].key, /^vault-atlas-notes-[0-9a-f]{12}$/u);
+  assert.notEqual(roots[0].key, roots[1].key);
+  assert.deepEqual(roots, [
+    { kind: 'vault', name: 'Atlas Notes', key: roots[0].key, path: vault },
+    { kind: 'vault', name: 'Atlas-Notes', key: roots[1].key, path: null },
     { kind: 'vault', name: 'Draft', key: 'vault-draft', path: null },
-    { kind: 'repo', name: 'acme-labs/orbit', key: 'repo-orbit', path: repo },
+    { kind: 'repo', name: 'acme-labs/orbit', key: 'repo-acme-labs-orbit', path: repo },
+    { kind: 'repo', name: 'dune-labs/orbit', key: 'repo-dune-labs-orbit', path: null },
+    { kind: 'repo', name: 'dune-labs/ledger', key: 'repo-ledger', path: null },
   ]);
+  const reversed = Object.fromEntries(Object.entries(config.documents)
+    .map(([kind, sources]) => [kind, Object.fromEntries(Object.entries(sources).reverse())]));
+  const keys = (roots) => Object.fromEntries(roots.map(({ name, key }) => [name, key]));
+  assert.deepEqual(keys(documentRoots({ root: data, config: { documents: reversed } })), keys(roots));
+});
+
+test('removing a vault uses its exact stored name first, then a unique NFC match', (t) => {
+  const f = fixture(t);
+  const composed = 'Café', decomposed = 'Cafe\u0301';
+  const config = loadConfig(f.data);
+  writeFileSync(f.file, JSON.stringify({ ...config,
+    documents: { vaults: { [composed]: '../first', [decomposed]: '../second' } } }));
+  const ctx = f.open();
+  const remove = (name) => setConfig(ctx, { expectedRevision: revision(f.bytes()),
+    changes: { documentSource: { kind: 'vault', name, folder: null } } });
+
+  assert.equal(remove(decomposed).changed, true);
+  assert.deepEqual(loadConfig(f.data).documents.vaults, { [composed]: '../first' });
+  writeFileSync(f.file, JSON.stringify({ ...config, documents: { vaults: { [decomposed]: '../second' } } }));
+  assert.equal(remove(composed).changed, true);
+  assert.equal(loadConfig(f.data).documents, undefined);
+});
+
+test('removing a vault with an ambiguous NFC match leaves both stored keys intact', (t) => {
+  const f = fixture(t);
+  const config = loadConfig(f.data);
+  const vaults = { 'éö': '../first', 'e\u0301ö': '../second' };
+  writeFileSync(f.file, JSON.stringify({ ...config, documents: { vaults } }));
+  const result = setConfig(f.open(), { expectedRevision: revision(f.bytes()),
+    changes: { documentSource: { kind: 'vault', name: 'éo\u0308', folder: null } } });
+  assert.equal(result.changed, false);
+  assert.deepEqual(loadConfig(f.data).documents.vaults, vaults);
 });
 
 test('setConfig adds, changes and removes a document source, with no event for the same value', (t) => {

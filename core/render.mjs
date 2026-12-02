@@ -7,8 +7,9 @@ import remarkRehype from 'remark-rehype';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import rehypeStringify from 'rehype-stringify';
 import { linkTarget } from './links.mjs';
+import { stripObsidianComments } from './project-links.mjs';
 import { normalizeId, isNoteKey } from './ids.mjs';
-import { oneLine, slugify, stripHidden } from './text.mjs';
+import { docAnchor, oneLine, slugify, stripHidden } from './text.mjs';
 import { acceptanceItems } from './frontmatter.mjs';
 
 export const RENDER_POLICY = '4';
@@ -46,7 +47,7 @@ const schema = {
   protocols: { href: ['http', 'https', 'mailto', 'obsidian'] },
 };
 
-function allowedLink(href) {
+function allowedLink(href, docs = false) {
   if (typeof href !== 'string' || /[\s\p{Cc}\p{Cf}\\]/u.test(href)) return false;
   if (href.startsWith('#')) return true;
   if (href.startsWith('/') && !href.startsWith('//')) {
@@ -61,12 +62,13 @@ function allowedLink(href) {
   if (!/^obsidian:\/\/open\?[^#]+$/u.test(href)) return false;
   const params = new URL(href).searchParams;
   return [...params].length === 2 && params.has('vault') && params.has('file')
-    && Boolean(params.get('vault')) && Boolean(params.get('file'));
+    && Boolean(params.get('vault')) && (docs || Boolean(params.get('file')));
 }
 
 function wikiHref(resolved, heading) {
   // A document page or Obsidian itself, already built by the server; the link policy below still checks it.
   if (resolved?.type === 'href' && typeof resolved.href === 'string') {
+    if (resolved.href === '#' && heading) return `#sec-${slugify(heading)}`;
     if (resolved.href.startsWith('/')) return `${resolved.href}${heading ? `#sec-${slugify(heading)}` : ''}`;
     return resolved.href.startsWith('obsidian://') ? resolved.href : null;
   }
@@ -101,8 +103,9 @@ function wikiLinks() {
       for (const match of node.value.matchAll(wikiPattern)) {
         if (match.index > start) nodes.push({ type: 'text', value: node.value.slice(start, match.index) });
         const target = linkTarget(match[0]);
-        const label = match[1].includes('|') ? match[1].slice(match[1].indexOf('|') + 1) : target.targetName;
         const href = file.data.resolutions.get(targetKey(target));
+        const label = match[1].includes('|') ? match[1].slice(match[1].indexOf('|') + 1)
+          : target.targetName || (href?.startsWith('#') ? target.heading : '');
         nodes.push({ type: 'text', value: label, data: {
           hName: href ? 'a' : 'span',
           hProperties: { className: href ? ['wikilink'] : ['wikilink', 'wikilink-ghost'], ...(href ? { href } : {}) },
@@ -155,13 +158,15 @@ function taskLabels() {
 }
 
 function safeLinks() {
-  return (tree) => {
+  return (tree, file) => {
     function walk(node) {
       if (!node.children) return;
       node.children = node.children.map((child) => {
         walk(child);
         if (child.type !== 'element' || child.tagName !== 'a') return child;
-        if (!allowedLink(child.properties.href)) return { type: 'text', value: textOf(child) };
+        if (!allowedLink(child.properties.href, Boolean(file.data.docLinks))) {
+          return { type: 'text', value: textOf(child) };
+        }
         if (/^https?:/u.test(child.properties.href)) child.properties.rel = ['noopener', 'noreferrer'];
         return child;
       });
@@ -170,27 +175,30 @@ function safeLinks() {
   };
 }
 
-// Gives each h2 and h3 an id and lists them, when the caller asks for the list. It runs on the sanitized tree, so an
-// id is a property of an element node; the HTML text is never rewritten. The `sec-` prefix keeps a heading from
-// taking an id the page shell already uses.
+// Lists h2 and h3 when requested. Project documents also need destinations for links to every heading level.
+// Runs on the sanitized tree; the `sec-` prefix keeps headings clear of IDs used by the page shell.
 function headingAnchors() {
   return (tree, file) => {
-    const toc = file.data.toc;
-    if (!toc) return;
+    const { toc, docLinks: links } = file.data;
+    if (!toc && !links) return;
     const counts = new Map();
+    const used = new Set();
     function walk(node) {
-      if (toc.length >= MAX_HEADINGS) return;
-      if (node.type === 'element' && (node.tagName === 'h2' || node.tagName === 'h3')) {
+      const list = toc && toc.length < MAX_HEADINGS && (node.tagName === 'h2' || node.tagName === 'h3');
+      if (node.type === 'element' && (list || (links && /^h[1-6]$/u.test(node.tagName)))) {
         const text = oneLine(textOf(node)).trim().slice(0, MAX_HEADING_TEXT).trimEnd();
-        if (!text) return;
+        if (!text && !links) return;
         const base = slugify(text);
-        const seen = counts.get(base) ?? 0;
-        counts.set(base, seen + 1);
-        const id = `sec-${seen ? `${base}-${seen + 1}` : base}`;
+        let number = (counts.get(base) ?? 0) + 1;
+        let id = `sec-${number === 1 ? base : `${base}-${number}`}`;
+        while (links && used.has(id)) id = `sec-${base}-${++number}`;
+        counts.set(base, number);
+        if (links) used.add(id);
         node.properties = { ...node.properties, id };
-        toc.push({ id, level: Number(node.tagName[1]), text });
+        if (list && text) toc.push({ id, level: Number(node.tagName[1]), text });
         return;
       }
+      if (!links && toc.length >= MAX_HEADINGS) return;
       for (const child of node.children ?? []) walk(child);
     }
     walk(tree);
@@ -210,7 +218,8 @@ function callouts() {
       const match = text?.type === 'text' ? /^\[!([A-Za-z-]+)\][+-]?[ \t]*([^\n]*)(?:\n|$)/u.exec(text.value) : null;
       if (!match) return;
       const raw = match[1].toLowerCase();
-      const type = CALLOUT_TYPES.includes(raw) ? raw : CALLOUT_ALIASES[raw] ?? 'note';
+      const type = CALLOUT_TYPES.includes(raw) ? raw : Object.hasOwn(CALLOUT_ALIASES, raw)
+        ? CALLOUT_ALIASES[raw] : 'note';
       text.value = text.value.slice(match[0].length);
       const titleText = match[2].trim() || raw.charAt(0).toUpperCase() + raw.slice(1);
       const rest = text.value || first.children.length > 1 ? [first] : [];
@@ -233,44 +242,26 @@ function docLinks() {
   return (tree, file) => {
     const options = file.data.docLinks;
     if (!options) return;
-    const vaults = new Map(options.vaults ?? []);
-    const repos = new Map(options.repos ?? []);
+    const resolutions = new Map(options.resolutions ?? []);
     const page = (key, rel) => `${options.base}/${encodeURIComponent(key)}${rel ? `/${encodePath(rel)}` : ''}`;
-    const anchor = (hash) => {
-      if (!hash) return '';
-      try { return `#sec-${slugify(decodeURIComponent(hash))}`; } catch { return ''; }
-    };
     const markdownTarget = (rel) => /\.md$/iu.test(rel) || !posix.extname(rel);
     function rewrite(href) {
-      if (href.startsWith('#')) return href.length > 1 ? anchor(href.slice(1)) : href;
+      if (href.startsWith('#')) return href.length > 1 ? docAnchor(href.slice(1)) : href;
       if (href.startsWith('/')) return href;
-      if (href.startsWith('obsidian://')) {
-        let parsed;
-        try { parsed = new URL(href); } catch { return href; }
-        const key = vaults.get(parsed.searchParams.get('vault'));
-        const target = parsed.searchParams.get('file');
-        if (!key || !target) return href;
-        return page(key, /\.md$/iu.test(target) ? target : `${target}.md`);
+      if (SCHEME.test(href)) {
+        if (!resolutions.size) return href;
+        try {
+          const url = new URL(href).href;
+          return allowedLink(url, true) ? resolutions.get(url) ?? href : href;
+        } catch { return href; }
       }
-      if (/^https:\/\/(?:www\.)?github\.com\//iu.test(href)) {
-        let parsed;
-        try { parsed = new URL(href); } catch { return href; }
-        let parts;
-        try { parts = parsed.pathname.split('/').filter(Boolean).map(decodeURIComponent); } catch { return href; }
-        const key = repos.get(`${parts[0]}/${parts[1]}`.toLowerCase());
-        if (!key || parts.length < 4 || !['blob', 'tree'].includes(parts[2])) return href;
-        const rel = parts.slice(4).join('/');
-        if (parts[2] === 'blob' && !/\.md$/iu.test(rel)) return href;
-        return `${page(key, rel)}${anchor(parsed.hash.slice(1))}`;
-      }
-      if (SCHEME.test(href) || href.startsWith('//')) return href;
       const [pathPart, hash = ''] = href.split('#');
       let decoded;
       try { decoded = decodeURIComponent(pathPart.split('?')[0]); } catch { return href; }
       const joined = posix.normalize(posix.join(options.dir || '.', decoded)).replace(/\/+$/u, '');
       if (joined.startsWith('..') || posix.isAbsolute(joined)) return href;
       const rel = joined === '.' ? '' : joined;
-      if (markdownTarget(rel)) return `${page(options.key, rel)}${anchor(hash)}`;
+      if (markdownTarget(rel)) return `${page(options.key, rel)}${docAnchor(hash)}`;
       // Anything else (images, code) opens where it lives.
       return options.source?.kind === 'vault'
         ? `obsidian://open?${new URLSearchParams({ vault: options.source.name, file: rel })}`
@@ -278,7 +269,8 @@ function docLinks() {
           ? `https://github.com/${options.source.name}/blob/HEAD/${encodePath(rel)}` : href;
     }
     function walk(node) {
-      if (node.type === 'element' && node.tagName === 'a' && typeof node.properties.href === 'string') {
+      if (node.type === 'element' && node.tagName === 'a' && typeof node.properties.href === 'string'
+        && !node.properties.className?.includes('wikilink')) {
         node.properties.href = rewrite(node.properties.href);
       }
       for (const child of node.children ?? []) walk(child);
@@ -311,7 +303,8 @@ function render(markdown, options = {}) {
   const { resolveLink = () => null, headings = false, docLinks: links = null, obsidian = false } = options;
   if (Buffer.byteLength(markdown, 'utf8') > MAX_INPUT) return { html: null, tooLarge: true };
   // Obsidian `%%comments%%` are hidden in Obsidian's reading view; hide them here too.
-  const cleaned = obsidian ? stripHidden(markdown).text.replace(/%%[\s\S]*?%%/gu, '') : stripHidden(markdown).text;
+  const visible = stripHidden(markdown).text;
+  const cleaned = obsidian ? stripObsidianComments(visible) : visible;
   const tree = processor.parse(cleaned);
   const resolutions = new Map();
   wikiText(tree, (node) => {

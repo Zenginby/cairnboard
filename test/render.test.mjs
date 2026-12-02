@@ -225,7 +225,8 @@ test('document rendering rewrites links within configured sources and keeps esca
   ].join('\n\n');
   const { html: rendered } = renderMarkdown(markdown, {
     obsidian: true,
-    docLinks: { base, key: 'repo-orbit', dir: 'guides', vaults: [['Atlas', 'vault-atlas']],
+    docLinks: { base, key: 'repo-orbit', dir: 'guides',
+      resolutions: [['obsidian://open?vault=Atlas&file=Field%20Notes', `${base}/vault-atlas/Field%20Notes.md`]],
       source: { kind: 'repo', name: 'acme-labs/orbit' } },
     resolveLink: () => ({ type: 'href', href: `${base}/vault-atlas/Overview.md` }),
   });
@@ -240,4 +241,51 @@ test('document rendering rewrites links within configured sources and keeps esca
   assert.match(plain, /<p>Next<\/p>/u);
   assert.ok(plain.includes('href="#Current%20Step"'));
   assert.doesNotMatch(plain, /\/docs\/|blob\/HEAD/u);
+});
+
+test('document rewriting leaves resolved wikilink anchors alone, including Obsidian fallbacks', () => {
+  const base = '/projects/p-000001/docs';
+  const href = 'obsidian://open?vault=Atlas&file=Missing+Note';
+  const { html: rendered } = renderMarkdown(`[[Missing Note]] and [Folder](${href})`, {
+    resolveLink: () => ({ type: 'href', href }),
+    docLinks: { base, key: 'vault-atlas', resolutions: [[href, `${base}/vault-atlas/Missing%20Note`]] },
+  });
+  assert.match(rendered, /class="wikilink" href="obsidian:\/\/open\?vault=Atlas&#x26;file=Missing\+Note"/u);
+  assert.ok(rendered.includes(`href="${base}/vault-atlas/Missing%20Note">Folder</a>`));
+});
+
+test('an Obsidian callout whose type is an object prototype key falls back to note', () => {
+  const { html: rendered } = renderMarkdown('> [!constructor] Overview\n> Pack a spare.', { obsidian: true });
+  assert.match(rendered, /<blockquote class="callout callout-note">\s*<p class="callout-title">Overview<\/p>/u);
+});
+
+test('Obsidian comments leave percent markers in fenced code and inline code spans intact', () => {
+  const markdown = [
+    'Before ``%% x ` y %%`` after%% remove this\nand this%%.',
+    '', '```r', 'x %% 2; y %% 3', '```', '', '~~~', '%% literal %%', '~~~',
+  ].join('\n');
+  const { html: rendered } = renderMarkdown(markdown, { obsidian: true });
+  assert.match(rendered, /Before <code>%% x ` y %%<\/code> after\./u);
+  assert.match(rendered, /<pre><code>x %% 2; y %% 3\n<\/code><\/pre>/u);
+  assert.match(rendered, /<pre><code>%% literal %%\n<\/code><\/pre>/u);
+  assert.doesNotMatch(rendered, /remove this|and this/u);
+});
+
+test('document heading anchors include every level and headings beyond the TOC cap', () => {
+  const markdown = [
+    '# Start', '## Repeat', '### Repeat', '#### Repeat-2', '##### Detail', '###### End', '[Jump](#detail)',
+    ...Array.from({ length: 499 }, (_, index) => `## Section ${index + 1}`),
+  ].join('\n\n');
+  const docLinks = { base: '/projects/p-000001/docs', key: 'vault-atlas' };
+  const { html: rendered, toc } = renderMarkdown(markdown, { docLinks, headings: true });
+  for (const [level, slug] of [[1, 'start'], [2, 'repeat'], [3, 'repeat-2'], [4, 'repeat-2-2'],
+    [5, 'detail'], [6, 'end'], [2, 'section-499']]) {
+    assert.ok(rendered.includes(`<h${level} id="sec-${slug}">`), slug);
+  }
+  assert.ok(rendered.includes('href="#sec-detail"'));
+  const ordinary = renderMarkdown(markdown, { headings: true });
+  assert.deepEqual(toc, ordinary.toc);
+  assert.match(ordinary.html, /<h4>Repeat-2<\/h4>/u);
+  assert.match(ordinary.html, /<h2>Section 499<\/h2>/u);
+  assert.match(renderMarkdown('# Start', { docLinks }).html, /<h1 id="sec-start">/u);
 });

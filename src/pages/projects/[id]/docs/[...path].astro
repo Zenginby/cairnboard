@@ -10,11 +10,20 @@ import '../../../../styles/doc-site.css';
 
 let result = null;
 let state = null;
+const id = Astro.params.id ?? '';
 try {
-  result = await Astro.locals.cairn.projectDoc(Astro.params.id ?? '', Astro.params.path ?? '');
+  let path = '';
+  // Astro.url is normalized for routing. The request URL keeps the original percent escapes.
+  const encodedPath = /^\/projects\/[^/]+\/docs\/(.*)$/u.exec(new URL(Astro.request.url).pathname)?.[1];
+  if (encodedPath !== undefined) {
+    const segments = encodedPath.split('/').map(decodeURIComponent);
+    if (segments.every((segment) => !/[\\/]/u.test(segment))) path = segments.join('/');
+  }
+  result = await Astro.locals.cairn.projectDoc(id, path);
 } catch (error) {
   const code = (error as { code?: string })?.code;
-  state = code === 'data_not_ready' ? 'notReady' : code === 'entity_not_found' ? 'notFound' : 'server';
+  state = code === 'data_not_ready' ? 'notReady'
+    : code === 'entity_not_found' || error instanceof URIError ? 'notFound' : 'server';
   Astro.response.status = state === 'notReady' ? 409 : state === 'notFound' ? 404 : 500;
   if (state === 'server') console.error(error);
 }

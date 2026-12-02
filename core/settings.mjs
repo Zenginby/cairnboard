@@ -507,7 +507,8 @@ function projectField(field, section, property) {
 function parseDocumentSource(input) {
   if (!plain(input) || !['vault', 'repo'].includes(input.kind)) throw refuse('documents', 'document_kind');
   const field = input.kind === 'vault' ? 'vaults' : 'repos';
-  const name = typeof input.name === 'string' ? input.name.normalize('NFC').trim() : input.name;
+  const exactRemoval = field === 'vaults' && input.folder === null;
+  const name = typeof input.name === 'string' && !exactRemoval ? input.name.normalize('NFC').trim() : input.name;
   if (!validName(field, name)) throw refuse('documents', 'document_name');
   const folder = input.folder === null ? null : typeof input.folder === 'string' ? input.folder.trim() : input.folder;
   if (folder !== null && !validFolder(folder)) throw refuse('documents', 'document_folder');
@@ -518,8 +519,13 @@ function applyDocumentSource(ctx, config, { field, name, folder }) {
   const documents = plain(config.documents) ? config.documents : {};
   const current = plain(documents[field]) ? documents[field] : {};
   if (folder === null) {
-    if (!Object.hasOwn(current, name)) return config;
-    const { [name]: removed, ...rest } = current;
+    let key = name;
+    if (!Object.hasOwn(current, key)) {
+      const matches = Object.keys(current).filter((stored) => stored.normalize('NFC') === name.normalize('NFC'));
+      if (matches.length !== 1) return config;
+      [key] = matches;
+    }
+    const { [key]: removed, ...rest } = current;
     const next = { ...documents, [field]: rest };
     if (!Object.keys(rest).length) delete next[field];
     if (!Object.keys(next).length) {

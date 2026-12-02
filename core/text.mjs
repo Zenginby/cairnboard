@@ -43,6 +43,11 @@ export function slugify(title) {
   return slug;
 }
 
+export function docAnchor(fragment) {
+  if (!fragment) return '';
+  try { return `#sec-${slugify(decodeURIComponent(fragment))}`; } catch { return ''; }
+}
+
 export function pathKey(rel) {
   if (typeof rel !== 'string') return '';
   return rel.replace(/\\/g, '/').normalize('NFC').toLowerCase();

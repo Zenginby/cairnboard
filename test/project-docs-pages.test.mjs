@@ -6,6 +6,7 @@ import { Socket } from 'node:net';
 import { dirname, join } from 'node:path';
 import { Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
 import { initDataDir } from '../core/roots.mjs';
 import { openContext } from '../core/context.mjs';
 import { createApp } from '../server/app.mjs';
@@ -71,6 +72,11 @@ test('built project document pages show the tree, the document, its contents and
   write('plans/launch plan.md', '# Launch plan\n\nCountdown.\n');
   write('guides/README.md', '# Guides\n\nStart here.\n');
   write('guides/setup.md', '# Setup\n\nSteps.\n');
+  write('guides/R&D.md', '# Research and development');
+  write('guides/C#.md', '# Language notes');
+  write('guides/100%.md', '# Completion notes');
+  write('guides/Literal%23.md', '# Literal percent escape');
+  write('guides/one/two/three/four/Deep.md', '# Deep guide');
   mkdirSync(join(dataDir, 'projects'), { recursive: true });
   writeFileSync(join(dataDir, 'projects/orbit.md'), '---\nid: p-000001\ntitle: Orbit\ntone: 3\n---\n'
     + 'Orbit keeps the launch notes.\n\n'
@@ -90,6 +96,7 @@ test('built project document pages show the tree, the document, its contents and
   assert.match(cover.body, /aria-current="page"[^>]*>\s*Genel bakış/u);
   assert.match(cover.body, /href="\/projects\/p-000001\/docs\/vault-atlas\/projects\/orbit\.md"[^>]*>Overview<\/a>/u);
   assert.match(cover.body, /<summary class="doc-nav-summary"><span class="doc-nav-label">Guides<\/span>/u);
+  assert.match(cover.body, /href="\/projects\/p-000001\/docs\/vault-atlas\/guides\/one\/two\/three"[^>]*>three<\/a>/u);
   assert.match(cover.body, /class="doc-nav-link is-missing"[^>]*>\s*<span class="doc-nav-label">Missing<\/span>/u);
   // The document line became the tree; the description keeps its own text, the other link stays a link.
   assert.match(cover.body, /Orbit keeps the launch notes\./u);
@@ -112,10 +119,73 @@ test('built project document pages show the tree, the document, its contents and
   assert.match(folder.body, /<h1 class="doc-title">Guides<\/h1>/u);
   assert.match(folder.body, /href="\/projects\/p-000001\/docs\/vault-atlas\/guides\/setup\.md"/u);
 
+  const base = '/projects/p-000001/docs/vault-atlas/guides';
+  for (const [filename, title] of [
+    ['R%26D.md', 'Research and development'], ['C%23.md', 'Language notes'], ['100%25.md', 'Completion notes'],
+    ['Literal%2523.md', 'Literal percent escape'],
+  ]) {
+    const href = `${base}/${filename}`;
+    assert.ok(folder.body.includes(`href="${href}"`), href);
+    const reserved = await inProcess(app, href);
+    assert.equal(reserved.status, 200, href);
+    assert.ok(reserved.body.includes(`<h1 class="doc-title">${title}</h1>`), href);
+  }
+
+  const deep = await inProcess(app, `${base}/one/two/three`);
+  assert.equal(deep.status, 200);
+  assert.ok(deep.body.includes(`href="${base}/one/two/three/four/Deep.md"`));
+
   for (const path of ['/projects/p-000001/docs/vault-atlas/nothing.md', '/projects/p-000001/docs/vault-other/x.md',
     '/projects/p-000001/docs/vault-atlas/%2e%2e/secret.md', '/projects/p-000009/docs/vault-atlas/guides/setup.md']) {
     const missing = await inProcess(app, path);
     assert.equal(missing.status, 404, path);
     assert.match(missing.body, /Belge bulunamadı|bulunamadı/u, path);
   }
+  assert.equal((await inProcess(app, `${base}/Bad%FF.md`)).status, 404);
+});
+
+test('live updates bind fresh mobile document navs once and remove detached media listeners', () => {
+  const document = new EventTarget();
+  const listeners = new Set();
+  const media = {
+    matches: true,
+    addEventListener: (type, listener) => listeners.add(listener),
+    removeEventListener: (type, listener) => listeners.delete(listener),
+  };
+  function createNav() {
+    const toggle = new EventTarget();
+    const nav = new EventTarget();
+    const attributes = new Map();
+    toggle.setAttribute = (name, value) => attributes.set(name, value);
+    toggle.focus = () => { toggle.focused = true; };
+    nav.querySelector = () => toggle;
+    nav.hasAttribute = (name) => attributes.has(name);
+    nav.removeAttribute = (name) => attributes.delete(name);
+    nav.setAttribute = (name, value) => attributes.set(name, value);
+    nav.isConnected = true;
+    return { nav, toggle, attributes };
+  }
+
+  const first = createNav();
+  const next = createNav();
+  let active = first.nav;
+  document.querySelectorAll = () => [active];
+  const script = readFileSync(join(root, 'src/scripts/doc-site.js'), 'utf8');
+  runInNewContext(script, { document, window: { matchMedia: () => media } });
+  assert.equal(first.attributes.get('aria-expanded'), 'false');
+  assert.equal(listeners.size, 1);
+  const [oldListener] = listeners;
+
+  first.nav.isConnected = false;
+  active = next.nav;
+  document.dispatchEvent(new Event('live:updated'));
+  document.dispatchEvent(new Event('live:updated'));
+  assert.equal(listeners.size, 1);
+  assert.equal(listeners.has(oldListener), false);
+  assert.equal(next.attributes.get('aria-expanded'), 'false');
+  next.toggle.dispatchEvent(new Event('click'));
+  assert.equal(next.attributes.get('aria-expanded'), 'true');
+  next.nav.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: 'Escape' }));
+  assert.equal(next.attributes.get('aria-expanded'), 'false');
+  assert.equal(next.toggle.focused, true);
 });
