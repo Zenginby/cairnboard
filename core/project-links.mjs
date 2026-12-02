@@ -25,20 +25,37 @@ export function markdownCode(tree) {
   return code;
 }
 
-// Percent markers in Markdown code cannot start or end Obsidian comments.
+// Percent markers in Markdown code cannot open an Obsidian comment; once open, a comment runs to the next `%%`
+// whatever it holds, code included (Obsidian hides all of it). An unclosed `%%` stays as written.
 export function stripObsidianComments(markdown) {
   if (!markdown.includes('%%')) return markdown;
   const tree = parseProjectMarkdown(markdown);
   if (!tree) return markdown;
+  const code = markdownCode(tree).map(({ position }) => [position.start.offset, position.end.offset])
+    .sort((a, b) => a[0] - b[0]);
   let cleaned = '';
-  let start = 0;
-  const strip = (text) => text.replace(/%%[\s\S]*?%%/gu, '');
-  for (const { position } of markdownCode(tree)) {
-    const { start: { offset: from }, end: { offset: to } } = position;
-    cleaned += strip(markdown.slice(start, from)) + markdown.slice(from, to);
-    start = to;
+  let at = 0;
+  let next = 0;
+  while (at < markdown.length) {
+    while (next < code.length && code[next][1] <= at) next++;
+    if (next < code.length && code[next][0] <= at) {
+      cleaned += markdown.slice(at, code[next][1]);
+      at = code[next][1];
+      continue;
+    }
+    const end = next < code.length ? code[next][0] : markdown.length;
+    const open = markdown.indexOf('%%', at);
+    if (open < 0 || open >= end) {
+      cleaned += markdown.slice(at, end);
+      at = end;
+      continue;
+    }
+    cleaned += markdown.slice(at, open);
+    const close = markdown.indexOf('%%', open + 2);
+    if (close < 0) return cleaned + markdown.slice(open);
+    at = close + 2;
   }
-  return cleaned + strip(markdown.slice(start));
+  return cleaned;
 }
 
 /**

@@ -289,3 +289,12 @@ test('document heading anchors include every level and headings beyond the TOC c
   assert.match(ordinary.html, /<h2>Section 499<\/h2>/u);
   assert.match(renderMarkdown('# Start', { docLinks }).html, /<h1 id="sec-start">/u);
 });
+
+test('an Obsidian comment hides code it contains, and an unclosed marker stays', () => {
+  const markdown = ['Visible %% private `code` note %% after.', '', 'Shown', '%%', '```js', 'const hidden = 1;',
+    '```', '%%', 'End %% open'].join('\n');
+  const { html: rendered } = renderMarkdown(markdown, { obsidian: true });
+  assert.doesNotMatch(rendered, /private|code|hidden/u);
+  assert.match(rendered, /Visible\s+after\./u);
+  assert.match(rendered, /End %% open/u);
+});

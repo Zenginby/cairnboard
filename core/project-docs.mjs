@@ -67,7 +67,11 @@ export function locateLink(href, roots, { repoHome = true } = {}) {
   try { parsed = new URL(href); } catch { return null; }
   if (parsed.protocol === 'obsidian:') {
     const vault = parsed.searchParams.get('vault');
-    const root = roots.find((item) => item.kind === 'vault' && item.name === vault);
+    const vaults = roots.filter((item) => item.kind === 'vault');
+    // Exact name first; otherwise a single NFC match (macOS may hand out NFD names in links).
+    const nfc = typeof vault === 'string' ? vault.normalize('NFC') : null;
+    const loose = vaults.filter((item) => item.name.normalize('NFC') === nfc);
+    const root = vaults.find((item) => item.name === vault) ?? (loose.length === 1 ? loose[0] : undefined);
     return root ? vaultTarget(root, parsed.searchParams.get('file') ?? '') : null;
   }
   const target = githubTarget(parsed);
@@ -138,12 +142,16 @@ export function titleOf(text, fallback) {
   return { title: title || fallback, body, data };
 }
 
+// Ties under the collator (case or accents only) fall back to code-unit order, so the result never depends on
+// the order the file system lists names in.
+const codeOrder = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
 function sortEntries(a, b) {
   const rank = (entry) => {
     const first = FIRST.indexOf(entry.name.toLowerCase());
     return entry.isFile() && first >= 0 ? first : entry.isDirectory() ? 2 : 3;
   };
-  return rank(a) - rank(b) || collator.compare(a.name, b.name);
+  return rank(a) - rank(b) || collator.compare(a.name, b.name) || codeOrder(a.name, b.name);
 }
 
 // The Markdown files under a folder as tree items, subfolders as groups, within the depth and file limits.
@@ -249,11 +257,12 @@ export function projectDocTree(projectId, links, roots) {
 
 /** The tree items a document page marks as current: the document and every group that holds it. */
 export function markCurrent(items, key, rel) {
+  const same = (item) => item.key === key && String(item.rel ?? '').normalize('NFC') === String(rel).normalize('NFC');
   let found = false;
   for (const item of items) {
-    if (item.type === 'doc' && item.key === key && item.rel === rel) { item.current = true; found = true; }
+    if (item.type === 'doc' && same(item)) { item.current = true; found = true; }
     if (item.type === 'group' && markCurrent(item.children, key, rel)) { item.open = true; found = true; }
-    if (item.type === 'group' && item.key === key && item.rel === rel) { item.current = true; found = true; }
+    if (item.type === 'group' && same(item)) { item.current = true; found = true; }
   }
   return found;
 }
@@ -326,7 +335,7 @@ function resolveWiki(files, targetName) {
   const matches = files.filter(({ path }) => wanted.includes('/')
     ? path === wanted || path.endsWith(`/${wanted}`) : posix.basename(path) === wanted).map(({ file }) => file);
   return matches.sort((a, b) => a.split('/').length - b.split('/').length || a.length - b.length
-    || collator.compare(a, b))[0] ?? null;
+    || collator.compare(a, b) || codeOrder(a, b))[0] ?? null;
 }
 
 /**

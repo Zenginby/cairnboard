@@ -339,3 +339,21 @@ test('Obsidian folders and slash refs resolve the same way in the cover and the 
   assert.match(doc.html, /<a class="wikilink" href="#sec-setup">Setup<\/a>/u);
   assert.match(doc.html, /<a class="wikilink" href="#sec-setup">Jump<\/a>/u);
 });
+
+test('vault names match exactly first and by NFC only when one source fits', () => {
+  const nfc = { kind: 'vault', name: 'Café', key: 'vault-cafe', path: '/vaults/cafe' };
+  const href = 'obsidian://open?vault=Cafe%CC%81&file=Plan';
+  assert.equal(locateLink(href, [nfc]).root, nfc);
+  const nfd = { kind: 'vault', name: 'Café', key: 'vault-cafe-2', path: '/vaults/cafe-2' };
+  assert.equal(locateLink(href, [nfc, nfd]).root, nfd);
+  assert.equal(locateLink('obsidian://open?vault=Caf%C3%A9&file=Plan', [nfc, nfd]).root, nfc);
+});
+
+test('the current document is marked whichever normal form its path uses', () => {
+  const items = [{ type: 'group', label: 'Café', key: 'vault-atlas', rel: 'Café', children: [
+    { type: 'doc', label: 'Départ', key: 'vault-atlas', rel: 'Café/Départ.md' },
+  ] }];
+  assert.equal(markCurrent(items, 'vault-atlas', 'Café/Départ.md'), true);
+  assert.equal(items[0].open, true);
+  assert.equal(items[0].children[0].current, true);
+});
