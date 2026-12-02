@@ -91,6 +91,28 @@ kartı olan etkin projeyi öne çıkarır. Ajan projesi öne çıkarılamaz.
 - **CLI**: `cairn config get featured-project` kimliği ya da `none` yazar; `cairn config set featured-project
   <id>|none` aynı tam kimlik kuralıyla değiştirir.
 
+## Belge kaynakları
+
+`.cairn/config.json` içinde `documents.vaults` (Obsidian kasa adı → yerel klasör) ve `documents.repos` (`owner/repo` →
+yerel klon klasörü) tanımlayabilirsin; örneğin `"Atlas"` kasasını `"../atlas"` klasörüne, `"acme-labs/orbit"` deposunu
+`"../orbit"` klasörüne bağlayabilirsin. Göreli bir klasör yolu veri klasörüne göre çözülür; böylece makineler arasında
+eşzamanlanan bir veri klasöründe her makinede aynı kardeş yolları kullanabilirsin. Toplamda en çok 50 kaynak
+ekleyebilirsin.
+
+Web arayüzü bu klasörlerden yalnız salt okunur olarak Markdown dosyaları okur ve bu klasörlere hiç yazmaz;
+yapılandırılan kaynakların proje sayfalarında nasıl göründüğü için [Web arayüzü](web-arayuzu.md) belgesine
+bakabilirsin.
+
+- `cairn config get documents` her kaynak için `kind<TAB>name<TAB>folder` biçiminde bir satır (önce kasalar, sonra
+  depolar) ya da kayıtlı kaynak yoksa `none` yazar. Yapılandırılmış çıktı için `--json` kullanabilirsin
+  (`cairn config --json` çıktısında da `documents` bulunur).
+- `cairn config set documents.vault.<name> <folder>|none` bir kasa klasörü ekler, günceller ya da `none` ile kaldırır
+  (örneğin `cairn config set documents.vault.Atlas ../atlas`).
+- `cairn config set documents.repo.<owner/repo> <folder>|none` bir yerel depo klonunu ekler, günceller ya da `none` ile
+  kaldırır (örneğin `cairn config set documents.repo.acme-labs/orbit ../orbit`).
+- İki `config set` komutu da diğer `config set` komutları gibi sahibin etkileşimli terminalini ve ayar adının yazılarak
+  onaylanmasını ister; `--dry-run` seçeneğini destekler.
+
 ## Görünüm
 
 Görünüm, sunucuya hiç gönderilmeyen ve tarayıcı başına saklanan seçimleri tutar: Mod (Sistemi izle, Açık ya da Koyu),
@@ -121,14 +143,14 @@ sahte terminalini süren bir araç yanıt verebilir ve `.cairn/config.json` disk
 
 ## Ayar olayları
 
-- Dil, pano, ajan projesi, öne çıkan ana sayfa projesi ve arşiv gün sayısı ayarlarını web veya CLI üzerinden, ana
-  sayfadaki proje görünürlüğünü web üzerinden değiştirmek `config.change` olayı yazar. Olayın `fields` dizisi yalnız
-  değişen alan adlarını taşır. Özellik açma ve kapatma işlemleri de `config.change` yazar ve `feature`, `before`,
-  `after` alanlarını kullanır. `config.language` ve `config.home` olay adları artık kullanılmaz.
+- Dil, pano, ajan projesi, öne çıkan ana sayfa projesi ve arşiv gün sayısı ayarlarını web veya CLI üzerinden, belge
+  kaynaklarını CLI üzerinden, ana sayfadaki proje görünürlüğünü web üzerinden değiştirmek `config.change` olayı yazar.
+  Olayın `fields` dizisi yalnız değişen alan adlarını taşır. Özellik açma ve kapatma işlemleri de `config.change` yazar
+  ve `feature`, `before`, `after` alanlarını kullanır. `config.language` ve `config.home` olay adları artık kullanılmaz.
 - `features`, `language`, `home.hiddenProjects`, `home.featuredProject`, `agents.project`, `agents.archiveAfterDays`,
-  `leaseMinutes` ve sütun adı, görünürlüğü veya sırasındaki elle düzenlemeler algılandığında `owner:external`
-  aktörüyle `config.external` yazılır. Özellik değişiklikleri `changed` ve `after`, diğer izlenen ayarlar `fields`
-  ile kaydedilir. Sütun alanları `columns.label`, `columns.hidden` ve `columns.order` adlarını kullanır. Elle sütun
-  eklemek ya da silmek kaydedilen sütun sırasını değiştirir. Sürüm değişmiş ve önceki alan özetleri bulunamıyorsa
-  `unknown: true` listelenen alanların değişmiş olabileceğini belirtir.
+  `documents`, `leaseMinutes` ve sütun adı, görünürlüğü veya sırasındaki elle düzenlemeler algılandığında
+  `owner:external` aktörüyle `config.external` yazılır. Özellik değişiklikleri `changed` ve `after`, diğer izlenen
+  ayarlar `fields` ile kaydedilir. Sütun alanları `columns.label`, `columns.hidden` ve `columns.order` adlarını
+  kullanır. Elle sütun eklemek ya da silmek kaydedilen sütun sırasını değiştirir. Sürüm değişmiş ve önceki alan
+  özetleri bulunamıyorsa `unknown: true` listelenen alanların değişmiş olabileceğini belirtir.
 - Gölge deposunu temizlemek `shadow.clear` olayı yazar.

@@ -51,3 +51,17 @@ body and the project; saving posts `POST /notes/<ref>` with the revision the for
 elsewhere meanwhile, the form comes back (409) with your text kept; an `error` write rule also returns the form (422)
 naming the rule, and a `warn` rule saves and shows one warning line on the note page. The overview page, notes with a
 broken id and notes of the agents project have no Edit action; edit those in their files.
+
+**Project page and documents.** A project page is the cover of a document site: a document tree on the left, followed
+by the project summary, open cards, jobs and notes. Links in the project body that point into a configured document
+source ([Settings](settings.md)) become tree items: `obsidian://open?vault=…&file=…` (for example
+`obsidian://open?vault=Atlas&file=Overview`), GitHub `blob/…/*.md` (a single file) and GitHub `tree/…` (a folder whose
+Markdown files appear with `README.md` first and subfolders as groups, skipping hidden folders and `node_modules`, up
+to depth 4 and 300 files). A line made only of such links is not repeated in the rendered description; other links stay
+in the Links panel.
+
+A document opens at `/projects/<id>/docs/<source>/<path>` in the same frame, with an "On this page" table of contents
+on the right (h2 and h3 headings), Obsidian callouts, `[[wikilinks]]` resolved inside the vault, relative links opening
+as document pages, and a button to open the file in Obsidian or on GitHub. Document sources are read-only. If a source
+is missing on this machine or a linked file does not exist, the tree shows the item as unavailable with its original
+link.
