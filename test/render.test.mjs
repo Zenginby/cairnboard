@@ -194,3 +194,50 @@ test('heading ids and the heading list come from the tree, only when asked for',
   assert.deepEqual(renderMarkdown(markdown, { headings: true }), { html: rendered, toc });
   assert.equal(renderMarkdown(markdown).html, plain.html);
 });
+
+test('Obsidian callouts and comments are opt-in', () => {
+  const callouts = '> [!caution] Handle with care\n> Check the seal.\n\n> [!tip]\n> Pack a spare.';
+  const markdown = `${callouts}\n\nVisible%% private\ncomment%% text.`;
+  const plain = '<blockquote>\n<p>[!caution] Handle with care\nCheck the seal.</p>\n</blockquote>\n'
+    + '<blockquote>\n<p>[!tip]\nPack a spare.</p>\n</blockquote>';
+  assert.equal(html(markdown), `${plain}\n<p>Visible%% private\ncomment%% text.</p>`);
+
+  const { html: rendered } = renderMarkdown(markdown, { obsidian: true });
+  assert.match(rendered,
+    /<blockquote class="callout callout-warning">\s*<p class="callout-title">Handle with care<\/p>/u);
+  assert.match(rendered, /<blockquote class="callout callout-tip">\s*<p class="callout-title">Tip<\/p>/u);
+  assert.match(rendered, /<p>Check the seal\.<\/p>/u);
+  assert.match(rendered, /<p>Pack a spare\.<\/p>/u);
+  assert.match(rendered, /<p>Visible text\.<\/p>/u);
+  assert.doesNotMatch(rendered, /private|comment|%%/u);
+  assert.equal(html(callouts), plain, 'the same callout syntax still renders as a plain blockquote');
+});
+
+test('document rendering rewrites links within configured sources and keeps escapes out of doc pages', () => {
+  const base = '/projects/p-000001/docs';
+  const markdown = [
+    '[Next](Next%20Step.md#First%20Step)',
+    '[Here](#Current%20Step)',
+    '[Outside](../../Outside.md)',
+    '![Diagram](images/diagram.png)',
+    '[Vault](obsidian://open?vault=Atlas&file=Field%20Notes)',
+    '[[Overview#First Step|Overview]]',
+  ].join('\n\n');
+  const { html: rendered } = renderMarkdown(markdown, {
+    obsidian: true,
+    docLinks: { base, key: 'repo-orbit', dir: 'guides', vaults: [['Atlas', 'vault-atlas']],
+      source: { kind: 'repo', name: 'acme-labs/orbit' } },
+    resolveLink: () => ({ type: 'href', href: `${base}/vault-atlas/Overview.md` }),
+  });
+  assert.ok(rendered.includes(`href="${base}/repo-orbit/guides/Next%20Step.md#sec-first-step"`));
+  assert.ok(rendered.includes('href="#sec-current-step"'));
+  assert.match(rendered, /<p>Outside<\/p>/u);
+  assert.ok(rendered.includes('href="https://github.com/acme-labs/orbit/blob/HEAD/guides/images/diagram.png"'));
+  assert.ok(rendered.includes(`href="${base}/vault-atlas/Field%20Notes.md"`));
+  assert.ok(rendered.includes(`href="${base}/vault-atlas/Overview.md#sec-first-step"`));
+
+  const plain = html(markdown);
+  assert.match(plain, /<p>Next<\/p>/u);
+  assert.ok(plain.includes('href="#Current%20Step"'));
+  assert.doesNotMatch(plain, /\/docs\/|blob\/HEAD/u);
+});

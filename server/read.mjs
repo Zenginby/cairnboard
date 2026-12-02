@@ -156,8 +156,8 @@ export function createRead({ open, render = createRenderPool().render }) {
     // The description leaves out the document list the tree now shows; the stored body is untouched.
     const consumed = new Set(docs ? extractProjectLinks(view.entity.body).map((link) => link.href)
       .filter((href) => !docs.tree.links.some((link) => link.href === href)) : []);
-    const shown = consumed.size ? { ...view, entity: { ...view.entity, body: withoutDocLines(view.entity.body, consumed) } }
-      : view;
+    const shown = consumed.size
+      ? { ...view, entity: { ...view.entity, body: withoutDocLines(view.entity.body, consumed) } } : view;
     const rendered = await renderView(ctx, shown, render, type === 'research' ? { headings: true } : undefined);
     const projects = projectMap(ctx);
     if (type === 'project') {
@@ -234,10 +234,12 @@ export function createRead({ open, render = createRenderPool().render }) {
       }
       markCurrent(tree.items, key, doc.rel);
       const top = tree.items.find((item) => item.current || item.open);
-      const source = { kind: root.kind, name: root.name, href: sourceHref(root, doc.rel) };
+      const source = { kind: root.kind, name: root.name, href: sourceHref(root, doc.rel, doc.kind === 'folder') };
       const data = { project: { id: ref, title: view.data.content.title, tone: self?.tone ?? 1 },
         tree: tree.items, truncated: tree.truncated, group: top && !top.current ? top.label : null,
-        doc: { kind: doc.kind, title: doc.title, rel: doc.rel, source } };
+        // A folder that is a tree group takes the group's name ("Decisions"), not the folder's ("decisions").
+        doc: { kind: doc.kind, title: doc.kind === 'folder' && top?.current ? top.label : doc.title, rel: doc.rel,
+          source } };
       const warnings = [...ctx.warnings, ...view.warnings];
       if (doc.kind === 'folder') {
         data.doc.items = doc.items;

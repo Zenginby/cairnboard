@@ -17,7 +17,8 @@ const plain = (value) => value !== null && typeof value === 'object'
 const invalid = (field) => new CairnError('validation', `Invalid configuration: documents${field ? `.${field}` : ''}`);
 
 export function validName(kind, name) {
-  if (typeof name !== 'string' || !name.trim() || name.length > DOCUMENT_LIMITS.name || /[\p{Cc}]/u.test(name)) return false;
+  if (typeof name !== 'string' || !name.trim() || name.length > DOCUMENT_LIMITS.name) return false;
+  if (/[\p{Cc}]/u.test(name)) return false;
   return kind === 'repos' ? REPO_NAME.test(name) : true;
 }
 
@@ -43,8 +44,11 @@ export function validateDocuments(documents) {
 /** The configured sources as `{ kind, name, folder }`, vaults first, in file order. */
 export function documentSources(config) {
   const documents = plain(config?.documents) ? config.documents : {};
-  return Object.entries(KINDS).flatMap(([field, kind]) => Object.entries(plain(documents[field]) ? documents[field] : {})
-    .map(([name, folder]) => ({ kind, name, folder })));
+  return Object.entries(KINDS).flatMap(([field, kind]) => {
+    const sources = plain(documents[field]) ? documents[field] : {};
+    return Object.entries(sources)
+      .map(([name, folder]) => ({ kind, name, folder }));
+  });
 }
 
 /**

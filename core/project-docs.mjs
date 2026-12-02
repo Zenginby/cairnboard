@@ -24,7 +24,8 @@ export const docHref = (projectId, key, rel = '') =>
   `/projects/${encodeURIComponent(projectId)}/docs/${encodeURIComponent(key)}${rel ? `/${encodePath(rel)}` : ''}`;
 
 function githubTarget(parsed) {
-  if (parsed.protocol !== 'https:' || !['github.com', 'www.github.com'].includes(parsed.hostname.toLowerCase())) return null;
+  const host = parsed.hostname.toLowerCase();
+  if (parsed.protocol !== 'https:' || !['github.com', 'www.github.com'].includes(host)) return null;
   const parts = parsed.pathname.split('/').filter(Boolean).map((part) => {
     try { return decodeURIComponent(part); } catch { return null; }
   });
@@ -61,11 +62,11 @@ export function locateLink(href, roots) {
 }
 
 /** The original link to open a document where it lives: Obsidian for a vault, GitHub for a repository. */
-export function sourceHref(root, rel) {
+export function sourceHref(root, rel, folder = false) {
   if (root.kind === 'vault') {
     return `obsidian://open?${new URLSearchParams({ vault: root.name, file: rel.replace(/\.md$/iu, '') })}`;
   }
-  return `https://github.com/${root.name}/${rel ? `blob/HEAD/${encodePath(rel)}` : ''}`;
+  return `https://github.com/${root.name}/${rel ? `${folder ? 'tree' : 'blob'}/HEAD/${encodePath(rel)}` : ''}`;
 }
 
 function cleanRel(rel) {
@@ -163,7 +164,7 @@ function isFile(root, rel) {
  * original link. The rest are returned in `links`.
  * @param {string} projectId
  * @param {Array<{ href: string, label: string }>} links From `extractProjectLinks`.
- * @param {ReturnType<import('./documents.mjs').documentRoots>} roots
+ * @param {Array<{ kind: string, name: string, key: string, path: string|null }>} roots
  */
 export function projectDocTree(projectId, links, roots) {
   const items = [];
@@ -177,13 +178,15 @@ export function projectDocTree(projectId, links, roots) {
     try { rel = cleanRel(place.rel); } catch { rest.push(link); continue; }
     if (!root.path) {
       items.push({ type: 'unavailable', label: link.label, href: link.href, reason: 'source_missing' });
-    } else if (place.folder || (root.kind === 'vault' && !isFile(root, rel) && isFolder(root, rel.replace(/\.md$/iu, '')))) {
+    } else if (place.folder
+      || (root.kind === 'vault' && !isFile(root, rel) && isFolder(root, rel.replace(/\.md$/iu, '')))) {
       const folder = place.folder ? rel : rel.replace(/\.md$/iu, '');
       if (!isFolder(root, folder)) {
         items.push({ type: 'unavailable', label: link.label, href: link.href, reason: 'file_missing' });
         continue;
       }
-      items.push({ type: 'group', label: link.label, key: root.key, rel: folder, href: docHref(projectId, root.key, folder),
+      items.push({ type: 'group', label: link.label, key: root.key, rel: folder,
+        href: docHref(projectId, root.key, folder),
         children: folderItems(projectId, root, folder, 1, budget) });
     } else if (isFile(root, rel)) {
       items.push({ type: 'doc', label: link.label, key: root.key, rel, href: docHref(projectId, root.key, rel) });
@@ -245,7 +248,9 @@ function vaultIndex(root, now = Date.now()) {
   const files = [];
   const walk = (rel) => {
     let entries;
-    try { entries = fs.readdirSync(rel ? checkedPath(root.path, rel) : root.path, { withFileTypes: true }); } catch { return; }
+    try {
+      entries = fs.readdirSync(rel ? checkedPath(root.path, rel) : root.path, { withFileTypes: true });
+    } catch { return; }
     for (const entry of entries) {
       if (files.length >= DOC_LIMITS.indexFiles) return;
       if (hidden(entry.name) || entry.isSymbolicLink()) continue;

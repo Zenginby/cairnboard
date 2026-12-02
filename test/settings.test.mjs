@@ -41,7 +41,7 @@ test('feature defaults and validation preserve the existing format', (t) => {
   const defaults = { changeTrail: true, changeContent: true, liveUpdates: true, mentions: true };
   assert.deepEqual(features({}), defaults);
   assert.deepEqual(readSettings(ctx), { features: defaults, language: 'en', leaseMinutes: 120,
-    agentsProject: null, featuredProject: null, agentsArchiveDays: 0,
+    agentsProject: null, featuredProject: null, agentsArchiveDays: 0, documents: [],
     columns: [['backlog', 'Backlog', 'todo'], ['doing', 'Doing', 'doing'], ['review', 'Review', 'doing'],
       ['done', 'Done', 'done']].map(([key, label, role]) => ({ key, label, role, hidden: false })),
     revision: revision(fs.readFileSync(join(ctx.root, '.cairn/config.json'))),

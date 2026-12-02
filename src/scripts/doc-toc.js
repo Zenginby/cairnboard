@@ -46,8 +46,22 @@ function bind(panel) {
 
   // Wide screens show the panel as an open side column; narrow screens keep it as a closed disclosure.
   const details = panel.querySelector('[data-doc-toc-details]');
-  const media = window.matchMedia?.(WIDE);
-  if (details && media) {
+  // A container panel is a side column when the page's CSS makes it sticky (a container query decides), so the
+  // panel follows the space it has, not the window width.
+  const container = panel.getAttribute('data-doc-toc-layout') === 'container';
+  const media = container ? null : window.matchMedia?.(WIDE);
+  const isWide = () => (container ? getComputedStyle(panel).position === 'sticky' : Boolean(media?.matches));
+  if (details && container && typeof ResizeObserver === 'function') {
+    let wide = null;
+    const sync = () => {
+      const next = isWide();
+      if (next !== wide) { wide = next; details.open = next; }
+    };
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(panel.parentElement ?? panel);
+    cleanups.push(() => observer.disconnect());
+  } else if (details && media) {
     const sync = () => { details.open = media.matches; };
     sync();
     media.addEventListener?.('change', sync);
@@ -64,7 +78,7 @@ function bind(panel) {
     entry.heading.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
     if (!root) history.replaceState(history.state, '', `#${encodeURIComponent(entry.heading.id)}`);
     setCurrent(links, link);
-    if (details && media && !media.matches) details.open = false;
+    if (details && (media || container) && !isWide()) details.open = false;
   };
   panel.addEventListener('click', onClick);
   cleanups.push(() => panel.removeEventListener('click', onClick));

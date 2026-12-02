@@ -13,9 +13,11 @@ interface Props {
   title?: string;
   /** CSS selector of the scrolling element (e.g. a dialog body); the window when omitted. */
   root?: string;
+  /** `container`: the page decides when the panel is a side column (a container query), not the window width. */
+  layout?: 'window' | 'container';
 }
 
-const { toc = [], groups = [], title = t('docToc.title'), root } = Astro.props;
+const { toc = [], groups = [], title = t('docToc.title'), root, layout = 'window' } = Astro.props;
 const flat = toc.filter((entry) => entry && entry.id && entry.text);
 const grouped = groups
   .map((group) => ({ ...group, items: (group.items ?? []).filter((entry) => entry && entry.id && entry.text) }))
@@ -24,7 +26,8 @@ const hasEntries = flat.length > 0 || grouped.length > 0;
 ---
 
 {hasEntries && (
-  <nav class="doc-toc" aria-label={title} data-doc-toc data-doc-toc-root={root}>
+  <nav class:list={['doc-toc', layout === 'container' && 'doc-toc--container']} aria-label={title} data-doc-toc
+    data-doc-toc-root={root} data-doc-toc-layout={layout === 'container' ? 'container' : undefined}>
     <details class="doc-toc-details" data-doc-toc-details>
       <summary class="doc-toc-summary">{title}</summary>
       <div class="doc-toc-body">

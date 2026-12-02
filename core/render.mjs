@@ -274,7 +274,8 @@ function docLinks() {
       // Anything else (images, code) opens where it lives.
       return options.source?.kind === 'vault'
         ? `obsidian://open?${new URLSearchParams({ vault: options.source.name, file: rel })}`
-        : options.source?.kind === 'repo' ? `https://github.com/${options.source.name}/blob/HEAD/${encodePath(rel)}` : href;
+        : options.source?.kind === 'repo'
+          ? `https://github.com/${options.source.name}/blob/HEAD/${encodePath(rel)}` : href;
     }
     function walk(node) {
       if (node.type === 'element' && node.tagName === 'a' && typeof node.properties.href === 'string') {
@@ -287,7 +288,8 @@ function docLinks() {
 }
 
 const processor = unified().use(remarkParse).use(remarkGfm).use(wikiLinks).use(callouts)
-  .use(remarkRehype).use(imageLinks).use(taskLabels).use(rehypeSanitize, schema).use(docLinks).use(safeLinks).use(headingAnchors)
+  .use(remarkRehype).use(imageLinks).use(taskLabels).use(rehypeSanitize, schema).use(docLinks).use(safeLinks)
+  .use(headingAnchors)
   .use(rehypeStringify).freeze();
 
 // Very deep nesting overflows the parser's stack; such a page is shown without its rendered body.
@@ -302,9 +304,11 @@ export function renderMarkdown(markdown, options = {}) {
 
 /**
  * With `headings`, each h2 and h3 gets an id and the result carries `toc`, a list of `{ id, level, text }`.
- * @param {string} markdown @param {{ resolveLink?: (target: *) => *, headings?: boolean }} [options]
+ * @param {string} markdown
+ * @param {{ resolveLink?: (target: *) => *, headings?: boolean, docLinks?: *, obsidian?: boolean }} [options]
  */
-function render(markdown, { resolveLink = () => null, headings = false, docLinks: links = null, obsidian = false } = {}) {
+function render(markdown, options = {}) {
+  const { resolveLink = () => null, headings = false, docLinks: links = null, obsidian = false } = options;
   if (Buffer.byteLength(markdown, 'utf8') > MAX_INPUT) return { html: null, tooLarge: true };
   // Obsidian `%%comments%%` are hidden in Obsidian's reading view; hide them here too.
   const cleaned = obsidian ? stripHidden(markdown).text.replace(/%%[\s\S]*?%%/gu, '') : stripHidden(markdown).text;
