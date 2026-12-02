@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { CairnError } from '../../core/errors.mjs';
 import { features, loadConfig } from '../../core/config.mjs';
+import { documentSources } from '../../core/documents.mjs';
 import { normalizeId } from '../../core/ids.mjs';
 import { readChecked, realRoot } from '../../core/paths.mjs';
 import { findDataDir } from '../../core/roots.mjs';
@@ -58,11 +59,13 @@ const AGENTS_PROJECT = 'agents-project';
 const FEATURED_PROJECT = 'featured-project';
 const AGENTS_ARCHIVE_DAYS = 'agents-archive-days';
 const COLUMN_NAME = /^column\.([a-z][a-z0-9-]*)\.(label|hidden)$/u;
+const DOCUMENTS = 'documents';
+const DOCUMENT_NAME = /^documents\.(vault|repo)\.(.+)$/su;
 const UNKNOWN_GET = 'Unknown setting. Use change-trail, change-content, live-updates, mentions, language, '
-  + 'lease-minutes, columns, agents-project, featured-project or agents-archive-days.';
+  + 'lease-minutes, columns, agents-project, featured-project, agents-archive-days or documents.';
 const UNKNOWN_SET = 'Unknown setting. Use change-trail, change-content, live-updates, mentions, language, '
-  + 'lease-minutes, column.<key>.label, column.<key>.hidden, columns-order, agents-project, featured-project '
-  + 'or agents-archive-days.';
+  + 'lease-minutes, column.<key>.label, column.<key>.hidden, columns-order, agents-project, featured-project, '
+  + 'agents-archive-days, documents.vault.<name> or documents.repo.<owner/repo>.';
 
 function parseFeature(name, { write = false } = {}) {
   if (name === LANGUAGE) return { cli: name, key: name, language: true };
@@ -76,6 +79,9 @@ function parseFeature(name, { write = false } = {}) {
   if (name === AGENTS_ARCHIVE_DAYS) {
     return { cli: name, key: 'agentsArchiveDays', field: 'agents.archiveAfterDays', board: 'archive-days' };
   }
+  if (!write && name === DOCUMENTS) return { cli: name, key: name, board: 'documents' };
+  const source = write ? DOCUMENT_NAME.exec(name) : null;
+  if (source) return { cli: name, key: 'documentSource', board: 'document', kind: source[1], name: source[2] };
   const column = write ? COLUMN_NAME.exec(name) : null;
   if (column) return { cli: name, key: `columns.${column[2]}`, board: column[2], column: column[1] };
   const key = cliToKey.get(name);
@@ -120,6 +126,10 @@ function boardChange(feature, input) {
       }
       return { changes: { [feature.key]: id }, value: id };
     }
+    case 'document': {
+      const folder = input === 'none' ? null : input;
+      return { changes: { documentSource: { kind: feature.kind, name: feature.name, folder } }, value: folder };
+    }
     case 'archive-days': {
       const days = /^[0-9]{1,3}$/u.test(input) ? Number(input) : NaN;
       if (!(days >= 0 && days <= ARCHIVE_DAYS_MAX)) {
@@ -140,6 +150,7 @@ function boardText(feature, value) {
   if (feature.board === 'order') return value.join(',');
   if (feature.board === 'project') return value ?? 'none';
   if (feature.board === 'archive-days') return String(value);
+  if (feature.board === 'document') return value === null ? 'none' : oneLine(stripHidden(value).text);
   return oneLine(stripHidden(String(value)).text);
 }
 
@@ -180,6 +191,7 @@ function currentSettings(ctx) {
       agentsProject: normalizeId(ctx.config.agents?.project),
       featuredProject: normalizeId(ctx.config.home?.featuredProject),
       agentsArchiveDays: archiveDays(ctx.config),
+      documents: documentSources(ctx.config),
       columns: ctx.config.columns
         .map(({ key, label, role, hidden }) => ({ key, label, role, hidden: hidden === true })),
       revision: null, shadow: { blobs: 0, bytes: 0 }, lastChange: null };
@@ -251,6 +263,12 @@ export function configCommands() {
         if (feature.board === 'columns') {
           const data = { name: COLUMNS, value: settings.columns, revision: settings.revision };
           return { data: opts.json ? data : settings.columns.map(columnLine).join('\n') };
+        }
+        if (feature.board === 'documents') {
+          const data = { name: DOCUMENTS, value: settings.documents, revision: settings.revision };
+          const line = ({ kind, name, folder }) => [kind, name, folder].map((part) => oneLine(stripHidden(part).text))
+            .join('\t');
+          return { data: opts.json ? data : settings.documents.map(line).join('\n') || 'none' };
         }
         if (feature.board === 'project' || feature.board === 'archive-days') {
           const value = settings[feature.key];

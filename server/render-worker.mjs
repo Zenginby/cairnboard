@@ -2,11 +2,13 @@ import { parentPort } from 'node:worker_threads';
 import { renderMarkdown } from '../core/render.mjs';
 
 // Runs off the main thread so a slow page cannot stall other requests; the pool stops it when time runs out.
-parentPort.on('message', ({ id, markdown, links, headings }) => {
+parentPort.on('message', ({ id, markdown, links, headings, docLinks, obsidian }) => {
   const resolved = new Map(links);
   try {
     const { html, toc = [], tooLarge = false, failed = false } = renderMarkdown(markdown, {
       headings: headings === true,
+      obsidian: obsidian === true,
+      docLinks: docLinks ?? null,
       resolveLink: ({ targetName, heading }) => resolved.get(JSON.stringify([targetName, heading ?? ''])) ?? null,
     });
     parentPort.postMessage({ id, html, toc, tooLarge, failed });

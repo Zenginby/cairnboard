@@ -10,6 +10,7 @@ import { appendEvent, readEvents } from './events.mjs';
 import { clearExternalHistory, revision } from './store.mjs';
 import { clearShadowBlobs, shadowStats, withShadow } from './shadow.mjs';
 import { foldTr, oneLine, stripHidden } from './text.mjs';
+import { documentSources, validFolder, validName, DOCUMENT_LIMITS } from './documents.mjs';
 
 export const LANGUAGES = Object.freeze(['tr', 'en']);
 /** Limits the guarded writer enforces; `validate` stays looser, so a hand-written file still loads. */
@@ -26,7 +27,7 @@ const plain = (value) => value !== null && typeof value === 'object'
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 // The audited field names, sorted: events, the pending record and the stored digests all use exactly these.
 const FIELD_NAMES = Object.freeze(['agents.archiveAfterDays', 'agents.project', 'columns.hidden',
-  'columns.label', 'columns.order', 'home.featuredProject', 'home.hiddenProjects', 'language', 'leaseMinutes']);
+  'columns.label', 'columns.order', 'documents', 'home.featuredProject', 'home.hiddenProjects', 'language', 'leaseMinutes']);
 const ROLES = ['todo', 'doing', 'done'];
 
 // The raw stored value of a project setting (`agents.project`, `home.featuredProject`), null when absent or when the
@@ -53,6 +54,7 @@ function digests(config) {
     'columns.hidden': columns.filter((column) => column.hidden === true).map((column) => column.key).sort(),
     'columns.label': columns.map((column) => [column.key, column.label]).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0),
     'columns.order': columns.map((column) => column.key),
+    documents: documentSources(config).map(({ kind, name, folder }) => [kind, name, folder]),
     'home.featuredProject': projectView(config, 'home', 'featuredProject'),
     'home.hiddenProjects': home && typeof home === 'object' && !Array.isArray(home) ? home.hiddenProjects ?? [] : [],
     language: config.language,
@@ -282,6 +284,7 @@ export function readSettings(ctx, { stats = true } = {}) {
       agentsProject: normalizeId(storedProject(disk.config, 'agents', 'project')),
       featuredProject: normalizeId(storedProject(disk.config, 'home', 'featuredProject')),
       agentsArchiveDays: archiveDays(disk.config),
+      documents: documentSources(disk.config),
       columns: disk.config.columns
         .map(({ key, label, role, hidden }) => ({ key, label, role, hidden: hidden === true })),
       revision: disk.rev,
@@ -499,6 +502,38 @@ function projectField(field, section, property) {
   });
 }
 
+// One document source (`documents.vaults.<name>` or `documents.repos.<owner/repo>`): a folder sets it, null removes it.
+function parseDocumentSource(input) {
+  if (!plain(input) || !['vault', 'repo'].includes(input.kind)) throw refuse('documents', 'document_kind');
+  const field = input.kind === 'vault' ? 'vaults' : 'repos';
+  const name = typeof input.name === 'string' ? input.name.normalize('NFC').trim() : input.name;
+  if (!validName(field, name)) throw refuse('documents', 'document_name');
+  const folder = input.folder === null ? null : typeof input.folder === 'string' ? input.folder.trim() : input.folder;
+  if (folder !== null && !validFolder(folder)) throw refuse('documents', 'document_folder');
+  return { field, name, folder };
+}
+
+function applyDocumentSource(ctx, config, { field, name, folder }) {
+  const documents = plain(config.documents) ? config.documents : {};
+  const current = plain(documents[field]) ? documents[field] : {};
+  if (folder === null) {
+    if (!Object.hasOwn(current, name)) return config;
+    const { [name]: removed, ...rest } = current;
+    const next = { ...documents, [field]: rest };
+    if (!Object.keys(rest).length) delete next[field];
+    if (!Object.keys(next).length) {
+      const { documents: gone, ...without } = config;
+      return without;
+    }
+    return { ...config, documents: next };
+  }
+  if (current[name] === folder) return config;
+  if (!Object.hasOwn(current, name) && documentSources(config).length >= DOCUMENT_LIMITS.sources) {
+    throw refuse('documents', 'document_limit');
+  }
+  return { ...config, documents: { ...documents, [field]: { ...current, [name]: folder } } };
+}
+
 // The only fields `setConfig` writes. `parse` is pure and runs outside the lock; `apply` runs under it and returns a
 // new configuration without touching its input.
 const FIELDS = Object.freeze({
@@ -540,6 +575,7 @@ const FIELDS = Object.freeze({
   }),
   agentsProject: projectField('agents.project', 'agents', 'project'),
   featuredProject: projectField('home.featuredProject', 'home', 'featuredProject'),
+  documentSource: Object.freeze({ parse: parseDocumentSource, apply: applyDocumentSource }),
 });
 
 function parseChanges(changes) {

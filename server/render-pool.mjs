@@ -104,7 +104,8 @@ export function createRenderPool({ timeoutMs = 5000, startTimeoutMs = 30_000, ma
         }
         // A page in progress keeps the process alive until its answer or its time limit, whichever comes first.
         worker.ref();
-        worker.postMessage({ id: job.id, markdown: job.markdown, links: job.links, headings: job.headings });
+        worker.postMessage({ id: job.id, markdown: job.markdown, links: job.links, headings: job.headings,
+          docLinks: job.docLinks, obsidian: job.obsidian });
       } catch {
         // A worker that cannot start must fail this page, never leave the queue waiting forever.
         stop();
@@ -114,13 +115,15 @@ export function createRenderPool({ timeoutMs = 5000, startTimeoutMs = 30_000, ma
   }
 
   return {
-    render(markdown, links = [], { headings = false } = {}) {
+    render(markdown, links = [], { headings = false, docLinks = null, obsidian = false } = {}) {
       if (queue.length >= maxQueue) return Promise.resolve(FAILED);
       const key = createHash('sha256').update(markdown).update('\0').update(JSON.stringify(links))
-        .update('\0').update(headings ? 'headings' : '').digest('hex');
+        .update('\0').update(headings ? 'headings' : '').update('\0').update(obsidian ? 'obsidian' : '')
+        .update('\0').update(JSON.stringify(docLinks)).digest('hex');
       if (slow.has(key)) return Promise.resolve(TIMED_OUT);
       return new Promise((resolve) => {
-        queue.push({ id: nextId++, key, markdown, links, headings: headings === true, resolve });
+        queue.push({ id: nextId++, key, markdown, links, headings: headings === true, docLinks,
+          obsidian: obsidian === true, resolve });
         pump();
       });
     },
