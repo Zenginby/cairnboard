@@ -1,6 +1,6 @@
 import * as fs from './fsx.mjs';
-import * as entity from './entity.mjs';
 import { documentRoots } from './documents.mjs';
+import * as index from './index.mjs';
 import { parseFile } from './frontmatter.mjs';
 import { normalizeId } from './ids.mjs';
 import { checkedPath } from './paths.mjs';
@@ -55,8 +55,8 @@ function wordsOf(doc, previous) {
  */
 export function projectDocuments(ctx, now = Date.now()) {
   const roots = documentRoots(ctx);
-  const projects = roots.some((root) => root.path) ? entity.list(ctx, 'project')
-    .filter((item) => normalizeId(item.id) === item.id)
+  const projects = roots.some((root) => root.path) ? index.rows(ctx, 'project')
+    .filter((item) => item.id && normalizeId(item.id) === item.id)
     .sort((a, b) => collator.compare(a.title ?? '', b.title ?? '') || (a.id < b.id ? -1 : 1)) : [];
   const signature = JSON.stringify([ctx.root, roots, projects.map(({ id, revision }) => [id, revision])]);
   if (catalog?.signature === signature && now - catalog.at < DOC_LIMITS.indexTtlMs) return catalog.docs;
