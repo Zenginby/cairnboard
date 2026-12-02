@@ -134,6 +134,23 @@ cairn link <project-id> --actor owner --gitignore
 `link` TTY onayı ister, Git köküne `.cairn` proje işaretçisi yazar; `--gitignore`, `.gitignore` dosyasına
 `.cairn` ekler. İşaretçi veri klasörünü değil, varsayılan projeyi belirler. `--project` bunu geçersiz kılar.
 
+Bir projenin belgelerini `documents` altında ayarlanmış vault'lardan ve yerel kopyalardan ([Ayarlar](ayarlar.md))
+okuyun. Okuma yalnızdır; ağaç ve yol denetimleri web arayüzündeki proje sayfalarıyla aynıdır:
+
+```sh
+cairn project docs acme --data "./cairn-data" --json
+cairn project doc acme repo-orbit/docs/decisions --data "./cairn-data" --json
+cairn project doc acme "https://github.com/acme-labs/orbit/blob/main/README.md" --data "./cairn-data" --json
+```
+
+`project docs` ağacı listeler: her öğede `label`, `path` (`<kaynak anahtarı>/<kaynaktaki yol>`), yerel `file` ve
+`source` bağlantısı bulunur; klasörlerde `children` vardır. Kaynağı ya da dosyası bu makinede olmayan bağlantı,
+`reason` ve özgün `href` ile `unavailable` döner. Ayarlı kaynaklar dışındaki bağlantılar `links` içinde gelir.
+`project doc` böyle bir `path`, yalnız bir kaynak anahtarı (kök klasör) ya da projenin kendi GitHub veya
+`obsidian://` bağlantısını alır; belgenin `title`, `frontmatter` ve Markdown `body` alanlarını (`--max-bytes` ile
+sınırlı) ya da klasörün `items` listesini döndürür. Kaynak dışına çıkan yol, gizli ya da sembolik bağlantılı bileşen ve
+Markdown olmayan dosya `not_found` (çıkış 3) verir.
+
 `--json` sabit bir zarf döndürür; stdout yalnız sonuçtur, tanılama ve istemler stderr'e gider:
 
 ```json

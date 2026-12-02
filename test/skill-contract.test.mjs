@@ -31,6 +31,12 @@ test('every fenced skill command succeeds with real fixtures and dry-run', async
   const home = tempDir(t), data = tempDir(t), clock = fixedClock('2026-11-01T12:00:00Z');
   initDataDir(data, { home, env: {}, clock });
   writeServerState({ port: 4321, instance: 'run-dddddddddddddddd', home, env: {} });
+  // A configured repository clone, so the project document commands read a real file.
+  const clone = tempDir(t);
+  fs.writeFileSync(join(clone, 'README.md'), '# Orbit\n');
+  const configPath = join(data, '.cairn/config.json');
+  const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+  fs.writeFileSync(configPath, JSON.stringify({ ...config, documents: { repos: { 'acme-labs/orbit': clone } } }));
   const opts = { home, data, clock, env: { CAIRN_DEBUG: '1' }, openBrowser: () => {} };
   const run = async (args, extra) => {
     const response = await runCli(args, { ...opts, ...extra });
@@ -48,7 +54,8 @@ test('every fenced skill command succeeds with real fixtures and dry-run', async
   await run(['note', 'rm', note.id, '--actor', 'codex', '--json']);
   const trash = await run(['trash', 'list', '--json']);
   const values = { ...ids, '<date>': '2026-11-01', '<text>': 'x', '<query>': 'x', '<column>': 'doing', '<n>': '1',
-    '<feature>': 'live-updates', '<path>': tempDir(t), '<target-path>': 'wiki/concepts/draft.md', '<actor>': 'codex',
+    '<feature>': 'live-updates', '<path>': tempDir(t), '<doc-path>': 'repo-orbit/README.md',
+    '<target-path>': 'wiki/concepts/draft.md', '<actor>': 'codex',
     '<revision>': (await run(['card', 'show', ids['<card-id>'], '--json'])).revision,
     '<trash-id>': trash.items[0].trashId };
   const invocation = cliInvocation(join(home, 'Proje Notları'));

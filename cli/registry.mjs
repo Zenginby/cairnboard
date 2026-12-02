@@ -25,6 +25,7 @@ import { evaluateHook, hookOutput } from '../core/hook.mjs';
 import { mentions, linkMention } from '../core/mentions.mjs';
 import { prepareChanges, runChanges } from './commands/changes.mjs';
 import { configCommands, readConfiguredFeatures } from './commands/config.mjs';
+import { docsCommands } from './commands/docs.mjs';
 import { runStart, serverHome } from './commands/start.mjs';
 
 /** @typedef {{ data: unknown, warnings?: string[], exit?: number, stdout?: string }} Result */
@@ -132,6 +133,8 @@ for (const type of ['project', 'card', 'note', 'research']) {
     return showView(ctx, type, ref, opts);
   });
 }
+
+commands.push(...docsCommands());
 
 read('home', 'Show the home overview.', [], {}, (ctx, args, opts) => homeView(ctx, opts));
 read('board', 'Show board columns and cards.', [], {}, (ctx, args, opts) => boardView(ctx, opts));

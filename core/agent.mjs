@@ -57,6 +57,7 @@ function commandLine(command, invocation, actor) {
     if (arg === '[path]') return '"<path>"';
     if (arg === '[command...]') return 'card list';
     if (arg === '<path|->') return '- --path <target-path>';
+    if (arg === '<path|link>') return "'<doc-path>'";
     return arg;
   });
   if (/ (?:add|update)$/u.test(command.name) && type !== 'journal') args.push('--title', "'<text>'");

@@ -53,7 +53,7 @@ function valid(field, value, type, columns) {
   }
 }
 
-function bounded(text, maxBytes, warnings) {
+export function bounded(text, maxBytes, warnings) {
   if (Buffer.byteLength(text) <= maxBytes) return text;
   warnings.push('truncated');
   let bytes = 0, end = 0;

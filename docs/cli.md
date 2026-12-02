@@ -130,6 +130,23 @@ cairn link <project-id> --actor owner --gitignore
 `link` requires TTY confirmation and writes a `.cairn` project pointer in the Git root. `--gitignore` adds `.cairn` to
 `.gitignore`. This pointer supplies the default project, not the data folder. `--project` overrides it.
 
+Read a project's documents from the vaults and local clones configured under `documents` ([Settings](settings.md)),
+read-only and with the same tree and path checks as the web interface's project pages:
+
+```sh
+cairn project docs acme --data "./cairn-data" --json
+cairn project doc acme repo-orbit/docs/decisions --data "./cairn-data" --json
+cairn project doc acme "https://github.com/acme-labs/orbit/blob/main/README.md" --data "./cairn-data" --json
+```
+
+`project docs` lists the tree: each item has a `label`, a `path` (`<source key>/<path in the source>`), the local
+`file` and the `source` link; folders have `children`; a link whose source or file is missing on this machine is
+`unavailable` with its `reason` and original `href`. Links outside the configured sources are returned in `links`.
+`project doc` takes such a `path`, a source key alone (its root folder) or one of the project's own GitHub or
+`obsidian://` links, and returns the document's `title`, `frontmatter` and Markdown `body` (bounded by
+`--max-bytes`), or a folder's `items`. Paths outside a source, hidden or symlinked components and non-Markdown files
+return `not_found` (exit 3).
+
 `--json` returns a stable envelope; stdout contains results, diagnostics and prompts go to stderr:
 
 ```json
