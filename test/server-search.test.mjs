@@ -1,6 +1,6 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, openSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { __setFsHooks } from '../core/fsx.mjs';
 import { dirname, join } from 'node:path';
@@ -9,6 +9,7 @@ import { openContext } from '../core/context.mjs';
 import * as index from '../core/index.mjs';
 import { projectMap } from '../server/read.mjs';
 import { WEB_SEARCH_TYPES, snippetHtml, searchView } from '../server/search.mjs';
+import { clearDocSearch } from '../core/doc-search.mjs';
 import { tempDir, fixedClock, seedDataDir } from './support/env.mjs';
 
 let searchTemplate = null;
@@ -55,7 +56,7 @@ function fixture(t) {
 }
 
 test('WEB_SEARCH_TYPES lists the searchable web types and is frozen', () => {
-  assert.deepEqual(WEB_SEARCH_TYPES, ['card', 'note', 'research']);
+  assert.deepEqual(WEB_SEARCH_TYPES, ['project', 'card', 'note', 'research', 'doc']);
   assert.ok(Object.isFrozen(WEB_SEARCH_TYPES));
 });
 
@@ -85,7 +86,9 @@ test('searchView splits types, caps limit and q, counts with a ceiling', (t) => 
   assert.equal(view.more.note, false);
   assert.equal(view.counts.note, 2);
   const [card] = view.results.card;
-  assert.deepEqual(Object.keys(card).sort(), ['column', 'project', 'ref', 'snippetHtml', 'title', 'type', 'updated']);
+  assert.deepEqual(Object.keys(card).sort(),
+    ['column', 'href', 'project', 'ref', 'snippetHtml', 'title', 'type', 'updated']);
+  assert.equal(card.href, `/cards/${card.ref}`);
   assert.equal(card.type, 'card');
   assert.match(card.ref, /^c-00000\d$/u);
   assert.deepEqual(card.project, { id: 'p-000001', name: 'Alpha', tone: 3 });
@@ -106,7 +109,8 @@ test('searchView splits types, caps limit and q, counts with a ceiling', (t) => 
   assert.equal(cards.type, 'card');
   assert.deepEqual(cards.results.note, []);
   assert.equal(cards.more.note, false);
-  assert.deepEqual(cards.counts, { card: 7, note: 2, research: 0 }, 'filter pills keep counts for every type');
+  assert.deepEqual(cards.counts, { project: 0, card: 7, note: 2, research: 0, doc: 0 },
+    'filter pills keep counts for every type');
 });
 
 test('symbol-only and empty queries return empty results', (t) => {
@@ -114,7 +118,7 @@ test('symbol-only and empty queries return empty results', (t) => {
   for (const q of ['', '   ', '%%', '++', '"', '()*']) {
     const view = searchView(ctx, { q }, projects);
     assert.deepEqual([view.results.card, view.results.note], [[], []]);
-    assert.deepEqual(view.counts, { card: 0, note: 0, research: 0 });
+    assert.deepEqual(view.counts, { project: 0, card: 0, note: 0, research: 0, doc: 0 });
   }
   // FTS syntax never reaches SQLite raw
   assert.doesNotThrow(() => searchView(ctx, { q: 'c++ "a" OR NEAR(' }, projects));
@@ -122,7 +126,7 @@ test('symbol-only and empty queries return empty results', (t) => {
 
 test('invalid type throws validation', (t) => {
   const { ctx, projects } = fixture(t);
-  for (const type of ['project', 'raw', 'CARD']) {
+  for (const type of ['journal', 'raw', 'CARD', 'Doc']) {
     assert.throws(() => searchView(ctx, { q: 'a', type }, projects), { code: 'validation' });
   }
 });
@@ -394,4 +398,41 @@ test('research search counts eligible records, carries projects and filters befo
   check({ ...ctx, warnings: [], indexTimeoutMs: 10 });
   blocker.exec('ROLLBACK');
   blocker.close();
+});
+
+test('projects and project documents are searchable, each row with its page', (t) => {
+  clearDocSearch();
+  t.after(clearDocSearch);
+  const { data, put, reopen } = fixture(t);
+  const vault = tempDir(t);
+  mkdirSync(join(vault, 'guides'), { recursive: true });
+  writeFileSync(join(vault, 'guides/launch.md'), '# Launch checklist\n\nFuel the rocket before the countdown.\n');
+  writeFileSync(join(vault, 'guides/other.md'), '# Other\n\nNothing about fuel here %%rocket%%.\n');
+  writeFileSync(join(vault, 'loose.md'), '# Loose\n\nA rocket note no project links.\n');
+  const configPath = join(data, '.cairn/config.json');
+  const config = JSON.parse(readFileSync(configPath, 'utf8'));
+  writeFileSync(configPath, JSON.stringify({ ...config, documents: { vaults: { Atlas: vault } } }));
+  put('projects/alpha.md', { id: 'p-000001', title: 'Alpha', tone: 3 },
+    'Rocket launches.\n\nDocs: [Guides](obsidian://open?vault=Atlas&file=guides)\n');
+  const { ctx, projects } = reopen();
+
+  const view = searchView(ctx, { q: 'rocket' }, projects);
+  assert.deepEqual(view.results.project.map((row) => [row.ref, row.href, row.project]),
+    [['p-000001', '/projects/p-000001', null]]);
+  assert.doesNotMatch(searchView(ctx, { q: 'guides' }, projects).results.project[0].snippetHtml, /obsidian:/u,
+    'a project snippet shows link text, not addresses');
+  assert.equal(view.counts.doc, 1, 'only linked documents, and vault comments are not searched');
+  const [doc] = view.results.doc;
+  assert.equal(doc.type, 'doc');
+  assert.equal(doc.title, 'Launch checklist');
+  assert.equal(doc.href, '/projects/p-000001/docs/vault-atlas/guides/launch.md');
+  assert.deepEqual(doc.project, { id: 'p-000001', name: 'Alpha', tone: 3 });
+  assert.match(doc.snippetHtml, /<mark>rocket<\/mark>/u);
+  assert.match(doc.updated, /^\d{4}-\d\d-\d\dT/u);
+
+  const titled = searchView(ctx, { q: 'launch fuel', type: 'doc' }, projects);
+  assert.deepEqual(titled.results.doc.map((row) => row.title), ['Launch checklist']);
+  assert.deepEqual(titled.results.card, []);
+  assert.equal(searchView(ctx, { q: 'fuel', type: 'card' }, projects).results.doc.length, 0);
+  assert.equal(searchView(ctx, { q: 'fuel', type: 'card' }, projects).counts.doc, 2);
 });

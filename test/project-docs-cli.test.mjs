@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { initDataDir } from '../core/roots.mjs';
 import { clearDocCaches } from '../core/project-docs.mjs';
 import { tempDir, fixedClock } from './support/env.mjs';
@@ -25,20 +25,22 @@ function setup(t) {
     mkdirSync(dirname(join(base, path)), { recursive: true });
     writeFileSync(join(base, path), text);
   };
-  write(vault, 'projects/orbit.md', '---\ntags: [space]\n---\n# Orbit overview\n\nIntro.\n\n## Goals\n\nShip.\n');
+  write(vault, 'projects/orbit.md', '---\ntags: [space]\nreviewed: !!timestamp 2026-11-12\n---\n# Orbit overview\n\n'
+    + 'Intro.\n\n## Goals\n\nShip.\n');
   write(repo, 'README.md', '# Orbit\n\nThe readme.\n');
   write(repo, 'docs/decisions/README.md', '# Decision records\n');
   write(repo, 'docs/decisions/0001-start.md', '# ADR-0001 Start\n\nWe start.\n');
   write(repo, 'docs/decisions/notes.txt', 'not markdown');
+  write(repo, 'docs/turkish.md', '# Notes\n\nçğüşöı tail\n');
+  write(repo, '.git/config.md', '# Git internals\n');
   write(outside, 'secret.md', '# Secret\n');
-  symlinkSync(join(outside, 'secret.md'), join(repo, 'docs/linked.md'));
   write(data, 'projects/orbit.md', '---\nid: p-000001\ntitle: Orbit\n---\nOrbit keeps the launch notes.\n\n'
     + 'Docs: [Overview](obsidian://open?vault=Atlas&file=projects%2Forbit) · '
     + '[README](https://github.com/acme-labs/orbit/blob/main/README.md) · '
     + '[Decisions](https://github.com/acme-labs/orbit/tree/main/docs/decisions) · '
     + '[Old wiki](obsidian://open?vault=Gone&file=orbit)\n\n- [Status page](https://status.example.com/orbit)\n');
   const run = (args) => runCli([...args, '--data', data], { home, clock });
-  return { run, repo, vault };
+  return { run, repo, vault, outside, write };
 }
 
 test('project docs lists the tree with addresses, local files and unavailable links', async (t) => {
@@ -79,7 +81,7 @@ test('project doc reads a document by address or by the project link, body only'
   const doc = byPath.json.data;
   assert.equal(doc.kind, 'doc');
   assert.equal(doc.title, 'Orbit overview');
-  assert.deepEqual(doc.frontmatter, { tags: ['space'] });
+  assert.deepEqual(doc.frontmatter, { tags: ['space'], reviewed: '2026-11-12T00:00:00.000Z' });
   assert.match(doc.body, /## Goals/u);
   assert.doesNotMatch(doc.body, /# Orbit overview|tags:/u);
   assert.equal(doc.original, 'obsidian://open?vault=Atlas&file=projects%2Forbit');
@@ -93,24 +95,57 @@ test('project doc reads a document by address or by the project link, body only'
   assert.equal(folder.json.data.kind, 'folder');
   assert.equal(folder.json.data.items.length, 2);
 
-  const limited = await run(['project', 'doc', 'Orbit', 'repo-orbit/docs/decisions/0001-start.md', '--json',
-    '--max-bytes', '4']);
-  assert.equal(limited.json.data.body.length <= 4, true);
+  // Bodies are cut on UTF-8 bytes without splitting a character: "\nçğ" is 5 bytes, the next "ü" would make 7.
+  const limited = await run(['project', 'doc', 'Orbit', 'repo-orbit/docs/turkish.md', '--json', '--max-bytes', '6']);
+  assert.equal(limited.json.data.body, '\nçğ');
+  assert.equal(Buffer.byteLength(limited.json.data.body), 5);
   assert.deepEqual(limited.json.warnings, ['truncated']);
+
+  const compact = await run(['project', 'doc', 'Orbit', 'repo-orbit/README.md', '--compact', '--json']);
+  assert.deepEqual(compact.json.data.items, ['doc\trepo-orbit/README.md\tOrbit']);
 
   const text = await run(['project', 'doc', 'Orbit', 'repo-orbit/README.md']);
   assert.match(text.stdout, /^Orbit\nrepo-orbit\/README\.md\t/u);
 });
 
 test('project doc refuses paths outside the sources, other files and missing sources', async (t) => {
-  const { run } = setup(t);
-  for (const target of ['repo-orbit/../secret.md', 'repo-orbit/docs/linked.md', 'repo-orbit/docs/decisions/notes.txt',
-    'repo-orbit/.git/config.md', 'repo-nope/README.md', 'vault-gone/orbit.md',
-    'https://github.com/someone/else/blob/main/README.md', 'obsidian://open?vault=Gone&file=orbit']) {
+  const { run, outside } = setup(t);
+  for (const target of [`repo-orbit/../${basename(outside)}/secret.md`, 'repo-orbit/docs/decisions/notes.txt',
+    'repo-orbit/.git/config.md', 'repo-nope/README.md', 'vault-gone/orbit.md', `repo-orbit/${'x'.repeat(256)}.md`,
+    'https://github.com/someone/else/blob/main/README.md', 'obsidian://open?vault=Gone&file=orbit',
+    'https://github.com/acme-labs/orbit/tree/main/README.md', 'https://github.com/acme-labs/orbit/blob/main/docs']) {
     const result = await run(['project', 'doc', 'Orbit', target, '--json']);
     assert.equal(result.code, 3, `${target}: ${result.stdout}`);
     assert.equal(result.json.error.code, 'not_found', target);
   }
   const unknown = await run(['project', 'docs', 'Nobody', '--json']);
   assert.equal(unknown.code, 3);
+});
+
+test('project doc refuses a symlinked document', async (t) => {
+  const { run, repo, outside } = setup(t);
+  try {
+    symlinkSync(join(outside, 'secret.md'), join(repo, 'docs/linked.md'));
+  } catch {
+    t.skip('symlinks are not available here');
+    return;
+  }
+  const result = await run(['project', 'doc', 'Orbit', 'repo-orbit/docs/linked.md', '--json']);
+  assert.equal(result.code, 3, result.stdout);
+});
+
+test('folder listings warn when truncated and paths warn when a hidden character was removed', async (t) => {
+  const { run, repo, write } = setup(t);
+  for (let n = 0; n <= 300; n++) write(repo, `many/${String(n).padStart(3, '0')}.md`, `# Page ${n}\n`);
+  const many = await run(['project', 'doc', 'Orbit', 'repo-orbit/many', '--json']);
+  assert.equal(many.json.data.items.length, 300);
+  assert.equal(many.json.data.truncated, true);
+  assert.deepEqual(many.json.warnings, ['truncated']);
+
+  write(repo, 'docs/decisions/Road\u200Bmap.md', '# Roadmap\n');
+  const listed = await run(['project', 'doc', 'Orbit', 'repo-orbit/docs/decisions', '--json']);
+  assert.ok(listed.json.warnings.includes('hidden_in_path'), listed.stdout);
+  const raw = await run(['project', 'doc', 'Orbit', 'repo-orbit/docs/decisions', '--json', '--raw']);
+  assert.ok(raw.json.data.items.some((item) => item.path === 'repo-orbit/docs/decisions/Road\u200Bmap.md'));
+  assert.deepEqual(raw.json.warnings, []);
 });

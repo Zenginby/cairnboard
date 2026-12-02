@@ -2,9 +2,12 @@ import * as index from '../core/index.mjs';
 import { foldTr } from '../core/text.mjs';
 import { CairnError } from '../core/errors.mjs';
 import { effectiveColumn } from '../core/card.mjs';
+import { searchDocuments } from '../core/doc-search.mjs';
 
-// Types with a web detail page; adding a type here adds it to `/api/search`, `/search` and the dialog.
-export const WEB_SEARCH_TYPES = Object.freeze(['card', 'note', 'research']);
+// Types with a web detail page; adding a type here adds it to `/api/search`, `/search` and the dialog. `doc` is a
+// project document from a configured vault or clone (see `core/doc-search.mjs`), the rest come from the index.
+export const WEB_SEARCH_TYPES = Object.freeze(['project', 'card', 'note', 'research', 'doc']);
+const PATHS = { project: 'projects', card: 'cards', note: 'notes', research: 'research' };
 
 // Private-use marks that SQLite places around snippet hits; only these become <mark> after escaping.
 const OPEN = '\uE000', CLOSE = '\uE001';
@@ -92,6 +95,11 @@ function excerpt(body, terms) {
   return `${from > 0 ? '… ' : ''}${text.slice(from, to).trim()}${to < text.length ? ' …' : ''}`;
 }
 
+// Project and document snippets show a Markdown link's text, not its address (a project's document list is mostly
+// addresses); images keep only their alt text.
+const LINKS = /!?\[((?:[^\[\]]|\[[^\]]*\])*)\]\([^)]*\)/gu;
+const linkText = (body) => body.replace(LINKS, '$1');
+
 const clampLimit = (limit) => Number.isInteger(limit) && limit >= 1 ? Math.min(limit, MAX_LIMIT) : DEFAULT_LIMIT;
 
 /**
@@ -110,8 +118,21 @@ export function searchView(ctx, { q, type, limit }, projects) {
   const max = clampLimit(limit);
   const view = { query, type: type ?? null, results: {}, counts: {}, more: {} };
   for (const kind of WEB_SEARCH_TYPES) {
+    if (kind === 'doc') {
+      const hits = terms.length ? searchDocuments(ctx, query) : [];
+      view.counts.doc = hits.length > COUNT_CEILING ? `${COUNT_CEILING}+` : hits.length;
+      view.more.doc = hits.length > max;
+      view.results.doc = type && type !== kind ? [] : hits.slice(0, max).map((hit) => {
+        const project = projects.get(hit.project.id);
+        return { type: kind, ref: hit.href, href: hit.href, title: hit.title,
+          snippetHtml: snippetHtml(excerpt(linkText(hit.body), terms), { marked: false, terms }),
+          project: { id: hit.project.id, name: project?.title ?? hit.project.title, tone: project?.tone ?? 7 },
+          column: null, updated: hit.updated };
+      });
+      continue;
+    }
     // Count without snippets; eligibility precedes the limit in both the count and the displayed results.
-    const options = { type: kind, validIdsOnly: kind === 'card' || kind === 'research' };
+    const options = { type: kind, validIdsOnly: kind !== 'note' };
     const count = terms.length ? index.searchCount(ctx, query, { ...options, limit: COUNT_CEILING + 1 }) : 0;
     view.counts[kind] = count > COUNT_CEILING ? `${COUNT_CEILING}+` : count;
     view.results[kind] = [];
@@ -128,10 +149,11 @@ export function searchView(ctx, { q, type, limit }, projects) {
       return {
         type: kind,
         ref: hit.ref,
+        href: `/${PATHS[kind]}/${encodeURIComponent(hit.ref)}`,
         title: String(hit.title ?? '').replace(MARKS, ''),
         snippetHtml: body === null ? snippetHtml(hit.snippet, { marked: hit.marked === true, terms })
-          : snippetHtml(excerpt(body, terms), { marked: false, terms }),
-        project: project ? { id: project.id, name: project.title, tone: project.tone } : null,
+          : snippetHtml(excerpt(kind === 'project' ? linkText(body) : body, terms), { marked: false, terms }),
+        project: project && kind !== 'project' ? { id: project.id, name: project.title, tone: project.tone } : null,
         column: kind === 'card' && row ? effectiveColumn(ctx.config, row).label : null,
         updated: typeof row?.data.updated === 'string' ? row.data.updated : null,
       };

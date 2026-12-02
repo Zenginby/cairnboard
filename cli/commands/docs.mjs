@@ -4,7 +4,7 @@ import * as entity from '../../core/entity.mjs';
 import { documentRoots } from '../../core/documents.mjs';
 import { extractProjectLinks } from '../../core/project-links.mjs';
 import { locateLink, projectDocTree, readDoc, sourceHref } from '../../core/project-docs.mjs';
-import { oneLine } from '../../core/text.mjs';
+import { oneLine, stripHidden } from '../../core/text.mjs';
 import { bounded, clean } from '../output.mjs';
 
 // Read-only access to a project's documents (the `documents` setting): the same tree and the same path checks as the
@@ -33,6 +33,21 @@ function treeItem(item, roots) {
   return out;
 }
 
+// A cleaned path whose file name held a hidden character points at no file; say so, as `toJson` does for refs.
+function hiddenPaths(items, opts, warnings) {
+  if (opts.raw) return;
+  for (const item of items) {
+    if (typeof item.path === 'string' && stripHidden(item.path).removed) warnings.push('hidden_in_path');
+    if (item.children) hiddenPaths(item.children, opts, warnings);
+  }
+}
+
+// YAML dates become ISO strings; other values pass through for `clean`.
+const plainData = (value) => (value instanceof Date ? (Number.isNaN(value.getTime()) ? null : value.toISOString())
+  : Array.isArray(value) ? value.map(plainData)
+    : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, plainData(v)]))
+      : value);
+
 function lines(items, depth = 0) {
   return items.flatMap((item) => {
     const where = item.type === 'unavailable' ? `${item.reason} ${item.href}` : item.path;
@@ -50,8 +65,10 @@ function runTree(ctx, [ref], opts) {
   const { id, title, body } = project(ctx, ref);
   const roots = documentRoots(ctx);
   const tree = projectDocTree(id, extractProjectLinks(body), roots);
-  const items = clean(tree.items.map((item) => treeItem(item, roots)), opts);
+  const raw = tree.items.map((item) => treeItem(item, roots));
   const warnings = tree.truncated ? ['truncated'] : [];
+  hiddenPaths(raw, opts, warnings);
+  const items = clean(raw, opts);
   if (opts.compact) return { data: { items: compactLines(items) }, warnings };
   const data = { project: { id, title: clean(title, opts) },
     sources: roots.map(({ kind, name, key, path }) => ({ kind, name, key, available: path !== null })),
@@ -67,7 +84,7 @@ function locate(roots, target) {
     const place = locateLink(target, roots, { repoHome: true });
     if (!place) throw new CairnError('not_found', 'The link does not point into a configured document source.');
     if (!place.root.path) throw new CairnError('not_found', 'The document source is not on this machine.');
-    return { root: place.root, rel: place.rel };
+    return { root: place.root, rel: place.rel, folder: place.folder };
   }
   const [key, ...parts] = target.replaceAll('\\', '/').split('/');
   const root = roots.find((item) => item.key === key);
@@ -79,21 +96,32 @@ function locate(roots, target) {
 function runDoc(ctx, [ref, target], opts) {
   const { id } = project(ctx, ref);
   const roots = documentRoots(ctx);
-  const { root, rel } = locate(roots, target);
+  const { root, rel, folder } = locate(roots, target);
   const doc = readDoc(id, root, rel);
-  const source = { kind: root.kind, name: root.name, key: root.key };
-  if (doc.kind === 'folder') {
-    const items = clean(doc.items.map((item) => treeItem(item, roots)), opts);
-    if (opts.compact) return { data: { items: compactLines(items) } };
-    const data = { kind: 'folder', title: clean(doc.title, opts), path: address(root.key, doc.rel),
-      file: localFile(root, doc.rel), source, original: sourceHref(root, doc.rel, true), items };
-    return { data: opts.json ? data : [data.title, data.path, ...lines(items)].join('\n') };
+  // A link says whether it names a file (blob) or a folder (tree); the project tree refuses a mismatch, so do we.
+  if (folder !== undefined && folder !== (doc.kind === 'folder')) {
+    throw new CairnError('not_found', 'Document not found.');
   }
+  const source = { kind: root.kind, name: root.name, key: root.key };
   const warnings = [];
+  hiddenPaths([{ path: address(root.key, doc.rel) }], opts, warnings);
+  if (doc.kind === 'folder') {
+    if (doc.truncated) warnings.push('truncated');
+    const raw = doc.items.map((item) => treeItem(item, roots));
+    hiddenPaths(raw, opts, warnings);
+    const items = clean(raw, opts);
+    if (opts.compact) return { data: { items: compactLines(items) }, warnings };
+    const data = { kind: 'folder', title: clean(doc.title, opts), path: clean(address(root.key, doc.rel), opts),
+      file: localFile(root, doc.rel), source, original: sourceHref(root, doc.rel, true), items,
+      truncated: doc.truncated };
+    return { data: opts.json ? data : [data.title, data.path, ...lines(items)].join('\n'), warnings };
+  }
+  const path = clean(address(root.key, doc.rel), opts);
+  if (opts.compact) return { data: { items: [['doc', path, oneLine(clean(doc.title, opts))].join('\t')] }, warnings };
   const text = bounded(clean(doc.body, opts), opts['max-bytes'], warnings);
-  const data = { kind: 'doc', title: clean(doc.title, opts), path: address(root.key, doc.rel),
+  const data = { kind: 'doc', title: clean(doc.title, opts), path,
     file: localFile(root, doc.rel), source, original: sourceHref(root, doc.rel), updated: doc.updated,
-    frontmatter: clean(doc.data ?? {}, opts), body: text };
+    frontmatter: clean(plainData(doc.data ?? {}), opts), body: text };
   if (opts.json) return { data, warnings };
   return { data: [oneLine(data.title), `${data.path}\t${data.updated}`, '', text].join('\n'), warnings };
 }

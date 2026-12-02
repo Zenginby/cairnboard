@@ -11,6 +11,8 @@
 - Agents read the same documents from the CLI: `cairn project docs <project>` lists the tree with each document's
   path and local file, and `cairn project doc <project> <path|link>` returns one document's Markdown, read-only. The
   installed agent skill explains both.
+- Search (⌘K and /search) also finds projects and the project documents from configured vaults and clones; a
+  document result opens its page in Cairnboard.
 
 ## [0.5.0] - 2026-11-29
 

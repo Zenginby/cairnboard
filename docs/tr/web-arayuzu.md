@@ -61,7 +61,8 @@ bozuk notlar ve ajan projesinin notlarında Düzenle eylemi yoktur; bunlar dosya
 `obsidian://open?vault=Atlas&file=Overview`), GitHub `blob/…/*.md` (tek dosya) ve GitHub `tree/…` (bir klasör: içindeki
 Markdown dosyaları `README.md` başta olacak biçimde, alt klasörler grup olarak listelenir; gizli klasörler ve
 `node_modules` atlanır, en çok 4 derinlik ve 300 dosya taranır). Yalnız bu tür bağlantılardan oluşan bir satır
-açıklamada yinelenmez; diğer bağlantılar Bağlantılar panelinde kalır. Ajanlar aynı ağacı
+açıklamada yinelenmez; diğer bağlantılar Bağlantılar panelinde kalır. Arama (⌘K ve `/search`) projeleri ve
+ağaçtaki dosyaları da kapsar; dosya dizini yarım dakikada tazelenir. Ajanlar aynı ağacı
 `cairn project docs <proje>`, tek bir belgeyi `cairn project doc <proje> <yol|bağlantı>` ile okur ([CLI](cli.md)).
 
 Bir belge aynı çerçevede `/projects/<id>/docs/<source>/<path>` adresinde açılır; sağda "Bu sayfada" içindekiler

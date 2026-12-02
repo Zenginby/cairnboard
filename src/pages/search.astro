@@ -29,8 +29,9 @@ try {
 }
 const data = result?.data;
 const query = data?.query ?? q.trim();
-const types = ['card', 'note', 'research'];
-const labels = { '': 'search.all', card: 'search.cards', note: 'search.notes', research: 'research.title' };
+const types = ['project', 'card', 'note', 'research', 'doc'];
+const labels = { '': 'search.all', project: 'search.projects', card: 'search.cards', note: 'search.notes',
+  research: 'research.title', doc: 'search.docs' };
 // Counts may read "1000+" at the ceiling; a sum with a capped part stays capped.
 const total = data ? (types.some((kind) => typeof data.counts[kind] === 'string')
   ? `${types.reduce((sum, kind) => sum + Number.parseInt(String(data.counts[kind]), 10), 0)}+`
