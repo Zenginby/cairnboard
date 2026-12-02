@@ -243,7 +243,8 @@ export function configCommands() {
     },
     {
       name: 'config get',
-      summary: 'Get one feature setting, the language, the claim lease, the board columns or a project setting.',
+      summary: 'Get one feature setting, the language, the claim lease, the board columns, a project setting, '
+        + 'the archive days or the document sources.',
       args: ['<feature>'],
       options: {},
       mode: 'read',

@@ -58,7 +58,9 @@ source ([Settings](settings.md)) become tree items: `obsidian://open?vault=…&f
 `obsidian://open?vault=Atlas&file=Overview`), GitHub `blob/…/*.md` (a single file) and GitHub `tree/…` (a folder whose
 Markdown files appear with `README.md` first and subfolders as groups, skipping hidden folders and `node_modules`, up
 to depth 4 and 300 files). A line made only of such links is not repeated in the rendered description; other links stay
-in the Links panel.
+in the Links panel. Search (⌘K and `/search`) finds projects and the documents in project trees as well as cards, notes
+and research; the list of documents is refreshed at most every 30 seconds. Agents read the same tree with
+`cairn project docs <project>` and one document with `cairn project doc <project> <path|link>` ([CLI](cli.md)).
 
 A document opens at `/projects/<id>/docs/<source>/<path>` in the same frame, with an "On this page" table of contents
 on the right (h2 and h3 headings), Obsidian callouts, `[[wikilinks]]` resolved inside the vault, relative links opening

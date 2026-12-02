@@ -8,6 +8,11 @@
   links, and each linked Markdown file (from a configured vault or local clone) opens at `/projects/<id>/docs/…` with
   an "On this page" contents column, Obsidian callouts and wikilinks, and an "Open in Obsidian" or "Open on GitHub"
   button. Configure the folders with `cairn config set documents.vault.<name>|documents.repo.<owner/repo> <folder>`.
+- Agents read the same documents from the CLI: `cairn project docs <project>` lists the tree with each document's
+  path and local file, and `cairn project doc <project> <path|link>` returns one document's Markdown, read-only. The
+  installed agent skill explains both.
+- Search (⌘K and /search) also finds projects and the project documents from configured vaults and clones; a
+  document result opens its page in Cairnboard.
 
 ## [0.5.0] - 2026-11-29
 

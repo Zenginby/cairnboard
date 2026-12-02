@@ -5,8 +5,23 @@ const language = uiLanguage();
 // titles ("All" lists every type). Only `snippetHtml` is HTML (the server lets through nothing but <mark>);
 // every other field is printed as text.
 const { groups, query, headings = true } = Astro.props;
-const groupLabel = { card: 'search.cards', note: 'search.notes', research: 'research.title' };
-const path = { card: 'cards', note: 'notes', research: 'research' };
+const groupLabel = { project: 'search.projects', card: 'search.cards', note: 'search.notes',
+  research: 'research.title', doc: 'search.docs' };
+const path = { project: 'projects', card: 'cards', note: 'notes', research: 'research' };
+// The server gives every row its page; only a root-relative path that stays on this origin is followed, else the
+// type's detail page.
+const BASE = 'http://cairnboard.invalid';
+function samePath(href) {
+  if (typeof href !== 'string' || !href.startsWith('/') || /[\\\u0000-\u001f]/u.test(href)) return null;
+  try {
+    const url = new URL(href, BASE);
+    return url.origin === BASE ? `${url.pathname}${url.search}${url.hash}` : null;
+  } catch {
+    return null;
+  }
+}
+const rowHref = (row) => samePath(row.href)
+  ?? (path[row.type] ? `/${path[row.type]}/${encodeURIComponent(row.ref)}` : '/search');
 const toneOf = (project) => {
   const tone = project?.tone;
   return Number.isInteger(tone) && tone >= 1 && tone <= 8 ? tone : 7;
@@ -21,7 +36,7 @@ const moreText = (group) => t('search.moreOfType',
   {headings && <h2 class="search-group" id={`search-group-${group.type}`}>{t(groupLabel[group.type])}</h2>}
   <ul class="search-rows">
     {group.rows.map((row) => <li>
-      <a class="search-row" href={`/${path[row.type]}/${encodeURIComponent(row.ref)}`}>
+      <a class="search-row" href={rowHref(row)}>
         <span class="search-row-top">
           <span class="search-row-title">{row.title || t('home.untitled')}</span>
           <span class:list={['chip', 'search-row-kind', `search-row-kind--${row.type}`]}>{t(`type.${row.type}`)}</span>

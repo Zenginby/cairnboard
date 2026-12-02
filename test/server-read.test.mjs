@@ -310,7 +310,7 @@ test('in-process search returns the same envelope as the API and needs a ready d
   assert.equal(result.data.results.note[0].project.name, 'Alpha');
   assert.match(result.data.results.note[0].snippetHtml, /<mark>plan<\/mark> &lt;b&gt;/u);
   assert.equal((await reader.search({ q: 'plan', type: 'card' })).data.results.note.length, 0);
-  await assert.rejects(reader.search({ q: 'plan', type: 'project' }), { code: 'validation' });
+  await assert.rejects(reader.search({ q: 'plan', type: 'journal' }), { code: 'validation' });
   await assert.rejects(createRead({ open: () => { throw new Error('unavailable'); } }).search({ q: 'plan' }),
     (error) => error instanceof DataNotReadyError);
 });

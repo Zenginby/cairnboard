@@ -713,7 +713,10 @@ export function targetRevisions(ctx, { byteSafe = false } = {}) {
 /** @param {*} ctx @param {string} [type] @param {{ kind?: string }} [filters] */
 export function rows(ctx, type, { kind } = {}) {
   const matches = (row) => (type === undefined || row.type === type) && (kind === undefined || row.kind === kind);
-  return query(ctx, (db) => db.prepare('SELECT * FROM files ORDER BY path').all().map((row) => rowFrom(ctx, row)).filter(matches),
+  // Filtering by type in SQL spares parsing every other row; `matches` still applies the kind.
+  const select = (db) => (type === undefined ? db.prepare('SELECT * FROM files ORDER BY path').all()
+    : db.prepare('SELECT * FROM files WHERE type = ? ORDER BY path').all(type));
+  return query(ctx, (db) => select(db).map((row) => rowFrom(ctx, row)).filter(matches),
     (data) => data.rows.filter(matches).map((row) => ({ ...row, body: null })));
 }
 

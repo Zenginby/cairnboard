@@ -973,6 +973,8 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .search-row-kind--card { background: var(--color-planned-bg); color: var(--color-planned); }
 .search-row-kind--research { background: var(--color-tone-3-bg); color: var(--color-tone-3-text); }
 .search-row-kind--note { background: var(--color-doing-bg); color: var(--color-doing); }
+.search-row-kind--project { background: var(--color-tone-6-bg); color: var(--color-tone-6-text); }
+.search-row-kind--doc { background: var(--color-tone-2-bg); color: var(--color-tone-2-text); }
 .search-row-snippet {
   color: var(--color-text-2);
   font-family: var(--font-small-family);

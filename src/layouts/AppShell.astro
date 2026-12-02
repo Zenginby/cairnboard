@@ -152,6 +152,8 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
       data-updated={t('live.updated')} data-paused={t('live.paused')}></p>}
     {/* The ⌘K search dialog: drawn here with every text, search-dialog.js only adds behaviour. */}
     <dialog class="search-dialog" data-search-dialog aria-labelledby="search-dialog-label"
+      data-projects={t('search.projects')} data-kind-project={t('type.project')} data-docs={t('search.docs')}
+      data-kind-doc={t('type.doc')}
       data-cards={t('search.cards')} data-notes={t('search.notes')} data-kind-card={t('type.card')}
       data-research={t('research.title')} data-kind-research={t('type.research')}
       data-kind-note={t('type.note')} data-untitled={t('home.untitled')} data-count={t('search.count')}

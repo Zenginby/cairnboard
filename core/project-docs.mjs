@@ -271,27 +271,39 @@ export function markCurrent(items, key, rel) {
  * Reads one document or folder of a configured source. `rel` comes from the URL; anything outside the source, a
  * hidden or symlinked component, a non-Markdown file or one over the size limit is `not_found`.
  * @returns {{ kind: 'doc', title: string, body: string, data: *, updated: string, rel: string }
- *   | { kind: 'folder', title: string, rel: string, items: * }}
+ *   | { kind: 'folder', title: string, rel: string, items: *, truncated: boolean }}
  */
 export function readDoc(projectId, root, rel) {
   if (!root?.path) throw notFound();
   rel = cleanRel(rel);
   if (isFolder(root, rel)) {
-    return { kind: 'folder', rel, title: rel ? basename(rel) : root.name,
-      items: folderItems(projectId, root, rel, 1, { left: DOC_LIMITS.files }).items };
+    const { items, truncated } = folderItems(projectId, root, rel, 1, { left: DOC_LIMITS.files });
+    return { kind: 'folder', rel, title: rel ? basename(rel) : root.name, items, truncated };
   }
   if (!isMarkdown(rel)) throw notFound();
   let fd;
   try {
     fd = openForRead(root.path, rel);
   } catch (error) {
-    if (error?.code === 'ENOENT' || error?.code === 'unsafe_path' || error?.code === 'ENOTDIR') throw notFound();
+    if (['ENOENT', 'unsafe_path', 'ENOTDIR', 'ENAMETOOLONG'].includes(error?.code)) throw notFound();
     throw error;
   }
   try {
     const stat = fs.fstatSync(fd);
     if (stat.size > DOC_LIMITS.bytes) throw notFound();
-    const text = fs.readFileSync(fd, 'utf8');
+    // Read to the end of the file, but never past one byte over the limit: a file that grew after the size check is
+    // read whole while it stays within the limit and refused once it is over.
+    const chunks = [];
+    let length = 0;
+    for (;;) {
+      const chunk = Buffer.alloc(Math.min(64 * 1024, DOC_LIMITS.bytes + 1 - length));
+      const read = fs.readSync(fd, chunk, 0, chunk.length, null);
+      if (read === 0) break;
+      chunks.push(read === chunk.length ? chunk : chunk.subarray(0, read));
+      length += read;
+      if (length > DOC_LIMITS.bytes) throw notFound();
+    }
+    const text = Buffer.concat(chunks, length).toString('utf8');
     const { title, body, data } = titleOf(text, basename(rel).replace(/\.md$/iu, ''));
     return { kind: 'doc', rel, title, body, data, updated: stat.mtime.toISOString() };
   } finally {

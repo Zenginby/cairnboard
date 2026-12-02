@@ -12,8 +12,8 @@ const RECENT_KEY = 'cairn.recent-searches.v1';
 const RECENT_LIMIT = 8;
 const DELAY_MS = 120;
 const MAX_QUERY = 200;
-const TYPES = ['card', 'note', 'research'];
-const PATHS = { card: 'cards', note: 'notes', research: 'research' };
+const TYPES = ['project', 'card', 'note', 'research', 'doc'];
+const PATHS = { project: 'projects', card: 'cards', note: 'notes', research: 'research' };
 
 const isMac = /mac|iphone|ipad/iu.test(navigator.userAgentData?.platform || navigator.platform || '');
 const fill = (template, values) => template.replace(/\{(\w+)\}/gu,
@@ -143,8 +143,23 @@ function refresh(container, texts, choose, onEmpty, action, q) {
 }
 
 const texts = dialog ? { ...dialog.dataset } : {};
-const labels = { card: texts.cards, note: texts.notes, research: texts.research };
-const kinds = { card: texts.kindCard, note: texts.kindNote, research: texts.kindResearch };
+const labels = { project: texts.projects, card: texts.cards, note: texts.notes, research: texts.research,
+  doc: texts.docs };
+const kinds = { project: texts.kindProject, card: texts.kindCard, note: texts.kindNote, research: texts.kindResearch,
+  doc: texts.kindDoc };
+// The server gives every row its page; only a root-relative path that stays on this origin is followed, else the
+// type's detail page.
+function samePath(href) {
+  if (typeof href !== 'string' || !href.startsWith('/') || /[\\\u0000-\u001f]/u.test(href)) return null;
+  try {
+    const url = new URL(href, location.origin);
+    return url.origin === location.origin ? `${url.pathname}${url.search}${url.hash}` : null;
+  } catch {
+    return null;
+  }
+}
+const rowHref = (row) => samePath(row.href)
+  ?? (PATHS[row.type] ? `/${PATHS[row.type]}/${encodeURIComponent(row.ref)}` : '/search');
 
 // The /search page: ⌘K, `/` and the top bar link focus the page's own field; the dialog never opens there.
 if (searchPage) {
@@ -264,7 +279,7 @@ if (searchPage) {
   const toneOf = (project) => (Number.isInteger(project?.tone) && project.tone >= 1 && project.tone <= 8
     ? project.tone : 7);
   const rowOption = (row, id) => {
-    const item = option(id, `/${PATHS[row.type]}/${encodeURIComponent(row.ref)}`, 'search-row');
+    const item = option(id, rowHref(row), 'search-row');
     const top = span('search-row-top');
     top.append(span('search-row-title', row.title || texts.untitled),
       span(`chip search-row-kind search-row-kind--${row.type}`, kinds[row.type]));

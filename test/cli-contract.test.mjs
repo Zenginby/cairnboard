@@ -67,7 +67,8 @@ test('schema needs no data and matches the public snapshot', async (t) => {
     { name: 'config', summary: 'Show feature settings, shadow size and last change.', args: [], options: common,
       mode: 'read', needsData: true, dangerous: false },
     { name: 'config get',
-      summary: 'Get one feature setting, the language, the claim lease, the board columns or a project setting.',
+      summary: 'Get one feature setting, the language, the claim lease, the board columns, a project setting, '
+        + 'the archive days or the document sources.',
       args: ['<feature>'], options: common, mode: 'read', needsData: true, dangerous: false },
     { name: 'config set',
       summary: 'Enable or disable a feature, or set the language, the claim lease, a board column '
@@ -78,6 +79,12 @@ test('schema needs no data and matches the public snapshot', async (t) => {
       summary: 'Delete stored shadow content blobs while keeping change-trail revisions.',
       args: [], options: common, mode: 'write', needsData: true, dangerous: false, actor: false,
       agentVisible: false });
+  // Additive: read-only project documents from configured vaults and clones.
+  expected.commands.splice(expected.commands.findIndex(({ name }) => name === 'home'), 0,
+    { name: 'project docs', summary: "List a project's documents from configured vaults and repositories.",
+      args: ['<ref>'], options: common, mode: 'read', needsData: true, dangerous: false },
+    { name: 'project doc', summary: "Read one of a project's documents or folders, read-only.",
+      args: ['<ref>', '<path|link>'], options: common, mode: 'read', needsData: true, dangerous: false });
   // Additive: the command that archives finished agent cards.
   expected.commands.splice(expected.commands.findIndex(({ name }) => name === 'agent print') + 1, 0, {
     name: 'agent archive', summary: 'Move finished agent cards older than N days to the archive column.', args: [],
