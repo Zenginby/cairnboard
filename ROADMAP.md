@@ -4,7 +4,7 @@ What we plan to work on, in rough order. This is a direction, not a promise: pla
 Items under **Now** and **Next** link to an issue; add a 👍 there to show interest, or open a [feature request] for
 something that is missing. Shipped work is listed in the [CHANGELOG](CHANGELOG.md).
 
-Last reviewed: 0.5.0.
+Last reviewed: 0.6.0.
 
 ## Now
 

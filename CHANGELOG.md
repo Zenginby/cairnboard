@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-03
+
 ### Added
 
 - Project pages become a document site: a document tree on the left built from the project's Obsidian and GitHub
