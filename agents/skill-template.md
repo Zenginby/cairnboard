@@ -48,8 +48,13 @@ if known); put long plan text in a note linked to the project and link it from t
 finish the card, update its status lines instead of rewriting the body; finishing the card is a separate step
 (`card done`).
 
+Work that starts later goes into the to-do column (`--column` with its key from `config get columns`), placed by
+priority among the cards already there with `--before` or `--after` (top is next); only work that starts now goes
+to the in-progress column. When unsure where it belongs, add it at the bottom and ask the user. Do not reorder
+cards the user placed.
+
 ```sh
-{{invocation}} card add --title '<text>' --project <project-id> --now '<text>' --next '<text>' --actor {{actor}} --json
+{{invocation}} card add --title '<text>' --project <project-id> --after <card-id> --now '<text>' --actor {{actor}} --json
 {{invocation}} card update <card-id> --now '<text>' --next '<text>' --needs '<text>' --actor {{actor}} --json
 {{invocation}} journal add --title '<text>' --project <project-id> --item '<text>' --actor {{actor}} --json
 ```

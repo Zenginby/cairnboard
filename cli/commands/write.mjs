@@ -233,14 +233,17 @@ export function writeCommands({ string, boolean }) {
         processed: boolean('Mark as processed.'),
         category: string('Set the one-line research category; an empty value removes it.') } : {}),
     };
-    add(`${type} add`, `Create a ${type}.`, [], options, async (ctx, args, opts, io) => {
+    const addOptions = type === 'card' ? { ...options, before: string('Place before this card in the column.'),
+      after: string('Place after this card in the column.') } : options;
+    add(`${type} add`, `Create a ${type}.`, [], addOptions, async (ctx, args, opts, io) => {
       const body = await readBody(opts, io);
       if (opts.project === undefined && opts.linkedProjectError) throw opts.linkedProjectError;
       if (type === 'research' && typeof opts.category === 'string' && !opts.category.trim()) {
         throw new CairnError('validation', 'Research category must be one line of at most 100 characters.');
       }
       const fields = patchFields(ctx, type, { ...opts, project: opts.project ?? opts.linkedProject });
-      const changed = type === 'card' ? card.addCard(ctx, fields, body ?? '', mutationOptions(opts))
+      const changed = type === 'card'
+        ? card.addCard(ctx, fields, body ?? '', mutationOptions(opts), { before: opts.before, after: opts.after })
         : entity.create(ctx, type, fields, body ?? '', mutationOptions(opts));
       return mutation(ctx, changed, opts);
     });

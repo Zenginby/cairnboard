@@ -110,6 +110,11 @@ test('schema needs no data and matches the public snapshot', async (t) => {
   expected.fields.journal.push('summary');
   expected.commands.find((item) => item.name === 'journal add').options.summary = { type: 'string',
     summary: 'Set the day summary, one line; an empty value removes it. May be given without --title.' };
+  // Additive: `card add` places the new card next to another, as `card move` does.
+  Object.assign(expected.commands.find((item) => item.name === 'card add').options, {
+    before: { type: 'string', summary: 'Place before this card in the column.' },
+    after: { type: 'string', summary: 'Place after this card in the column.' },
+  });
   assert.deepEqual(response.json.data, expected);
   assert.deepEqual(response.json.data.errors, Object.entries(ERRORS).map(([code, exit]) => ({ code, exit })));
   const commands = response.json.data.commands;

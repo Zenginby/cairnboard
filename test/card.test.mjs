@@ -151,6 +151,21 @@ test('moves place cards before, after, between and at the end, with event column
   }
 });
 
+test('add places a new card before or after a card in its column', (t) => {
+  const ctx = fixture(t);
+  const [a, b] = ['A', 'B'].map((title) => addCard(ctx, { title }).entity);
+  const first = addCard(ctx, { title: 'First' }, '', {}, { before: a.id }).entity;
+  const middle = addCard(ctx, { title: 'Middle' }, '', {}, { after: a.id }).entity;
+  const between = addCard(ctx, { title: 'Between' }, '', {}, { after: middle.id, before: b.id }).entity;
+  assert.deepEqual(listCards(ctx).map(({ id }) => id), [first.id, a.id, middle.id, between.id, b.id]);
+  const review = addCard(ctx, { title: 'R', column: 'review' }).entity;
+  const count = listCards(ctx, { includeDone: true }).length;
+  for (const place of [{ before: review.id }, { after: b.id, before: a.id }, { before: 'c-missing' }]) {
+    assert.throws(() => addCard(ctx, { title: 'X' }, '', {}, place), { code: /validation|not_found/u });
+  }
+  assert.equal(listCards(ctx, { includeDone: true }).length, count);
+});
+
 test('check edits only the selected acceptance marker; comments and completion preserve other bytes', (t) => {
   const ctx = fixture(t);
   const body = '# Acme\r\n\u200B\r\n## Acceptance\r\n- [ ] First 😀\r\n- [ ] Second\r\n\r\n## Other\r\nKeep\r\n';

@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- `card add` takes `--before` and `--after` to place the new card in its column, as `card move` does.
+
+### Changed
+
+- The agent skill tells agents to add later work to the to-do column in priority order, to add it at the bottom
+  and ask when unsure, and not to reorder the user's cards.
+
 ## [0.6.0] - 2026-12-03
 
 ### Added
