@@ -21,7 +21,7 @@ projects in one folder of plain Markdown files that you can also open in Obsidia
 command-line tool so it can pick up a card, report progress and log what it did. Cairnboard never starts agents
 itself; your agent runs in its own terminal and uses the board as shared state.
 
-**Status:** early (0.6.0), under active development. The board, wiki, journal, web interface and CLI work; file formats
+**Status:** early (0.6.1), under active development. The board, wiki, journal, web interface and CLI work; file formats
 may still change. The interface speaks the data folder's language, English or Turkish
 (`init --language en|tr`).
 
@@ -86,6 +86,12 @@ cairn card done <card> --if-revision <revision> --actor agent --json
 cairn journal add --label acme --title "What I did" --item "…" --actor agent --json
 ```
 
+Work for later goes into the to-do column in priority order; the agent places it next to an existing card:
+
+```sh
+cairn card add --title "Next step" --column backlog --after <card> --actor agent --json
+```
+
 Name a project in `.cairn/config.json` as `"agents": { "project": "<project-id>" }` and its cards move to their own
 agent board, so agent work stays apart from yours.
 
@@ -94,6 +100,21 @@ agent board, so agent work stays apart from yours.
   <img src="docs/images/agents-light.png"
     alt="The agent board: one card in Backlog, one claimed by the agent with 1 of 2 checks done, one finished">
 </picture>
+
+## Updating
+
+The installed skill is a copy and does not change when Cairnboard does. After an update, install it again so your
+agents learn the new commands, then check the setup:
+
+```sh
+npm i -g cairnboard
+cairn agent install
+cairn doctor
+```
+
+`cairn doctor` checks the data folder (writable, configuration, locks, search index, duplicate ids, unknown columns)
+and the agent setup: each skill's version against Cairnboard's and the CLI path it calls. `cairn agent check` shows
+the agent part alone. A warning for stale skills and a board health report are planned; see the [Roadmap](ROADMAP.md).
 
 ## Screenshots
 
