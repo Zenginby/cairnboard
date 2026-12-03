@@ -92,6 +92,9 @@ cairn journal add --label acme --title zorblax --item "Completed both checks" \
   --actor agent --data "./cairn-data" --json
 ```
 
+`card add` appends the card to the end of its column (the first column unless `--column` is given); `--before <ref>`
+and `--after <ref>` place it next to a card in that column, as with `card move`.
+
 Claim moves the card to the first `doing` role column and leases it for 120 minutes by default.
 Use `card claim <ref> --renew` for long work, or `card release <ref>` to release it (with actor and data
 options). A conflicting owner returns exit 4. Completing unchecked acceptance items warns but does

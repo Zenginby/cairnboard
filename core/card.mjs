@@ -81,11 +81,39 @@ function between(previous, next) {
   }
 }
 
-export function addCard(ctx, fields, body = '', opts = {}) {
+// Position between the given neighbours of `cards` (one column, in order); with neither, at the end.
+/**
+ * @param {*} ctx
+ * @param {Array<*>} cards
+ * @param {{ before?: string, after?: string }} [place]
+ * @param {string | null} [selfPath]
+ */
+function placeIn(ctx, cards, { before, after } = {}, selfPath = null) {
+  const bound = (ref) => {
+    if (ref === undefined) return null;
+    const card = entity.resolve(ctx, 'card', ref);
+    if (card.path === selfPath) throw invalid('A card cannot be positioned relative to itself.');
+    const index = cards.findIndex((item) => item.path === card.path);
+    if (index === -1) throw invalid('Position reference is not in the target column.');
+    return index;
+  };
+  const beforeIndex = bound(before), afterIndex = bound(after);
+  if (beforeIndex !== null && afterIndex !== null && afterIndex >= beforeIndex) {
+    throw invalid('Position references are reversed.');
+  }
+  // With both references, take the gap right after `after`: it lies inside the interval and holds no other card.
+  const previous = afterIndex !== null ? cards[afterIndex]
+    : beforeIndex !== null ? cards[beforeIndex - 1] : cards.at(-1);
+  const next = afterIndex !== null ? cards[afterIndex + 1] ?? null : beforeIndex !== null ? cards[beforeIndex] : null;
+  return between(previous, next);
+}
+
+export function addCard(ctx, fields, body = '', opts = {}, place = {}) {
   actorName(ctx);
   const column = knownColumn(ctx, fields.column ?? ctx.config.columns[0].key);
   const cards = listCards(ctx, { column: column.key, includeDone: true });
-  return entity.create(ctx, 'card', { ...fields, column: column.key, position: between(cards.at(-1), null) }, body, opts);
+  const position = placeIn(ctx, cards, place);
+  return entity.create(ctx, 'card', { ...fields, column: column.key, position }, body, opts);
 }
 
 function writable(ctx, card) {
@@ -137,19 +165,7 @@ export function moveCard(ctx, ref, { column, before, after }, opts = {}) {
   return mutate(ctx, ref, 'card.move', (text, current) => {
     knownColumn(ctx, column);
     const cards = listCards(ctx, { column, includeDone: true }).filter((card) => card.path !== current.path);
-    const bound = (ref) => {
-      if (ref === undefined) return null;
-      const card = entity.resolve(ctx, 'card', ref);
-      if (card.path === current.path) throw invalid('A card cannot be positioned relative to itself.');
-      const index = cards.findIndex((item) => item.path === card.path);
-      if (index === -1) throw invalid('Position reference is not in the target column.');
-      return index;
-    };
-    const beforeIndex = bound(before), afterIndex = bound(after);
-    if (beforeIndex !== null && afterIndex !== null && afterIndex >= beforeIndex) throw invalid('Position references are reversed.');
-    const previous = afterIndex !== null ? cards[afterIndex] : beforeIndex !== null ? cards[beforeIndex - 1] : cards.at(-1);
-    const next = beforeIndex !== null ? cards[beforeIndex] : afterIndex !== null ? cards[afterIndex + 1] : null;
-    return { patch: { column, position: between(previous, next) },
+    return { patch: { column, position: placeIn(ctx, cards, { before, after }, current.path) },
       extra: { from: effectiveColumn(ctx.config, current).key, to: column } };
   }, opts, false, true);
 }

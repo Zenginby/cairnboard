@@ -93,6 +93,9 @@ cairn journal add --label acme --title zorblax --item "Completed both checks" \
   --actor agent --data "./cairn-data" --json
 ```
 
+`card add` kartı sütununun sonuna ekler (`--column` verilmezse ilk sütun); `--before <ref>` ve `--after <ref>`
+`card move` gibi kartı o sütundaki bir kartın önüne ya da arkasına koyar.
+
 `claim` kartı ilk `doing` rollü sütuna taşır; varsayılan süre 120 dakikadır. Uzun işlerde
 `card claim <ref> --renew`, bırakmak için `card release <ref>` kullanın (aktör ve veri seçenekleriyle).
 Başka sahip varsa çıkış 4 döner. İşaretlenmemiş kabul maddeleriyle bitirme uyarı verir, engellenmez.
