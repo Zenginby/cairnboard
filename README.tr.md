@@ -22,7 +22,7 @@ dosyalarından oluşan tek bir klasörde tutar; ajanınıza bir komut satırı a
 ilerlemesini yazar ve yaptığını günlüğe kaydeder. Cairnboard ajan başlatmaz; ajanınız kendi terminalinde
 çalışır ve panoyu ortak durum olarak kullanır.
 
-**Durum:** erken sürüm (0.6.0), geliştirme sürüyor. Pano, wiki, günlük, web arayüzü ve komut satırı aracı
+**Durum:** erken sürüm (0.6.1), geliştirme sürüyor. Pano, wiki, günlük, web arayüzü ve komut satırı aracı
 çalışıyor; dosya biçimleri değişebilir. Arayüz, veri klasörünün diline göre Türkçe ya da İngilizce açılır
 (`init --language tr|en`). Görseller İngilizce örnek veriyle çekildi.
 
@@ -88,6 +88,12 @@ cairn card done <kart> --if-revision <sürüm> --actor agent --json
 cairn journal add --label acme --title "Yaptığım iş" --item "…" --actor agent --json
 ```
 
+Sonraya kalan iş, önceliğine göre yapılacaklar sütununa girer; ajan onu mevcut bir kartın yanına koyar:
+
+```sh
+cairn card add --title "Sonraki adım" --column backlog --after <kart> --actor agent --json
+```
+
 `.cairn/config.json` içinde bir projeyi `"agents": { "project": "<proje-id>" }` olarak adlandırırsanız kartları
 ayrı bir ajan panosuna taşınır; ajan işi sizinkinden ayrı durur.
 
@@ -96,6 +102,22 @@ ayrı bir ajan panosuna taşınır; ajan işi sizinkinden ayrı durur.
   <img src="docs/images/agents-light.png"
     alt="Ajan panosu: bekleyen, ajanın aldığı (2 ölçütten 1'i bitti) ve tamamlanmış kartlar">
 </picture>
+
+## Güncelleme
+
+Kurulan yetenek bir kopyadır; Cairnboard güncellenince değişmez. Güncellemeden sonra ajanların yeni komutları
+öğrenmesi için yeteneği yeniden kurun, sonra kurulumu denetleyin:
+
+```sh
+npm i -g cairnboard
+cairn agent install
+cairn doctor
+```
+
+`cairn doctor` veri klasörünü (yazılabilirlik, yapılandırma, kilitler, arama dizini, yinelenen kimlikler, bilinmeyen
+sütunlar) ve ajan kurulumunu denetler: her yeteneğin sürümünü Cairnboard'unkiyle ve çağırdığı CLI yolunu.
+`cairn agent check` yalnız ajan kısmını gösterir. Eski yetenek uyarısı ve pano sağlık raporu planlanıyor; bkz.
+[Yol haritası](ROADMAP.md).
 
 ## Ekran görüntüleri
 
