@@ -82,6 +82,12 @@ function between(previous, next) {
 }
 
 // Position between the given neighbours of `cards` (one column, in order); with neither, at the end.
+/**
+ * @param {*} ctx
+ * @param {Array<*>} cards
+ * @param {{ before?: string, after?: string }} [place]
+ * @param {string | null} [selfPath]
+ */
 function placeIn(ctx, cards, { before, after } = {}, selfPath = null) {
   const bound = (ref) => {
     if (ref === undefined) return null;
@@ -92,9 +98,12 @@ function placeIn(ctx, cards, { before, after } = {}, selfPath = null) {
     return index;
   };
   const beforeIndex = bound(before), afterIndex = bound(after);
-  if (beforeIndex !== null && afterIndex !== null && afterIndex >= beforeIndex) throw invalid('Position references are reversed.');
+  if (beforeIndex !== null && afterIndex !== null && afterIndex >= beforeIndex) {
+    throw invalid('Position references are reversed.');
+  }
   // With both references, take the gap right after `after`: it lies inside the interval and holds no other card.
-  const previous = afterIndex !== null ? cards[afterIndex] : beforeIndex !== null ? cards[beforeIndex - 1] : cards.at(-1);
+  const previous = afterIndex !== null ? cards[afterIndex]
+    : beforeIndex !== null ? cards[beforeIndex - 1] : cards.at(-1);
   const next = afterIndex !== null ? cards[afterIndex + 1] ?? null : beforeIndex !== null ? cards[beforeIndex] : null;
   return between(previous, next);
 }
@@ -103,7 +112,8 @@ export function addCard(ctx, fields, body = '', opts = {}, place = {}) {
   actorName(ctx);
   const column = knownColumn(ctx, fields.column ?? ctx.config.columns[0].key);
   const cards = listCards(ctx, { column: column.key, includeDone: true });
-  return entity.create(ctx, 'card', { ...fields, column: column.key, position: placeIn(ctx, cards, place) }, body, opts);
+  const position = placeIn(ctx, cards, place);
+  return entity.create(ctx, 'card', { ...fields, column: column.key, position }, body, opts);
 }
 
 function writable(ctx, card) {

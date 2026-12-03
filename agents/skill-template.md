@@ -54,7 +54,8 @@ to the in-progress column. When unsure where it belongs, add it at the bottom an
 cards the user placed.
 
 ```sh
-{{invocation}} card add --title '<text>' --project <project-id> --column <todo-column> --after <card-id> --now '<text>' --actor {{actor}} --json
+{{invocation}} card add --title '<text>' --project <project-id> --now '<text>' --next '<text>' --actor {{actor}} --json
+{{invocation}} card add --title '<text>' --column <todo-column> --after <card-id> --actor {{actor}} --json
 {{invocation}} card update <card-id> --now '<text>' --next '<text>' --needs '<text>' --actor {{actor}} --json
 {{invocation}} journal add --title '<text>' --project <project-id> --item '<text>' --actor {{actor}} --json
 ```
