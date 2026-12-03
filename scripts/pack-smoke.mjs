@@ -125,9 +125,20 @@ function verifyTarball(tarball, scratch) {
 async function installAndRun(tarball, version, scratch, cache) {
   const install = join(scratch, 'install'), home = join(scratch, 'home');
   for (const dir of [install, home]) mkdirSync(dir);
-  execFileSync(process.execPath, [
-    npm, 'install', '--prefix', install, '--no-audit', '--no-fund', tarball, ...cache,
-  ], { cwd: install, stdio: 'inherit' });
+  // CI runners sometimes lose the registry mid-download (EIDLETIMEOUT); a stalled fetch gives up after a
+  // minute and the whole install is tried again, instead of one stall failing the run.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      execFileSync(process.execPath, [
+        npm, 'install', '--prefix', install, '--no-audit', '--no-fund', '--fetch-timeout', '60000',
+        '--fetch-retries', '4', tarball, ...cache,
+      ], { cwd: install, stdio: 'inherit' });
+      break;
+    } catch (error) {
+      if (attempt === 3) throw error;
+      console.warn(`npm install failed (attempt ${attempt} of 3); trying again.`);
+    }
+  }
 
   const env = { ...process.env, HOME: home, USERPROFILE: home, XDG_STATE_HOME: home, LOCALAPPDATA: home,
     CAIRN_DATA: '', CAIRN_NO_OPEN: '1', NODE_DISABLE_COMPILE_CACHE: '1' };

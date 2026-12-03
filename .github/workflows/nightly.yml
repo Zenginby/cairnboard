@@ -10,11 +10,15 @@ permissions:
 
 env:
   CAIRN_TEST_NO_FSYNC: '0'
+  # The registry sometimes stalls on hosted runners; give up on a stalled fetch sooner and retry it.
+  npm_config_fetch_timeout: '60000'
+  npm_config_fetch_retries: '4'
 
 jobs:
   ubuntu:
     env:
       CAIRN_STRESS_ROUNDS: '200'
+    timeout-minutes: 45
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,6 +48,7 @@ jobs:
   macos:
     env:
       CAIRN_STRESS_ROUNDS: '200'
+    timeout-minutes: 45
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,6 +68,7 @@ jobs:
   windows:
     env:
       CAIRN_STRESS_ROUNDS: '200'
+    timeout-minutes: 45
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
