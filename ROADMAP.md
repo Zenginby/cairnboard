@@ -19,6 +19,9 @@ Last reviewed: 0.6.0.
   Archiving finished agent cards after a chosen number of days shipped in 0.5.0.
 - **Notifications** ([#44]). A floating notification button for finished or failed agent jobs and cards waiting on
   you, with optional browser notifications.
+- **Update notice and one-click update** ([#69]). Check for a newer release, show "new version available" on the Settings
+  page and in the notification panel, and update with one button: `npm install -g` for a global install,
+  `git pull` and a rebuild for a linked checkout, then restart the server. Can be turned off.
 - **"While you were away" summary** ([#45]) on the home page, and an inbox of cards that wait on your answer.
 - **Untrusted content marking** ([#46]). Text that came from outside sources (web captures, imported material) is
   marked as data, not instructions, when agents read it.
@@ -42,3 +45,4 @@ Last reviewed: 0.6.0.
 [#45]: https://github.com/Zenginby/cairnboard/issues/45
 [#46]: https://github.com/Zenginby/cairnboard/issues/46
 [#47]: https://github.com/Zenginby/cairnboard/issues/47
+[#69]: https://github.com/Zenginby/cairnboard/issues/69
