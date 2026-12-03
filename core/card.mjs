@@ -93,8 +93,9 @@ function placeIn(ctx, cards, { before, after } = {}, selfPath = null) {
   };
   const beforeIndex = bound(before), afterIndex = bound(after);
   if (beforeIndex !== null && afterIndex !== null && afterIndex >= beforeIndex) throw invalid('Position references are reversed.');
+  // With both references, take the gap right after `after`: it lies inside the interval and holds no other card.
   const previous = afterIndex !== null ? cards[afterIndex] : beforeIndex !== null ? cards[beforeIndex - 1] : cards.at(-1);
-  const next = beforeIndex !== null ? cards[beforeIndex] : afterIndex !== null ? cards[afterIndex + 1] : null;
+  const next = afterIndex !== null ? cards[afterIndex + 1] ?? null : beforeIndex !== null ? cards[beforeIndex] : null;
   return between(previous, next);
 }
 

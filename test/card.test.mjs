@@ -158,6 +158,9 @@ test('add places a new card before or after a card in its column', (t) => {
   const middle = addCard(ctx, { title: 'Middle' }, '', {}, { after: a.id }).entity;
   const between = addCard(ctx, { title: 'Between' }, '', {}, { after: middle.id, before: b.id }).entity;
   assert.deepEqual(listCards(ctx).map(({ id }) => id), [first.id, a.id, middle.id, between.id, b.id]);
+  const wide = addCard(ctx, { title: 'Wide' }, '', {}, { after: first.id, before: b.id }).entity;
+  assert.deepEqual(listCards(ctx).map(({ id }) => id), [first.id, wide.id, a.id, middle.id, between.id, b.id]);
+  assert.equal(new Set(listCards(ctx).map((card) => card.data.position)).size, 6);
   const review = addCard(ctx, { title: 'R', column: 'review' }).entity;
   const count = listCards(ctx, { includeDone: true }).length;
   for (const place of [{ before: review.id }, { after: b.id, before: a.id }, { before: 'c-missing' }]) {

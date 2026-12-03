@@ -53,7 +53,7 @@ test('every fenced skill command succeeds with real fixtures and dry-run', async
   const note = await run(['note', 'add', '--title', 'zorblax', '--actor', 'codex', '--json']);
   await run(['note', 'rm', note.id, '--actor', 'codex', '--json']);
   const trash = await run(['trash', 'list', '--json']);
-  const values = { ...ids, '<date>': '2026-11-01', '<text>': 'x', '<query>': 'x', '<column>': 'doing', '<n>': '1',
+  const values = { ...ids, '<date>': '2026-11-01', '<text>': 'x', '<query>': 'x', '<column>': 'doing', '<todo-column>': 'backlog', '<n>': '1',
     '<feature>': 'live-updates', '<path>': tempDir(t), '<doc-path>': 'repo-orbit/README.md',
     '<target-path>': 'wiki/concepts/draft.md', '<actor>': 'codex',
     '<revision>': (await run(['card', 'show', ids['<card-id>'], '--json'])).revision,

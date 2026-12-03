@@ -11,6 +11,11 @@
 - The agent skill tells agents to add later work to the to-do column in priority order, to add it at the bottom
   and ask when unsure, and not to reorder the user's cards.
 
+### Fixed
+
+- `card move` with `--after` and `--before` naming cards that are not next to each other no longer gives the card
+  the same position as a card between them.
+
 ## [0.6.0] - 2026-12-03
 
 ### Added
