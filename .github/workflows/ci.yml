@@ -70,6 +70,9 @@ jobs:
       - run: npm run build:app
       - run: npm test
       - run: node scripts/sqlite-smoke.mjs
+      # The macOS package smoke runs here, not in pack-smoke: hosted macOS runners are scarce, and a second
+      # macOS job sometimes waits for one until GitHub cancels it.
+      - run: npm run test:pack
 
   windows:
     timeout-minutes: 30
@@ -94,8 +97,6 @@ jobs:
         include:
           - os: ubuntu-latest
             node: '22.23.4'
-          - os: macos-latest
-            node: '22'
           - os: windows-latest
             node: '22'
     timeout-minutes: 30
