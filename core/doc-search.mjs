@@ -95,9 +95,9 @@ export function projectDocuments(ctx, now = Date.now()) {
 /**
  * Documents whose title and text hold every query term (whole words, folded as in the index search), the ones
  * with more terms in the title first. `total` counts them all; `items` holds the first `limit`, each with its
- * current text for the snippet (0 only counts).
+ * current text for the snippet (0 only counts), its source root and its path in that root.
  * @returns {{ total: number, items: Array<{ href: string, title: string, body: string, updated: string,
- *   project: { id: string, title: string } }> }}
+ *   project: { id: string, title: string }, root: object, rel: string }> }}
  */
 export function searchDocuments(ctx, q, limit = 20) {
   const terms = searchTerms(q);
@@ -113,7 +113,7 @@ export function searchDocuments(ctx, q, limit = 20) {
     try { read = readDoc(doc.project.id, doc.root, doc.rel); } catch { continue; }
     if (read.kind !== 'doc') continue;
     items.push({ href: doc.href, title: read.title, body: searchable(doc.root, read.body), updated: read.updated,
-      project: doc.project });
+      project: doc.project, root: doc.root, rel: doc.rel });
   }
   return { total: matches.length, items };
 }

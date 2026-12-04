@@ -115,6 +115,9 @@ test('schema needs no data and matches the public snapshot', async (t) => {
     before: { type: 'string', summary: 'Place before this card in the column.' },
     after: { type: 'string', summary: 'Place after this card in the column.' },
   });
+  // Additive: `search --type doc` and project documents in search results.
+  expected.commands.find((item) => item.name === 'search').options.type.summary =
+    'Filter by type; raw searches raw sources instead of pages, doc only project documents.';
   assert.deepEqual(response.json.data, expected);
   assert.deepEqual(response.json.data.errors, Object.entries(ERRORS).map(([code, exit]) => ({ code, exit })));
   const commands = response.json.data.commands;

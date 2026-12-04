@@ -2,6 +2,8 @@ import { join } from 'node:path';
 import { CairnError } from '../../core/errors.mjs';
 import * as entity from '../../core/entity.mjs';
 import { documentRoots } from '../../core/documents.mjs';
+import { searchDocuments, searchTerms } from '../../core/doc-search.mjs';
+import { docSnippet } from '../../core/excerpt.mjs';
 import { extractProjectLinks } from '../../core/project-links.mjs';
 import { locateLink, projectDocTree, readDoc, sourceHref } from '../../core/project-docs.mjs';
 import { oneLine, stripHidden } from '../../core/text.mjs';
@@ -124,6 +126,24 @@ function runDoc(ctx, [ref, target], opts) {
     frontmatter: clean(plainData(doc.data ?? {}), opts), body: text };
   if (opts.json) return { data, warnings };
   return { data: [oneLine(data.title), `${data.path}\t${data.updated}`, '', text].join('\n'), warnings };
+}
+
+/**
+ * `cairn search` results for project documents, the same document search as the web search: each names its project
+ * and the `<doc-path>` that `project doc` opens, plus the local file. Compact lines are `doc, project, path, title`.
+ */
+export function searchDocItems(ctx, query, opts, warnings, limit = 20) {
+  const terms = searchTerms(query);
+  return searchDocuments(ctx, query, limit).items.map((hit) => {
+    const path = address(hit.root.key, hit.rel);
+    hiddenPaths([{ path }], opts, warnings);
+    const item = clean({ id: null, type: 'doc', ref: null, path, revision: null,
+      meta: { project: hit.project.id, source: hit.root.key, updated: hit.updated },
+      content: { title: hit.title, snippet: docSnippet(hit.body, terms) }, file: localFile(hit.root, hit.rel) }, opts);
+    if (opts.compact) return ['doc', item.meta.project, item.path, item.content.title].map(oneLine).join('\t');
+    item.content.snippet = bounded(item.content.snippet, opts['max-bytes'] ?? 65536, warnings);
+    return item;
+  });
 }
 
 export function docsCommands() {

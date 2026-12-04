@@ -120,10 +120,10 @@ Use `search '<query>' --type raw --json` with the full invocation to find text i
 
 ## Project documents
 
-A project's "Docs" links into a configured Obsidian vault or local repository clone form a read-only document tree.
-List it, then read a document by its `path` from the list (`<doc-path>`) or by the project's own GitHub or
-`obsidian://` link. An `unavailable` item is not on this machine; say so instead of guessing its content. Never
-write into these folders.
+A project's "Docs" links into a configured vault or repository clone form a read-only document tree. Read a
+document by its `path` (`<doc-path>`) or the project's GitHub or `obsidian://` link. An `unavailable` item is not on
+this machine; say so, never guess. Never write into these folders. `search` also finds documents (`doc` items with
+project and `path`; `--type doc` for only these): check them before calling a record missing.
 
 ```sh
 {{invocation}} project docs <project-id> --compact --json
