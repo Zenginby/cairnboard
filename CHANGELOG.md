@@ -4,6 +4,9 @@
 
 ### Added
 
+- The agent archive runs on its own with the saved setting: when the server starts, once an hour while it runs, and
+  after `cairn card done`, `card move` or `card update --column` finishes an agents project card. A conflict skips that
+  run quietly; `cairn agent archive` stays for manual runs and `--dry-run`.
 - `cairn search` also returns matching project documents from configured vaults and clones, after the pages, as
   `doc` items with their project, path and local file; `--type doc` searches only documents. The agent skill
   mentions it.
