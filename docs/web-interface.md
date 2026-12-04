@@ -29,6 +29,9 @@ The cookie-protected read API serves `/api/home`, `/api/board`, `/api/cards/:id`
 robot button beside search); Home shows how many sit in each column. A column with `"hidden": true` (for example
 `{ "key": "archive", "label": "Archive", "role": "done", "hidden": true }`) is left off both boards: move reviewed
 agent cards there and open them from the board's Archive link. The CLI and the API still list every column and card.
+A card whose claim lease ran out (5 minutes of clock tolerance, as for the claim check) shows a "Claim ended" chip
+with the time it ended, on both boards; its page says anyone can claim it now and has a Release button that clears the
+agent's name (`POST /cards/<id>/release`).
 
 **Tools (optional).** Cairnboard does not scan your machine. A scanner of your own may write one snapshot per machine
 to `.cairn/tools/<machine>.json`; when at least one exists, a Tools tab lists every tool with its kind, the machines

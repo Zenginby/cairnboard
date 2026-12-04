@@ -1,6 +1,7 @@
 // Card forms use the same write checks as Settings; only card fields are validated here.
 import { createHash } from 'node:crypto';
-import { addCard, moveCard, checkCard, commentCard, archiveColumn } from '../core/card.mjs';
+import { addCard, moveCard, checkCard, commentCard, releaseCard, archiveColumn } from '../core/card.mjs';
+import { endedClaim } from '../core/claim.mjs';
 import * as entity from '../core/entity.mjs';
 import { acceptanceItems } from '../core/frontmatter.mjs';
 import * as project from '../core/project.mjs';
@@ -154,6 +155,20 @@ export function createCards({ key, port, open, openWrite }) {
       if (!target || column?.hidden !== true) return bad('card.invalidColumn');
       return (write) => moveCard(write, current.id, { column: target.key });
     } },
+    // A claim whose lease ran out still names its agent; Release clears it so the card reads as free. The form names
+    // the revision the owner saw, and only an ended claim is released: a live claim answers 409 even when the agent's
+    // name equals the owner's, and a hand-typed name (no lease) was never offered.
+    { suffix: '/release', fields: ['revision'], validate(values) {
+      if (!/^[0-9a-f]{16}$/iu.test(values.revision)) return bad('card.invalidRevision');
+    }, plan(ctx, current, values) {
+      if (!current.data.assignee) return null;
+      if (current.revision !== values.revision) return CONFLICT;
+      if (entity.liveClaim(ctx, current.data)) {
+        throw new CairnError('claimed', 'Card is claimed by another actor.');
+      }
+      if (!endedClaim(current.data, ctx.clock.now().getTime())) return CONFLICT;
+      return (write) => releaseCard(write, current.id, { ifRevision: current.revision });
+    } },
     { suffix: '/check', fields: ['n', 'checked', 'mark'], validate(values) {
       if (!/^[1-9][0-9]{0,5}$/u.test(values.n)) return bad('card.invalidItem');
       if (!['on', 'off'].includes(values.checked)) return bad('card.invalidChecked');
@@ -222,7 +237,12 @@ export function createCards({ key, port, open, openWrite }) {
     const projects = project.list(ctx).filter((item) => active(item) || item.id === chosen || item.ref === chosen);
     const items = card ? acceptanceItems(card.body).map((item, index) => ({ n: index + 1, text: item.text,
       checked: item.checked, mark: mark(item.text) })) : [];
-    return { state: 'ready', csrf, columns: ctx.config.columns, projects, card, items,
+    // `claimEnded`: the agent and lease time of a claim that ran out, which the card page offers to release (not on a
+    // done card); `now` is the time it was judged at, for the page's "ago" text.
+    const now = ctx.clock.now().getTime();
+    const done = ctx.config.columns.find(({ key }) => key === card?.data.column)?.role === 'done';
+    const claimEnded = card && !done ? endedClaim(card.data, now) : null;
+    return { state: 'ready', csrf, columns: ctx.config.columns, projects, card, items, claimEnded, now,
       project: chosen, priority: stored(card?.data.priority),
       status: Object.fromEntries(STATUS_LINES.map((name) => [name, stored(card?.data[name])])) };
   }

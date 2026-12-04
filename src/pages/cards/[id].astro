@@ -4,7 +4,8 @@ import PageState from '../../components/PageState.astro';
 import ReadWarnings from '../../components/ReadWarnings.astro';
 import ReadDocument from '../../components/ReadDocument.astro';
 import { cardControls } from '../../../server/card-controls.mjs';
-import { t } from '../../i18n/index.mjs';
+import { relativeTime } from '../../components/relative-time.mjs';
+import { t, uiLanguage } from '../../i18n/index.mjs';
 
 let result, state, view, wired = new Set();
 try {
@@ -38,6 +39,9 @@ const columns = writable ? view.columns.filter((column) => column.key !== result
 // The card dialog shows "Go to project" beside Close when the card belongs to a known project.
 const projectId = result?.data.project?.id;
 const projectHref = projectId ? `/projects/${encodeURIComponent(projectId)}` : undefined;
+// An agent's claim whose lease ran out: say anyone may claim the card and offer Release, which clears the name.
+const ended = writable ? view.claimEnded : null;
+const endedAt = ended && relativeTime(ended.lease, { now: view.now, locale: uiLanguage() });
 ---
 <AppShell live="card project board" title={result?.data.content.title || t('type.card')} current="/board" surface>
   {writable && <meta slot="head" name="referrer" content="same-origin" />}
@@ -47,6 +51,15 @@ const projectHref = projectId ? `/projects/${encodeURIComponent(projectId)}` : u
     <div class="card-panel card-read-panel" data-card-panel data-card-panel-kind="read"
       data-card-panel-title={t('type.card')} data-card-project-href={projectHref}>
     <ReadDocument item={result.data}>
+      {ended && <div slot="actions" class="claim-ended-notice">
+        <p>{t('card.claimEndedBody', { agent: ended.assignee })}
+          {endedAt && <> <time datetime={endedAt.iso} title={endedAt.full}>{endedAt.text}</time></>}</p>
+        <form method="post" action={`/cards/${id}/release`}>
+          <input type="hidden" name="csrf" value={view.csrf} />
+          <input type="hidden" name="revision" value={view.card.revision} />
+          <button class="action-link" type="submit">{t('card.release')}</button>
+        </form>
+      </div>}
       {/* The board moves cards by dragging; this select is the keyboard and no-script way to move one. */}
       {writable && <div slot="actions" class="card-actions card-page-actions">
         <a class="action-link action-primary" href={`/cards/${id}/edit`} data-card-panel-edit>{t('card.edit')}</a>
