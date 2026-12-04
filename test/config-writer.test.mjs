@@ -15,8 +15,9 @@ import { CONFIG_LIMITS, checkConfigDrift, previewConfig, readSettings, setConfig
   setFeature } from '../core/settings.mjs';
 import { fixedClock, tempDir } from './support/env.mjs';
 
-const FIELD_NAMES = ['agents.archiveAfterDays', 'agents.project', 'columns.hidden', 'columns.label',
-  'columns.order', 'documents', 'home.featuredProject', 'home.hiddenProjects', 'language', 'leaseMinutes'];
+const FIELD_NAMES = ['agents.archiveAfterDays', 'agents.project', 'agents.staleAfterDays', 'columns.hidden',
+  'columns.label', 'columns.order', 'documents', 'home.featuredProject', 'home.hiddenProjects', 'language',
+  'leaseMinutes'];
 const KEYS = ['backlog', 'doing', 'review', 'done'];
 
 function fixture(t) {
@@ -368,7 +369,7 @@ test('the event names fields only: no value, no before or after, no feature', (t
   const result = f.set({ language: 'tr', leaseMinutes: 777, columns: { labels: { review: 'Zebra crossing' },
     hidden: { review: true }, order: ['backlog', 'doing', 'done', 'review'] },
   homeProjects: { listed: ['p-000042'], shown: [] }, agentsProject: 'p-000043', featuredProject: 'p-000044',
-  agentsArchiveDays: 200, documentSource: { kind: 'vault', name: 'Atlas', folder: '../atlas' } },
+  agentsArchiveDays: 200, agentsStaleDays: 14, documentSource: { kind: 'vault', name: 'Atlas', folder: '../atlas' } },
   { actor: 'web:owner' });
   assert.deepEqual(result.fields, FIELD_NAMES);
   const [event, ...rest] = f.events();
@@ -494,7 +495,7 @@ test('hand edits to each audited field are recorded once, by name, without value
   const all = f.events().at(-1);
   assert.deepEqual([all.op, all.actor, all.changed, all.after, all.fields], ['config.external', 'owner:external',
     ['liveUpdates', 'mentions'], { liveUpdates: false, mentions: false },
-    FIELD_NAMES.filter((name) => !['agents.archiveAfterDays', 'documents'].includes(name))]);
+    FIELD_NAMES.filter((name) => !['agents.archiveAfterDays', 'agents.staleAfterDays', 'documents'].includes(name))]);
   assert.deepEqual(readSettings(f.open()).lastChange,
     { ts: all.ts, actor: 'owner:external', feature: ['liveUpdates', 'mentions'], after: all.after });
   // A column added by hand shows as an order change (the key list changed) and a label change.

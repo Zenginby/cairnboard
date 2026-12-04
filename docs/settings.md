@@ -79,6 +79,12 @@ Finished agent cards can be moved to the archive automatically after a number of
   without moving them and `--json` prints the result as data. A card that changed after the list was made stops the
   run; cards already moved stay moved.
 
+Cards that stall in a doing column are listed in the `stale_cards` section of `cairn context`:
+
+- `agents.staleAfterDays` is a whole number from 0 to 365; with no value it is 7, and 0 turns the section off. Set it
+  with `cairn config set agents-stale-days <days>` (7 removes the stored value), read it with
+  `cairn config get agents-stale-days`, or change it under Agents project on `/settings`.
+
 ## Home project
 
 `home.featuredProject` is the project Home features. With "Automatic" (no value) Home features the active project
@@ -140,14 +146,14 @@ its own pseudo-terminal could respond, and `.cairn/config.json` can be edited on
 
 ## Settings events
 
-- Changes to language, Board, agents project, featured Home project and archive days from the web or CLI, changes to
-  document sources from the CLI, and changes to Home project visibility from the web, log `config.change`. Its `fields`
-  array contains only the changed field names. Feature toggles also log `config.change`, using `feature`, `before`, and
-  `after`. The former `config.language` and `config.home` event names are retired.
+- Changes to language, Board, agents project, featured Home project, archive days and stalled days from the web or CLI,
+  changes to document sources from the CLI, and changes to Home project visibility from the web, log `config.change`.
+  Its `fields` array contains only the changed field names. Feature toggles also log `config.change`, using `feature`,
+  `before`, and `after`. The former `config.language` and `config.home` event names are retired.
 - Detected hand edits to `features`, `language`, `home.hiddenProjects`, `home.featuredProject`, `agents.project`,
-  `agents.archiveAfterDays`, `documents`, `leaseMinutes`, and column names, visibility, or order log `config.external`
-  with actor `owner:external`. Feature changes use `changed` and `after`, while other tracked settings use `fields`.
-  The column field names are `columns.label`, `columns.hidden`, and `columns.order`. Adding or removing a column by
-  hand affects the recorded column order. If the revision changed and the previous field digests are unavailable,
-  `unknown: true` marks the listed fields as possibly changed.
+  `agents.archiveAfterDays`, `agents.staleAfterDays`, `documents`, `leaseMinutes`, and column names, visibility, or
+  order log `config.external` with actor `owner:external`. Feature changes use `changed` and `after`, while other
+  tracked settings use `fields`. The column field names are `columns.label`, `columns.hidden`, and `columns.order`.
+  Adding or removing a column by hand affects the recorded column order. If the revision changed and the previous
+  field digests are unavailable, `unknown: true` marks the listed fields as possibly changed.
 - Clearing the shadow store logs `shadow.clear`.

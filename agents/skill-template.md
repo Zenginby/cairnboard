@@ -62,9 +62,9 @@ cards the user placed.
 
 Settings are readable but owner-only to change: `config --json` prints them all, and `config get <feature>` one of
 `columns` (keys, labels and roles, including the hidden archive column), `lease-minutes`, `agents-project` (the project
-that holds coding agents' own cards and notes, or `none`), `agents-archive-days` and `documents` (the configured vaults
-and clones). `agent archive` moves the agents project's cards in a done column that were last updated more than
-`agents-archive-days` ago (none when that is 0 or unset) into the archive column; preview it with
+that holds coding agents' own cards and notes, or `none`), `agents-archive-days`, `agents-stale-days` and `documents`
+(the configured vaults and clones). `agent archive` moves the agents project's cards in a done column that were last
+updated more than `agents-archive-days` ago (none when that is 0 or unset) into the archive column; preview it with
 `agent archive --dry-run --actor {{actor}} --json` and run it for real only when the user asks.
 
 Use `card check` to mark each acceptance item; never rewrite the whole body to change a checkbox. Read the latest revision after the last write, then pass it to done. Unchecked acceptance items produce warnings rather than blocking completion. Release a task when abandoning it. Another agent's claim cannot be released, moved, checked or completed until its lease expires; then claim it. `undo` reverts only your own latest operation.

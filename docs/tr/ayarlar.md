@@ -81,6 +81,12 @@ Biten ajan kartları belirli bir gün sayısından sonra kendiliğinden arşive 
   `--json` sonucu veri olarak yazar. Liste çıkarıldıktan sonra değişen bir kart çalışmayı durdurur; taşınmış kartlar
   taşınmış kalır.
 
+Yapılıyor sütununda takılan kartlar `cairn context` çıktısının `stale_cards` bölümünde listelenir:
+
+- `agents.staleAfterDays` 0 ile 365 arasında bir tam sayıdır; değer yoksa 7'dir, 0 bölümü kapatır.
+  `cairn config set agents-stale-days <days>` ile ayarlanır (7 kayıtlı değeri siler), `cairn config get
+  agents-stale-days` ile okunur ya da `/settings` sayfasında Ajan projesi kartından değiştirilir.
+
 ## Ana sayfa projesi
 
 `home.featuredProject`, ana sayfanın öne çıkardığı projedir. "Otomatik" (değer yok) seçiliyken ana sayfa en çok açık
@@ -143,14 +149,15 @@ sahte terminalini süren bir araç yanıt verebilir ve `.cairn/config.json` disk
 
 ## Ayar olayları
 
-- Dil, pano, ajan projesi, öne çıkan ana sayfa projesi ve arşiv gün sayısı ayarlarını web veya CLI üzerinden, belge
-  kaynaklarını CLI üzerinden, ana sayfadaki proje görünürlüğünü web üzerinden değiştirmek `config.change` olayı yazar.
-  Olayın `fields` dizisi yalnız değişen alan adlarını taşır. Özellik açma ve kapatma işlemleri de `config.change` yazar
-  ve `feature`, `before`, `after` alanlarını kullanır. `config.language` ve `config.home` olay adları artık kullanılmaz.
+- Dil, pano, ajan projesi, öne çıkan ana sayfa projesi, arşiv gün sayısı ve takılı gün sayısı ayarlarını web veya
+  CLI üzerinden, belge kaynaklarını CLI üzerinden, ana sayfadaki proje görünürlüğünü web üzerinden değiştirmek
+  `config.change` olayı yazar. Olayın `fields` dizisi yalnız değişen alan adlarını taşır. Özellik açma ve kapatma
+  işlemleri de `config.change` yazar ve `feature`, `before`, `after` alanlarını kullanır. `config.language` ve
+  `config.home` olay adları artık kullanılmaz.
 - `features`, `language`, `home.hiddenProjects`, `home.featuredProject`, `agents.project`, `agents.archiveAfterDays`,
-  `documents`, `leaseMinutes` ve sütun adı, görünürlüğü veya sırasındaki elle düzenlemeler algılandığında
-  `owner:external` aktörüyle `config.external` yazılır. Özellik değişiklikleri `changed` ve `after`, diğer izlenen
-  ayarlar `fields` ile kaydedilir. Sütun alanları `columns.label`, `columns.hidden` ve `columns.order` adlarını
-  kullanır. Elle sütun eklemek ya da silmek kaydedilen sütun sırasını değiştirir. Sürüm değişmiş ve önceki alan
+  `agents.staleAfterDays`, `documents`, `leaseMinutes` ve sütun adı, görünürlüğü veya sırasındaki elle düzenlemeler
+  algılandığında `owner:external` aktörüyle `config.external` yazılır. Özellik değişiklikleri `changed` ve `after`,
+  diğer izlenen ayarlar `fields` ile kaydedilir. Sütun alanları `columns.label`, `columns.hidden` ve `columns.order`
+  adlarını kullanır. Elle sütun eklemek ya da silmek kaydedilen sütun sırasını değiştirir. Sürüm değişmiş ve önceki alan
   özetleri bulunamıyorsa `unknown: true` listelenen alanların değişmiş olabileceğini belirtir.
 - Gölge deposunu temizlemek `shadow.clear` olayı yazar.

@@ -220,6 +220,11 @@
     "Biten kartın arşivlenmeden önce bekleyeceği gün sayısı. 0 kapatır. cairn agent archive ile çalışır.",
   "settings.agents.archiveDaysSave": "Günü kaydet",
   "settings.agents.archiveDaysRange": "Arşiv günü 0 ile 365 arasında tam sayı olmalı.",
+  "settings.agents.staleDays": "Takılı sayılana kadar gün",
+  "settings.agents.staleDaysHint":
+    "Yapılıyor sütunundaki kart bu kadar gün güncellenmezse cairn context onu takılı diye listeler. 0 kapatır.",
+  "settings.agents.staleDaysSave": "Günü kaydet",
+  "settings.agents.staleDaysRange": "Takılı günü 0 ile 365 arasında tam sayı olmalı.",
   "settings.home": "Ana sayfa projesi",
   "settings.home.about": "Ana sayfa bu projeyi öne çıkarır.",
   "settings.home.auto": "Otomatik: en çok açık kartı olan etkin proje",

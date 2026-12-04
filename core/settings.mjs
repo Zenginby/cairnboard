@@ -15,8 +15,10 @@ import { documentSources, validFolder, validName, DOCUMENT_LIMITS } from './docu
 export const LANGUAGES = Object.freeze(['tr', 'en']);
 /** Limits the guarded writer enforces; `validate` stays looser, so a hand-written file still loads. */
 export const CONFIG_LIMITS = Object.freeze({ labelMax: 40, leaseMin: 5, leaseMax: 1440 });
-/** The most days `agents.archiveAfterDays` may hold. */
+/** The most days `agents.archiveAfterDays` and `agents.staleAfterDays` may hold. */
 export const ARCHIVE_DAYS_MAX = 365;
+/** `agents.staleAfterDays` when it is not stored: doing cards untouched this long are listed in the context pack. */
+export const STALE_DAYS_DEFAULT = 7;
 const configPath = '.cairn/config.json';
 const statePath = '.cairn/settings-state.json';
 const configEvent = (event) => ['config.change', 'config.external'].includes(event.op);
@@ -26,9 +28,9 @@ const digestPattern = /^[0-9a-f]{16}$/u;
 const plain = (value) => value !== null && typeof value === 'object'
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 // The audited field names, sorted: events, the pending record and the stored digests all use exactly these.
-const FIELD_NAMES = Object.freeze(['agents.archiveAfterDays', 'agents.project', 'columns.hidden',
-  'columns.label', 'columns.order', 'documents', 'home.featuredProject', 'home.hiddenProjects', 'language',
-  'leaseMinutes']);
+const FIELD_NAMES = Object.freeze(['agents.archiveAfterDays', 'agents.project', 'agents.staleAfterDays',
+  'columns.hidden', 'columns.label', 'columns.order', 'documents', 'home.featuredProject', 'home.hiddenProjects',
+  'language', 'leaseMinutes']);
 const ROLES = ['todo', 'doing', 'done'];
 
 // The raw stored value of a project setting (`agents.project`, `home.featuredProject`), null when absent or when the
@@ -46,12 +48,19 @@ export const archiveDays = (config) => {
   return validArchiveDays(value) ? value : 0;
 };
 
+/** The stored `agents.staleAfterDays` when it is an integer from 0 to 365 (0 is off), else the default 7. */
+export const staleDays = (config) => {
+  const value = storedProject(config, 'agents', 'staleAfterDays');
+  return validArchiveDays(value) ? value : STALE_DAYS_DEFAULT;
+};
+
 /** A 16-digit digest per audited field name; values never leave this module, only the names of changed fields do. */
 function digests(config) {
   const { columns, home } = config;
   const views = {
     'agents.archiveAfterDays': projectView(config, 'agents', 'archiveAfterDays'),
     'agents.project': projectView(config, 'agents', 'project'),
+    'agents.staleAfterDays': projectView(config, 'agents', 'staleAfterDays'),
     'columns.hidden': columns.filter((column) => column.hidden === true).map((column) => column.key).sort(),
     'columns.label': columns.map((column) => [column.key, column.label]).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0),
     'columns.order': columns.map((column) => column.key),
@@ -285,6 +294,7 @@ export function readSettings(ctx, { stats = true } = {}) {
       agentsProject: normalizeId(storedProject(disk.config, 'agents', 'project')),
       featuredProject: normalizeId(storedProject(disk.config, 'home', 'featuredProject')),
       agentsArchiveDays: archiveDays(disk.config),
+      agentsStaleDays: staleDays(disk.config),
       documents: documentSources(disk.config),
       columns: disk.config.columns
         .map(({ key, label, role, hidden }) => ({ key, label, role, hidden: hidden === true })),
@@ -578,6 +588,23 @@ const FIELDS = Object.freeze({
       }
       if (current.archiveAfterDays === days) return config;
       return { ...config, agents: { ...current, archiveAfterDays: days } };
+    },
+  }),
+  agentsStaleDays: Object.freeze({
+    parse(input) {
+      if (!validArchiveDays(input)) throw refuse('agents.staleAfterDays', 'stale_days_range');
+      return input;
+    },
+    // The default is not stored: setting 7 removes the property, so a later default change reaches this data folder.
+    apply(ctx, config, days) {
+      const current = plain(config.agents) ? config.agents : {};
+      if (days === STALE_DAYS_DEFAULT) {
+        if (!Object.hasOwn(current, 'staleAfterDays')) return config;
+        const { staleAfterDays, ...rest } = current;
+        return { ...config, agents: rest };
+      }
+      if (current.staleAfterDays === days) return config;
+      return { ...config, agents: { ...current, staleAfterDays: days } };
     },
   }),
   agentsProject: projectField('agents.project', 'agents', 'project'),

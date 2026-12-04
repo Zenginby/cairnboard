@@ -217,6 +217,11 @@
     "Days a finished card waits before archiving. 0 turns it off. Runs with cairn agent archive.",
   "settings.agents.archiveDaysSave": "Save days",
   "settings.agents.archiveDaysRange": "The archive days must be a whole number from 0 to 365.",
+  "settings.agents.staleDays": "Stalled after days",
+  "settings.agents.staleDaysHint":
+    "Days a card in a doing column may go without an update before cairn context lists it as stalled. 0 turns it off.",
+  "settings.agents.staleDaysSave": "Save days",
+  "settings.agents.staleDaysRange": "The stalled days must be a whole number from 0 to 365.",
   "settings.home": "Home project",
   "settings.home.about": "Home features this project.",
   "settings.home.auto": "Automatic: the active project with the most open cards",

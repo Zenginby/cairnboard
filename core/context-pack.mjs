@@ -1,6 +1,6 @@
 import { CairnError } from './errors.mjs';
 import { backlinks, journalEntries, rows } from './index.mjs';
-import { listCards } from './card.mjs';
+import { effectiveColumn, listCards } from './card.mjs';
 import { liveClaim } from './entity.mjs';
 import * as entity from './entity.mjs';
 import { readFile } from './store.mjs';
@@ -13,7 +13,7 @@ import { readEvents } from './events.mjs';
 import { listChanges } from './changes.mjs';
 import { withLock } from './lock.mjs';
 import { ensureDataIgnore } from './roots.mjs';
-import { readSettings } from './settings.mjs';
+import { readSettings, staleDays } from './settings.mjs';
 
 const DAY = 86_400_000;
 const SECTION_MAX_BYTES = 16 * 1024;
@@ -96,6 +96,37 @@ function ownerChanges(ctx, warnings) {
   } };
 }
 
+// An ISO string as epoch milliseconds (frontmatter keeps timestamps as strings); NaN otherwise.
+const timeOf = (value) => (typeof value === 'string' ? Date.parse(value) : NaN);
+
+/**
+ * Cards in a `doing` role column whose claim has ended (past the lease and its 5 minutes of clock tolerance, as
+ * `liveClaim` counts it) or that were not updated for `agents.staleAfterDays` days (0 lists none). Ended claims first,
+ * then the oldest; each line says why.
+ */
+function staleCards(ctx, cards, cardLine) {
+  const days = staleDays(ctx.config);
+  if (days === 0) return '';
+  const now = ctx.clock.now().getTime();
+  const stalled = [];
+  for (const card of cards) {
+    if (effectiveColumn(ctx.config, card).role !== 'doing') continue;
+    const { assignee, lease } = card.data;
+    const ended = typeof assignee === 'string' && assignee && Number.isFinite(timeOf(lease))
+      && !liveClaim(ctx, card.data);
+    // A hand-written card without a readable `updated` falls back to `created`.
+    const updated = Number.isFinite(timeOf(card.data.updated)) ? timeOf(card.data.updated) : timeOf(card.data.created);
+    const age = Number.isFinite(updated) ? Math.floor((now - updated) / DAY) : -1;
+    const reasons = [...(ended ? [`claim ended (${line(assignee, 64)})`] : []),
+      ...(age >= days ? [`not updated for ${age} ${age === 1 ? 'day' : 'days'}`] : [])];
+    if (reasons.length) stalled.push({ card, ended, updated, text: `${cardLine(card)} — ${reasons.join('; ')}` });
+  }
+  stalled.sort((a, b) => Number(b.ended) - Number(a.ended) || (a.updated || 0) - (b.updated || 0)
+    || (a.card.path < b.card.path ? -1 : 1));
+  const shown = bullets(stalled.slice(0, LIMIT).map((item) => item.text));
+  return stalled.length > LIMIT ? `${shown}\nand ${stalled.length - LIMIT} more` : shown;
+}
+
 function settingsSummary(ctx, warnings) {
   if (ctx.ephemeral) return '';
   let settings;
@@ -134,7 +165,8 @@ export function buildContext(ctx, { budget = 1200, project, advanceCursor = true
   const warnings = [];
   const selected = project === undefined ? null : entity.resolve(ctx, 'project', project);
   const actor = typeof ctx.actor === 'string' && ctx.actor.includes(':') ? ctx.actor.slice(ctx.actor.indexOf(':') + 1) : null;
-  const cardLine = (card) => `${card.id ?? card.path} ${line(card.title)}${card.data.priority ? ` [${card.data.priority}]` : ''}`;
+  const cardLine = (card) => `${card.id ?? card.path} ${line(card.title)}`
+    + (card.data.priority ? ` [${line(card.data.priority, 32)}]` : '');
   const raw = [];
   const add = (name, text, source = null) => { if (text) raw.push({ name, source, text }); };
 
@@ -153,6 +185,7 @@ export function buildContext(ctx, { budget = 1200, project, advanceCursor = true
   }
   const rank = (card) => OPEN_PRIORITIES.indexOf(card.data.priority);
   add('urgent_cards', bullets(cards.filter((card) => rank(card) >= 0).sort((a, b) => rank(a) - rank(b)).slice(0, LIMIT).map(cardLine)));
+  add('stale_cards', staleCards(ctx, cards, cardLine));
 
   const since = new Date(ctx.clock.now().getTime() - 7 * DAY).toISOString().slice(0, 10);
   const decisions = journalEntries(ctx, { type: 'decision', since }).reverse().slice(0, LIMIT);

@@ -24,6 +24,9 @@ then retry with its current revision. The conflict names the last recorded actor
 `note list` lists quick notes by default; add `--all` to include wiki pages or `--kind concept` to
 select a kind. `note show` includes outgoing links and backlinks. Context includes the wake-up,
 active projects, cards, recent decisions, hubs and pending counts; `--project <ref>` narrows it.
+Its `stale_cards` section lists cards in a doing column whose claim has ended (lease plus five minutes) or that were
+not updated for `agents.staleAfterDays` days (default 7, 0 turns it off), each with the reason, for example
+`claim ended (agy)` or `not updated for 17 days`.
 
 Read an existing Turkish Obsidian vault without initializing it or changing its files:
 

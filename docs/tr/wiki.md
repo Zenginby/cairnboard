@@ -13,7 +13,9 @@ node dist/cairn.mjs wiki index --format markdown --data "./cairn-data"
 `note list` varsayılan olarak hızlı notları listeler; wiki sayfalarını katmak için `--all`, tür seçmek
 için `--kind concept` ekleyin. `note show` giden bağlantıları ve geri bağlantıları da verir. Bağlam
 paketinde uyanış, etkin projeler, kartlar, yakın tarihli kararlar, merkez sayfalar ve bekleyen iş
-sayıları bulunur; `--project <ref>` kapsamı daraltır.
+sayıları bulunur; `--project <ref>` kapsamı daraltır. `stale_cards` bölümü, yapılıyor rolündeki bir sütunda olup
+claim süresi dolmuş (lease artı beş dakika) ya da `agents.staleAfterDays` gündür (varsayılan 7, 0 kapatır)
+güncellenmemiş kartları nedeniyle listeler; örneğin `claim ended (agy)` ya da `not updated for 17 days`.
 
 Mevcut Türkçe Obsidian kasasını başlatmadan ve dosyalarını değiştirmeden okuyabilirsiniz:
 
