@@ -5,7 +5,7 @@ import * as fs from './fsx.mjs';
 import { checkedPath, openForRead, readChecked, safeRelative } from './paths.mjs';
 import { parseFile } from './frontmatter.mjs';
 import { classify, fingerprint, isRawPath } from './schema.mjs';
-import { firstSentence, foldTr, pathKey } from './text.mjs';
+import { firstSentence, foldTr, pathKey, ftsTerm, hasTerm } from './text.mjs';
 import { revision } from './store.mjs';
 import { checkRuntime } from './runtime.mjs';
 import { CairnError } from './errors.mjs';
@@ -787,9 +787,12 @@ export function journalEntries(ctx, { type, unprocessed = false, since } = {}) {
 export const SEARCH_TYPES = Object.freeze(['project', 'card', 'note', 'research', 'journal', 'raw']);
 
 const searchTerms = (q) => [...new Set(foldTr(q).match(/[\p{L}\p{N}]+/gu) ?? [])];
-const searchMatch = (terms, any) => (title, body) => {
+// The fallback scan's rule, the same as the FTS query's: each term matches a word that starts with it (see `ftsTerm`),
+// or only a whole word when `prefix` is false.
+const searchMatch = (terms, any, prefix = true) => (title, body) => {
   const words = new Set(foldTr(`${title}\n${body ?? ''}`).match(/[\p{L}\p{N}]+/gu));
-  return any ? terms.some((term) => words.has(term)) : terms.every((term) => words.has(term));
+  const has = prefix ? (term) => hasTerm(words, term) : (term) => words.has(term);
+  return any ? terms.some(has) : terms.every(has);
 };
 
 function validSearchIds(db, enabled) {
@@ -812,7 +815,7 @@ export function searchCount(ctx, q, { type, limit = 1001, validIdsOnly = false }
   if (!terms.length) return 0;
   limit = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 1001;
   if (!limit) return 0;
-  const match = terms.map((term) => `"${term}"`).join(' AND ');
+  const match = terms.map(ftsTerm).join(' AND ');
   const hit = searchMatch(terms, false);
   return query(ctx, (db) => Number(db.prepare(`SELECT count(*) AS total FROM (
     SELECT 1 FROM fts JOIN files ON files.path = fts.path
@@ -831,19 +834,21 @@ export function searchCount(ctx, q, { type, limit = 1001, validIdsOnly = false }
 
 /**
  * Full-text search. Pages by default (optionally one `type`); `type: 'raw'` searches raw sources instead (wiki spec §5),
- * which are never pages. All terms must match, or any term with `any` (ranked by relevance).
+ * which are never pages. All terms must match, or any term with `any` (ranked by relevance). Each term matches the
+ * start of a word; `prefix: false` matches whole words only.
  * With `mark` ([open, close]) the FTS snippet wraps hits in those strings and each result gets `marked: true`;
  * the fallback scan cannot mark hits and returns `marked: false`. Without `mark` the result shape is unchanged.
  * `validIdsOnly` filters pages by the detail route's normalized-id lookup before the limit and normalizes refs.
  * @param {*} ctx @param {string} q
- * @param {{ type?: string, limit?: number, any?: boolean, mark?: [string, string], validIdsOnly?: boolean }} [options]
+ * @param {{ type?: string, limit?: number, any?: boolean, prefix?: boolean, mark?: [string, string],
+ *   validIdsOnly?: boolean }} [options]
  */
-export function search(ctx, q, { type, limit = 20, any = false, mark, validIdsOnly = false } = {}) {
+export function search(ctx, q, { type, limit = 20, any = false, prefix = true, mark, validIdsOnly = false } = {}) {
   const terms = searchTerms(q);
   if (!terms.length) return [];
   limit = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 20;
-  const match = terms.map((term) => `"${term}"`).join(any ? ' OR ' : ' AND ');
-  const hit = searchMatch(terms, any);
+  const match = terms.map(prefix ? ftsTerm : (term) => `"${term}"`).join(any ? ' OR ' : ' AND ');
+  const hit = searchMatch(terms, any, prefix);
   const [open, close] = mark ?? ['', ''];
   const flag = (marked) => mark ? { marked } : {};
   if (type === 'raw') {

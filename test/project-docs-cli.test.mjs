@@ -188,6 +188,9 @@ test('search finds project documents with their project, path and local file', a
   const short = await run(['search', 'start', '--type', 'doc', '--max-bytes', '3', '--json']);
   assert.equal(short.json.data.items[0].content.snippet, 'We ');
   assert.ok(short.json.warnings.includes('truncated'));
+  // A word prefix finds pages and documents alike.
+  const prefix = await run(['search', 'orbi', '--json']);
+  assert.deepEqual([...new Set(prefix.json.data.items.map((item) => item.type))], ['project', 'doc']);
   const bad = await run(['search', 'start', '--type', 'docs', '--json']);
   assert.equal(bad.json.error.code, 'validation');
 });
