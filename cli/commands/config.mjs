@@ -8,8 +8,8 @@ import { normalizeId } from '../../core/ids.mjs';
 import { readChecked, realRoot } from '../../core/paths.mjs';
 import { findDataDir } from '../../core/roots.mjs';
 import {
-  ARCHIVE_DAYS_MAX, archiveDays, staleDays, clearShadow, CONFIG_LIMITS, LANGUAGES, previewConfig, readSettings, setConfig,
-  setFeature, setLanguage,
+  ARCHIVE_DAYS_MAX, archiveDays, staleDays, clearShadow, CONFIG_LIMITS, LANGUAGES, previewConfig, readSettings,
+  setConfig, setFeature, setLanguage,
 } from '../../core/settings.mjs';
 import { shadowStats } from '../../core/shadow.mjs';
 import { revision } from '../../core/store.mjs';

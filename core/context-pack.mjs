@@ -112,7 +112,8 @@ function staleCards(ctx, cards, cardLine) {
   for (const card of cards) {
     if (effectiveColumn(ctx.config, card).role !== 'doing') continue;
     const { assignee, lease } = card.data;
-    const ended = typeof assignee === 'string' && assignee && Number.isFinite(timeOf(lease)) && !liveClaim(ctx, card.data);
+    const ended = typeof assignee === 'string' && assignee && Number.isFinite(timeOf(lease))
+      && !liveClaim(ctx, card.data);
     // A hand-written card without a readable `updated` falls back to `created`.
     const updated = Number.isFinite(timeOf(card.data.updated)) ? timeOf(card.data.updated) : timeOf(card.data.created);
     const age = Number.isFinite(updated) ? Math.floor((now - updated) / DAY) : -1;
@@ -164,7 +165,8 @@ export function buildContext(ctx, { budget = 1200, project, advanceCursor = true
   const warnings = [];
   const selected = project === undefined ? null : entity.resolve(ctx, 'project', project);
   const actor = typeof ctx.actor === 'string' && ctx.actor.includes(':') ? ctx.actor.slice(ctx.actor.indexOf(':') + 1) : null;
-  const cardLine = (card) => `${card.id ?? card.path} ${line(card.title)}${card.data.priority ? ` [${line(card.data.priority, 32)}]` : ''}`;
+  const cardLine = (card) => `${card.id ?? card.path} ${line(card.title)}`
+    + (card.data.priority ? ` [${line(card.data.priority, 32)}]` : '');
   const raw = [];
   const add = (name, text, source = null) => { if (text) raw.push({ name, source, text }); };
 

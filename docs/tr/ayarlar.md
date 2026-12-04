@@ -151,12 +151,13 @@ sahte terminalini süren bir araç yanıt verebilir ve `.cairn/config.json` disk
 
 - Dil, pano, ajan projesi, öne çıkan ana sayfa projesi, arşiv gün sayısı ve takılı gün sayısı ayarlarını web veya
   CLI üzerinden, belge kaynaklarını CLI üzerinden, ana sayfadaki proje görünürlüğünü web üzerinden değiştirmek
-  `config.change` olayı yazar. Olayın `fields` dizisi yalnız değişen alan adlarını taşır. Özellik açma ve kapatma işlemleri de `config.change` yazar
-  ve `feature`, `before`, `after` alanlarını kullanır. `config.language` ve `config.home` olay adları artık kullanılmaz.
+  `config.change` olayı yazar. Olayın `fields` dizisi yalnız değişen alan adlarını taşır. Özellik açma ve kapatma
+  işlemleri de `config.change` yazar ve `feature`, `before`, `after` alanlarını kullanır. `config.language` ve
+  `config.home` olay adları artık kullanılmaz.
 - `features`, `language`, `home.hiddenProjects`, `home.featuredProject`, `agents.project`, `agents.archiveAfterDays`,
   `agents.staleAfterDays`, `documents`, `leaseMinutes` ve sütun adı, görünürlüğü veya sırasındaki elle düzenlemeler
-  algılandığında `owner:external` aktörüyle `config.external` yazılır. Özellik değişiklikleri `changed` ve `after`, diğer izlenen
-  ayarlar `fields` ile kaydedilir. Sütun alanları `columns.label`, `columns.hidden` ve `columns.order` adlarını
-  kullanır. Elle sütun eklemek ya da silmek kaydedilen sütun sırasını değiştirir. Sürüm değişmiş ve önceki alan
+  algılandığında `owner:external` aktörüyle `config.external` yazılır. Özellik değişiklikleri `changed` ve `after`,
+  diğer izlenen ayarlar `fields` ile kaydedilir. Sütun alanları `columns.label`, `columns.hidden` ve `columns.order`
+  adlarını kullanır. Elle sütun eklemek ya da silmek kaydedilen sütun sırasını değiştirir. Sürüm değişmiş ve önceki alan
   özetleri bulunamıyorsa `unknown: true` listelenen alanların değişmiş olabileceğini belirtir.
 - Gölge deposunu temizlemek `shadow.clear` olayı yazar.

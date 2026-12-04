@@ -15,8 +15,9 @@ import { CONFIG_LIMITS, checkConfigDrift, previewConfig, readSettings, setConfig
   setFeature } from '../core/settings.mjs';
 import { fixedClock, tempDir } from './support/env.mjs';
 
-const FIELD_NAMES = ['agents.archiveAfterDays', 'agents.project', 'agents.staleAfterDays', 'columns.hidden', 'columns.label',
-  'columns.order', 'documents', 'home.featuredProject', 'home.hiddenProjects', 'language', 'leaseMinutes'];
+const FIELD_NAMES = ['agents.archiveAfterDays', 'agents.project', 'agents.staleAfterDays', 'columns.hidden',
+  'columns.label', 'columns.order', 'documents', 'home.featuredProject', 'home.hiddenProjects', 'language',
+  'leaseMinutes'];
 const KEYS = ['backlog', 'doing', 'review', 'done'];
 
 function fixture(t) {

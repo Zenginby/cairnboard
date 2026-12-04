@@ -67,8 +67,9 @@ test('stale_cards is absent when nothing is stalled', (t) => {
 });
 
 test('stale_cards is capped at ten lines', (t) => {
-  const many = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`s${i}`, card(`c-1000${String(i).padStart(2, '0')}`,
-    `Stale ${i}`, { column: 'doing', updated: `2026-10-${String(10 + i).padStart(2, '0')}T12:00:00Z` })]));
+  const many = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`s${i}`,
+    card(`c-1000${String(i).padStart(2, '0')}`, `Stale ${i}`,
+      { column: 'doing', updated: `2026-10-${String(10 + i).padStart(2, '0')}T12:00:00Z` })]));
   const f = fixture(t, many);
   const value = text(buildContext(f.ctx()), 'stale_cards');
   assert.equal(value.split('\n').filter((line) => line.startsWith('- ')).length, 10);

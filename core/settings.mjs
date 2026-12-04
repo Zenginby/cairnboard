@@ -28,9 +28,9 @@ const digestPattern = /^[0-9a-f]{16}$/u;
 const plain = (value) => value !== null && typeof value === 'object'
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 // The audited field names, sorted: events, the pending record and the stored digests all use exactly these.
-const FIELD_NAMES = Object.freeze(['agents.archiveAfterDays', 'agents.project', 'agents.staleAfterDays', 'columns.hidden',
-  'columns.label', 'columns.order', 'documents', 'home.featuredProject', 'home.hiddenProjects', 'language',
-  'leaseMinutes']);
+const FIELD_NAMES = Object.freeze(['agents.archiveAfterDays', 'agents.project', 'agents.staleAfterDays',
+  'columns.hidden', 'columns.label', 'columns.order', 'documents', 'home.featuredProject', 'home.hiddenProjects',
+  'language', 'leaseMinutes']);
 const ROLES = ['todo', 'doing', 'done'];
 
 // The raw stored value of a project setting (`agents.project`, `home.featuredProject`), null when absent or when the
