@@ -8,7 +8,7 @@ import { normalizeId } from '../../core/ids.mjs';
 import { readChecked, realRoot } from '../../core/paths.mjs';
 import { findDataDir } from '../../core/roots.mjs';
 import {
-  ARCHIVE_DAYS_MAX, archiveDays, clearShadow, CONFIG_LIMITS, LANGUAGES, previewConfig, readSettings, setConfig,
+  ARCHIVE_DAYS_MAX, archiveDays, staleDays, clearShadow, CONFIG_LIMITS, LANGUAGES, previewConfig, readSettings, setConfig,
   setFeature, setLanguage,
 } from '../../core/settings.mjs';
 import { shadowStats } from '../../core/shadow.mjs';
@@ -58,14 +58,15 @@ const COLUMNS_ORDER = 'columns-order';
 const AGENTS_PROJECT = 'agents-project';
 const FEATURED_PROJECT = 'featured-project';
 const AGENTS_ARCHIVE_DAYS = 'agents-archive-days';
+const AGENTS_STALE_DAYS = 'agents-stale-days';
 const COLUMN_NAME = /^column\.([a-z][a-z0-9-]*)\.(label|hidden)$/u;
 const DOCUMENTS = 'documents';
 const DOCUMENT_NAME = /^documents\.(vault|repo)\.(.+)$/su;
 const UNKNOWN_GET = 'Unknown setting. Use change-trail, change-content, live-updates, mentions, language, '
-  + 'lease-minutes, columns, agents-project, featured-project, agents-archive-days or documents.';
+  + 'lease-minutes, columns, agents-project, featured-project, agents-archive-days, agents-stale-days or documents.';
 const UNKNOWN_SET = 'Unknown setting. Use change-trail, change-content, live-updates, mentions, language, '
   + 'lease-minutes, column.<key>.label, column.<key>.hidden, columns-order, agents-project, featured-project, '
-  + 'agents-archive-days, documents.vault.<name> or documents.repo.<owner/repo>.';
+  + 'agents-archive-days, agents-stale-days, documents.vault.<name> or documents.repo.<owner/repo>.';
 
 function parseFeature(name, { write = false } = {}) {
   if (name === LANGUAGE) return { cli: name, key: name, language: true };
@@ -77,7 +78,12 @@ function parseFeature(name, { write = false } = {}) {
     return { cli: name, key: 'featuredProject', field: 'home.featuredProject', board: 'project' };
   }
   if (name === AGENTS_ARCHIVE_DAYS) {
-    return { cli: name, key: 'agentsArchiveDays', field: 'agents.archiveAfterDays', board: 'archive-days' };
+    return { cli: name, key: 'agentsArchiveDays', field: 'agents.archiveAfterDays', board: 'days',
+      reason: 'archive_days_range' };
+  }
+  if (name === AGENTS_STALE_DAYS) {
+    return { cli: name, key: 'agentsStaleDays', field: 'agents.staleAfterDays', board: 'days',
+      reason: 'stale_days_range' };
   }
   if (!write && name === DOCUMENTS) return { cli: name, key: name, board: 'documents' };
   const source = write ? DOCUMENT_NAME.exec(name) : null;
@@ -130,11 +136,11 @@ function boardChange(feature, input) {
       const folder = input === 'none' ? null : input;
       return { changes: { documentSource: { kind: feature.kind, name: feature.name, folder } }, value: folder };
     }
-    case 'archive-days': {
+    case 'days': {
       const days = /^[0-9]{1,3}$/u.test(input) ? Number(input) : NaN;
       if (!(days >= 0 && days <= ARCHIVE_DAYS_MAX)) {
         throw new CairnError('validation', `Invalid setting: ${feature.field}`,
-          { field: feature.field, reason: 'archive_days_range' });
+          { field: feature.field, reason: feature.reason });
       }
       return { changes: { [feature.key]: days }, value: days };
     }
@@ -149,7 +155,7 @@ function boardText(feature, value) {
   if (feature.board === 'hidden') return value ? 'on' : 'off';
   if (feature.board === 'order') return value.join(',');
   if (feature.board === 'project') return value ?? 'none';
-  if (feature.board === 'archive-days') return String(value);
+  if (feature.board === 'days') return String(value);
   if (feature.board === 'document') return value === null ? 'none' : oneLine(stripHidden(value).text);
   return oneLine(stripHidden(String(value)).text);
 }
@@ -191,6 +197,7 @@ function currentSettings(ctx) {
       agentsProject: normalizeId(ctx.config.agents?.project),
       featuredProject: normalizeId(ctx.config.home?.featuredProject),
       agentsArchiveDays: archiveDays(ctx.config),
+      agentsStaleDays: staleDays(ctx.config),
       documents: documentSources(ctx.config),
       columns: ctx.config.columns
         .map(({ key, label, role, hidden }) => ({ key, label, role, hidden: hidden === true })),
@@ -271,7 +278,7 @@ export function configCommands() {
             .join('\t');
           return { data: opts.json ? data : settings.documents.map(line).join('\n') || 'none' };
         }
-        if (feature.board === 'project' || feature.board === 'archive-days') {
+        if (feature.board === 'project' || feature.board === 'days') {
           const value = settings[feature.key];
           const data = { name: feature.cli, value, revision: settings.revision };
           return { data: opts.json ? data : String(value ?? 'none') };

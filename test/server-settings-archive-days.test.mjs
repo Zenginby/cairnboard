@@ -144,3 +144,28 @@ test('extra or missing fields are 400, a stale revision 409, and a bad token 403
   assert.equal(stored(f), 9);
   assert.notEqual(f.stored(), before);
 });
+
+test('the stalled-days route stores the count, removes the default 7 and refuses out-of-range values', async (t) => {
+  const f = fixture(t);
+  silent(t);
+  const STALE = '/settings/agents/stale-days';
+  const staleStored = () => JSON.parse(f.stored()).agents?.staleAfterDays;
+  assert.equal(readSettings(f.open(), { stats: false }).agentsStaleDays, 7);
+  const response = await f.send(STALE, { days: '0' });
+  assert.equal(response.status, 303);
+  assert.equal(response.headers.location, SAVED);
+  assert.equal(staleStored(), 0);
+  const last = f.events().at(-1);
+  assert.deepEqual([last.op, last.actor, last.fields], ['config.change', 'web:owner', ['agents.staleAfterDays']]);
+  assert.equal((await f.send(STALE, { days: '14' })).status, 303);
+  assert.equal(readSettings(f.open(), { stats: false }).agentsStaleDays, 14);
+  assert.equal((await f.send(STALE, { days: '7' })).status, 303);
+  assert.equal(Object.hasOwn(JSON.parse(f.stored()).agents ?? {}, 'staleAfterDays'), false);
+  const before = f.stored();
+  for (const days of ['366', '-1', 'x']) {
+    const refused = await f.send(STALE, { days });
+    assert.equal(refused.status, 400, days);
+    assert.ok(refused.body.includes(message('settings.agents.staleDaysRange')), days);
+  }
+  assert.equal(f.stored(), before);
+});

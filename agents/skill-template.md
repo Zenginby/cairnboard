@@ -62,7 +62,7 @@ cards the user placed.
 
 Settings are readable but owner-only to change: `config --json` prints them all, and `config get <feature>` one of
 `columns` (keys, labels and roles, including the hidden archive column), `lease-minutes`, `agents-project` (the project
-that holds coding agents' own cards and notes, or `none`), `agents-archive-days` and `documents` (the configured vaults
+that holds coding agents' own cards and notes, or `none`), `agents-archive-days`, `agents-stale-days` and `documents` (the configured vaults
 and clones). `agent archive` moves the agents project's cards in a done column that were last updated more than
 `agents-archive-days` ago (none when that is 0 or unset) into the archive column; preview it with
 `agent archive --dry-run --actor {{actor}} --json` and run it for real only when the user asks.

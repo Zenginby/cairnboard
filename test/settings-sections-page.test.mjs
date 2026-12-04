@@ -206,3 +206,13 @@ test('The Agents card has an archive days form with the stored value and a saved
   f.setConfig({ agents: {} });
   assert.match(form((await f.page()).body, '/settings/agents/archive-days'), /name="days" value="0" min="0"/u);
 });
+
+test('The Agents card has a stalled days form, 7 until set', { skip }, async (t) => {
+  const f = await fixture(t);
+  const markup = form((await f.page()).body, '/settings/agents/stale-days');
+  assert.match(markup, /<input type="number" name="days" value="7" min="0" max="365" step="1" required/u);
+  f.setConfig({ agents: { staleAfterDays: 0 } });
+  const { body } = await f.page();
+  assert.match(form(body, '/settings/agents/stale-days'), /name="days" value="0" min="0"/u);
+  assert.ok(body.includes('<h3>Stalled after days</h3>'));
+});

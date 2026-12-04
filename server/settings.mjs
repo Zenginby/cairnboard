@@ -85,11 +85,12 @@ function projectFailure(error) {
   return failure(error);
 }
 
-// The core's reason code for a refused archive day count; neither the submitted value nor the core's message
-// reaches the page.
-const ARCHIVE_REASONS = Object.freeze({ archive_days_range: refused('settings.agents.archiveDaysRange') });
+// The core's reason codes for a refused archive or stale day count; neither the submitted value nor the core's
+// message reaches the page.
+const ARCHIVE_REASONS = Object.freeze({ archive_days_range: refused('settings.agents.archiveDaysRange'),
+  stale_days_range: refused('settings.agents.staleDaysRange') });
 
-/** An archive day count's refusal: the known reason code first, then the settings wording above. */
+/** An archive or stale day count's refusal: the known reason code first, then the settings wording above. */
 function archiveFailure(error) {
   const reason = error.code === 'validation' ? error.details?.reason : undefined;
   if (typeof reason === 'string' && Object.hasOwn(ARCHIVE_REASONS, reason)) return ARCHIVE_REASONS[reason];
@@ -237,6 +238,14 @@ export function createSettings({ key, port, open, openWrite, now = Date.now, lim
           expectedRevision: values.revision, actor: 'web:owner' });
         return AGENTS_SAVED;
       } },
+    { path: '/settings/agents/stale-days', form: 'settings', back: BACK, failure: archiveFailure,
+      run({ values }) {
+        if (!exactly(values, ['days', 'revision']) || !REVISION.test(values.revision)) return BAD;
+        if (!DAYS.test(values.days)) return ARCHIVE_REASONS.stale_days_range;
+        setConfig(openWrite(), { changes: { agentsStaleDays: Number(values.days) },
+          expectedRevision: values.revision, actor: 'web:owner' });
+        return AGENTS_SAVED;
+      } },
     // The Agents and Home project cards: one value each, an empty `project` clears it.
     ...[['/settings/agents/project', 'agentsProject', AGENTS_SAVED],
       ['/settings/home/featured', 'featuredProject', HOME_SAVED]].map(([path, field, saved]) => ({
@@ -285,8 +294,8 @@ export function createSettings({ key, port, open, openWrite, now = Date.now, lim
       return { state: 'error', csrf };
     }
     // `columns`: `{ key, label, role, hidden, editable, canToggle, canUp, canDown }` per column, in board order; a
-    // form is drawn only for an action whose flag is true. `leaseMinutes` and `agentsArchiveDays` come with the
-    // rest of `settings`.
+    // form is drawn only for an action whose flag is true. `leaseMinutes`, `agentsArchiveDays` and
+    // `agentsStaleDays` come with the rest of `settings`.
     // `projects`: `{ id, title }` of the active projects one can choose, plus a stored one that
     // is not active. `agentsProject` and `featuredProject`:
     // `{ id, missing }`, the stored id (or null) and whether no such project exists. `featuredOptions`: `projects`
