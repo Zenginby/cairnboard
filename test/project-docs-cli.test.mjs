@@ -151,3 +151,51 @@ test('folder listings warn when truncated and paths warn when a hidden character
   assert.ok(raw.json.data.items.some((item) => item.path === 'repo-orbit/docs/decisions/Road\u200Bmap.md'));
   assert.deepEqual(raw.json.warnings, []);
 });
+
+test('search finds project documents with their project, path and local file', async (t) => {
+  const { run, repo } = setup(t);
+  const all = await run(['search', 'start', '--json']);
+  assert.equal(all.code, 0, all.stdout);
+  const doc = all.json.data.items.find((item) => item.type === 'doc');
+  assert.deepEqual(doc, { id: null, type: 'doc', ref: null, path: 'repo-orbit/docs/decisions/0001-start.md',
+    revision: null, meta: { project: 'p-000001', source: 'repo-orbit', updated: doc.meta.updated },
+    content: { title: 'ADR-0001 Start', snippet: 'We start.' },
+    file: join(repo, 'docs/decisions/0001-start.md') });
+  // The path opens the document.
+  const opened = await run(['project', 'doc', doc.meta.project, doc.path, '--json']);
+  assert.equal(opened.code, 0, opened.stdout);
+  assert.equal(opened.json.data.title, 'ADR-0001 Start');
+
+  // Pages come first, documents after; --type doc keeps only documents, other types none.
+  const mixed = await run(['search', 'orbit', '--json']);
+  const types = mixed.json.data.items.map((item) => item.type);
+  assert.equal(types[0], 'project');
+  assert.deepEqual(mixed.json.data.items.filter((item) => item.type === 'doc').map((item) => item.path).sort(),
+    ['repo-orbit/README.md', 'vault-atlas/projects/orbit.md']);
+  assert.ok(types.indexOf('doc') > types.lastIndexOf('project'));
+  const docs = await run(['search', 'orbit', '--type', 'doc', '--json']);
+  assert.ok(docs.json.data.items.length === 2 && docs.json.data.items.every((item) => item.type === 'doc'));
+  const projects = await run(['search', 'orbit', '--type', 'project', '--json']);
+  assert.deepEqual(projects.json.data.items.map((item) => item.type), ['project']);
+  const raw = await run(['search', 'start', '--type', 'raw', '--json']);
+  assert.deepEqual(raw.json.data.items, []);
+
+  const compact = await run(['search', 'start', '--type', 'doc', '--compact', '--json']);
+  assert.deepEqual(compact.json.data.items,
+    ['doc\tp-000001\trepo-orbit/docs/decisions/0001-start.md\tADR-0001 Start']);
+  const text = await run(['search', 'start', '--type', 'doc']);
+  assert.equal(text.stdout.trim(), 'ADR-0001 Start\tp-000001\trepo-orbit/docs/decisions/0001-start.md');
+  const short = await run(['search', 'start', '--type', 'doc', '--max-bytes', '3', '--json']);
+  assert.equal(short.json.data.items[0].content.snippet, 'We ');
+  assert.ok(short.json.warnings.includes('truncated'));
+  const bad = await run(['search', 'start', '--type', 'docs', '--json']);
+  assert.equal(bad.json.error.code, 'validation');
+});
+
+test('search folds Turkish letters in project documents', async (t) => {
+  const { run, repo, write } = setup(t);
+  write(repo, 'docs/decisions/0002-gecis.md', '# Geçiş\n\nŞubat ayında GÜNCELLEME yapılır.\n');
+  const result = await run(['search', 'subat guncelleme', '--type', 'doc', '--json']);
+  assert.deepEqual(result.json.data.items.map((item) => [item.path, item.content.snippet]),
+    [['repo-orbit/docs/decisions/0002-gecis.md', 'Şubat ayında GÜNCELLEME yapılır.']]);
+});

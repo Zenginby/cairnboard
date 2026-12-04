@@ -154,6 +154,11 @@ cairn project doc acme "https://github.com/acme-labs/orbit/blob/main/README.md" 
 sınırlı) ya da klasörün `items` listesini döndürür. Kaynak dışına çıkan yol, gizli ya da sembolik bağlantılı bileşen ve
 Markdown olmayan dosya `not_found` (çıkış 3) verir.
 
+`cairn search <q>` bu belgeleri de web aramasıyla aynı belge aramasıyla bulur. Belgeler sayfalardan sonra, en çok 20
+tane, `doc` türünde gelir: `path` `project doc` komutunun açtığı adres, `meta.project` proje kimliği, `meta.source`
+kaynak anahtarı, `file` yerel dosya ve `content.snippet` bir alıntıdır. `--type doc` yalnız belgeleri arar; öbür
+türler belgeleri dışarıda bırakır. Kısa satır `doc`, proje kimliği, yol ve başlıktır.
+
 `--json` sabit bir zarf döndürür; stdout yalnız sonuçtur, tanılama ve istemler stderr'e gider:
 
 ```json

@@ -25,7 +25,7 @@ import { evaluateHook, hookOutput } from '../core/hook.mjs';
 import { mentions, linkMention } from '../core/mentions.mjs';
 import { prepareChanges, runChanges } from './commands/changes.mjs';
 import { configCommands, readConfiguredFeatures } from './commands/config.mjs';
-import { docsCommands } from './commands/docs.mjs';
+import { docsCommands, searchDocItems } from './commands/docs.mjs';
 import { runStart, serverHome } from './commands/start.mjs';
 
 /** @typedef {{ data: unknown, warnings?: string[], exit?: number, stdout?: string }} Result */
@@ -258,12 +258,21 @@ read('journal show', 'Show a journal day or reference.', ['<date|ref>'], {}, (ct
   [withSections(ref.startsWith('@') ? entity.resolve(ctx, 'journal', ref) : journal.show(ctx, ref))], opts, false));
 
 read('search', 'Search titles and bodies.', ['<q>'], {
-  type: string('Filter by type; raw searches raw sources instead of pages.'),
+  type: string('Filter by type; raw searches raw sources instead of pages, doc only project documents.'),
 }, (ctx, [query], opts) => {
-  if (opts.type !== undefined && !index.SEARCH_TYPES.includes(opts.type)) throw new CairnError('validation', 'Invalid search type.');
-  const matches = index.search(ctx, query, { type: opts.type });
-  const summaries = new Map(index.rows(ctx).map((item) => [item.path, item]));
-  return result(ctx, matches.map((item) => ({ ...summaries.get(item.path), ...item })), opts);
+  if (opts.type !== undefined && opts.type !== 'doc' && !index.SEARCH_TYPES.includes(opts.type)) {
+    throw new CairnError('validation', 'Invalid search type.');
+  }
+  // Pages from the index first, then project documents from configured vaults and clones (no type, or `doc`).
+  const pages = opts.type === 'doc' ? { data: { items: [] }, warnings: [] } : (() => {
+    const matches = index.search(ctx, query, { type: opts.type });
+    const summaries = new Map(index.rows(ctx).map((item) => [item.path, item]));
+    return result(ctx, matches.map((item) => ({ ...summaries.get(item.path), ...item })), opts);
+  })();
+  if (opts.type === undefined || opts.type === 'doc') {
+    pages.data.items.push(...searchDocItems(ctx, query, opts, pages.warnings));
+  }
+  return pages;
 });
 
 read('mentions', 'Find unlinked mentions of a note.', ['<note>'], {

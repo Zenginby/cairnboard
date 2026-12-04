@@ -3,6 +3,7 @@ import { foldTr } from '../core/text.mjs';
 import { CairnError } from '../core/errors.mjs';
 import { effectiveColumn } from '../core/card.mjs';
 import { searchDocuments } from '../core/doc-search.mjs';
+import { capSnippet, excerpt, linkText } from '../core/excerpt.mjs';
 
 // Types with a web detail page; adding a type here adds it to `/api/search`, `/search` and the dialog. `doc` is a
 // project document from a configured vault or clone (see `core/doc-search.mjs`), the rest come from the index.
@@ -14,20 +15,9 @@ const OPEN = '\uE000', CLOSE = '\uE001';
 const MARKS = /[\uE000\uE001]/gu;
 const WORD = /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu;
 const MAX_QUERY = 200, MAX_LIMIT = 50, DEFAULT_LIMIT = 5, COUNT_CEILING = 1000;
-const MAX_SNIPPET = 240;
 
 const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const escapeHtml = (text) => text.replace(/[&<>"']/gu, (char) => ENTITIES[char]);
-
-// Bound code points before escaping, including SQLite snippets when the original file cannot be read.
-function capSnippet(text) {
-  let end = 0, points = 0;
-  for (const char of text) {
-    if (points++ === MAX_SNIPPET) return `${text.slice(0, end).trimEnd()}…`;
-    end += char.length;
-  }
-  return text;
-}
 
 // Marks are trusted only when they alternate open/close and end closed; a file may contain the same characters.
 function balanced(text) {
@@ -65,43 +55,6 @@ export function snippetHtml(text, { marked, terms }) {
   }
   return html + escapeHtml(text.slice(last));
 }
-
-const BEFORE = 8, AFTER = 16;
-
-// A window of words from the original body around the first word whose fold is a query term (the body's start when
-// only the title matched), with line breaks collapsed and an ellipsis wherever the body was cut.
-function excerpt(body, terms) {
-  const text = body.replace(MARKS, '').replace(/\s+/gu, ' ').trim();
-  const wanted = new Set(terms);
-  const before = [];
-  let at = 0, from = 0, to = text.length, end = BEFORE + AFTER, found = false;
-  for (const word of text.matchAll(WORD)) {
-    if (!found && wanted.has(foldTr(word[0]))) {
-      found = true;
-      from = at > BEFORE ? before[0] : 0;
-      to = text.length;
-      end = Math.max(at + AFTER, BEFORE + AFTER);
-    }
-    if (at === end) {
-      to = word.index;
-      if (found) break;
-    }
-    if (!found) {
-      before.push(word.index);
-      if (before.length > BEFORE) before.shift();
-    }
-    at++;
-  }
-  return `${from > 0 ? '… ' : ''}${text.slice(from, to).trim()}${to < text.length ? ' …' : ''}`;
-}
-
-// Project and document snippets show a Markdown link's text, not its address (a project's document list is mostly
-// addresses); images keep only their alt text.
-// Bounded, without line breaks or nested brackets, so a long run of `[` stays linear; a destination may hold one
-// level of balanced parentheses and a title.
-const LINKS = new RegExp(String.raw`!?\[((?:[^[\]\r\n]|\[[^[\]\r\n]{0,200}\]){0,300})\]`
-  + String.raw`\((?:[^()\s]|\([^()\s]{0,200}\)){0,2000}(?:\s+"[^"\r\n]{0,200}")?\)`, 'gu');
-const linkText = (body) => body.replace(LINKS, '$1');
 
 const clampLimit = (limit) => Number.isInteger(limit) && limit >= 1 ? Math.min(limit, MAX_LIMIT) : DEFAULT_LIMIT;
 
