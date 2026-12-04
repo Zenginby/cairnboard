@@ -9,6 +9,7 @@ import { classify, readCanonical, physicalPatch, destination, isRawPath } from '
 import { extract } from './extract.mjs';
 import { foldTr, oneLine } from './text.mjs';
 import { dayOf, localDate, validateDate } from './dates.mjs';
+import { claimLive } from './claim.mjs';
 
 import { ensureFresh, rows, findById } from './index.mjs';
 import { readFile, revision, write } from './store.mjs';
@@ -25,12 +26,12 @@ export { dayOf, localDate, validateDate };
 const invalid = (message) => new CairnError('validation', message);
 const missing = () => new CairnError('not_found', 'Entity was not found.');
 
-// Only a valid, unexpired lease protects a claim (5 minutes of clock tolerance). A finished card or a hand-typed
-// `assignee:` without a lease protects nothing, so it can never lock other actors out for good.
+// Only a valid, unexpired lease protects a claim (5 minutes of clock tolerance, see claim.mjs). A finished card or a
+// hand-typed `assignee:` without a lease protects nothing, so it can never lock other actors out for good.
 export function liveClaim(ctx, data) {
-  const { assignee, lease } = data ?? {};
-  if (!assignee || typeof lease !== 'string' || !Number.isFinite(Date.parse(lease))) return null;
-  return ctx.clock.now().getTime() > Date.parse(lease) + 5 * 60 * 1000 ? null : { assignee, lease };
+  if (!claimLive(data, ctx.clock.now().getTime())) return null;
+  const { assignee, lease } = data;
+  return { assignee, lease };
 }
 
 // Every card write by another actor must respect a live claim, whichever command it comes through.

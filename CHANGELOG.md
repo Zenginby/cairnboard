@@ -4,6 +4,9 @@
 
 ### Added
 
+- The board marks a card whose claim lease ran out with a "Claim ended" chip and the time it ended, using the same
+  clock tolerance as the claim check. The card page says anyone can claim it now and offers Release, which clears
+  the agent's name.
 - `cairn search` also returns matching project documents from configured vaults and clones, after the pages, as
   `doc` items with their project, path and local file; `--type doc` searches only documents. The agent skill
   mentions it.

@@ -523,6 +523,18 @@ a, button { -webkit-tap-highlight-color: transparent; }
   cursor: pointer;
 }
 .card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md); }
+/* A claim whose lease ran out: a warning chip on the board, a notice with Release on the card page. */
+.claim-ended-chip {
+  display: inline-flex; align-items: center; gap: var(--space-xs);
+  background: var(--color-warning-bg); color: var(--color-warning);
+}
+.claim-ended-chip time { font-variant-numeric: tabular-nums; }
+.claim-ended-notice {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); margin-top: var(--space-md);
+  padding: var(--space-sm) var(--space-md); border-radius: var(--radius-sm);
+  background: var(--color-warning-bg); color: var(--color-warning);
+}
+.claim-ended-notice p { flex: 1 1 20rem; margin: 0; }
 .card-field textarea { resize: vertical; }
 .document-heading > .card-actions { margin-top: var(--space-md); }
 /* Card page actions: Edit, then a compact "move to column" control. */

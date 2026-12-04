@@ -1,12 +1,15 @@
 ---
 import CardStatus from './CardStatus.astro';
 import { relativeTime } from './relative-time.mjs';
+import { endedClaim } from '../../core/claim.mjs';
 import { uiLanguage, t } from '../i18n/index.mjs';
 const language = uiLanguage();
 // `add`: each column links to the new-card form; `status`: cards show `now` and `needs` under their title;
 // `filterable`: exposes filter data attributes. A lane from several columns (board-lanes.mjs) tags each card with
 // its column and adds new cards to its first column. Every card ends with its project, priority and how long ago it
-// changed; the column's role (todo, doing, done) colours the heading dot and that time.
+// changed; the column's role (todo, doing, done) colours the heading dot and that time. A card whose claim lease ran
+// out (the core's rule, with its clock tolerance) shows a "claim ended" chip with the time the lease ended, except in a
+// done column, where a moved card may keep its old lease.
 // `cardAction` ({ csrf, kind }): `archive` puts an Archive button on done cards, `restore` a Restore button on every
 // card (the archive view). The form sits next to the card link, since a form cannot live inside a link.
 const { columns, add = true, status = false, filterable = false, projectKeys = null, lanes = false,
@@ -55,6 +58,8 @@ const assigneeOf = (card) => card.meta?.assignee
       const priority = cardPriority(card);
       const assignee = assigneeOf(card);
       const changed = relativeTime(card.meta?.updated, { now, locale: language });
+      const ended = roleOf(column) === 'done' ? null : endedClaim(card.meta, now);
+      const endedAt = ended && relativeTime(ended.lease, { now, locale: language });
       const acceptance = card.meta?.acceptance;
       const Face = card.id ? 'a' : 'div';
       const quick = cardAction && card.id && (cardAction.kind === 'restore' || column.role === 'done')
@@ -81,6 +86,11 @@ const assigneeOf = (card) => card.meta?.assignee
             {priority && <span class:list={['chip', `priority-${priority}`]}>{t(`priority.${priority}`)}</span>}
             {assignee && <span class="card-assignee">
               <span class="sr-only">{t('document.assignee')}: </span>{assignee}</span>}
+            {endedAt && <span class="chip claim-ended-chip">
+              <span class="sr-only">{t('card.claimEndedLabel', { agent: ended.assignee })}, </span>
+              <span aria-hidden="true">{t('card.claimEnded')}</span>
+              <time datetime={endedAt.iso} title={endedAt.full}>{endedAt.text}</time>
+            </span>}
             {acceptance?.total > 0 && <span class="acceptance-count">
               {acceptance.done}/{acceptance.total} {t('home.progress')}</span>}
             {changed && <span class="card-time">
