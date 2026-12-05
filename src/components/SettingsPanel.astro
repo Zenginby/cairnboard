@@ -5,6 +5,7 @@ const { view, requested } = Astro.props;
 const names = ['changeTrail', 'changeContent', 'liveUpdates', 'mentions'];
 const languages = ['en', 'tr'];
 const saved = [...names, 'shadow', 'language', 'board', 'agents', 'home'].includes(requested) ? requested : null;
+const savedSection = names.includes(saved) ? 'features' : saved === 'shadow' ? 'danger' : saved;
 const label = (name) => t(`settings.${name}`);
 const board = (name) => t(`settings.board.${name}`);
 // A stored featured project that is not offered (a hand edit can make it the agents project) stays selected, so
@@ -27,7 +28,7 @@ const lastState = lastAfter.every(Boolean) ? t('settings.on') : t('settings.off'
 ---
 <div class="settings" data-settings-panel>
   {ready ? <>
-    {saved && <p class="settings-saved panel" role="status">
+    {saved && <p class="settings-saved panel" role="status" data-settings-saved-for={`settings-${savedSection}`}>
       {t('settings.saved')}: {saved === 'shadow' ? t('settings.shadowTitle') : label(saved)}
     </p>}
     <section id="settings-language" class="panel settings-language" aria-labelledby="settings-language-title">

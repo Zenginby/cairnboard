@@ -19,9 +19,10 @@ kapatabilir. `.cairn/config.json` içinde yazılmayan özellik varsayılan olara
   çıkarır. Önceki bağlantılara dokunulmaz.
 
 `/settings` sayfasındaki kartlar sabit bir sıradadır: Görünüm, Dil, Pano, Ajan projesi, Ana sayfa projesi,
-Özellikler, Değişiklik izi deposu ve Tehlikeli işlemler. Bir bölüm listesi her karta bağlanır: geniş ekranda kartların
-yanında sabit duran bir sütun, dar ekranda kartların üstünde kendi içinde kayan bir satırdır. Üst çubuktaki Ayarlar
-penceresi aynı kartları listesiz gösterir.
+Özellikler, Değişiklik izi deposu ve Tehlikeli işlemler. Bölümü dikey sekmelerden, dar ekranda **Ayarlar bölümü**
+listesinden seç. `/settings#settings-board` gibi bağlantılar ilgili bölümü açar. Bir değişiklik kaydedildiğinde onay
+iletisiyle birlikte ilgili bölüm açılır. JavaScript kapalıyken sunucunun hazırladığı kartlar alt alta kalır ve bölüm
+bağlantıları çalışır. Üst çubuktaki Ayarlar penceresi aynı kartları sekmesiz gösterir.
 
 `/settings` başlığının altında Cairnboard sürümü ve her kurulu ajan yeteneğinin sürüm bilgisi görünür. Yetenekler
 güncel ya da eski olarak işaretlenir. Sürüm farklıysa veya bilinmiyorsa terminalde

@@ -12,6 +12,10 @@
   off), set with `cairn config set agents-stale-days` or on the Settings page.
 - Settings shows app and skill versions. Settings and `cairn context` give reinstall commands per stale target.
 
+### Changed
+
+- Settings shows one section at a time, with vertical tabs on desktop and a section picker on mobile.
+
 ## [0.6.1] - 2026-12-04
 
 ### Added

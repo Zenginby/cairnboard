@@ -26,7 +26,7 @@ const key = Buffer.alloc(32, 7), instance = 'run-aaaaaaaaaaaaaaaa';
 
 // A real headless Chromium (CAIRN_BROWSER_PATH, or the downloaded one) against the real built pages, clicking the real
 // buttons. Not run in the Codex sandbox: it needs a browser and a loopback listener.
-test('Settings dialog and fallback: switches save, closing reloads, axe and console stay clean', async (t) => {
+test('Settings dialog, page tabs and no-script fallback save settings and stay accessible', async (t) => {
   const cleanup = liveCleanup(t);
   // The language steps at the end switch this process to English; later runs of this file start in Turkish again.
   cleanup(() => { process.env.CAIRN_LANGUAGE = 'tr'; });
@@ -56,7 +56,7 @@ test('Settings dialog and fallback: switches save, closing reloads, axe and cons
   const options = { dataDir, home, env: {}, clock };
   const open = () => openContext({ mode: 'read', ...options });
   const openWrite = () => openContext({ mode: 'write', ...options, actor: 'web:owner' });
-  const settings = createSettings({ key, port, open, openWrite });
+  const settings = createSettings({ key, port, open, openWrite, home });
   const { handler } = await import('../dist/app/server/entry.mjs');
   const empty = { data: { pinned: [], recentNotes: [], openCards: [], projects: [], featuredProject: null,
     journal: null }, warnings: [] };
@@ -206,8 +206,8 @@ test('Settings dialog and fallback: switches save, closing reloads, axe and cons
   await dialog.waitFor({ state: 'hidden' });
   await page.unroute('**/settings/feature');
 
-  // Restore live updates through the no-script form path below.
-  await page.goto(`${origin}/settings`);
+  // Restore live updates through the page's native form.
+  await page.goto(`${origin}/settings#settings-features`);
   await page.getByRole('switch', { name: 'Canlı güncelleme: Aç' }).click();
   await page.waitForURL(`${origin}/settings?saved=liveUpdates`);
   assert.match(await page.getByRole('status').first().innerText(), /Kaydedildi: Canlı güncelleme/u);
@@ -218,18 +218,18 @@ test('Settings dialog and fallback: switches save, closing reloads, axe and cons
   await page.goto(`${origin}/`);
   assert.equal(await page.locator('script[src*="live-updates"]').count(), 1, 'fallback restored live updates');
 
-  await page.goto(`${origin}/settings`);
+  await page.goto(`${origin}/settings#settings-features`);
   await page.getByRole('switch', { name: 'Değişiklik izi: Kapat' }).click();
   await page.waitForURL(`${origin}/settings?saved=changeTrail`);
   assert.equal(await page.getByRole('switch', { name: 'Ne değişti: Kapat' }).isDisabled(), true,
     'content needs the trail');
 
-  await page.goto(`${origin}/settings`);
+  await page.goto(`${origin}/settings#settings-danger`);
   await page.getByRole('button', { name: 'Gölgeyi temizle' }).click();
   assert.match(await page.locator('body').innerText(), /onay kutusunu işaretle/u,
     'an unticked box is refused with a message');
 
-  // The page's section list: visible, never widening the page, and each link scrolls to its card.
+  // The page uses one panel at both widths, with a tab list on desktop and a native select on mobile.
   const axeScan = async () => {
     await page.evaluate(axeSource);
     return page.evaluate(async () => {
@@ -237,42 +237,77 @@ test('Settings dialog and fallback: switches save, closing reloads, axe and cons
       return result.violations.map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target) }));
     });
   };
-  for (const [width, height] of [[375, 800], [1440, 900]]) {
-    await page.setViewportSize({ width, height });
-    await page.goto(`${origin}/settings`);
-    const nav = page.getByRole('navigation', { name: 'Ayar bölümleri' });
-    await nav.waitFor();
-    assert.equal(await page.locator('.settings-nav').count(), 1);
-    assert.equal(await nav.isVisible(), true, `the section list shows at ${width}px`);
-    assert.equal(await nav.getByRole('link', { name: 'Görünüm', exact: true }).isVisible(), true,
-      'the Look link shows once script shows its card');
+  const panels = page.getByRole('tabpanel');
+  const tabList = page.getByRole('tablist', { name: 'Ayar bölümleri' });
+  const tab = (name) => tabList.getByRole('tab', { name, exact: true });
+  const picker = page.getByLabel('Ayarlar bölümü', { exact: true });
+  const assertPanel = async (id) => {
+    await page.locator(`#${id}[role="tabpanel"]:visible`).waitFor();
+    assert.deepEqual(await panels.evaluateAll((elements) => elements.map((element) => element.id)), [id]);
+    assert.equal(await page.locator('.screen-heading .settings-versions').isVisible(), true);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth
-      <= document.documentElement.clientWidth), true, `no horizontal page overflow at ${width}px`);
-    const layout = await page.evaluate(() => {
-      const box = (selector) => document.querySelector(selector).getBoundingClientRect();
-      return { navRight: box('.settings-nav').right, cardLeft: box('#settings-language').left,
-        navBottom: box('.settings-nav').bottom, cardTop: box('#settings-language').top,
-        sticky: getComputedStyle(document.querySelector('.settings-nav')).position };
-    });
-    if (width >= 1280) {
-      assert.ok(layout.navRight <= layout.cardLeft, 'wide: the list is a column beside the cards');
-      assert.equal(layout.sticky, 'sticky');
-    } else {
-      assert.ok(layout.navBottom <= layout.cardTop, 'narrow: the list sits above the cards');
-      assert.equal(await page.locator('.settings-nav ol').evaluate((list) => getComputedStyle(list).overflowX), 'auto');
-    }
-    await nav.getByRole('link', { name: 'Ajan projesi', exact: true }).click();
-    assert.equal(new URL(page.url()).hash, '#settings-agents');
-    const heading = await page.locator('#settings-agents-title')
-      .evaluate((element) => element.getBoundingClientRect().top);
-    const bar = await page.locator('.app-shell').evaluate((element) => element.getBoundingClientRect().bottom);
-    assert.ok(heading >= bar, 'the heading is not hidden under the top bar');
-    assert.deepEqual(await axeScan(), [], `axe clean on the Settings page at ${width}px`);
-    errors.length = 0;
-  }
+      <= document.documentElement.clientWidth), true, 'no horizontal page overflow');
+  };
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${origin}/settings`);
+  await assertPanel('settings-look');
+  assert.equal(await tabList.getAttribute('aria-orientation'), 'vertical');
+  assert.equal(await picker.isVisible(), false);
+  assert.ok((await tabList.boundingBox()).x < (await panels.boundingBox()).x);
+  const beforeClick = await page.evaluate(() => [scrollY, history.length]);
+  await tab('Pano').click();
+  assert.equal(page.url(), `${origin}/settings#settings-board`);
+  assert.deepEqual(await page.evaluate(() => [scrollY, history.length]), beforeClick);
+  await assertPanel('settings-board');
+
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await tab('Ajan projesi').getAttribute('tabindex'), '0');
+  assert.equal(await tab('Pano').getAttribute('tabindex'), '-1');
+  assert.equal(await tab('Pano').getAttribute('aria-selected'), 'true', 'moving focus keeps the current panel');
+  await page.keyboard.press('Enter');
+  await assertPanel('settings-agents');
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await tab('Tehlikeli işlemler').evaluate((element) => element === document.activeElement), true);
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await tab('Görünüm').evaluate((element) => element === document.activeElement), true);
+  await page.keyboard.press('End');
+  await page.keyboard.press('Space');
+  await assertPanel('settings-danger');
+  assert.equal(new URL(page.url()).hash, '#settings-danger');
+  await page.evaluate(() => { location.hash = '#settings-home'; });
+  await assertPanel('settings-home');
+  assert.deepEqual(await axeScan(), [], 'axe clean on the desktop Settings page');
+  errors.length = 0;
+
+  const boardSaved = `${origin}/settings?saved=board#settings-board`;
+  await page.goto(boardSaved);
+  await assertPanel('settings-board');
+  assert.equal(await panels.getByRole('status').innerText(), 'Kaydedildi: Pano');
+  const rename = panels.locator('form[action$="/label"]').first();
+  await rename.locator('input[name="label"]').fill('İncelenecek');
+  await rename.getByRole('button').click();
+  await page.waitForURL(boardSaved);
+  await assertPanel('settings-board');
+  assert.equal(await panels.getByRole('status').innerText(), 'Kaydedildi: Pano');
+  await panels.getByRole('heading', { name: 'İncelenecek', exact: true }).waitFor();
+
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto(`${origin}/settings#unknown`);
+  await assertPanel('settings-look');
+  assert.equal(await tabList.isVisible(), false);
+  assert.equal(await picker.inputValue(), 'settings-look');
+  const pickerBox = await picker.boundingBox();
+  assert.ok(pickerBox.y + pickerBox.height <= (await panels.boundingBox()).y);
+  await picker.selectOption('settings-agents');
+  assert.equal(new URL(page.url()).hash, '#settings-agents');
+  await assertPanel('settings-agents');
+  assert.deepEqual(await axeScan(), [], 'axe clean on the mobile Settings page');
+  errors.length = 0;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  assert.equal(await tab('Ajan projesi').getAttribute('aria-selected'), 'true');
 
   // Light, dark or system, from the Look card; the top-bar toggle and the radios stay in step.
-  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`${origin}/settings`);
   await page.emulateMedia({ colorScheme: 'light' });
   const modeState = () => page.evaluate(() =>
@@ -308,16 +343,26 @@ test('Settings dialog and fallback: switches save, closing reloads, axe and cons
 
   // Language, no-script path: the stored language is English while this server speaks Turkish, as after a CLI change.
   assert.equal(loadConfig(dataDir).language, 'en');
-  await page.goto(`${origin}/settings`);
-  assert.equal(await page.locator('html').getAttribute('lang'), 'tr');
-  const choice = page.getByRole('radiogroup', { name: 'Arayüz dili' });
+  const noScript = await browser.newContext({ javaScriptEnabled: false, storageState: await context.storageState() });
+  cleanup(() => noScript.close());
+  const fallback = await noScript.newPage();
+  await fallback.goto(`${origin}/settings`);
+  assert.equal(await fallback.locator('html').getAttribute('lang'), 'tr');
+  assert.equal(await fallback.getByRole('tablist').count(), 0);
+  assert.equal(await fallback.getByLabel('Ayarlar bölümü', { exact: true }).isVisible(), false);
+  for (const section of ['language', 'board', 'agents', 'home', 'features', 'shadow', 'danger']) {
+    assert.equal(await fallback.locator(`#settings-${section}`).isVisible(), true, section);
+  }
+  await fallback.getByRole('link', { name: 'Dil', exact: true }).click();
+  assert.equal(new URL(fallback.url()).hash, '#settings-language');
+  const choice = fallback.getByRole('radiogroup', { name: 'Arayüz dili' });
   assert.equal(await choice.getByRole('radio', { name: 'English', exact: true }).isChecked(), true);
   await choice.getByRole('radio', { name: 'Türkçe', exact: true }).check();
-  await page.getByRole('button', { name: 'Dili kaydet', exact: true }).click();
-  await page.waitForURL(`${origin}/settings?saved=language`);
-  assert.match(await page.getByRole('status').first().innerText(), /Kaydedildi: Dil/u);
+  await fallback.getByRole('button', { name: 'Dili kaydet', exact: true }).click();
+  await fallback.waitForURL(`${origin}/settings?saved=language`);
+  assert.match(await fallback.getByRole('status').first().innerText(), /Kaydedildi: Dil/u);
   assert.equal(loadConfig(dataDir).language, 'tr');
-  assert.equal(await page.getByRole('radio', { name: 'Türkçe', exact: true }).isChecked(), true);
+  assert.equal(await choice.getByRole('radio', { name: 'Türkçe', exact: true }).isChecked(), true);
 
   // Language, dialog path: the panel comes back in the new language and closing reloads the shell into it.
   await page.goto(`${origin}/`);

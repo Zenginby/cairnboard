@@ -118,6 +118,9 @@ test('Settings sections follow the documented order, with the section list outsi
     const positions = order.map((id) => body.indexOf(`<section id="${id}"`));
     assert.ok(positions.every((position, index) => position > 0 && (index === 0 || position > positions[index - 1])),
       order.join(' < '));
+    for (const id of order) {
+      assert.doesNotMatch(body.match(new RegExp(`<section id="${id}"[^>]*>`, 'u'))[0], /\bhidden\b/u, id);
+    }
     for (const id of [...order, 'settings-look']) {
       assert.equal([...body.matchAll(new RegExp(`id="${id}"`, 'gu'))].length, 1, id);
     }
@@ -126,6 +129,7 @@ test('Settings sections follow the documented order, with the section list outsi
     assert.deepEqual([...nav.matchAll(/href="#([^"]+)"/gu)].map((match) => match[1]), ['settings-look', ...order]);
     assert.match(nav, /<a class="action-link" href="#settings-look" data-glass-choice-link hidden>Appearance<\/a>/u);
     assert.match(nav, /<ol>/u);
+    assert.doesNotMatch(body, /role="tab(?:list|panel)?"/u, 'the server renders section links and stacked cards');
     const panel = body.match(/<div class="settings" data-settings-panel>[^]*?<p class="settings-last">/u)[0];
     assert.doesNotMatch(panel, /settings-nav|data-mode-value|data-glass-choice/u, 'the dialog gets no list');
     assert.ok(body.indexOf('class="settings-nav"') < body.indexOf('data-settings-panel'));
@@ -194,13 +198,15 @@ test('Without a stored project the empty option is selected, and a vanished one 
 
 test('Saved notices for the agents and Home choices, and the headings in English and Turkish', { skip }, async (t) => {
   const f = await fixture(t);
-  for (const [language, nav, agents, home, saved, look] of [
-    ['en', 'Settings sections', 'Agents project', 'Home project', 'Saved', 'Appearance'],
-    ['tr', 'Ayar bölümleri', 'Ajan projesi', 'Ana sayfa projesi', 'Kaydedildi', 'Görünüm'],
+  for (const [language, nav, picker, agents, home, saved, look] of [
+    ['en', 'Settings sections', 'Settings section', 'Agents project', 'Home project', 'Saved', 'Appearance'],
+    ['tr', 'Ayar bölümleri', 'Ayarlar bölümü', 'Ajan projesi', 'Ana sayfa projesi', 'Kaydedildi', 'Görünüm'],
   ]) {
     process.env.CAIRN_LANGUAGE = language;
     const { body } = await f.page();
     assert.ok(body.includes(`<nav class="settings-nav" aria-label="${nav}">`), language);
+    assert.match(body,
+      new RegExp(`<label class="card-field settings-section-picker" hidden>\\s*${picker} <select>`, 'u'));
     assert.ok(body.includes(`<h2 id="settings-agents-title">${agents}</h2>`), language);
     assert.ok(body.includes(`<h2 id="settings-home-title">${home}</h2>`), language);
     assert.ok(body.includes(`href="#settings-agents">${agents}</a>`), language);
@@ -208,10 +214,16 @@ test('Saved notices for the agents and Home choices, and the headings in English
     assert.ok(body.includes(`data-glass-choice-link hidden>${look}</a>`), language);
     for (const [name, title] of [['agents', agents], ['home', home]]) {
       assert.match((await f.page(`/settings?saved=${name}`)).body,
-        new RegExp(`role="status"[^>]*>${saved}: ${title}`, 'u'), `${language} ${name}`);
+        new RegExp(`role="status" data-settings-saved-for="settings-${name}">${saved}: ${title}`, 'u'),
+        `${language} ${name}`);
     }
   }
   process.env.CAIRN_LANGUAGE = 'en';
+  for (const [saved, section] of [['board', 'board'], ['language', 'language'], ['mentions', 'features'],
+    ['shadow', 'danger']]) {
+    const { body } = await f.page(`/settings?saved=${saved}`);
+    assert.ok(body.includes(`data-settings-saved-for="settings-${section}"`));
+  }
   assert.doesNotMatch((await f.page('/settings?saved=other')).body, /Saved:/u);
 });
 

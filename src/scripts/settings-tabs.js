@@ -1,0 +1,88 @@
+// Show Appearance before the tabs take ownership of section visibility.
+import './glass-choice.js';
+
+const page = document.querySelector('.settings-page');
+const nav = page?.querySelector('.settings-nav');
+if (nav) {
+  const list = nav.querySelector('ol');
+  const select = nav.querySelector('select');
+  const sections = [...list.querySelectorAll('a')].map((tab) => ({
+    tab,
+    panel: document.getElementById(tab.hash.slice(1)),
+  }));
+
+  list.setAttribute('role', 'tablist');
+  list.setAttribute('aria-label', nav.getAttribute('aria-label'));
+  list.setAttribute('aria-orientation', 'vertical');
+  for (const { tab, panel } of sections) {
+    tab.parentElement.setAttribute('role', 'presentation');
+    tab.id = `${panel.id}-tab`;
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-controls', panel.id);
+    panel.setAttribute('role', 'tabpanel');
+    panel.setAttribute('aria-labelledby', tab.id);
+    panel.tabIndex = 0;
+    select.add(new Option(tab.textContent.trim(), panel.id));
+  }
+
+  const notice = page.querySelector('[data-settings-saved-for]');
+  const saved = sections.findIndex(({ panel }) => panel.id === notice?.dataset.settingsSavedFor);
+  if (saved !== -1) {
+    notice.classList.remove('panel');
+    sections[saved].panel.querySelector('h2').after(notice);
+  }
+
+  const fromHash = () => Math.max(0, sections.findIndex(({ tab }) => tab.hash === location.hash));
+  const setTabStop = (index) => {
+    sections.forEach(({ tab }, current) => { tab.tabIndex = current === index ? 0 : -1; });
+  };
+  let active;
+  const activate = (index, updateHash = false) => {
+    active = index;
+    setTabStop(index);
+    sections.forEach(({ tab, panel }, current) => {
+      tab.setAttribute('aria-selected', String(current === index));
+      panel.hidden = current !== index;
+    });
+    const { tab, panel } = sections[index];
+    select.value = panel.id;
+    if (updateHash && location.hash !== tab.hash) history.replaceState(history.state, '', tab.hash);
+  };
+
+  for (const [index, { tab }] of sections.entries()) {
+    tab.addEventListener('click', (event) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      activate(index, true);
+    });
+    tab.addEventListener('keydown', (event) => {
+      let next;
+      switch (event.key) {
+        case 'ArrowUp': next = (index + sections.length - 1) % sections.length; break;
+        case 'ArrowDown': next = (index + 1) % sections.length; break;
+        case 'Home': next = 0; break;
+        case 'End': next = sections.length - 1; break;
+        case 'Enter':
+        case ' ':
+          event.preventDefault();
+          activate(index, true);
+          return;
+        default: return;
+      }
+      event.preventDefault();
+      setTabStop(next);
+      sections[next].tab.focus();
+    });
+  }
+  list.addEventListener('focusout', (event) => {
+    if (!list.contains(event.relatedTarget)) setTabStop(active);
+  });
+  select.addEventListener('change', () => activate(select.selectedIndex, true));
+  addEventListener('hashchange', () => activate(fromHash()));
+
+  const error = sections.findIndex(({ panel }) =>
+    panel.querySelector('[role="alert"]:not([hidden]), [aria-invalid="true"]'));
+  activate(error !== -1 ? error : saved !== -1 ? saved : fromHash());
+  select.parentElement.hidden = false;
+  page.dataset.settingsTabs = '';
+}
