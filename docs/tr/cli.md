@@ -173,20 +173,24 @@ yanında çıkış 5 döndürebilir.
 
 `cairn doctor --board` salt okunur bir pano raporu ekler. Süresi dolan üstlenmeleri, güncellenmeyen devam eden
 kartları, arşiv zamanı gelen bitmiş ajan kartlarını ve hâlâ üstlenilmiş bitmiş kartları listeler. Eksik ve eşit
-konumları yalnızca görünür çalışma sütunlarında denetler. Üstlenilmemiş devam eden kartlar en sonda Info başlığı
-altında `doing_unclaimed` olarak görünür. Üzerinde çalışacağınız kartı üstlenin. Bilerek üstlenilmemişse yerinde
-bırakın.
+konumları yalnızca görünür çalışma sütunlarında denetler. Geçerli ya da süresi dolmuş bir üstlenmesi olmayan
+devam eden kartlar en sonda Info başlığı altında `doing_unclaimed` olarak görünür. Üstlenme kartı ilk devam eden
+sütununa taşıdığı için rapor bu komutu yalnızca o sütundaki kartlar için önerir.
 
 `--json` ile `data` alanında `checks`, `findings`, türe göre `counts` ve `total` bulunur. Her bulgu kartı ve
 `warning` ya da `info` değerini alan `severity` alanını içerir. Normal denetimler başarılıysa çıkış kodu 0 olur.
 Başarısız denetimler çıkış 5 döndürür. Rapor kart dosyalarını ve değişiklik geçmişini olduğu gibi bırakır ve
 dizin önbelleğini yenileyebilir.
 
-Her önerilen komutu gözden geçirin ve konum düzeltmelerini rapordaki sırayla uygulayın. Konumu eşit olan kartlardan
-görünürdeki ilki yerinde kalır. Diğerleri, görünürde hemen önlerindeki kartın arkasına taşınır. Konumu eksik kart
-için önerilen taşıma, görünürdeki komşuyu kullanır. Kart zaten son sıradaysa sütunun sonuna taşınır. Görünen sırayı
-koruyan bir taşıma bulunamazsa JSON çıktısında `fix` değeri `null` olur. Güncellenmeyen bir kart için
-`<current status>` yerine güncel durumunu yazın. `cairn context`, yalnızca uyarı varsa `board_health` özetini gösterir.
+Önerilen yazma komutlarına kendi aktör adınızla `--actor` ekleyin. Rapor `--data` veya `CAIRN_DATA` ile
+açıldıysa her öneri çözümlenen veri klasörünü içerir. Komutları gözden geçirin ve konum düzeltmelerini rapordaki
+sırayla uygulayın. Konumu eşit olan kartlardan görünürdeki ilki yerinde kalır. Diğerleri, görünürde hemen
+önlerindeki kartın arkasına taşınır. Konumu eksik kart için önerilen taşıma, görünürdeki komşuyu kullanır. Kart
+zaten son sıradaysa sütunun sonuna taşınır. Yinelenen kimlikler ve onlara bağlı taşımalar, tek satırda gösterilemeyen
+kart seçicileri veya veri yolları ve görünen sırayı koruyacak taşıma bulunamayan kartlar için JSON çıktısında
+`fix` değeri `null` olur. Güncellenmeyen bir kart için `<current status>` yerine güncel durumunu yazın.
+`cairn context`, yalnızca uyarı varsa `board_health` özetini gösterir. `--project` ile yalnızca projenin kartlarını
+sayar ve eşit konumları sütunun tamamında denetler.
 
 | Çıkış | Anlamı |
 | --- | --- |

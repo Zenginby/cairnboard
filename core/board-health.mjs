@@ -4,34 +4,35 @@ import { list, liveClaim, resolve } from './entity.mjs';
 import { normalizeId } from './ids.mjs';
 import { keyBetween } from './position.mjs';
 import { archiveDays, staleDays } from './settings.mjs';
+import { stripHidden } from './text.mjs';
 
 const DAY = 86_400_000;
 const timeOf = (value) => typeof value === 'string' ? Date.parse(value) : NaN;
-const quote = (value) => /^[a-z0-9@_./-]+$/iu.test(value) ? value : "'" + value.replaceAll("'", "'\\''") + "'";
+const duplicateId = (item) => item.card.warnings.includes('duplicate_id');
+const duplicateDetail = 'duplicate id must be fixed first';
+
+function quote(value, force = false) {
+  // The output envelope strips hidden characters. Reject selectors that would be changed there or span lines.
+  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value) || stripHidden(value).removed) return null;
+  return !force && /^[A-Za-z0-9@_./-]+$/u.test(value) ? value : "'" + value.replaceAll("'", "'\\''") + "'";
+}
 
 export function doingStatus(ctx, data, days = staleDays(ctx.config)) {
-  const assignee = typeof data.assignee === 'string' && data.assignee ? data.assignee : null;
-  const live = assignee ? liveClaim(ctx, data) : null;
+  const assignee = typeof data.assignee === 'string' && data.assignee.trim() ? data.assignee : null;
+  const live = liveClaim(ctx, data);
   const ended = !!assignee && Number.isFinite(timeOf(data.lease)) && !live;
   // Older cards can have only a creation date.
   const time = timeOf(data.updated);
   const updated = Number.isFinite(time) ? time : timeOf(data.created);
   const age = Math.floor((ctx.clock.now().getTime() - updated) / DAY);
-  return { assignee, ended, updated, staleAge: days > 0 && age >= days ? age : null };
+  return { assignee, live, ended, updated, staleAge: days > 0 && age >= days ? age : null };
 }
 
 export const staleDetail = (age) => `not updated for ${age} ${age === 1 ? 'day' : 'days'}`;
 
 function cardPosition(value) {
-  if (typeof value !== 'string' || !/^[a-z][a-z0-9]+$/iu.test(value)) return null;
+  if (typeof value !== 'string' || !/^[A-Za-z][A-Za-z0-9]+$/u.test(value)) return null;
   try { keyBetween(value, null); return value; } catch { return null; }
-}
-
-function finding(kind, { card, column }, detail, fix) {
-  return {
-    kind, severity: kind === 'doing_unclaimed' ? 'info' : 'warning',
-    card: { id: card.id, title: card.title, column: column.key }, detail, fix: fix === null ? null : `cairn ${fix}`,
-  };
 }
 
 const positionDetail = {
@@ -39,7 +40,7 @@ const positionDetail = {
   position_tie: 'position shared with another card',
 };
 
-function positionFindings(ctx, items) {
+function positionFindings(ctx, items, finding) {
   const findings = [];
   const byPath = new Map(items.map((item) => [item.card.path, item]));
   let ordered;
@@ -57,15 +58,21 @@ function positionFindings(ctx, items) {
     // Match the placement command's bound for absent fields. An invalid bound blocks the move.
     return { item: byPath.get(card.path), kind, key: card.data.position == null ? 'a0' : position };
   });
+  // Keep a tie group intact if any of its cards cannot move. The missing-position fallback also occupies a0.
+  const duplicateKeys = new Set(plan.filter(({ item, key }) => key !== null && duplicateId(item))
+    .map(({ key }) => key));
   const repair = (index) => {
     const current = plan[index], previous = plan[index - 1], next = plan[index + 1];
-    if (!current.kind || previous?.key === null || next?.key === null) return;
+    const { item, kind } = current;
+    if (!kind || !item.ref || duplicateId(item) || duplicateKeys.has(current.key)
+      || previous?.key === null || next?.key === null) return;
     let key;
     try { key = keyBetween(previous?.key, next?.key); } catch { return; }
-    let place = '';
-    if (previous && (next || current.kind === 'position_tie')) place = ` --after ${previous.item.ref}`;
-    else if (!previous && next) place = ` --before ${next.item.ref}`;
-    const { item, kind } = current;
+    if (cardPosition(key) === null || (previous && key <= previous.key) || (next && key >= next.key)) return;
+    const after = previous && (next || kind === 'position_tie');
+    const anchor = after ? previous : !previous ? next : null;
+    if (anchor && !anchor.item.ref) return;
+    const place = anchor ? ` --${after ? 'after' : 'before'} ${anchor.item.ref}` : '';
     findings.push(finding(kind, item, positionDetail[kind], `card move ${item.ref} ${item.column.key}${place}`));
     current.key = key;
     current.kind = null;
@@ -78,11 +85,16 @@ function positionFindings(ctx, items) {
     for (let i = plan.length - 1; i >= 0; i--) repair(i);
     for (let i = 0; i < plan.length; i++) repair(i);
   }
-  for (const { item, kind } of plan) {
-    if (kind) findings.push(finding(kind, item, `${positionDetail[kind]}; no order-preserving move available`, null));
+  for (const { item, kind, key } of plan) {
+    const reason = duplicateKeys.has(key) && !duplicateId(item)
+      ? duplicateDetail : 'no order-preserving move available';
+    if (kind) findings.push(finding(kind, item, `${positionDetail[kind]}; ${reason}`, null));
   }
-  return findings;
+  return findings.filter(Boolean);
 }
+
+const projectRefs = (project) =>
+  new Set([project.id, `@${project.path.slice(0, -3)}`, `@${project.path}`].filter((ref) => ref !== null));
 
 function archiveFindings(ctx, cards, add) {
   const days = archiveDays(ctx.config), projectId = normalizeId(ctx.config.agents?.project);
@@ -99,7 +111,7 @@ function archiveFindings(ctx, cards, add) {
   }
   const target = preview?.column ?? archiveColumn(ctx.config)?.key;
   if (!target || preview?.moved.length === 0) return;
-  const refs = new Set([project.id, `@${project.path.slice(0, -3)}`, `@${project.path}`]);
+  const refs = projectRefs(project);
   const identity = ({ id, title }) => JSON.stringify([id, title]);
   const due = preview && new Set(preview.moved.map(identity));
   const cutoff = ctx.clock.now().getTime() - days * DAY;
@@ -115,8 +127,11 @@ function archiveFindings(ctx, cards, add) {
   }
 }
 
-/** Read the board without applying any fixes. @param {*} ctx */
-export function boardHealth(ctx) {
+/**
+ * Read the board without applying fixes.
+ * @param {*} ctx @param {{ project?: { id: string|null, path: string }|null }} [options]
+ */
+export function boardHealth(ctx, { project } = {}) {
   const findings = new Map(), workingColumns = new Map();
   const cards = list(ctx, 'card').map((card) => ({
     card, column: effectiveColumn(ctx.config, card),
@@ -124,22 +139,45 @@ export function boardHealth(ctx) {
       ? card.id : `@${card.path}`),
   }));
   const days = staleDays(ctx.config);
+  const firstDoing = ctx.config.columns.find((column) => column.role === 'doing');
+  const refs = project && projectRefs(project);
+  // A registered folder is the CLI default. Pin overrides to the inspected absolute root.
+  const data = ctx.dataSource && !['default', 'state'].includes(ctx.dataSource) ? quote(ctx.root, true) : '';
+  const finding = (kind, item, detail, fix) => {
+    const { card, column, ref } = item;
+    if (refs && !refs.has(card.data.project)) return null;
+    let blocker;
+    if (duplicateId(item)) blocker = duplicateDetail;
+    else if (!ref) blocker = 'card selector cannot be shown on one line';
+    else if (data === null) blocker = 'data path cannot be shown on one line';
+    return {
+      kind, severity: kind === 'doing_unclaimed' ? 'info' : 'warning',
+      card: { id: card.id, title: card.title, column: column.key },
+      detail: blocker ? `${detail}; ${blocker}` : detail,
+      fix: blocker || fix === null ? null : `cairn ${fix}${data ? ` --data ${data}` : ''}`,
+    };
+  };
   const add = (kind, item, detail, fix) => {
+    const result = finding(kind, item, detail, fix);
+    if (!result) return;
     if (!findings.has(kind)) findings.set(kind, []);
-    findings.get(kind).push(finding(kind, item, detail, fix));
+    findings.get(kind).push(result);
   };
   for (const item of cards) {
     const { card, column, ref } = item;
     if (column.role === 'doing') {
-      const { assignee, ended, staleAge } = doingStatus(ctx, card.data, days);
+      const { assignee, live, ended, staleAge } = doingStatus(ctx, card.data, days);
       if (ended) add('claim_ended', item, `claim ended (${assignee})`, `card release ${ref}`);
       if (staleAge !== null) {
         add('stale_doing', item, staleDetail(staleAge), `card update ${ref} --now '<current status>'`);
       }
-      if (!assignee?.trim()) add('doing_unclaimed', item,
-        'doing card has no claim; claim it or leave it if this is intentional', `card claim ${ref}`);
-    } else if (column.role === 'done' && typeof card.data.assignee === 'string'
-      && card.data.assignee.trim() && liveClaim(ctx, card.data)) {
+      if (!live && !ended) {
+        const canClaim = column.key === firstDoing.key;
+        const detail = canClaim ? 'claim it or leave it if this is intentional'
+          : `claiming would move it to ${firstDoing.key}`;
+        add('doing_unclaimed', item, `doing card has no claim; ${detail}`, canClaim ? `card claim ${ref}` : null);
+      }
+    } else if (column.role === 'done' && liveClaim(ctx, card.data)) {
       add('state_mismatch', item, 'done card still has a live claim', `card release ${ref}`);
     }
 
@@ -152,7 +190,7 @@ export function boardHealth(ctx) {
   const info = findings.get('doing_unclaimed') ?? [];
   findings.delete('doing_unclaimed');
   const positions = ctx.config.columns.flatMap(({ key }) =>
-    workingColumns.has(key) ? positionFindings(ctx, workingColumns.get(key)) : []);
+    workingColumns.has(key) ? positionFindings(ctx, workingColumns.get(key), finding) : []);
   return [...findings.values()].flat().concat(positions, info);
 }
 

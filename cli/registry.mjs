@@ -336,11 +336,12 @@ read('doctor', 'Inspect data without migration or recovery.', [], {
     lines.push(`${kind} (${end - start}):`);
     for (const { card, detail, fix } of findings.slice(start, end)) {
       lines.push(`  ${oneLine(card.id ?? '-')}  ${oneLine(card.title)} (${card.column}): ${oneLine(detail)}`,
-        ...(fix ? [`    ${oneLine(fix)}`] : []));
+        ...(fix ? [`    ${fix}`] : []));
     }
     start = end;
   }
   lines.push(`Board health: ${total} ${total === 1 ? 'finding' : 'findings'}.`);
+  if (findings.some(({ fix }) => fix)) lines.push('Suggested writes require --actor with your actor name.');
   return { data: lines.join('\n'), exit };
 }, false);
 
