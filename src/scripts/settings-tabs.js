@@ -60,7 +60,7 @@ if (nav) {
       activate(index, true);
     });
     tab.addEventListener('keydown', (event) => {
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
       let next;
       switch (event.key) {
         case 'ArrowUp': next = (index + sections.length - 1) % sections.length; break;
