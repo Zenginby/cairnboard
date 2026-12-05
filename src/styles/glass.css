@@ -295,6 +295,10 @@
     box-shadow: inset 0 var(--space-hairline) 0 var(--color-glass-highlight), var(--shadow-box);
   }
 
+  [data-theme="cam"][data-glass="on"] .board-column {
+    background: var(--color-glass-column);
+  }
+
   /* Where fixed backgrounds are painted against the window (a mouse or trackpad), the boxes carry no backdrop-filter:
      a live blur of every large box is what held scrolling to about 20 fps on a software compositor. They draw the
      glass tint over the frosted scene instead (see --scene-frost-layer). Touch screens (iOS Safari paints element-level
@@ -383,6 +387,10 @@
 
     [data-theme="cam"][data-glass="on"] .settings-dialog .journal-preview {
       background: var(--color-surface-inset);
+    }
+
+    [data-theme="cam"][data-glass="on"] .settings-dialog .settings-last {
+      background: var(--color-material);
     }
 
     /* A fixed background follows its element's transform, so the frost must sit on elements that never move: the

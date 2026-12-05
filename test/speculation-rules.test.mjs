@@ -69,7 +69,10 @@ test('the rules prefetch same-origin pages on moderate intent and leave out /api
   assert.equal(rule.eagerness, 'moderate');
   const clauses = rule.where.and;
   assert.deepEqual(clauses[0], { href_matches: '/*' }, 'same-origin paths only');
-  const excluded = clauses.slice(1).map((clause) => {
+  // Prefetch only from pages with live updates on: AppShell marks the root, and a prefetched page refreshes on its
+  // first live connection.
+  assert.deepEqual(clauses.at(-1), { selector_matches: '[data-live-updates] a' });
+  const excluded = clauses.slice(1, -1).map((clause) => {
     assert.deepEqual(Object.keys(clause), ['not']);
     return clause.not;
   });
@@ -82,6 +85,8 @@ test('the rules prefetch same-origin pages on moderate intent and leave out /api
   for (const pathname of ['/board', '/board/']) {
     assert.ok(hrefs.some((href) => href.pathname === pathname && href.search === '*columns=*'), pathname);
   }
+  // Forms hold the revision they opened at and have no live region, so they always load on the click.
+  for (const form of ['/settings', '/settings/*', '/*/new', '/*/*/edit']) assert.ok(hrefs.includes(form), form);
   const selector = excluded.find((clause) => clause.selector_matches).selector_matches;
   for (const attribute of ['[download]', '[target]', '[rel~="nofollow"]', '[data-no-prefetch]']) {
     assert.ok(selector.includes(attribute), `links with ${attribute} are left alone`);
