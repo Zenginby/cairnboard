@@ -196,7 +196,8 @@ export function installAgent(options) {
 }
 
 function skillVersion(text) {
-  return text?.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n<!-- cairnboard-skill ([^\s<>]+) -->\r?\n/u)?.[1] ?? null;
+  const stamp = text?.match(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n<!-- cairnboard-skill ([^\s<>]+) -->\r?\n/u)?.[1];
+  return stamp && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u.test(stamp) ? stamp : null;
 }
 
 export function installedAgentSkills(home) {

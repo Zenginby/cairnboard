@@ -70,13 +70,32 @@ test('context warns about mismatched and missing stamps even if another skill ca
   const plain = await runCli(['context'], opts);
   assert.equal(plain.code, 0, plain.stderr);
   assert.deepEqual(plain.stderr.trimEnd().split('\n'), [
-    `warning: Agent skill for agents is ${oldVersion}, Cairnboard is ${packageVersion}; run cairn agent install.`,
+    `warning: Agent skill for agents is ${oldVersion}, Cairnboard is ${packageVersion};`
+      + ' run cairn agent install --target agents.',
     `warning: Agent skill for antigravity-cli is unknown version, Cairnboard is ${packageVersion};`
       + ' run cairn agent install --target antigravity-cli.',
   ]);
 });
 
-test('context has no skill warnings for missing files or matching versions', async (t) => {
+test('context reports stamps with hidden or control characters as unknown', async (t) => {
+  const { home, opts } = await full(t);
+  writeSkill(home, 'claude', stamp(`${packageVersion}\u200B`));
+  writeSkill(home, 'agents', stamp(`${packageVersion}\x1B`));
+
+  const json = await runCli(['context', '--json', '--raw'], opts);
+  assert.equal(json.code, 0, json.stdout);
+  assert.deepEqual(json.json.data.outdatedSkills, [
+    { target: 'claude', installed: null, current: packageVersion },
+    { target: 'agents', installed: null, current: packageVersion },
+  ]);
+  const plain = await runCli(['context'], opts);
+  assert.equal(plain.code, 0, plain.stderr);
+  assert.deepEqual(plain.stderr.trimEnd().split('\n'), ['claude', 'agents'].map((target) =>
+    `warning: Agent skill for ${target} is unknown version, Cairnboard is ${packageVersion};`
+      + ` run cairn agent install --target ${target}.`));
+});
+
+test('context has no skill warnings for missing files or matching versions, including with a BOM', async (t) => {
   const { home, opts } = await full(t);
   async function assertNoWarning() {
     const json = await runCli(['context', '--json'], opts);
@@ -89,6 +108,7 @@ test('context has no skill warnings for missing files or matching versions', asy
   }
   await assertNoWarning();
   writeSkill(home, 'claude', stamp(packageVersion));
+  writeSkill(home, 'agents', `\uFEFF${stamp(packageVersion)}`);
   await assertNoWarning();
 });
 

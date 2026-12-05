@@ -22,8 +22,11 @@ Astro.response.headers.set('Referrer-Policy', 'same-origin');
         {t('settings.versions.app', { version: versions.appVersion })}
         {versions.agentSkills.length > 0 && ` · ${t('settings.versions.skills')} `}
         {versions.agentSkills.map(({ target, version, outdated }, index) => <>
-          {index > 0 && ' · '}{target}{' '}{version ?? t('settings.versions.unknown')}
-          {outdated && <> ({t('settings.versions.outdated')}{' '}
+          {index > 0 && ' · '}{target}{' '}{version ?? t('settings.versions.unknown')}{' '}
+          <span class:list={['chip', outdated ? 'status-warning' : 'status-done']}>
+            {t(outdated ? 'settings.versions.outdated' : 'settings.versions.current')}
+          </span>
+          {outdated && <> ({t('settings.versions.run')}{' '}
             <code>cairn agent install --target {target}</code>)</>}
         </>)}
       </p>}

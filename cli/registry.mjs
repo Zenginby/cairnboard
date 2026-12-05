@@ -225,8 +225,8 @@ read('context', 'Print the session-start context pack.', [], {
   const data = clean(pack, opts);
   if (opts.json) return { data, warnings };
   for (const { target, installed, current } of pack.outdatedSkills ?? []) {
-    const version = oneLine(clean(installed)) || 'unknown version';
-    const command = target === 'antigravity-cli' ? `cairn agent install --target ${target}` : 'cairn agent install';
+    const version = installed ?? 'unknown version';
+    const command = `cairn agent install --target ${target}`;
     io.stderr.write(`warning: Agent skill for ${target} is ${version}, Cairnboard is ${current}; run ${command}.\n`);
   }
   return { data: formatContext(data), warnings: warnings.filter((warning) => warning !== 'agent_skill_outdated') };

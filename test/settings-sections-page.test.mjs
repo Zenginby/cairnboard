@@ -89,19 +89,23 @@ test('Settings shows the app and installed skill versions in both languages', { 
   assert.equal(await versions(), `Cairnboard ${packageVersion}`);
 
   const oldVersion = `${packageVersion}-old`;
-  for (const [target, version] of [['claude', oldVersion], ['agents', packageVersion]]) {
+  const stamps = [['claude', oldVersion], ['agents', packageVersion], ['antigravity-cli', `${packageVersion}\x1B`]];
+  for (const [target, version] of stamps) {
     const path = join(f.home, TARGETS[target].path.slice(2));
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, `---\nname: cairnboard\n---\n<!-- cairnboard-skill ${version} -->\n`);
   }
-  mkdirSync(join(f.home, TARGETS['antigravity-cli'].path.slice(2)), { recursive: true });
-
-  const command = '<code>cairn agent install --target claude</code>';
+  const command = (target) => `<code>cairn agent install --target ${target}</code>`;
+  const badge = (status, label) => `<span class="chip status-${status}">${label}</span>`;
   assert.equal(await versions(), `Cairnboard ${packageVersion} · Agent skills: claude ${oldVersion}`
-    + ` (outdated, run ${command}) · agents ${packageVersion}`);
+    + ` ${badge('warning', 'outdated')} (run ${command('claude')}) · agents ${packageVersion}`
+    + ` ${badge('done', 'current')} · antigravity-cli unknown version`
+    + ` ${badge('warning', 'outdated')} (run ${command('antigravity-cli')})`);
   process.env.CAIRN_LANGUAGE = 'tr';
   assert.equal(await versions(), `Cairnboard ${packageVersion} · Ajan yetenekleri: claude ${oldVersion}`
-    + ` (eski sürüm, çalıştır ${command}) · agents ${packageVersion}`);
+    + ` ${badge('warning', 'eski sürüm')} (çalıştır ${command('claude')}) · agents ${packageVersion}`
+    + ` ${badge('done', 'güncel')} · antigravity-cli sürüm bilinmiyor`
+    + ` ${badge('warning', 'eski sürüm')} (çalıştır ${command('antigravity-cli')})`);
 });
 
 test('Settings sections follow the documented order, with the section list outside the shared panel', { skip },

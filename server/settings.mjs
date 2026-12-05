@@ -7,7 +7,6 @@ import { clearShadow, LANGUAGES, previewConfig, readSettings, setConfig, setFeat
   setLanguage } from '../core/settings.mjs';
 import { HOME_PROJECTS_MAX } from '../core/config.mjs';
 import { normalizeId } from '../core/ids.mjs';
-import { stripHidden } from '../core/text.mjs';
 import * as entity from '../core/entity.mjs';
 import { cookieName, csrfToken, readCookie } from './session.mjs';
 import { BODY_LIMIT, createWrites } from './writes.mjs';
@@ -324,7 +323,7 @@ export function createSettings({ key, port, open, openWrite, home, now = Date.no
   const versions = () => ({
     appVersion: packageVersion,
     agentSkills: installedAgentSkills(home).map(({ target, installed, current }) => ({
-      target, version: stripHidden(installed).text || null, outdated: installed !== current,
+      target, version: installed, outdated: installed !== current,
     })),
   });
 

@@ -10,8 +10,7 @@
 - `cairn context` has a `stale_cards` section: cards in a doing column whose claim has ended, or that were not updated
   for a number of days, each with the reason. The day count is the `agents.staleAfterDays` setting (default 7, 0 is
   off), set with `cairn config set agents-stale-days` or on the Settings page.
-- `cairn context` warns when an installed agent skill has a different or unknown version and suggests reinstalling it.
-- Settings shows the Cairnboard version and installed agent skill versions, with reinstall commands for stale skills.
+- Settings shows app and skill versions. Settings and `cairn context` give reinstall commands per stale target.
 
 ## [0.6.1] - 2026-12-04
 

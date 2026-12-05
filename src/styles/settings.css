@@ -8,6 +8,7 @@
   min-width: 0;
 }
 .settings-versions { overflow-wrap: anywhere; }
+.settings-versions .status-warning { background: var(--color-warning-bg); color: var(--color-warning); }
 /* Section list: one scrolling row above the cards, a sticky column beside them on wide screens. Section anchors
  * clear the top bar through the root's scroll-padding-top (app.css), so the cards need no scroll-margin. */
 .settings-nav { min-width: 0; }
