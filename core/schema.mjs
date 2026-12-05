@@ -11,6 +11,7 @@ const paths = (value) => Array.isArray(value) ? value : [value];
 const under = (rel, root) => rel.startsWith(`${root}/`);
 const noteKinds = ['note', 'concept', 'tool', 'query', 'overview'];
 const researchKinds = ['source', 'review', 'analysis'];
+const knownKinds = new Set([...noteKinds, ...researchKinds, 'project', 'journal']);
 const entities = ['note', 'research', 'project', 'journal', 'card'];
 
 const forbidden = new Set(['__proto__', 'constructor', 'prototype']);
@@ -78,38 +79,87 @@ export function fingerprint(schema) {
   return createHash('sha256').update(JSON.stringify(canonical(schema))).digest('hex').slice(0, 16);
 }
 
+const GLOB_CACHE_LIMIT = 1024;
+const globCache = new Map();
+
 // '*' matches within one path segment, '**' across segments and '**/' also matches nothing. Dynamic programming keeps
 // matching linear in pattern × path length whatever the pattern (no regex backtracking).
+function compileGlob(pattern) {
+  const cached = globCache.get(pattern);
+  if (cached) return cached;
+  const key = pathKey(pattern);
+  let matcher;
+  if (!key.includes('*')) {
+    matcher = (rel) => rel === key;
+  } else if (key.endsWith('/**') && !key.slice(0, -3).includes('*')) {
+    const prefix = key.slice(0, -2);
+    matcher = (rel) => rel.startsWith(prefix);
+  } else {
+    const tokens = [];
+    const chars = [...key];
+    for (let index = 0; index < chars.length; index++) {
+      if (chars[index] !== '*') tokens.push(chars[index]);
+      else if (chars[index + 1] !== '*') tokens.push('*');
+      else if (chars[index + 2] === '/') {
+        tokens.push('**/');
+        index += 2;
+      } else {
+        tokens.push('**');
+        index++;
+      }
+    }
+    const len = tokens.length;
+    const init = new Uint8Array(len + 1);
+    init[0] = 1;
+    for (let index = 0; index < len; index++) init[index + 1] = init[index] && tokens[index].startsWith('*') ? 1 : 0;
+    matcher = (rel) => {
+      // col[i]: tokens[0..i) match the path read so far; reach[i]: they matched some earlier prefix (for '**/').
+      let col = new Uint8Array(init);
+      const reach = new Uint8Array(init);
+      let next = new Uint8Array(len + 1);
+      for (const char of rel) {
+        next[0] = 0;
+        for (let index = 0; index < len; index++) {
+          const token = tokens[index];
+          if (token === '**') next[index + 1] = next[index] | col[index + 1];
+          else if (token === '*') next[index + 1] = next[index] | (char !== '/' ? col[index + 1] : 0);
+          else if (token === '**/') next[index + 1] = next[index] | (char === '/' ? reach[index] : 0);
+          else next[index + 1] = col[index] && token === char ? 1 : 0;
+        }
+        for (let index = 1; index <= len; index++) reach[index] |= next[index];
+        const swap = col;
+        col = next;
+        next = swap;
+      }
+      return col[len] === 1;
+    };
+  }
+  if (globCache.size >= GLOB_CACHE_LIMIT) globCache.clear();
+  globCache.set(pattern, matcher);
+  return matcher;
+}
+
 function matches(rel, pattern) {
-  const tokens = [];
-  pattern = [...pathKey(pattern)];
-  for (let index = 0; index < pattern.length; index++) {
-    if (pattern[index] !== '*') tokens.push(pattern[index]);
-    else if (pattern[index + 1] !== '*') tokens.push('*');
-    else if (pattern[index + 2] === '/') {
-      tokens.push('**/');
-      index += 2;
-    } else {
-      tokens.push('**');
-      index++;
-    }
+  return compileGlob(pattern)(rel);
+}
+
+/**
+ * The unrecognised `kind` string for an already-classified row, or `undefined` when `kind` is absent or known.
+ * @param {*} schema @param {Record<string, unknown> | null | undefined} data
+ */
+export function unknownKind(schema, data) {
+  if (!data) return undefined;
+  let raw;
+  if (Object.hasOwn(data, 'kind')) raw = data.kind;
+  else {
+    const physical = own(schema.fields, 'kind');
+    if (!physical || !Object.hasOwn(data, physical)) return undefined;
+    raw = data[physical];
   }
-  // col[i]: tokens[0..i) match the path read so far; reach[i]: they matched some earlier prefix (for '**/').
-  let col = [true];
-  for (const token of tokens) col.push(col.at(-1) && token.startsWith('*'));
-  let reach = [...col];
-  for (const char of rel) {
-    const next = [false];
-    for (const [index, token] of tokens.entries()) {
-      if (token === '**') next.push(next[index] || col[index + 1]);
-      else if (token === '*') next.push(next[index] || (char !== '/' && col[index + 1]));
-      else if (token === '**/') next.push(next[index] || (char === '/' && reach[index]));
-      else next.push(col[index] && token === char);
-    }
-    reach = reach.map((value, index) => value || next[index]);
-    col = next;
-  }
-  return col[tokens.length];
+  const aliases = own(schema.values, 'kind');
+  const kind = aliases ? mappedValue(aliases, raw) : raw;
+  if (knownKinds.has(kind)) return undefined;
+  return typeof kind === 'string' ? kind : JSON.stringify(kind) ?? 'undefined';
 }
 
 function mappedValue(aliases, value) {
