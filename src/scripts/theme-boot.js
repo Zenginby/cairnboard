@@ -19,4 +19,13 @@
   root.dataset.sceneMotion = sceneMotion === 'on' || sceneMotion === 'off' ? sceneMotion
     : matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'on';
   root.dataset.pinnedRail = rail === 'closed' ? 'closed' : 'open';
+  // Opening a page is a cross-document view transition (app.css). Both pages mark the root while it runs, so the app
+  // bar is named only then; a page restored without one (back and forward cache) clears a mark left behind.
+  addEventListener('pageswap', (event) => { if (event.viewTransition) root.dataset.pageNav = ''; });
+  addEventListener('pagereveal', (event) => {
+    const transition = event.viewTransition;
+    if (!transition) { delete root.dataset.pageNav; return; }
+    root.dataset.pageNav = '';
+    transition.finished.finally(() => { delete root.dataset.pageNav; });
+  });
 })();
