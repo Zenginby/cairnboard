@@ -63,7 +63,7 @@ async function start() {
     return readWatcher;
   });
   const events = createEvents(watcher);
-  const settings = createSettings({ key, port, open: openRead,
+  const settings = createSettings({ key, port, open: openRead, home: process.env.HOME || process.env.USERPROFILE,
     openWrite: () => openContext({ mode: 'write', actor: 'web:owner' }) });
   const cards = createCards({ key, port, open: openRead,
     openWrite: () => openContext({ mode: 'write', actor: 'web:owner' }) });
