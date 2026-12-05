@@ -6,27 +6,29 @@ const nav = page?.querySelector('.settings-nav');
 if (nav) {
   const list = nav.querySelector('ol');
   const select = nav.querySelector('select');
-  const sections = [...list.querySelectorAll('a')].map((tab) => ({
-    tab,
-    panel: document.getElementById(tab.hash.slice(1)),
-  }));
+  const sections = [...list.querySelectorAll('a')].map((tab) => {
+    const id = tab.hash.slice(1);
+    return { id, tab, panel: document.getElementById(id) };
+  });
 
   list.setAttribute('role', 'tablist');
   list.setAttribute('aria-label', nav.getAttribute('aria-label'));
   list.setAttribute('aria-orientation', 'vertical');
-  for (const { tab, panel } of sections) {
+  for (const { id, tab, panel } of sections) {
+    // Once enhanced, fragments select tabs without natively scrolling to or focusing the panels.
+    panel.id = `${id}-panel`;
     tab.parentElement.setAttribute('role', 'presentation');
-    tab.id = `${panel.id}-tab`;
+    tab.id = `${id}-tab`;
     tab.setAttribute('role', 'tab');
     tab.setAttribute('aria-controls', panel.id);
     panel.setAttribute('role', 'tabpanel');
     panel.setAttribute('aria-labelledby', tab.id);
     panel.tabIndex = 0;
-    select.add(new Option(tab.textContent.trim(), panel.id));
+    select.add(new Option(tab.textContent.trim(), id));
   }
 
   const notice = page.querySelector('[data-settings-saved-for]');
-  const saved = sections.findIndex(({ panel }) => panel.id === notice?.dataset.settingsSavedFor);
+  const saved = sections.findIndex(({ id }) => id === notice?.dataset.settingsSavedFor);
   if (saved !== -1) {
     notice.classList.remove('panel');
     sections[saved].panel.querySelector('h2').after(notice);
@@ -44,8 +46,8 @@ if (nav) {
       tab.setAttribute('aria-selected', String(current === index));
       panel.hidden = current !== index;
     });
-    const { tab, panel } = sections[index];
-    select.value = panel.id;
+    const { id, tab } = sections[index];
+    select.value = id;
     if (updateHash && location.hash !== tab.hash) history.replaceState(history.state, '', tab.hash);
   };
 
@@ -78,11 +80,17 @@ if (nav) {
     if (!list.contains(event.relatedTarget)) setTabStop(active);
   });
   select.addEventListener('change', () => activate(select.selectedIndex, true));
-  addEventListener('hashchange', () => activate(fromHash()));
+  const scrollToTop = () => window.scrollTo({ top: 0, behavior: 'instant' });
+  addEventListener('hashchange', () => {
+    activate(fromHash());
+    scrollToTop();
+  });
 
   const error = sections.findIndex(({ panel }) =>
     panel.querySelector('[role="alert"]:not([hidden]), [aria-invalid="true"]'));
   activate(error !== -1 ? error : saved !== -1 ? saved : fromHash());
   select.parentElement.hidden = false;
   page.dataset.settingsTabs = '';
+  // The browser may already have jumped to a server-rendered anchor while the module loaded.
+  if (location.hash) scrollToTop();
 }

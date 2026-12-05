@@ -245,13 +245,36 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   const tab = (name) => tabList.getByRole('tab', { name, exact: true });
   const picker = page.getByLabel('Ayarlar bölümü', { exact: true });
   const assertPanel = async (id) => {
-    await page.locator(`#${id}[role="tabpanel"]:visible`).waitFor();
-    assert.deepEqual(await panels.evaluateAll((elements) => elements.map((element) => element.id)), [id]);
+    const panelId = `${id}-panel`;
+    await page.locator(`#${panelId}[role="tabpanel"]:visible`).waitFor();
+    assert.deepEqual(await panels.evaluateAll((elements) => elements.map((element) => element.id)), [panelId]);
     assert.equal(await page.locator('.screen-heading .settings-versions').isVisible(), true);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth
       <= document.documentElement.clientWidth), true, 'no horizontal page overflow');
   };
-  await page.setViewportSize({ width: 1440, height: 900 });
+  const assertAtTop = async () => assert.equal(await page.evaluate(() => scrollY), 0, 'heading stays in view');
+  const assertNoPanelFocusRing = async () => {
+    const [outline, focusBorder] = await panels.evaluate((panel) => {
+      const { outlineStyle, borderTopStyle, borderTopColor } = getComputedStyle(panel);
+      const selectedTab = document.getElementById(panel.getAttribute('aria-labelledby'));
+      const focusColor = getComputedStyle(selectedTab).borderTopColor;
+      return [outlineStyle, borderTopStyle !== 'none' && borderTopColor === focusColor];
+    });
+    assert.equal(outline, 'none', 'the panel has no focus outline');
+    assert.equal(focusBorder, false, 'the panel has no focus-colored border');
+  };
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`${origin}/settings#settings-board`);
+  await assertPanel('settings-board');
+  await assertAtTop();
+  await assertNoPanelFocusRing();
+  await panels.getByRole('heading', { level: 2 }).click();
+  await assertNoPanelFocusRing();
+  await tab('Pano').focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await panels.evaluate((panel) => panel.matches(':focus-visible')), true);
+  assert.equal(await panels.evaluate((panel) => getComputedStyle(panel).outlineStyle), 'solid');
+
   await page.goto(`${origin}/settings`);
   await assertPanel('settings-look');
   assert.equal(await tabList.getAttribute('aria-orientation'), 'vertical');
@@ -280,12 +303,14 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   assert.equal(new URL(page.url()).hash, '#settings-danger');
   await page.evaluate(() => { location.hash = '#settings-home'; });
   await assertPanel('settings-home');
+  await assertAtTop();
   assert.deepEqual(await axeScan(), [], 'axe clean on the desktop Settings page');
   errors.length = 0;
 
   const boardSaved = `${origin}/settings?saved=board#settings-board`;
   await page.goto(boardSaved);
   await assertPanel('settings-board');
+  await assertAtTop();
   assert.equal(await panels.getByRole('status').innerText(), 'Kaydedildi: Pano');
   const rename = panels.locator('form[action$="/label"]').first();
   await rename.locator('input[name="label"]').fill('İncelenecek');
@@ -294,17 +319,28 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   await assertPanel('settings-board');
   assert.equal(await panels.getByRole('status').innerText(), 'Kaydedildi: Pano');
   await panels.getByRole('heading', { name: 'İncelenecek', exact: true }).waitFor();
+  await assertAtTop();
 
-  await page.setViewportSize({ width: 375, height: 800 });
-  await page.goto(`${origin}/settings#unknown`);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${origin}/settings#settings-agents`);
+  await assertPanel('settings-agents');
+  await assertAtTop();
+  await assertNoPanelFocusRing();
+  assert.equal(await picker.inputValue(), 'settings-agents');
+  await page.evaluate(() => { location.hash = '#unknown'; });
   await assertPanel('settings-look');
   assert.equal(await tabList.isVisible(), false);
   assert.equal(await picker.inputValue(), 'settings-look');
   const pickerBox = await picker.boundingBox();
   assert.ok(pickerBox.y + pickerBox.height <= (await panels.boundingBox()).y);
-  await picker.selectOption('settings-agents');
-  assert.equal(new URL(page.url()).hash, '#settings-agents');
+  await picker.selectOption('settings-board');
+  assert.equal(new URL(page.url()).hash, '#settings-board');
+  await assertPanel('settings-board');
+  await page.evaluate(() => { window.scrollTo(0, document.documentElement.scrollHeight); });
+  assert.ok(await page.evaluate(() => scrollY > 0), 'the mobile Board panel can scroll');
+  await page.evaluate(() => { location.hash = '#settings-agents'; });
   await assertPanel('settings-agents');
+  await assertAtTop();
   assert.deepEqual(await axeScan(), [], 'axe clean on the mobile Settings page');
   errors.length = 0;
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -358,6 +394,7 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   }
   await fallback.getByRole('link', { name: 'Dil', exact: true }).click();
   assert.equal(new URL(fallback.url()).hash, '#settings-language');
+  assert.ok(await fallback.evaluate(() => scrollY > 0), 'section links still scroll without JavaScript');
   const choice = fallback.getByRole('radiogroup', { name: 'Arayüz dili' });
   assert.equal(await choice.getByRole('radio', { name: 'English', exact: true }).isChecked(), true);
   await choice.getByRole('radio', { name: 'Türkçe', exact: true }).check();
