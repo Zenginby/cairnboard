@@ -327,12 +327,18 @@ read('doctor', 'Inspect data without migration or recovery.', [], {
   const counts = boardHealthCounts(findings), total = findings.length, exit = failed.length ? 5 : 0;
   if (opts.json) return { data: { checks, findings, counts, total }, exit };
   const lines = failed.map(({ name, hint }) => `${name}: ${oneLine(hint)}`);
-  for (const [kind, count] of Object.entries(counts)) {
-    lines.push(`${kind} (${count}):`);
-    for (const { card, detail, fix } of findings.filter((finding) => finding.kind === kind)) {
+  // Keep position suggestions in execution order even when their kinds alternate.
+  for (let start = 0; start < findings.length;) {
+    const { kind, severity } = findings[start];
+    let end = start + 1;
+    while (findings[end]?.kind === kind) end++;
+    if (severity === 'info') lines.push('Info:');
+    lines.push(`${kind} (${end - start}):`);
+    for (const { card, detail, fix } of findings.slice(start, end)) {
       lines.push(`  ${oneLine(card.id ?? '-')}  ${oneLine(card.title)} (${card.column}): ${oneLine(detail)}`,
-        `    ${oneLine(fix)}`);
+        ...(fix ? [`    ${oneLine(fix)}`] : []));
     }
+    start = end;
   }
   lines.push(`Board health: ${total} ${total === 1 ? 'finding' : 'findings'}.`);
   return { data: lines.join('\n'), exit };

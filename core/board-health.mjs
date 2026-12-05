@@ -1,5 +1,5 @@
 import { archiveAgentCards } from './agent-archive.mjs';
-import { archiveColumn, effectiveColumn } from './card.mjs';
+import { archiveColumn, effectiveColumn, listCards } from './card.mjs';
 import { list, liveClaim, resolve } from './entity.mjs';
 import { normalizeId } from './ids.mjs';
 import { keyBetween } from './position.mjs';
@@ -25,6 +25,63 @@ export const staleDetail = (age) => `not updated for ${age} ${age === 1 ? 'day' 
 function cardPosition(value) {
   if (typeof value !== 'string' || !/^[a-z][a-z0-9]+$/iu.test(value)) return null;
   try { keyBetween(value, null); return value; } catch { return null; }
+}
+
+function finding(kind, { card, column }, detail, fix) {
+  return {
+    kind, severity: kind === 'doing_unclaimed' ? 'info' : 'warning',
+    card: { id: card.id, title: card.title, column: column.key }, detail, fix: fix === null ? null : `cairn ${fix}`,
+  };
+}
+
+const positionDetail = {
+  position_missing: 'no usable position',
+  position_tie: 'position shared with another card',
+};
+
+function positionFindings(ctx, items) {
+  const findings = [];
+  const byPath = new Map(items.map((item) => [item.card.path, item]));
+  let ordered;
+  try {
+    ordered = listCards(ctx, { includeDone: true }, items.map(({ card }) => card));
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    // A malformed position can make the board comparator fail. Report the fields without guessing the order.
+  }
+  const seen = new Set();
+  const plan = (ordered ?? items.map(({ card }) => card)).map((card) => {
+    const position = cardPosition(card.data.position);
+    const kind = position === null ? 'position_missing' : seen.has(position) ? 'position_tie' : null;
+    if (position !== null) seen.add(position);
+    // Match the placement command's bound for absent fields. An invalid bound blocks the move.
+    return { item: byPath.get(card.path), kind, key: card.data.position == null ? 'a0' : position };
+  });
+  const repair = (index) => {
+    const current = plan[index], previous = plan[index - 1], next = plan[index + 1];
+    if (!current.kind || previous?.key === null || next?.key === null) return;
+    let key;
+    try { key = keyBetween(previous?.key, next?.key); } catch { return; }
+    let place = '';
+    if (previous && (next || current.kind === 'position_tie')) place = ` --after ${previous.item.ref}`;
+    else if (!previous && next) place = ` --before ${next.item.ref}`;
+    const { item, kind } = current;
+    findings.push(finding(kind, item, positionDetail[kind], `card move ${item.ref} ${item.column.key}${place}`));
+    current.key = key;
+    current.kind = null;
+  };
+  // Malformed non-string keys can make comparisons non-transitive even when sorting succeeds.
+  const comparable = items.length === 1 || items.every(({ card }) =>
+    card.data.position == null || typeof card.data.position === 'string');
+  if (ordered && comparable) {
+    // Open gaps from the end of each tie, then repair any missing positions before its first valid key.
+    for (let i = plan.length - 1; i >= 0; i--) repair(i);
+    for (let i = 0; i < plan.length; i++) repair(i);
+  }
+  for (const { item, kind } of plan) {
+    if (kind) findings.push(finding(kind, item, `${positionDetail[kind]}; no order-preserving move available`, null));
+  }
+  return findings;
 }
 
 function archiveFindings(ctx, cards, add) {
@@ -60,19 +117,16 @@ function archiveFindings(ctx, cards, add) {
 
 /** Read the board without applying any fixes. @param {*} ctx */
 export function boardHealth(ctx) {
-  const findings = new Map(), positions = new Map();
+  const findings = new Map(), workingColumns = new Map();
   const cards = list(ctx, 'card').map((card) => ({
     card, column: effectiveColumn(ctx.config, card),
     ref: quote(normalizeId(card.id) === card.id && card.id !== null && !card.warnings.includes('duplicate_id')
       ? card.id : `@${card.path}`),
   }));
-  const todo = ctx.config.columns.find((column) => column.role === 'todo' && !column.hidden);
   const days = staleDays(ctx.config);
-  const add = (kind, { card, column }, detail, fix) => {
+  const add = (kind, item, detail, fix) => {
     if (!findings.has(kind)) findings.set(kind, []);
-    findings.get(kind).push({
-      kind, card: { id: card.id, title: card.title, column: column.key }, detail, fix: `cairn ${fix}`,
-    });
+    findings.get(kind).push(finding(kind, item, detail, fix));
   };
   for (const item of cards) {
     const { card, column, ref } = item;
@@ -82,32 +136,24 @@ export function boardHealth(ctx) {
       if (staleAge !== null) {
         add('stale_doing', item, staleDetail(staleAge), `card update ${ref} --now '<current status>'`);
       }
-      if (!assignee?.trim()) add('state_mismatch', item, 'doing card has no assignee',
-        todo ? `card move ${ref} ${todo.key}` : `card claim ${ref}`);
+      if (!assignee?.trim()) add('doing_unclaimed', item,
+        'doing card has no claim; claim it or leave it if this is intentional', `card claim ${ref}`);
     } else if (column.role === 'done' && typeof card.data.assignee === 'string'
       && card.data.assignee.trim() && liveClaim(ctx, card.data)) {
       add('state_mismatch', item, 'done card still has a live claim', `card release ${ref}`);
     }
 
-    const position = cardPosition(card.data.position);
-    if (position === null) {
-      add('position_missing', item, 'no usable position; this move appends the card',
-        `card move ${ref} ${column.key}`);
-      continue;
-    }
-    const key = `${column.key}:${position}`;
-    if (!positions.has(key)) positions.set(key, []);
-    positions.get(key).push(item);
-  }
-  for (const group of positions.values()) {
-    if (group.length < 2) continue;
-    for (const item of group) {
-      add('position_tie', item, 'position shared with another card; this move appends the card',
-        `card move ${item.ref} ${item.column.key}`);
+    if (column.role !== 'done' && !column.hidden) {
+      if (!workingColumns.has(column.key)) workingColumns.set(column.key, []);
+      workingColumns.get(column.key).push(item);
     }
   }
   archiveFindings(ctx, cards, add);
-  return [...findings.values()].flat();
+  const info = findings.get('doing_unclaimed') ?? [];
+  findings.delete('doing_unclaimed');
+  const positions = ctx.config.columns.flatMap(({ key }) =>
+    workingColumns.has(key) ? positionFindings(ctx, workingColumns.get(key)) : []);
+  return [...findings.values()].flat().concat(positions, info);
 }
 
 export function boardHealthCounts(findings) {

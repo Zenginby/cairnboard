@@ -178,7 +178,7 @@ export function buildContext(ctx, { budget = 1200, project, advanceCursor = true
   const rank = (card) => OPEN_PRIORITIES.indexOf(card.data.priority);
   add('urgent_cards', bullets(cards.filter((card) => rank(card) >= 0).sort((a, b) => rank(a) - rank(b)).slice(0, LIMIT).map(cardLine)));
   add('stale_cards', staleCards(ctx, cards, cardLine));
-  const health = Object.entries(boardHealthCounts(boardHealth(ctx)));
+  const health = Object.entries(boardHealthCounts(boardHealth(ctx).filter(({ severity }) => severity === 'warning')));
   if (health.length) {
     add('board_health', `${health.map(([kind, count]) => `${kind}: ${count}`).join(', ')}. Run cairn doctor --board.`);
   }
