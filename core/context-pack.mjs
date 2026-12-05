@@ -14,6 +14,7 @@ import { listChanges } from './changes.mjs';
 import { withLock } from './lock.mjs';
 import { ensureDataIgnore } from './roots.mjs';
 import { readSettings, staleDays } from './settings.mjs';
+import { outdatedAgentSkills } from './agent.mjs';
 
 const DAY = 86_400_000;
 const SECTION_MAX_BYTES = 16 * 1024;
@@ -159,10 +160,12 @@ function settingsSummary(ctx, warnings) {
  * The session-start context pack (wiki spec §11): sections in priority order, each `{ name, source, content: { text },
  * truncated }`, plus warnings. Reads the cache through the ordinary readers (no strict index), never writes pages.
  */
-/** @param {*} ctx @param {{ budget?: number, project?: string, advanceCursor?: boolean }} [options] */
-export function buildContext(ctx, { budget = 1200, project, advanceCursor = true } = {}) {
+/** @param {*} ctx @param {{ budget?: number, project?: string, advanceCursor?: boolean, home?: string }} [options] */
+export function buildContext(ctx, { budget = 1200, project, advanceCursor = true, home } = {}) {
   if (!Number.isSafeInteger(budget) || budget < 0) throw new CairnError('validation', 'Invalid budget.');
   const warnings = [];
+  const outdatedSkills = outdatedAgentSkills(home);
+  if (outdatedSkills.length) warnings.push('agent_skill_outdated');
   const selected = project === undefined ? null : entity.resolve(ctx, 'project', project);
   const actor = typeof ctx.actor === 'string' && ctx.actor.includes(':') ? ctx.actor.slice(ctx.actor.indexOf(':') + 1) : null;
   const cardLine = (card) => `${card.id ?? card.path} ${line(card.title)}`
@@ -225,7 +228,7 @@ export function buildContext(ctx, { budget = 1200, project, advanceCursor = true
     if (used() > limit) warnings.push('wakeup_over_budget');
   }
   if (advanceCursor) owner.advance();
-  return { sections, warnings };
+  return { sections, warnings, ...(outdatedSkills.length ? { outdatedSkills } : {}) };
 }
 
 /** Human-readable form: each section starts `# <name> (<source path>)`. */

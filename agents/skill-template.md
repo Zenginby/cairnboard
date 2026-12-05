@@ -78,6 +78,8 @@ Begin each board or wiki session with the wake-up, projects and recent decisions
 {{invocation}} wiki index --json
 ```
 
+Relay `agent_skill_outdated` to users and suggest `cairn agent install`.
+
 Capture first, compile later. When a source arrives, pass its UTF-8 text on stdin to ingest. A URL is citation metadata only; Cairnboard never fetches it. The result names the raw file and an unprocessed research record; ingestion does not write a summary for you. If `duplicate` is true, reuse the returned record.
 
 ```sh

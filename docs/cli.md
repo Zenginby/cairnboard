@@ -117,11 +117,17 @@ Cursor and Antigravity desktop). `--target antigravity-cli` selects `~/.gemini/c
 CLI's machine-wide skills folder, writing `cairnboard/SKILL.md` there. Repeat `--target` to select several.
 The generated skill contains the quoted full CLI path. For a stable path, `agent install`, `agent check`,
 and `agent print` require a global install when run from the `npx` cache.
-Reinstall the skill after moving or updating the CLI.
+Run `cairn agent install` again after moving or updating the CLI. Use `--target antigravity-cli`
+to reinstall the Antigravity CLI skill.
 `agent check` reports installed versions and path validity. `agent print` prints a fragment you can
 copy into a project's `AGENTS.md`; it does not edit that file.
 Generated skills must fit within 24 KB of UTF-8 text. If a long clone path makes them exceed that
 limit, installation and dry-run fail before changing any skill files; move the clone to a shorter path and rebuild.
+
+Start an agent session with `cairn context` (see [context packs](wiki.md)). It warns on stderr when an installed
+skill's version differs from the package version or the skill has no readable version stamp. With `--json`,
+`warnings` contains `agent_skill_outdated` and `data.outdatedSkills` lists the affected targets with `target`,
+`installed` (null for an unknown version), and `current` (the package version).
 
 Run this from a separate project's Git repository. Replace `<project-id>` with the ID returned by
 `project add` and set `CAIRN_DATA` to the data folder if needed:
