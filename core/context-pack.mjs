@@ -14,7 +14,7 @@ import { listChanges } from './changes.mjs';
 import { withLock } from './lock.mjs';
 import { ensureDataIgnore } from './roots.mjs';
 import { readSettings, staleDays } from './settings.mjs';
-import { outdatedAgentSkills } from './agent.mjs';
+import { installedAgentSkills } from './agent.mjs';
 
 const DAY = 86_400_000;
 const SECTION_MAX_BYTES = 16 * 1024;
@@ -164,7 +164,7 @@ function settingsSummary(ctx, warnings) {
 export function buildContext(ctx, { budget = 1200, project, advanceCursor = true, home } = {}) {
   if (!Number.isSafeInteger(budget) || budget < 0) throw new CairnError('validation', 'Invalid budget.');
   const warnings = [];
-  const outdatedSkills = outdatedAgentSkills(home);
+  const outdatedSkills = installedAgentSkills(home).filter(({ installed, current }) => installed !== current);
   if (outdatedSkills.length) warnings.push('agent_skill_outdated');
   const selected = project === undefined ? null : entity.resolve(ctx, 'project', project);
   const actor = typeof ctx.actor === 'string' && ctx.actor.includes(':') ? ctx.actor.slice(ctx.actor.indexOf(':') + 1) : null;

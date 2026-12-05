@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { openContext } from '../core/context.mjs';
+import { packageVersion, TARGETS } from '../core/agent.mjs';
 import { initDataDir } from '../core/roots.mjs';
 import { revision } from '../core/store.mjs';
 import { createApp } from '../server/app.mjs';
@@ -34,7 +35,7 @@ async function fixture(t, language = 'en') {
   }
   const open = () => openContext({ mode: 'read', ...options });
   const openWrite = () => openContext({ mode: 'write', actor: 'web:owner', ...options });
-  const settings = createSettings({ key, port, open, openWrite });
+  const settings = createSettings({ key, port, open, openWrite, home });
   const { writable } = createWrites({ key, port, routes: settings.routes });
   const app = createApp({ root: repo, handler, guard: createGuard({ port, key, instance, writable }),
     writes: settings.handle, locals: { settings } });
@@ -63,7 +64,7 @@ async function fixture(t, language = 'en') {
     await finished;
     return { status: res.statusCode, body: output.slice(output.indexOf('\r\n\r\n') + 4) };
   };
-  return { configFile, session, page, setConfig: (patch) => writeFileSync(configFile,
+  return { configFile, home, session, page, setConfig: (patch) => writeFileSync(configFile,
     JSON.stringify({ ...JSON.parse(readFileSync(configFile, 'utf8')), ...patch })) };
 }
 
@@ -75,6 +76,33 @@ const form = (body, action) => {
 const flags = (list) => list.map(([value, selected]) => [value, selected]);
 const options = (markup) => [...markup.matchAll(/<option value="([^"]*)"( selected)?>\s*([^]*?)\s*<\/option>/gu)]
   .map((match) => [match[1], Boolean(match[2]), match[3]]);
+
+test('Settings shows the app and installed skill versions in both languages', { skip }, async (t) => {
+  const f = await fixture(t);
+  const versions = async () => {
+    const { status, body } = await f.page();
+    assert.equal(status, 200);
+    const text = body.match(/<p class="panel-subtitle settings-versions">([^]*?)<\/p>/u)?.[1];
+    assert.ok(text);
+    return text.replace(/\s+/gu, ' ').trim();
+  };
+  assert.equal(await versions(), `Cairnboard ${packageVersion}`);
+
+  const oldVersion = `${packageVersion}-old`;
+  for (const [target, version] of [['claude', oldVersion], ['agents', packageVersion]]) {
+    const path = join(f.home, TARGETS[target].path.slice(2));
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, `---\nname: cairnboard\n---\n<!-- cairnboard-skill ${version} -->\n`);
+  }
+  mkdirSync(join(f.home, TARGETS['antigravity-cli'].path.slice(2)), { recursive: true });
+
+  const command = '<code>cairn agent install --target claude</code>';
+  assert.equal(await versions(), `Cairnboard ${packageVersion} · Agent skills: claude ${oldVersion}`
+    + ` (outdated, run ${command}) · agents ${packageVersion}`);
+  process.env.CAIRN_LANGUAGE = 'tr';
+  assert.equal(await versions(), `Cairnboard ${packageVersion} · Ajan yetenekleri: claude ${oldVersion}`
+    + ` (eski sürüm, çalıştır ${command}) · agents ${packageVersion}`);
+});
 
 test('Settings sections follow the documented order, with the section list outside the shared panel', { skip },
   async (t) => {

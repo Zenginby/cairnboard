@@ -23,6 +23,9 @@ kapatabilir. `.cairn/config.json` içinde yazılmayan özellik varsayılan olara
 yanında sabit duran bir sütun, dar ekranda kartların üstünde kendi içinde kayan bir satırdır. Üst çubuktaki Ayarlar
 penceresi aynı kartları listesiz gösterir.
 
+`/settings` başlığının altında Cairnboard sürümü ve kurulu ajan yeteneklerinin sürümleri görünür. Bir yeteneğin sürümü
+farklıysa veya bilinmiyorsa hedefe özel `cairn agent install` komutu görünür. Yeteneği terminalde bu komutla güncelle.
+
 ## Dil
 
 `language` (`en` ya da `tr`) veri klasörünün arayüz dilidir; değer yoksa arayüz İngilizce açılır. Yalnız arayüzü

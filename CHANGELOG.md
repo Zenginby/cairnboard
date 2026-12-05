@@ -11,6 +11,7 @@
   for a number of days, each with the reason. The day count is the `agents.staleAfterDays` setting (default 7, 0 is
   off), set with `cairn config set agents-stale-days` or on the Settings page.
 - `cairn context` warns when an installed agent skill has a different or unknown version and suggests reinstalling it.
+- Settings shows the Cairnboard version and installed agent skill versions, with reinstall commands for stale skills.
 
 ## [0.6.1] - 2026-12-04
 

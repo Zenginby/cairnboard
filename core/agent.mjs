@@ -199,27 +199,27 @@ function skillVersion(text) {
   return text?.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n<!-- cairnboard-skill ([^\s<>]+) -->\r?\n/u)?.[1] ?? null;
 }
 
-export function outdatedAgentSkills(home) {
-  const outdated = [];
-  if (!home) return outdated;
+export function installedAgentSkills(home) {
+  const skills = [];
+  if (!home) return skills;
   const buffer = Buffer.alloc(MAX_SKILL_BYTES);
   for (const target of Object.keys(TARGETS)) {
     try {
       const path = targetPath(home, target);
       const fd = openForRead(dirname(path), basename(path));
       try {
-        // The stamp is near the top. The wake-up need not read past the generated skill limit or verify the CLI path.
+        // The stamp is near the top. Version checks need neither the rest of an oversized file nor the CLI path.
         const bytes = fs.readSync(fd, buffer, 0, buffer.length, 0);
         const installed = skillVersion(buffer.toString('utf8', 0, bytes));
-        if (installed !== packageVersion) outdated.push({ target, installed, current: packageVersion });
+        skills.push({ target, installed, current: packageVersion });
       } finally {
         fs.closeSync(fd);
       }
     } catch {
-      // An absent or unreadable skill must not interfere with the wake-up or the other targets.
+      // An absent or unreadable skill must not interfere with other targets.
     }
   }
-  return outdated;
+  return skills;
 }
 
 export function checkAgents({ home = process.env.HOME ?? process.env.USERPROFILE } = {}) {
