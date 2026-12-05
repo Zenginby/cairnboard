@@ -205,8 +205,9 @@ test('Saved notices for the agents and Home choices, and the headings in English
     process.env.CAIRN_LANGUAGE = language;
     const { body } = await f.page();
     assert.ok(body.includes(`<nav class="settings-nav" aria-label="${nav}">`), language);
-    assert.match(body,
-      new RegExp(`<label class="card-field settings-section-picker" hidden>\\s*${picker} <select>`, 'u'));
+    const field = body.match(/<div class="card-field settings-section-picker" hidden>([^]*?)<\/div>/u)?.[1];
+    assert.match(field,
+      new RegExp(`<label for="settings-section">${picker}</label>\\s*<select id="settings-section">`, 'u'));
     assert.ok(body.includes(`<h2 id="settings-agents-title">${agents}</h2>`), language);
     assert.ok(body.includes(`<h2 id="settings-home-title">${home}</h2>`), language);
     assert.ok(body.includes(`href="#settings-agents">${agents}</a>`), language);

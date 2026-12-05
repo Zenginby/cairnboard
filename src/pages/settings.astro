@@ -39,9 +39,10 @@ Astro.response.headers.set('Referrer-Policy', 'same-origin');
             href={`#settings-${name}`}>{t(headings[name] ?? `settings.${name}`)}</a>
         </li>)}
       </ol>
-      <label class="card-field settings-section-picker" hidden>
-        {t('settings.section')} <select></select>
-      </label>
+      <div class="card-field settings-section-picker" hidden>
+        <label for="settings-section">{t('settings.section')}</label>
+        <select id="settings-section"></select>
+      </div>
     </nav>}
     <div class="settings-sections">
       <GlassChoice />

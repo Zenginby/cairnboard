@@ -231,6 +231,9 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
 
   // The page uses one panel at both widths, with a tab list on desktop and a native select on mobile.
   const axeScan = async () => {
+    // A panel fades in after a tab change; scanning mid-fade reports false contrast failures.
+    await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running'
+      || animation.effect?.getComputedTiming().iterations === Infinity));
     await page.evaluate(axeSource);
     return page.evaluate(async () => {
       const result = await window.axe.run(document.querySelector('main'), { resultTypes: ['violations'] });
