@@ -4,6 +4,9 @@
 
 ### Added
 
+- `cairn doctor --board` reports card problems and suggests position fixes that preserve the displayed order.
+  Fixes target the selected data folder and omit unsafe moves or selectors. `cairn context` counts only warnings
+  and honors the project filter.
 - `cairn search` also returns matching project documents from configured vaults and clones, after the pages, as
   `doc` items with their project, path and local file; `--type doc` searches only documents. The agent skill
   mentions it.

@@ -29,7 +29,8 @@ const missing = () => new CairnError('not_found', 'Entity was not found.');
 // `assignee:` without a lease protects nothing, so it can never lock other actors out for good.
 export function liveClaim(ctx, data) {
   const { assignee, lease } = data ?? {};
-  if (!assignee || typeof lease !== 'string' || !Number.isFinite(Date.parse(lease))) return null;
+  if (typeof assignee !== 'string' || !assignee.trim() || typeof lease !== 'string'
+    || !Number.isFinite(Date.parse(lease))) return null;
   return ctx.clock.now().getTime() > Date.parse(lease) + 5 * 60 * 1000 ? null : { assignee, lease };
 }
 

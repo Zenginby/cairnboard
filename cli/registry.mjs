@@ -12,7 +12,8 @@ import { outputOptions, result, showView, homeView, boardView } from './views.mj
 import { writeCommands } from './commands/write.mjs';
 import { agentCommands } from './commands/agent.mjs';
 import { packageVersion } from '../core/agent.mjs';
-import { checkData } from '../core/doctor.mjs';
+import { checkBoard, checkData } from '../core/doctor.mjs';
+import { boardHealthCounts } from '../core/board-health.mjs';
 import { wikiIndex, formatCatalog } from '../core/wiki.mjs';
 import { lint } from '../core/lint.mjs';
 import { LINT_CODES } from '../core/rules.mjs';
@@ -312,10 +313,36 @@ commands.push(...writeCommands({ string, boolean }));
 commands.push(...agentCommands(commands));
 commands.push(...configCommands());
 
-read('doctor', 'Inspect data without migration or recovery.', [], {}, (ctx, args, opts, io) => {
-  const checks = checkData({ dataDir: opts.data, env: io.env, home: io.env.HOME ?? io.env.USERPROFILE,
-    cwd: io.cwd, clock: io.clock });
-  return { data: { checks }, exit: checks.every((check) => check.ok) ? 0 : 5 };
+read('doctor', 'Inspect data without migration or recovery.', [], {
+  board: boolean('Report board health and suggest fixes without applying them.'),
+}, (ctx, args, opts, io) => {
+  const options = { dataDir: opts.data, env: io.env, home: io.env.HOME ?? io.env.USERPROFILE,
+    cwd: io.cwd, clock: io.clock };
+  if (!opts.board) {
+    const checks = checkData(options);
+    return { data: { checks }, exit: checks.every((check) => check.ok) ? 0 : 5 };
+  }
+  const { checks, findings } = checkBoard(options);
+  const failed = checks.filter((check) => !check.ok);
+  const counts = boardHealthCounts(findings), total = findings.length, exit = failed.length ? 5 : 0;
+  if (opts.json) return { data: { checks, findings, counts, total }, exit };
+  const lines = failed.map(({ name, hint }) => `${name}: ${oneLine(hint)}`);
+  // Keep position suggestions in execution order even when their kinds alternate.
+  for (let start = 0; start < findings.length;) {
+    const { kind, severity } = findings[start];
+    let end = start + 1;
+    while (findings[end]?.kind === kind) end++;
+    if (severity === 'info') lines.push('Info:');
+    lines.push(`${kind} (${end - start}):`);
+    for (const { card, detail, fix } of findings.slice(start, end)) {
+      lines.push(`  ${oneLine(card.id ?? '-')}  ${oneLine(card.title)} (${card.column}): ${oneLine(detail)}`,
+        ...(fix ? [`    ${fix}`] : []));
+    }
+    start = end;
+  }
+  lines.push(`Board health: ${total} ${total === 1 ? 'finding' : 'findings'}.`);
+  if (findings.some(({ fix }) => fix)) lines.push('Suggested writes require --actor with your actor name.');
+  return { data: lines.join('\n'), exit };
 }, false);
 
 commands.push({
