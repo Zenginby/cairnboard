@@ -73,12 +73,15 @@ test('the rules prefetch same-origin pages on moderate intent and leave out /api
     assert.deepEqual(Object.keys(clause), ['not']);
     return clause.not;
   });
-  const hrefs = excluded.flatMap((clause) => clause.href_matches ?? []);
+  const hrefs = excluded.flatMap((clause) => clause.href_matches ?? []).flat();
   assert.ok(hrefs.includes('/api') && hrefs.includes('/api/*'), '/api is never prefetched');
   assert.ok(hrefs.includes('/auth'), '/auth sets the session cookie');
   assert.ok(hrefs.includes(SPECULATION_RULES_PATH));
   // The one GET with an effect: /board?columns= stores the lane choice in a cookie.
-  assert.ok(hrefs.some((href) => href.pathname === '/board' && href.search === '*columns=*'));
+  // Astro serves /board and /board/ alike, so both spellings are left out.
+  for (const pathname of ['/board', '/board/']) {
+    assert.ok(hrefs.some((href) => href.pathname === pathname && href.search === '*columns=*'), pathname);
+  }
   const selector = excluded.find((clause) => clause.selector_matches).selector_matches;
   for (const attribute of ['[download]', '[target]', '[rel~="nofollow"]', '[data-no-prefetch]']) {
     assert.ok(selector.includes(attribute), `links with ${attribute} are left alone`);

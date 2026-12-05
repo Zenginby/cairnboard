@@ -8,12 +8,30 @@ const glass = read('src/styles/glass.css');
 const app = read('src/styles/app.css');
 
 // Innermost declaration blocks with their selector lists: `@supports (..) { a, b { x } }` yields the rule for a, b.
+const item0 = (selectors) => selectors.find(glassOn) ?? '';
 function rules(css) {
   return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].map(([, selector, body]) => ({
     selectors: selector.split(',').map((item) => item.trim().replace(/\s+/gu, ' ')),
     body,
   }));
 }
+// The CSS split at the media query that turns the frost on (a pointer that paints fixed backgrounds against the
+// window). Other rules in glass.css use the same query for hover effects; they land on the frost side too.
+const FROST_MEDIA = '@media (hover: hover) and (pointer: fine) {';
+function splitFrost(css) {
+  let rest = css, frost = '';
+  for (let at = rest.indexOf(FROST_MEDIA); at >= 0; at = rest.indexOf(FROST_MEDIA)) {
+    let depth = 0, end = at + FROST_MEDIA.length - 1;
+    for (; end < rest.length; end++) {
+      if (rest[end] === '{') depth++;
+      if (rest[end] === '}' && --depth === 0) break;
+    }
+    frost += rest.slice(at + FROST_MEDIA.length, end);
+    rest = rest.slice(0, at) + rest.slice(end + 1);
+  }
+  return { frost, rest };
+}
+const { frost: frostCss, rest: restCss } = splitFrost(glass);
 const glassOn = (selector) => selector.startsWith('[data-theme="cam"][data-glass="on"] ');
 const bare = (selector) => selector.replace('[data-theme="cam"][data-glass="on"] ', '');
 
@@ -28,15 +46,23 @@ const boxes = ['.panel', '.board-column', '.screen-heading', '.board-toolbar', '
   '.page-frame .doc-toc', '.page-frame > .card-form', '.page-frame > .card-panel:not(.card-read-panel)', '.warnings',
   '.pinned-rail'];
 
-test('under data-glass="on" only the app bar, dialog and small floating items keep a live backdrop blur', () => {
-  const withBlur = rules(glass).filter(({ body }) => /backdrop-filter\s*:\s*blur/u.test(body))
+test('large boxes blur live by default and drop the blur only where the frost is used', () => {
+  const blurred = (css) => rules(css).filter(({ body }) => /backdrop-filter\s*:\s*blur/u.test(body))
     .flatMap(({ selectors }) => selectors).filter(glassOn).map(bare);
-  assert.deepEqual([...new Set(withBlur)].sort(), [...liveBlur].sort());
-  for (const box of boxes) assert.ok(!withBlur.includes(box), `${box} has no backdrop-filter under glass`);
+  // Touch screens and engines outside the frost query keep the previous rendering for every box.
+  assert.deepEqual([...new Set(blurred(restCss))].sort(), [...liveBlur, ...boxes].sort());
+  // With a mouse or trackpad (fixed backgrounds are anchored to the window) no box has a backdrop-filter.
+  assert.deepEqual(blurred(frostCss), []);
+  const none = rules(frostCss).filter(({ body }) => /(^|\s)backdrop-filter:\s*none/u.test(body))
+    .flatMap(({ selectors }) => selectors).filter(glassOn).map(bare);
+  for (const box of boxes) assert.ok(none.includes(box), `${box} has backdrop-filter: none under the frost`);
+  for (const keep of liveBlur) assert.ok(!none.includes(keep), `${keep} keeps its live blur`);
 });
 
 test('glass boxes draw their tint over the fixed frosted scene, placed like the scene itself', () => {
-  const frost = rules(glass).filter(({ body }) => body.includes('var(--scene-frost-layer)'));
+  const frost = rules(frostCss).filter(({ body }) => body.includes('var(--scene-frost-layer)'));
+  assert.deepEqual(rules(restCss).filter(({ body }) => body.includes('var(--scene-frost-layer)')
+    && !body.includes('--scene-frost-layer:')), [], 'the frost is only used under the frost query');
   const covered = new Set(frost.flatMap(({ selectors }) => selectors).filter(glassOn).map(bare));
   for (const box of boxes) assert.ok(covered.has(box), `${box} shows the frosted scene`);
   const tinted = /linear-gradient\(var\(--color-[a-z-]+\), var\(--color-[a-z-]+\)\), var\(--scene-frost-layer\)/u;
@@ -57,6 +83,35 @@ test('glass boxes draw their tint over the fixed frosted scene, placed like the 
   // Light and dark each use their own image, in every place the scene image changes.
   assert.equal([...glass.matchAll(/--scene-frost: url\("\.\/scene\/cam-light-frost\.png"\)/gu)].length, 1);
   assert.equal([...glass.matchAll(/--scene-frost: url\("\.\/scene\/cam-dark-frost\.png"\)/gu)].length, 2);
+});
+
+test('the frost stays on elements that never move, and dialogs keep their own look', () => {
+  const frostRules = rules(frostCss);
+  const find = (selector) => frostRules.filter(({ selectors }) => selectors.some((item) => item.endsWith(selector)));
+  // A fixed background follows its element's transform: no lift on the project box, no slide on the pinned rail.
+  const lift = find('.project-box:has(.project-cover-link):hover').filter(({ body }) => /transform/u.test(body));
+  assert.equal(lift.length, 1);
+  assert.match(lift[0].body, /transform:\s*none/u);
+  const rail = find('[data-pinned-rail="closed"] .pinned-rail');
+  assert.equal(rail.length, 1);
+  assert.match(rail[0].body, /transform:\s*none/u);
+  // Inside a dialog (opaque canvas) every box tints the dialog instead of showing the scene.
+  const dialogBoxes = ['.panel', '.journal-prompt', '.doc-toc', '.document-sidebar', '.warnings',
+    '.journal-day-layout .empty-copy', '.journal-preview'];
+  const reset = frostRules.filter(({ selectors }) => selectors.some((item) => item.includes('.settings-dialog ')));
+  for (const box of dialogBoxes) {
+    assert.ok(reset.some(({ selectors }) => selectors.some((item) => bare(item) === `.settings-dialog ${box}`)),
+      `${box} is reset inside a dialog`);
+  }
+  // The journal add form is bare on its dialog; its rule is more specific than the .panel reset and comes after it.
+  const order = frostRules.map(({ selectors }) => selectors.map(bare));
+  const form = order.findIndex((selectors) => selectors.includes('.journal-add-dialog form.journal-form'));
+  const panel = order.findIndex((selectors) => selectors.includes('.settings-dialog .panel'));
+  assert.ok(form > panel && panel >= 0, 'the form rule follows the dialog .panel reset');
+  assert.match(frostRules[form].body, /background:\s*none/u);
+  // And with the frost off, nothing below the query repaints those boxes either.
+  assert.equal(rules(restCss).filter(({ selectors }) => selectors.some((item) => item.includes('.journal-add-dialog'))
+    && glassOn(item0(selectors))).length, 0);
 });
 
 test('the page-change view transition is off with reduced motion and with data-motion="less"', () => {
@@ -113,4 +168,16 @@ test('theme-boot marks the root only while a page-change transition runs', async
   settle();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(root.dataset.pageNav, undefined, 'and unmarked when it finishes');
+
+  // "Motion: less" skips the transition on both pages and leaves no mark.
+  const skipped = [];
+  root.dataset.motion = 'less';
+  listeners.pageswap({ viewTransition: { skipTransition: () => skipped.push('swap') } });
+  listeners.pagereveal({
+    viewTransition: { skipTransition: () => skipped.push('reveal'), finished: new Promise(() => {}) },
+  });
+  assert.deepEqual(skipped, ['swap', 'reveal']);
+  assert.equal(root.dataset.pageNav, undefined);
+  listeners.pageswap({ viewTransition: null });
+  listeners.pagereveal({ viewTransition: null });
 });

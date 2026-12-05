@@ -9,7 +9,8 @@ export const SPECULATION_RULES_TYPE = `application/${'speculationrules'}+json`;
 // Prefetch the same-origin page a reader is about to open (pointer resting on the link, or pressed on touch), and
 // nothing else:
 // - /api is data, /auth sets the session cookie, and the rule set itself is not a page;
-// - /board?columns= is the one GET that has an effect (it stores the lane choice in a cookie);
+// - /board?columns= is the one GET that has an effect (it stores the lane choice in a cookie; the page also
+//   refuses to write it for a speculative request);
 // - a link that downloads, opens elsewhere, is marked nofollow or opts out with data-no-prefetch stays untouched.
 export const SPECULATION_RULES = Object.freeze({
   prefetch: Object.freeze([Object.freeze({
@@ -19,8 +20,12 @@ export const SPECULATION_RULES = Object.freeze({
         Object.freeze({ not: Object.freeze({ href_matches: Object.freeze(['/api', '/api/*']) }) }),
         Object.freeze({ not: Object.freeze({ href_matches: Object.freeze(['/auth', '/auth/*']) }) }),
         Object.freeze({ not: Object.freeze({ href_matches: SPECULATION_RULES_PATH }) }),
+        // Astro also serves /board/, so both spellings are left out.
         Object.freeze({ not: Object.freeze({
-          href_matches: Object.freeze({ pathname: '/board', search: '*columns=*' }),
+          href_matches: Object.freeze([
+            Object.freeze({ pathname: '/board', search: '*columns=*' }),
+            Object.freeze({ pathname: '/board/', search: '*columns=*' }),
+          ]),
         }) }),
         Object.freeze({ not: Object.freeze({
           selector_matches: '[download], [target], [rel~="nofollow"], [data-no-prefetch]',

@@ -262,8 +262,8 @@
     box-shadow: inset 0 var(--space-hairline) 0 var(--color-glass-highlight), var(--shadow-box);
   }
 
-  /* Boxes carry no backdrop-filter: a live blur of every large box is what held scrolling to about 20 fps on a
-     software compositor. They draw the glass tint over the frosted scene instead (see --scene-frost-layer). */
+  /* Large boxes blur what is behind them live by default (touch screens, and any engine that does not match the
+     frost query below). */
   [data-theme="cam"][data-glass="on"] .panel,
   [data-theme="cam"][data-glass="on"] .board-column,
   [data-theme="cam"][data-glass="on"] .screen-heading,
@@ -289,58 +289,111 @@
   [data-theme="cam"][data-glass="on"] .page-frame > .card-panel:not(.card-read-panel),
   [data-theme="cam"][data-glass="on"] .warnings,
   [data-theme="cam"][data-glass="on"] .pinned-rail {
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
     border: var(--space-hairline) solid var(--color-glass-rim);
     box-shadow: inset 0 var(--space-hairline) 0 var(--color-glass-highlight), var(--shadow-box);
   }
 
-  [data-theme="cam"][data-glass="on"] .panel,
-  [data-theme="cam"][data-glass="on"] .agents-empty,
-  [data-theme="cam"][data-glass="on"] .journal-prompt,
-  [data-theme="cam"][data-glass="on"] .journal-day-layout .empty-copy,
-  [data-theme="cam"][data-glass="on"] .research-list,
-  [data-theme="cam"][data-glass="on"] .research-page .empty-state,
-  [data-theme="cam"][data-glass="on"] .research-page > .empty-copy,
-  [data-theme="cam"][data-glass="on"] .search-page,
-  [data-theme="cam"][data-glass="on"] .document,
-  [data-theme="cam"][data-glass="on"] .document-sidebar,
-  [data-theme="cam"][data-glass="on"] .page-frame .doc-toc,
-  [data-theme="cam"][data-glass="on"] .page-frame > .card-form,
-  [data-theme="cam"][data-glass="on"] .page-frame > .card-panel:not(.card-read-panel),
-  [data-theme="cam"][data-glass="on"] .warnings,
-  [data-theme="cam"][data-glass="on"] .pinned-rail {
-    background: linear-gradient(var(--color-surface), var(--color-surface)), var(--scene-frost-layer);
-  }
+  /* Where fixed backgrounds are painted against the window (a mouse or trackpad), the boxes carry no backdrop-filter:
+     a live blur of every large box is what held scrolling to about 20 fps on a software compositor. They draw the
+     glass tint over the frosted scene instead (see --scene-frost-layer). Touch screens (iOS Safari paints element-level
+     fixed backgrounds as scroll) keep the live blur above. */
+  @media (hover: hover) and (pointer: fine) {
+    [data-theme="cam"][data-glass="on"] .panel,
+    [data-theme="cam"][data-glass="on"] .board-column,
+    [data-theme="cam"][data-glass="on"] .screen-heading,
+    [data-theme="cam"][data-glass="on"] .board-toolbar,
+    [data-theme="cam"][data-glass="on"] .projects-group-title,
+    [data-theme="cam"][data-glass="on"] .agents-empty,
+    [data-theme="cam"][data-glass="on"] .journal-filters,
+    [data-theme="cam"][data-glass="on"] .journal-preview,
+    [data-theme="cam"][data-glass="on"] .journal-prompt,
+    [data-theme="cam"][data-glass="on"] .journal-day-layout .empty-copy,
+    [data-theme="cam"][data-glass="on"] .research-header,
+    [data-theme="cam"][data-glass="on"] .research-toolbar,
+    [data-theme="cam"][data-glass="on"] .research-summary,
+    [data-theme="cam"][data-glass="on"] .research-list,
+    [data-theme="cam"][data-glass="on"] .research-page .empty-state,
+    [data-theme="cam"][data-glass="on"] .research-page > .empty-copy,
+    [data-theme="cam"][data-glass="on"] .settings-last,
+    [data-theme="cam"][data-glass="on"] .search-page,
+    [data-theme="cam"][data-glass="on"] .document,
+    [data-theme="cam"][data-glass="on"] .document-sidebar,
+    [data-theme="cam"][data-glass="on"] .page-frame .doc-toc,
+    [data-theme="cam"][data-glass="on"] .page-frame > .card-form,
+    [data-theme="cam"][data-glass="on"] .page-frame > .card-panel:not(.card-read-panel),
+    [data-theme="cam"][data-glass="on"] .warnings,
+    [data-theme="cam"][data-glass="on"] .pinned-rail {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
 
-  [data-theme="cam"][data-glass="on"] .screen-heading,
-  [data-theme="cam"][data-glass="on"] .board-toolbar,
-  [data-theme="cam"][data-glass="on"] .projects-group-title,
-  [data-theme="cam"][data-glass="on"] .journal-filters,
-  [data-theme="cam"][data-glass="on"] .research-header,
-  [data-theme="cam"][data-glass="on"] .research-toolbar,
-  [data-theme="cam"][data-glass="on"] .research-summary,
-  [data-theme="cam"][data-glass="on"] .settings-last {
-    background: linear-gradient(var(--color-material), var(--color-material)), var(--scene-frost-layer);
-  }
+    [data-theme="cam"][data-glass="on"] .panel,
+    [data-theme="cam"][data-glass="on"] .agents-empty,
+    [data-theme="cam"][data-glass="on"] .journal-prompt,
+    [data-theme="cam"][data-glass="on"] .journal-day-layout .empty-copy,
+    [data-theme="cam"][data-glass="on"] .research-list,
+    [data-theme="cam"][data-glass="on"] .research-page .empty-state,
+    [data-theme="cam"][data-glass="on"] .research-page > .empty-copy,
+    [data-theme="cam"][data-glass="on"] .search-page,
+    [data-theme="cam"][data-glass="on"] .document,
+    [data-theme="cam"][data-glass="on"] .document-sidebar,
+    [data-theme="cam"][data-glass="on"] .page-frame .doc-toc,
+    [data-theme="cam"][data-glass="on"] .page-frame > .card-form,
+    [data-theme="cam"][data-glass="on"] .page-frame > .card-panel:not(.card-read-panel),
+    [data-theme="cam"][data-glass="on"] .warnings,
+    [data-theme="cam"][data-glass="on"] .pinned-rail {
+      background: linear-gradient(var(--color-surface), var(--color-surface)), var(--scene-frost-layer);
+    }
 
-  [data-theme="cam"][data-glass="on"] .journal-preview {
-    background: linear-gradient(var(--color-surface-inset), var(--color-surface-inset)), var(--scene-frost-layer);
-  }
+    [data-theme="cam"][data-glass="on"] .screen-heading,
+    [data-theme="cam"][data-glass="on"] .board-toolbar,
+    [data-theme="cam"][data-glass="on"] .projects-group-title,
+    [data-theme="cam"][data-glass="on"] .journal-filters,
+    [data-theme="cam"][data-glass="on"] .research-header,
+    [data-theme="cam"][data-glass="on"] .research-toolbar,
+    [data-theme="cam"][data-glass="on"] .research-summary,
+    [data-theme="cam"][data-glass="on"] .settings-last {
+      background: linear-gradient(var(--color-material), var(--color-material)), var(--scene-frost-layer);
+    }
 
-  [data-theme="cam"][data-glass="on"] .board-column {
-    background: linear-gradient(var(--color-glass-column), var(--color-glass-column)), var(--scene-frost-layer);
-  }
+    [data-theme="cam"][data-glass="on"] .journal-preview {
+      background: linear-gradient(var(--color-surface-inset), var(--color-surface-inset)), var(--scene-frost-layer);
+    }
 
-  /* A dialog is opaque canvas, not the scene: its boxes tint the dialog instead. */
-  [data-theme="cam"][data-glass="on"] .settings-dialog .panel,
-  [data-theme="cam"][data-glass="on"] .settings-dialog .journal-prompt,
-  [data-theme="cam"][data-glass="on"] .settings-dialog .doc-toc,
-  [data-theme="cam"][data-glass="on"] .settings-dialog .document-sidebar,
-  [data-theme="cam"][data-glass="on"] .settings-dialog .warnings {
-    background: var(--color-surface);
-  }
+    [data-theme="cam"][data-glass="on"] .board-column {
+      background: linear-gradient(var(--color-glass-column), var(--color-glass-column)), var(--scene-frost-layer);
+    }
 
-  [data-theme="cam"][data-glass="on"] .settings-dialog .journal-preview {
-    background: var(--color-surface-inset);
+    /* A dialog is opaque canvas, not the scene: its boxes tint the dialog instead. */
+    [data-theme="cam"][data-glass="on"] .settings-dialog .panel,
+    [data-theme="cam"][data-glass="on"] .settings-dialog .journal-prompt,
+    [data-theme="cam"][data-glass="on"] .settings-dialog .doc-toc,
+    [data-theme="cam"][data-glass="on"] .settings-dialog .document-sidebar,
+    [data-theme="cam"][data-glass="on"] .settings-dialog .journal-day-layout .empty-copy,
+    [data-theme="cam"][data-glass="on"] .settings-dialog .warnings {
+      background: var(--color-surface);
+    }
+
+    /* The journal add form sits bare on its dialog (journal.css). */
+    [data-theme="cam"][data-glass="on"] .journal-add-dialog form.journal-form {
+      background: none;
+    }
+
+    [data-theme="cam"][data-glass="on"] .settings-dialog .journal-preview {
+      background: var(--color-surface-inset);
+    }
+
+    /* A fixed background follows its element's transform, so the frost must sit on elements that never move: the
+       project box lifts by shadow only, and the pinned rail fades instead of sliding. */
+    :root[data-theme="cam"][data-glass="on"] .project-box:has(.project-cover-link):hover {
+      transform: none;
+    }
+
+    :root[data-theme="cam"][data-glass="on"][data-pinned-rail="closed"] .pinned-rail {
+      transform: none;
+    }
   }
 
   [data-theme="cam"][data-glass="on"] .search-dialog {
@@ -373,8 +426,20 @@
         color-mix(in srgb, var(--project-tone) var(--project-wash-strength), transparent),
         transparent calc(var(--space-lg) * 4)
       ),
-      linear-gradient(var(--color-surface), var(--color-surface)),
-      var(--scene-frost-layer);
+      var(--color-surface);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    [data-theme="cam"][data-glass="on"] .project-box {
+      background:
+        linear-gradient(
+          180deg,
+          color-mix(in srgb, var(--project-tone) var(--project-wash-strength), transparent),
+          transparent calc(var(--space-lg) * 4)
+        ),
+        linear-gradient(var(--color-surface), var(--color-surface)),
+        var(--scene-frost-layer);
+    }
   }
 
   [data-theme="cam"][data-glass="on"] .project-cover {

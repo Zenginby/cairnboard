@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { setImmediate } from 'node:timers/promises';
 import { pauseLive, resumeLive } from '../src/scripts/live-pause.js';
 
-function fixture(visibility = 'visible', { notReady = false } = {}) {
+function fixture(visibility = 'visible', { notReady = false, delivery } = {}) {
   const documentEvents = {}, windowEvents = {}, requests = [], sources = [], timers = new Map();
   let now = 100_000, timerId = 0, html = 'new content', replacements = 0, probeStatus = 200, pageText;
   const status = { textContent: '', dataset: { paused: 'Live updates paused', updated: 'Updated' } };
@@ -34,6 +34,7 @@ function fixture(visibility = 'visible', { notReady = false } = {}) {
     return { ok: true, text: async () => pageText ? pageText() : html };
   };
   runInNewContext(readFileSync(new URL('../src/scripts/live-updates.js', import.meta.url), 'utf8'), {
+    performance: { getEntriesByType: (type) => type === 'navigation' ? [{ deliveryType: delivery }] : [] },
     document, window, location: { href: 'http://example.test/board' }, EventSource, DOMParser, fetch,
     Date: { now: () => now },
     setTimeout(callback, delay) { const id = ++timerId; timers.set(id, { callback, at: now + delay }); return id; },
@@ -92,6 +93,22 @@ test('a not-ready page refetches after its first connection, in case the data ap
   await f.emit('open');
   assert.deepEqual(f.requests.map(({ url }) => url), ['/api/reconcile', 'http://example.test/board']);
   assert.equal(f.replacements(), 1);
+});
+
+test('a page delivered from a prefetch refetches once after its first connection, then stays quiet', async () => {
+  const f = fixture('visible', { delivery: 'navigational-prefetch' });
+  await f.emit('open');
+  assert.deepEqual(f.requests.map(({ url }) => url), ['/api/reconcile', 'http://example.test/board']);
+  assert.equal(f.replacements(), 1);
+  await f.emit('open');
+  assert.equal(f.replacements(), 1, 'a later connection does not refetch again by itself');
+});
+
+test('a page loaded the ordinary way does not refetch on connect', async () => {
+  const f = fixture('visible', { delivery: '' });
+  await f.emit('open');
+  assert.deepEqual(f.requests.map(({ url }) => url), ['/api/reconcile']);
+  assert.equal(f.replacements(), 0);
 });
 
 test('automatic reconnect reports three failures then refreshes missed content', async () => {
