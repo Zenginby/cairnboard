@@ -35,11 +35,19 @@ Astro.response.headers.set('Referrer-Policy', 'same-origin');
       <ol>
         <li><a class="action-link" href="#settings-look" data-glass-choice-link hidden>{t('settings.look')}</a></li>
         {sections.map((name) => <li>
-          <a class="action-link" href={`#settings-${name}`}>{t(headings[name] ?? `settings.${name}`)}</a>
+          <a class:list={['action-link', { 'action-danger': name === 'danger' }]}
+            href={`#settings-${name}`}>{t(headings[name] ?? `settings.${name}`)}</a>
         </li>)}
       </ol>
+      <div class="panel card-field settings-section-picker" hidden>
+        <label for="settings-section">{t('settings.section')}</label>
+        <select id="settings-section"></select>
+      </div>
     </nav>}
-    <GlassChoice />
-    <SettingsPanel view={view} requested={Astro.url.searchParams.get('saved')} />
+    <div class="settings-sections">
+      <GlassChoice />
+      <SettingsPanel view={view} requested={Astro.url.searchParams.get('saved')} />
+    </div>
   </div>
 </AppShell>
+<script src="../scripts/settings-tabs.js"></script>

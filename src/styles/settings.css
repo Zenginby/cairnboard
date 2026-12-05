@@ -22,20 +22,45 @@
 }
 .settings-nav li { flex: none; }
 .settings-nav li:has(> [hidden]) { display: none; }
+.settings-sections { display: contents; }
+.settings-section-picker { display: none; }
+.settings-page[data-settings-tabs] .settings-sections { display: grid; gap: var(--space-md); min-width: 0; }
+.settings-nav [role="tab"] { border: var(--space-hairline) solid var(--color-line); }
+.settings-nav [role="tab"][aria-selected="true"] {
+  background: var(--color-focus-bg);
+  border-color: var(--color-focus);
+}
+@media (forced-colors: active) {
+  .settings-nav [role="tab"][aria-selected="true"] {
+    border-width: var(--space-2xs);
+    border-color: Highlight;
+  }
+}
+.settings-nav [role="tab"]::after { display: none; }
+.settings-page [role="tabpanel"] > .settings-saved { margin-top: var(--space-sm); }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="less"]) .settings-page [role="tabpanel"] {
+    transition: opacity var(--motion-duration-quick) var(--motion-ease-out);
+  }
+  @starting-style {
+    :root:not([data-motion="less"]) .settings-page [role="tabpanel"] { opacity: 0; }
+  }
+}
 .settings-agents .card-field, .settings-home .card-field { flex: 1 1 calc(var(--space-xl) * 6); min-width: 0; }
 .settings-agents .settings-control, .settings-home .settings-control { flex: 1 1 calc(var(--space-xl) * 8); }
 /* The archive day count is a short number, laid out like the claim lease row. */
 .settings-agents .settings-days .settings-control, .settings-agents .settings-days .card-field { flex: none; }
 @media (min-width: 80rem) {
-  .settings-page {
+  .settings-page:not([data-settings-tabs]) {
     grid-template-columns: calc(var(--space-xl) * 6) minmax(0, calc(var(--space-md) * 46));
     justify-content: center;
     align-items: start;
     column-gap: var(--space-lg);
     max-width: none;
   }
-  .settings-page > * { grid-column: 2; }
-  .settings-page > .settings-nav {
+  .settings-page:not([data-settings-tabs]) > :not(.settings-sections),
+  .settings-page:not([data-settings-tabs]) .settings-sections > * { grid-column: 2; }
+  .settings-page:not([data-settings-tabs]) > .settings-nav {
     grid-column: 1;
     grid-row: 1 / span 3;
     position: sticky;
@@ -43,6 +68,22 @@
   }
   .settings-nav ol { flex-direction: column; overflow: visible; }
   .settings-nav a { display: flex; }
+}
+@media (width > 50rem) {
+  .settings-page[data-settings-tabs] {
+    grid-template-columns: calc(var(--space-xl) * 5) minmax(0, 1fr);
+    align-items: start;
+    column-gap: var(--space-lg);
+    max-width: var(--space-content-max);
+  }
+  .settings-page[data-settings-tabs] > .screen-heading { grid-column: 1 / -1; }
+  .settings-nav:has([role="tablist"]) { position: sticky; top: var(--shell-scroll-offset); }
+  .settings-nav [role="tablist"] { flex-direction: column; overflow: visible; }
+  .settings-nav [role="tab"] { display: flex; }
+}
+@media (max-width: 50rem) {
+  .settings-nav [role="tablist"] { display: none; }
+  .settings-section-picker:not([hidden]) { display: grid; }
 }
 .settings { display: grid; gap: var(--space-md); width: 100%; min-width: 0; }
 .settings .page-state { margin-block: 0; }

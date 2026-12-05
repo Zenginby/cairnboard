@@ -212,6 +212,7 @@
     "The first column of each role must stay visible; move a visible column of that role above it first.",
   "settings.board.leaseRange": "The claim lease must be a whole number of minutes from 5 to 1440.",
   "settings.nav": "Settings sections",
+  "settings.section": "Settings section",
   "settings.agents": "Agents project",
   "settings.agents.about": "Choosing a project moves its cards and notes off your own boards onto the Agents board.",
   "settings.agents.none": "No project chosen. The Agents board shows setup steps. Choosing none changes no card files.",
