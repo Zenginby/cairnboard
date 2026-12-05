@@ -150,11 +150,8 @@ export function createRead({ open, render = createRenderPool().render }) {
   const openRead = async () => {
     try { return await open(); } catch (error) { throw new DataNotReadyError(error); }
   };
-  const document = async (type, id) => {
+  const loadDocument = async (ctx, type, ref) => {
     const missing = () => new EntityNotFoundError();
-    const ref = type === 'note' && isNoteKey(id) ? id : normalizeId(id);
-    if (!ref) throw missing();
-    const ctx = await openRead();
     let view;
     // Only the lookup decides "not found"; a not_found raised later is an internal failure, as in the API.
     try { view = showView(ctx, type, ref); } catch (error) {
@@ -197,6 +194,12 @@ export function createRead({ open, render = createRenderPool().render }) {
       view.data.toc = Array.isArray(rendered.toc) ? rendered.toc : [];
     }
     return okEnvelope(view.data, [...ctx.warnings, ...view.warnings]);
+  };
+  const document = async (type, id) => {
+    const ref = type === 'note' && isNoteKey(id) ? id : normalizeId(id);
+    if (!ref) throw new EntityNotFoundError();
+    const ctx = await openRead();
+    return index.withReadCache(ctx, () => loadDocument(ctx, type, ref));
   };
   return {
     /** @param {{ scope?: 'owner' | 'owner-archive' | 'agents' | 'archive', project?: string }} [options] */
@@ -281,20 +284,25 @@ export function createRead({ open, render = createRenderPool().render }) {
     async journalDay(date) { return journalDayResult(await openRead(), date, render); },
     async projects() {
       const ctx = await openRead();
-      const view = projectsView(ctx);
-      return okEnvelope(view.data, [...ctx.warnings, ...view.warnings]);
+      return index.withReadCache(ctx, () => {
+        const view = projectsView(ctx);
+        return okEnvelope(view.data, [...ctx.warnings, ...view.warnings]);
+      });
     },
     async home() {
       let ctx;
       try { ctx = await open(); } catch (error) { throw new DataNotReadyError(error); }
-      const view = homeView(ctx, {}, { scope: 'owner' });
-      if (view.journalEntity) {
-        await renderView(ctx, { entity: view.journalEntity, data: view.data.journal, warnings: view.warnings }, render);
-      }
-      const research = homeResearch(ctx);
-      view.warnings.push(...research.warnings);
-      Object.assign(view.data, homeOverview(ctx, view.journalEntity), { research: research.research });
-      return homeResult(ctx, view);
+      return index.withReadCache(ctx, async () => {
+        const view = homeView(ctx, {}, { scope: 'owner' });
+        if (view.journalEntity) {
+          const journal = { entity: view.journalEntity, data: view.data.journal, warnings: view.warnings };
+          await renderView(ctx, journal, render);
+        }
+        const research = homeResearch(ctx);
+        view.warnings.push(...research.warnings);
+        Object.assign(view.data, homeOverview(ctx, view.journalEntity), { research: research.research });
+        return homeResult(ctx, view);
+      });
     },
   };
 }
@@ -485,7 +493,11 @@ export function journalMonthResult(ctx, { month, project, day } = {}) {
  * the other read pages, and the previous and next recorded days. A malformed or unrecorded date is not found.
  * @param {*} ctx @param {string} date @param {*} render
  */
-export async function journalDayResult(ctx, date, render) {
+export function journalDayResult(ctx, date, render) {
+  return index.withReadCache(ctx, () => loadJournalDay(ctx, date, render));
+}
+
+async function loadJournalDay(ctx, date, render) {
   const projects = projectMap(ctx);
   const { days, warnings } = journalDays(ctx, projects);
   const at = isoDay(date) ? days.findIndex((record) => record.date === date) : -1;

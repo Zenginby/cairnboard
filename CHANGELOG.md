@@ -11,6 +11,12 @@
   for a number of days, each with the reason. The day count is the `agents.staleAfterDays` setting (default 7, 0 is
   off), set with `cairn config set agents-stale-days` or on the Settings page.
 
+### Changed
+
+- Server page rendering reads indexed rows much faster: ignore globs are compiled once per pattern, indexed rows no
+  longer run full path classification on every query, entity list queries filter by type in SQL, and repeated row reads
+  within one page render reuse a request-scoped snapshot.
+
 ## [0.6.1] - 2026-12-04
 
 ### Added

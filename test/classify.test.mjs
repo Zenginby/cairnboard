@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PRESETS } from '../core/presets.mjs';
-import { classify, resolveSchema } from '../core/schema.mjs';
+import { classify, resolveSchema, unknownKind } from '../core/schema.mjs';
 
 const wiki = () => resolveSchema({ schema: PRESETS['tr-wiki'] });
 
@@ -73,4 +73,38 @@ test('ignore supports star and globstar with component boundaries', () => {
   for (const rel of ['drafts/nested/a.md', 'mydrafts/a.md', 'wiki/scratches/a.md']) {
     assert.deepEqual(classify(schema, rel, { kind: 'note' }), { entity: 'note', kind: 'note' }, rel);
   }
+});
+
+test('compiled ignore globs preserve literal, prefix, wildcard and Unicode semantics', () => {
+  const schema = wiki();
+  schema.ignore.push('notes/😀/**', 'logs/**/a.md', 'a*/**', 'mixed\\Path.MD', 'triple/***');
+  for (const rel of [
+    'notes/😀/page.md', 'notes/😀/nested/page.md', 'a1/b/c.md', 'mixed/path.md', 'triple/x/y.md',
+    'logs/a.md', 'logs/x/y/a.md',
+  ]) {
+    assert.deepEqual(classify(schema, rel, null), { ignored: true }, rel);
+  }
+  for (const rel of ['notes/😀.md', 'notes/😀-extra/a.md', 'b/a1/c.md', 'triples/x.md', 'logs/b.md']) {
+    assert.deepEqual(classify(schema, rel, null), { entity: 'note', kind: 'note' }, rel);
+  }
+  // Mutating schema.ignore after earlier matches still takes effect immediately.
+  assert.deepEqual(classify(schema, 'notes/later.md', null), { entity: 'note', kind: 'note' });
+  schema.ignore.push('notes/later.md');
+  assert.deepEqual(classify(schema, 'notes/later.md', null), { ignored: true });
+});
+
+test('unknownKind matches classify for canonical, aliased and non-string kinds', () => {
+  const schema = wiki();
+  assert.equal(unknownKind(schema, null), undefined);
+  assert.equal(unknownKind(schema, {}), undefined);
+  assert.equal(unknownKind(schema, { kind: 'note' }), undefined);
+  assert.equal(unknownKind(schema, { kind: 'concept' }), undefined);
+  assert.equal(unknownKind(schema, { tur: 'kavram' }), undefined);
+  assert.equal(unknownKind(schema, { kind: 'tool', tur: 'pano' }), undefined);
+  assert.equal(unknownKind(schema, { kind: 'pano' }), 'pano');
+  assert.equal(unknownKind(schema, { tur: 'pano' }), 'pano');
+  assert.equal(unknownKind(schema, { tur: 'Kavram' }), 'Kavram');
+  assert.equal(unknownKind(schema, { kind: null }), 'null');
+  assert.equal(unknownKind(schema, { kind: undefined }), 'undefined');
+  assert.equal(unknownKind(schema, { kind: { toString: 1 } }), '{"toString":1}');
 });
