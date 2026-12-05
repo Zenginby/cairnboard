@@ -12,7 +12,8 @@ import { outputOptions, result, showView, homeView, boardView } from './views.mj
 import { writeCommands } from './commands/write.mjs';
 import { agentCommands } from './commands/agent.mjs';
 import { packageVersion } from '../core/agent.mjs';
-import { checkData } from '../core/doctor.mjs';
+import { checkBoard, checkData } from '../core/doctor.mjs';
+import { boardHealthCounts } from '../core/board-health.mjs';
 import { wikiIndex, formatCatalog } from '../core/wiki.mjs';
 import { lint } from '../core/lint.mjs';
 import { LINT_CODES } from '../core/rules.mjs';
@@ -312,10 +313,29 @@ commands.push(...writeCommands({ string, boolean }));
 commands.push(...agentCommands(commands));
 commands.push(...configCommands());
 
-read('doctor', 'Inspect data without migration or recovery.', [], {}, (ctx, args, opts, io) => {
-  const checks = checkData({ dataDir: opts.data, env: io.env, home: io.env.HOME ?? io.env.USERPROFILE,
-    cwd: io.cwd, clock: io.clock });
-  return { data: { checks }, exit: checks.every((check) => check.ok) ? 0 : 5 };
+read('doctor', 'Inspect data without migration or recovery.', [], {
+  board: boolean('Report board health and suggest fixes without applying them.'),
+}, (ctx, args, opts, io) => {
+  const options = { dataDir: opts.data, env: io.env, home: io.env.HOME ?? io.env.USERPROFILE,
+    cwd: io.cwd, clock: io.clock };
+  if (!opts.board) {
+    const checks = checkData(options);
+    return { data: { checks }, exit: checks.every((check) => check.ok) ? 0 : 5 };
+  }
+  const { checks, findings } = checkBoard(options);
+  const failed = checks.filter((check) => !check.ok);
+  const counts = boardHealthCounts(findings), total = findings.length, exit = failed.length ? 5 : 0;
+  if (opts.json) return { data: { checks, findings, counts, total }, exit };
+  const lines = failed.map(({ name, hint }) => `${name}: ${oneLine(hint)}`);
+  for (const [kind, count] of Object.entries(counts)) {
+    lines.push(`${kind} (${count}):`);
+    for (const { card, detail, fix } of findings.filter((finding) => finding.kind === kind)) {
+      lines.push(`  ${oneLine(card.id ?? '-')}  ${oneLine(card.title)} (${card.column}): ${oneLine(detail)}`,
+        `    ${oneLine(fix)}`);
+    }
+  }
+  lines.push(`Board health: ${total} ${total === 1 ? 'finding' : 'findings'}.`);
+  return { data: lines.join('\n'), exit };
 }, false);
 
 commands.push({

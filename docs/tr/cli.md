@@ -171,6 +171,17 @@ türler belgeleri dışarıda bırakır. Kısa satır `doc`, proje kimliği, yol
 komutları, seçenekleri, alanları ve hata kodlarını listeler. `doctor`, denetim başarısızsa `ok: true`
 yanında çıkış 5 döndürebilir.
 
+`cairn doctor --board` bulguları türlerine göre gruplandıran, salt okunur bir pano raporu ekler. Süresi dolan
+üstlenmeleri, güncellenmeyen devam eden kartları, arşiv zamanı gelen bitmiş ajan kartlarını, eksik veya eşit
+konumları ve üstlenmeyle sütun rolünün uyuşmadığı kartları listeler. Her bulguda kart ve önerilen komut yer alır.
+`--json` ile `data` alanında `checks`, `findings`, türe göre `counts` ve `total` bulunur. Normal denetimler
+başarılıysa bulgularla birlikte çıkış kodu 0 olur. Başarısız denetimler çıkış 5 döndürür. Rapor kart dosyalarını
+ve değişiklik geçmişini olduğu gibi bırakır. `doctor` gibi dizin önbelleğini yenileyebilir.
+
+Her önerilen komutu çalıştırmadan önce gözden geçirin. Aynı sütuna taşıma, kartı sütunun sonuna koyar.
+Güncellenmeyen bir kart için `<current status>` yerine güncel durumunu yazın. Bulgu varsa `cairn context`,
+`board_health` bölümünde sayıları ve tam raporu açan komutu gösterir.
+
 | Çıkış | Anlamı |
 | --- | --- |
 | 0 | Tamamlandı |

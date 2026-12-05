@@ -25,8 +25,6 @@ accept `--category '<text>'`, a free one-line type of at most 100 characters; an
 
 ## Workflow
 
-Start board and wiki work with the context command in the Wiki workflow below.
-
 Find an unassigned task (or list with `--assignee <actor>`). Claim it before working; a conflict returns exit 4 and
 the current owner. A claim moves it to the first doing column and grants a lease (120 minutes by default, with five
 minutes of clock tolerance; `config get lease-minutes` prints the current value). For long work renew your own claim
@@ -50,8 +48,9 @@ finish the card, update its status lines instead of rewriting the body; finishin
 
 Work that starts later goes into the to-do column (`--column` with its key from `config get columns`), placed by
 priority among the cards already there with `--before` or `--after` (top is next); only work that starts now goes
-to the in-progress column. When unsure where it belongs, add it at the bottom and ask the user. Do not reorder
-cards the user placed.
+to the in-progress column. When unsure where it belongs, add it at the bottom and ask the user.
+Use `doctor --board --json` to list board health findings to the user. Ask before each fix and never reorder
+the user's cards.
 
 ```sh
 {{invocation}} card add --title '<text>' --project <project-id> --now '<text>' --next '<text>' --actor {{actor}} --json

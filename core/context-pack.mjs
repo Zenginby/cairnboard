@@ -1,6 +1,7 @@
 import { CairnError } from './errors.mjs';
 import { backlinks, journalEntries, rows } from './index.mjs';
 import { effectiveColumn, listCards } from './card.mjs';
+import { boardHealth, boardHealthCounts, doingStatus, staleDetail } from './board-health.mjs';
 import { liveClaim } from './entity.mjs';
 import * as entity from './entity.mjs';
 import { readFile } from './store.mjs';
@@ -96,9 +97,6 @@ function ownerChanges(ctx, warnings) {
   } };
 }
 
-// An ISO string as epoch milliseconds (frontmatter keeps timestamps as strings); NaN otherwise.
-const timeOf = (value) => (typeof value === 'string' ? Date.parse(value) : NaN);
-
 /**
  * Cards in a `doing` role column whose claim has ended (past the lease and its 5 minutes of clock tolerance, as
  * `liveClaim` counts it) or that were not updated for `agents.staleAfterDays` days (0 lists none). Ended claims first,
@@ -107,18 +105,12 @@ const timeOf = (value) => (typeof value === 'string' ? Date.parse(value) : NaN);
 function staleCards(ctx, cards, cardLine) {
   const days = staleDays(ctx.config);
   if (days === 0) return '';
-  const now = ctx.clock.now().getTime();
   const stalled = [];
   for (const card of cards) {
     if (effectiveColumn(ctx.config, card).role !== 'doing') continue;
-    const { assignee, lease } = card.data;
-    const ended = typeof assignee === 'string' && assignee && Number.isFinite(timeOf(lease))
-      && !liveClaim(ctx, card.data);
-    // A hand-written card without a readable `updated` falls back to `created`.
-    const updated = Number.isFinite(timeOf(card.data.updated)) ? timeOf(card.data.updated) : timeOf(card.data.created);
-    const age = Number.isFinite(updated) ? Math.floor((now - updated) / DAY) : -1;
+    const { assignee, ended, updated, staleAge } = doingStatus(ctx, card.data, days);
     const reasons = [...(ended ? [`claim ended (${line(assignee, 64)})`] : []),
-      ...(age >= days ? [`not updated for ${age} ${age === 1 ? 'day' : 'days'}`] : [])];
+      ...(staleAge !== null ? [staleDetail(staleAge)] : [])];
     if (reasons.length) stalled.push({ card, ended, updated, text: `${cardLine(card)} — ${reasons.join('; ')}` });
   }
   stalled.sort((a, b) => Number(b.ended) - Number(a.ended) || (a.updated || 0) - (b.updated || 0)
@@ -186,6 +178,10 @@ export function buildContext(ctx, { budget = 1200, project, advanceCursor = true
   const rank = (card) => OPEN_PRIORITIES.indexOf(card.data.priority);
   add('urgent_cards', bullets(cards.filter((card) => rank(card) >= 0).sort((a, b) => rank(a) - rank(b)).slice(0, LIMIT).map(cardLine)));
   add('stale_cards', staleCards(ctx, cards, cardLine));
+  const health = Object.entries(boardHealthCounts(boardHealth(ctx)));
+  if (health.length) {
+    add('board_health', `${health.map(([kind, count]) => `${kind}: ${count}`).join(', ')}. Run cairn doctor --board.`);
+  }
 
   const since = new Date(ctx.clock.now().getTime() - 7 * DAY).toISOString().slice(0, 10);
   const decisions = journalEntries(ctx, { type: 'decision', since }).reverse().slice(0, LIMIT);

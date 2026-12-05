@@ -166,6 +166,17 @@ searches only documents; the other types leave them out. A compact line is `doc`
 item inside `data.items`. Writes return a revision for `--if-revision`. `schema --json` lists commands,
 options, fields and error codes. `doctor` can return `ok: true` with exit 5 when a check fails.
 
+`cairn doctor --board` adds a read-only board report grouped by finding kind. It lists expired claims, stale doing
+cards, finished agent cards due for archive, missing or tied positions, and mismatches between claims and column
+roles. Each finding names the card and a suggested command. With `--json`, `data` has `checks`, `findings`,
+`counts` by kind and `total`. Findings return exit 0 when the regular doctor checks pass. Failed doctor checks
+still return exit 5. The report leaves card files and change history untouched. Like plain `doctor`, it can
+refresh the index cache.
+
+Review each suggested command before running it. A same-column move puts the card at the end of that column. For
+a stale card, replace `<current status>` with a current status update. When findings exist, `cairn context` shows a
+short `board_health` summary and points to the full report.
+
 | Exit | Meaning |
 | --- | --- |
 | 0 | Completed |
