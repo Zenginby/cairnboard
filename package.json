@@ -34,6 +34,7 @@
   "scripts": {
     "design:build": "node scripts/design-build.mjs",
     "design:scene": "node scripts/scene-build.mjs",
+    "design:frost": "node scripts/scene-frost.mjs",
     "design:lint": "node scripts/design-lint.mjs",
     "design:check": "node scripts/design-check.mjs",
     "check:style": "node scripts/check-style.mjs",

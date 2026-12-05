@@ -4,6 +4,13 @@
 
 ### Added
 
+- Smooth scrolling in the Cam theme on machines without GPU raster (Linux, software compositing): glass boxes draw
+  their tint over a pre-blurred copy of the scene (`npm run design:frost`) instead of a live backdrop blur, and look
+  the same. The top bar, dialogs and small floating items keep the live blur.
+- Pages open quickly and softly: hovering a link prefetches the page (a `Speculation-Rules` header and
+  `/speculation-rules.json`, never `/api`, `/auth` or links that download or open elsewhere), and the new page fades in
+  over the old one with the app bar held still. Reduced motion turns the fade off.
+
 - `cairn search` also returns matching project documents from configured vaults and clones, after the pages, as
   `doc` items with their project, path and local file; `--type doc` searches only documents. The agent skill
   mentions it.

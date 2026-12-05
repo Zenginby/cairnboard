@@ -25,7 +25,10 @@ try {
 // One lane per column role unless the reader asked for every column; `?columns=` sets it, a cookie keeps it.
 const COLUMNS_COOKIE = 'cairn-board-columns';
 const columnsChoice = Astro.url.searchParams.get('columns');
-if (columnsChoice === 'all' || columnsChoice === 'lanes') {
+// A speculative request (prefetch or prerender) must not write the cookie: the reader has not chosen yet.
+const speculative = /prefetch|prerender/iu.test(
+  `${Astro.request.headers.get('sec-purpose') ?? ''} ${Astro.request.headers.get('purpose') ?? ''}`);
+if (!speculative && (columnsChoice === 'all' || columnsChoice === 'lanes')) {
   Astro.cookies.set(COLUMNS_COOKIE, columnsChoice,
     { path: '/board', sameSite: 'strict', httpOnly: true, maxAge: 60 * 60 * 24 * 365 });
 }
