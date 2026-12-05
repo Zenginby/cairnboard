@@ -34,7 +34,7 @@ if (nav) {
     sections[saved].panel.querySelector('h2').after(notice);
   }
 
-  const fromHash = () => Math.max(0, sections.findIndex(({ tab }) => tab.hash === location.hash));
+  const fromHash = () => sections.findIndex(({ tab }) => tab.hash === location.hash);
   const setTabStop = (index) => {
     sections.forEach(({ tab }, current) => { tab.tabIndex = current === index ? 0 : -1; });
   };
@@ -48,7 +48,9 @@ if (nav) {
     });
     const { id, tab } = sections[index];
     select.value = id;
-    if (updateHash && location.hash !== tab.hash) history.replaceState(history.state, '', tab.hash);
+    if (updateHash && (location.search || location.hash !== tab.hash)) {
+      history.replaceState(history.state, '', `${location.pathname}${tab.hash}`);
+    }
   };
 
   for (const [index, { tab }] of sections.entries()) {
@@ -58,6 +60,7 @@ if (nav) {
       activate(index, true);
     });
     tab.addEventListener('keydown', (event) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
       let next;
       switch (event.key) {
         case 'ArrowUp': next = (index + sections.length - 1) % sections.length; break;
@@ -82,15 +85,19 @@ if (nav) {
   select.addEventListener('change', () => activate(select.selectedIndex, true));
   const scrollToTop = () => window.scrollTo({ top: 0, behavior: 'instant' });
   addEventListener('hashchange', () => {
-    activate(fromHash());
+    const index = fromHash();
+    if (index === -1) return;
+    activate(index, true);
     scrollToTop();
   });
 
+  const hash = fromHash();
   const error = sections.findIndex(({ panel }) =>
-    panel.querySelector('[role="alert"]:not([hidden]), [aria-invalid="true"]'));
-  activate(error !== -1 ? error : saved !== -1 ? saved : fromHash());
+    [...panel.querySelectorAll('[role="alert"], [aria-invalid="true"]')].some((element) =>
+      element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible'));
+  activate([error, hash, saved].find((index) => index !== -1) ?? 0);
   select.parentElement.hidden = false;
   page.dataset.settingsTabs = '';
   // The browser may already have jumped to a server-rendered anchor while the module loaded.
-  if (location.hash) scrollToTop();
+  if (hash !== -1) scrollToTop();
 }

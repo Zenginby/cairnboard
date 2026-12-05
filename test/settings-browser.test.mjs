@@ -286,10 +286,29 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   assert.deepEqual(await page.evaluate(() => [scrollY, history.length]), beforeClick);
   await assertPanel('settings-board');
 
+  await page.getByRole('link', { name: 'İçeriğe geç' }).focus();
+  await Promise.all([
+    page.evaluate(() => new Promise((resolve) => addEventListener('hashchange', () => resolve(), { once: true }))),
+    page.keyboard.press('Enter'),
+  ]);
+  assert.equal(new URL(page.url()).hash, '#main');
+  await assertPanel('settings-board');
+  assert.equal(await page.locator('#main').evaluate((main) => document.activeElement === main), true);
+  await tab('Pano').focus();
+
+  await page.keyboard.press('Control+ArrowDown');
+  assert.equal(await tab('Pano').evaluate((element) => document.activeElement === element), true);
   await page.keyboard.press('ArrowDown');
   assert.equal(await tab('Ajan projesi').getAttribute('tabindex'), '0');
   assert.equal(await tab('Pano').getAttribute('tabindex'), '-1');
   assert.equal(await tab('Pano').getAttribute('aria-selected'), 'true', 'moving focus keeps the current panel');
+  await page.keyboard.press('Tab');
+  assert.equal(await panels.evaluate((panel) => document.activeElement === panel), true);
+  assert.equal(await tab('Pano').getAttribute('tabindex'), '0', 'leaving the list restores the selected tab stop');
+  assert.equal(await tab('Ajan projesi').getAttribute('tabindex'), '-1');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await tab('Pano').evaluate((element) => document.activeElement === element), true);
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await assertPanel('settings-agents');
   await page.keyboard.press('Home');
@@ -307,6 +326,12 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   assert.deepEqual(await axeScan(), [], 'axe clean on the desktop Settings page');
   errors.length = 0;
 
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await tab('Pano').click();
+  await assertPanel('settings-board');
+  assert.equal(await panels.evaluate((panel) => getComputedStyle(panel).transitionDuration), '0s');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+
   const boardSaved = `${origin}/settings?saved=board#settings-board`;
   await page.goto(boardSaved);
   await assertPanel('settings-board');
@@ -320,6 +345,15 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   assert.equal(await panels.getByRole('status').innerText(), 'Kaydedildi: Pano');
   await panels.getByRole('heading', { name: 'İncelenecek', exact: true }).waitFor();
   await assertAtTop();
+  await tab('Ajan projesi').click();
+  assert.equal(page.url(), `${origin}/settings#settings-agents`, 'switching tabs clears the saved query');
+  await page.reload();
+  await assertPanel('settings-agents');
+  assert.equal(await page.locator('[data-settings-saved-for]').count(), 0);
+
+  await page.goto(`${origin}/settings?saved=board#settings-agents`);
+  await assertPanel('settings-agents');
+  assert.equal(await panels.getByRole('status').count(), 0, 'a section hash takes precedence over the saved query');
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${origin}/settings#settings-agents`);
@@ -327,7 +361,12 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   await assertAtTop();
   await assertNoPanelFocusRing();
   assert.equal(await picker.inputValue(), 'settings-agents');
-  await page.evaluate(() => { location.hash = '#unknown'; });
+  await page.evaluate(() => new Promise((resolve) => {
+    addEventListener('hashchange', () => resolve(), { once: true });
+    location.hash = '#unknown';
+  }));
+  await assertPanel('settings-agents');
+  await page.reload();
   await assertPanel('settings-look');
   assert.equal(await tabList.isVisible(), false);
   assert.equal(await picker.inputValue(), 'settings-look');
@@ -336,8 +375,12 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   await picker.selectOption('settings-board');
   assert.equal(new URL(page.url()).hash, '#settings-board');
   await assertPanel('settings-board');
-  await page.evaluate(() => { window.scrollTo(0, document.documentElement.scrollHeight); });
-  assert.ok(await page.evaluate(() => scrollY > 0), 'the mobile Board panel can scroll');
+  await page.evaluate(() => new Promise((resolve) => {
+    addEventListener('hashchange', () => resolve(), { once: true });
+    location.hash = '#settings-lease-hint';
+  }));
+  await assertPanel('settings-board');
+  assert.ok(await page.evaluate(() => scrollY > 0), 'an in-panel anchor still scrolls to its target');
   await page.evaluate(() => { location.hash = '#settings-agents'; });
   await assertPanel('settings-agents');
   await assertAtTop();

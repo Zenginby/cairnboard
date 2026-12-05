@@ -30,6 +30,12 @@
   background: var(--color-focus-bg);
   border-color: var(--color-focus);
 }
+@media (forced-colors: active) {
+  .settings-nav [role="tab"][aria-selected="true"] {
+    border-width: var(--space-2xs);
+    border-color: Highlight;
+  }
+}
 .settings-nav [role="tab"]::after { display: none; }
 .settings-page [role="tabpanel"] > .settings-saved { margin-top: var(--space-sm); }
 @media (prefers-reduced-motion: no-preference) {
