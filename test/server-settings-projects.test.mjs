@@ -178,7 +178,8 @@ test('project fields are exactly project and revision; anything else is 400 and 
       const stale = await f.send(path, { project: 'p-000001', revision: '0123456789abcdef' });
       assert.equal(stale.status, 409, path);
       assert.ok(stale.body.includes(message('settings.conflict')));
-      assert.match(stale.body, /<a href="\/settings">/u);
+      const section = path === AGENTS ? 'agents' : 'home';
+      assert.ok(stale.body.includes(`<a href="/settings#settings-${section}">`));
     }
     // The bad-id refusal comes from the route and uses the project message.
     const bad = await f.send(AGENTS, { project: 'bogus' });

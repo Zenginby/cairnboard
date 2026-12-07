@@ -9,8 +9,9 @@ import { classify, readCanonical, physicalPatch, destination, isRawPath } from '
 import { extract } from './extract.mjs';
 import { foldTr, oneLine } from './text.mjs';
 import { dayOf, localDate, validateDate } from './dates.mjs';
+import { claimLive } from './claim.mjs';
 
-import { ensureFresh, rows, findById } from './index.mjs';
+import { ensureFresh, rows, rowsWithDuplicates, findById } from './index.mjs';
 import { readFile, revision, write } from './store.mjs';
 import { retryWhileLocked, withLock } from './lock.mjs';
 import { keyBetween } from './position.mjs';
@@ -25,12 +26,12 @@ export { dayOf, localDate, validateDate };
 const invalid = (message) => new CairnError('validation', message);
 const missing = () => new CairnError('not_found', 'Entity was not found.');
 
-// Only a valid, unexpired lease protects a claim (5 minutes of clock tolerance). A finished card or a hand-typed
-// `assignee:` without a lease protects nothing, so it can never lock other actors out for good.
+// Only a valid, unexpired lease protects a claim (5 minutes of clock tolerance, see claim.mjs). A finished card or a
+// hand-typed `assignee:` without a lease protects nothing, so it can never lock other actors out for good.
 export function liveClaim(ctx, data) {
   const { assignee, lease } = data ?? {};
-  if (!assignee || typeof lease !== 'string' || !Number.isFinite(Date.parse(lease))) return null;
-  return ctx.clock.now().getTime() > Date.parse(lease) + 5 * 60 * 1000 ? null : { assignee, lease };
+  if (typeof assignee !== 'string' || !assignee.trim() || !claimLive(data, ctx.clock.now().getTime())) return null;
+  return { assignee, lease };
 }
 
 // Every card write by another actor must respect a live claim, whichever command it comes through.
@@ -139,14 +140,10 @@ export function resolve(ctx, type, ref) {
 
 // Omitting type returns all entity summaries from one index snapshot.
 export function list(ctx, type, filters = {}) {
-  ensureFresh(ctx);
   const kind = type === 'note' && !filters.all ? filters.kind ?? 'note' : undefined;
-  // One pass over every row finds duplicate ids without a query per entity.
-  const all = rows(ctx);
-  const seen = new Map();
-  for (const item of all) if (item.id !== null) seen.set(item.id, (seen.get(item.id) ?? 0) + 1);
-  return all.filter((item) => (type === undefined || item.type === type) && (kind === undefined || item.kind === kind))
-    .map((item) => summary(ctx, item, item.revision, seen.get(item.id) > 1));
+  // One pass over every row (or one SQL duplicate check when filtered) finds duplicate ids without a query per entity.
+  const { rows: items, duplicates } = rowsWithDuplicates(ctx, type, { kind });
+  return items.map((item) => summary(ctx, item, item.revision, item.id !== null && duplicates.has(item.id)));
 }
 
 function freshId(ctx, type) {

@@ -106,6 +106,12 @@
   "warnings.document_render_failed": "İçerik biçimlendirilemedi; düz metin gösteriliyor.",
   "shell.settings": "Ayarlar",
   "settings.title": "Ayarlar",
+  "settings.versions.app": "Cairnboard {version}",
+  "settings.versions.skills": "Ajan yetenekleri:",
+  "settings.versions.unknown": "sürüm bilinmiyor",
+  "settings.versions.current": "güncel",
+  "settings.versions.outdated": "eski sürüm",
+  "settings.versions.run": "çalıştır",
   "settings.sections": "Ayarlar bölümleri",
   "settings.features": "Özellikler",
   "settings.features.about": "Çalışma alanındaki izleyicileri ve yardımcıları açıp kapat.",
@@ -209,6 +215,7 @@
     "Her rolün ilk sütunu görünür kalmalı; önce o rolden görünür bir sütunu onun üstüne taşı.",
   "settings.board.leaseRange": "Sahiplenme süresi 5 ile 1440 arasında tam dakika olmalı.",
   "settings.nav": "Ayar bölümleri",
+  "settings.section": "Ayarlar bölümü",
   "settings.agents": "Ajan projesi",
   "settings.agents.about": "Bir proje seçmek kartlarını ve notlarını kendi panolarından alıp Ajanlar panosuna taşır.",
   "settings.agents.none": "Proje seçilmedi. Ajanlar panosu kurulum adımlarını gösterir. Kart dosyalarını değiştirmez.",
@@ -333,6 +340,11 @@
   "card.claimedTitle": "Kart bir ajanda",
   "card.claimed":
 "Bu kart şu anda bir ajanda. Ajan bırakana ya da süresi dolana kadar değiştirilemez; yorum ekleyebilirsin.",
+  "card.claimEnded": "Süresi doldu",
+  "card.claimEndedLabel": "{agent} için süre doldu",
+  "card.claimEndedBody":
+"Kartı {agent} tutuyordu, süresi doldu. Kartı artık herkes alabilir; adını kaldırmak için Bırak'a bas.",
+  "card.release": "Bırak",
   "card.blockedTitle": "Kart dosyası onarım istiyor",
   "card.blocked":
 "Bu kartın dosyası buradan değiştirilemiyor: kimliği yineleniyor ya da üst bilgisi desteklenmiyor.",

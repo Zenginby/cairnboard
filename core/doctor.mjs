@@ -4,6 +4,7 @@ import * as fs from './fsx.mjs';
 import { checkAgents, cliInvocation, hookStatus, repoRoot } from './agent.mjs';
 import { openContext } from './context.mjs';
 import { defaultConfig } from './config.mjs';
+import { boardHealth } from './board-health.mjs';
 import { checkedPath, readChecked } from './paths.mjs';
 import { refresh, rows } from './index.mjs';
 
@@ -45,15 +46,16 @@ function locks(ctx, files) {
   return { ok: !failed, hint: descriptions.join('; ') || 'No locks.' };
 }
 
-export function checkData(options = {}) {
+function inspectData(options, board) {
   const checks = [];
+  let findings = [];
   const check = (name, fn) => {
     try { checks.push({ name, ...fn() }); }
     catch (error) { checks.push({ name, ok: false, hint: detail(error) }); }
   };
   let ctx;
   try { ctx = openContext({ ...options, mode: 'inspect' }); }
-  catch (error) { return [{ name: 'config', ok: false, hint: detail(error) }]; }
+  catch (error) { return { checks: [{ name: 'config', ok: false, hint: detail(error) }], findings }; }
   check('writable', () => {
     fs.accessSync(ctx.root, fs.constants.W_OK);
     const ok = process.platform === 'win32' || !!(fs.statSync(ctx.root).mode & 0o222);
@@ -119,5 +121,17 @@ export function checkData(options = {}) {
     return { ok, hint: !status.installed ? 'The Claude Code write hook is optional and not installed.'
       : ok ? 'The Claude Code write hook is installed and current.' : 'npm run build:cli && cairn agent install --hooks' };
   });
-  return checks;
+  if (board) {
+    try { findings = boardHealth(ctx); }
+    catch (error) { checks.push({ name: 'board_health', ok: false, hint: detail(error) }); }
+  }
+  return { checks, findings };
+}
+
+export function checkData(options = {}) {
+  return inspectData(options, false).checks;
+}
+
+export function checkBoard(options = {}) {
+  return inspectData(options, true);
 }

@@ -193,10 +193,18 @@ test('board fields are exactly the listed ones; anything else is 400 and an old 
     const response = await f.send(path, { ...fields, revision: stale });
     assert.equal(response.status, 409, path);
     assert.ok(response.body.includes(message('settings.conflict')));
-    assert.match(response.body, /<a href="\/settings">/u);
+    assert.match(response.body, /<a href="\/settings#settings-board">/u);
   }
   assert.equal(f.stored(), before);
   assert.deepEqual(f.events(), []);
+});
+
+test('a refused column name links back to the Board section', async (t) => {
+  const f = fixture(t);
+  const response = await f.send(column('doing', 'label'), { label: 'DONE' });
+  assert.equal(response.status, 400);
+  assert.ok(response.body.includes(message('settings.board.labelDuplicate')));
+  assert.match(response.body, /<a href="\/settings#settings-board">/u);
 });
 
 test('only the exact board targets accept POST; any other shape is 405', async (t) => {

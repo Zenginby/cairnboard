@@ -1,6 +1,7 @@
 // The Settings page's data and its write routes (spec §6). The shared checks of every write (rate, content type,
 // body size, CSRF token) live in writes.mjs; a route here checks only its own fields.
 import { CairnError } from '../core/errors.mjs';
+import { installedAgentSkills, packageVersion } from '../core/agent.mjs';
 import { features } from '../core/config.mjs';
 import { clearShadow, LANGUAGES, previewConfig, readSettings, setConfig, setFeature, setHomeProjects,
   setLanguage } from '../core/settings.mjs';
@@ -14,7 +15,7 @@ import { useLanguage } from '../src/i18n/index.mjs';
 export { BODY_LIMIT };
 export const FEATURES = Object.freeze(['changeTrail', 'changeContent', 'liveUpdates', 'mentions']);
 const REVISION = /^[0-9a-f]{16}$/u;
-const BACK = Object.freeze({ href: '/settings', label: 'settings.back' });
+const settingsBack = (section) => ({ href: `/settings#settings-${section}`, label: 'settings.back' });
 const HOME = Object.freeze({ href: '/', label: 'error.home' });
 // The Home project picker sends `listed:<id>=1` for every project it offers and `project:<id>=on` for each ticked one
 // (the form layer refuses repeated names, so each project has its own field names).
@@ -160,16 +161,16 @@ function exists(ctx, id) {
 
 /**
  * @param {{ key: Buffer, port: number, open: () => any, openWrite: () => any,
- *   now?: () => number, limit?: number, switchLanguage?: (language: string) => void }} options
+ *   home?: string, now?: () => number, limit?: number, switchLanguage?: (language: string) => void }} options
  * `switchLanguage` moves the running interface to a saved language; the default sets it for the whole process.
  * `open` returns a read context, `openWrite` a write context acting as the web owner; both may throw.
  * `routes` goes into the server's write table; `handle` serves them alone (tests, or a server with no other writes).
  */
-export function createSettings({ key, port, open, openWrite, now = Date.now, limit = 5,
+export function createSettings({ key, port, open, openWrite, home, now = Date.now, limit = 5,
   switchLanguage = useLanguage }) {
   const name = cookieName(port);
   const routes = [
-    { path: '/settings/feature', form: 'settings', back: BACK, failure,
+    { path: '/settings/feature', form: 'settings', back: settingsBack('features'), failure,
       run({ values }) {
         if (!only(values, ['name', 'value', 'revision']) || Object.keys(values).length !== 3
           || !FEATURES.includes(values.name) || !['on', 'off'].includes(values.value)
@@ -178,7 +179,7 @@ export function createSettings({ key, port, open, openWrite, now = Date.now, lim
           expectedRevision: values.revision, actor: 'web:owner' });
         return `/settings?saved=${values.name}`;
       } },
-    { path: '/settings/language', form: 'settings', back: BACK, failure,
+    { path: '/settings/language', form: 'settings', back: settingsBack('language'), failure,
       run({ values }) {
         if (!only(values, ['language', 'revision']) || Object.keys(values).length !== 2
           || !LANGUAGES.includes(values.language) || !REVISION.test(values.revision)) return BAD;
@@ -206,7 +207,7 @@ export function createSettings({ key, port, open, openWrite, now = Date.now, lim
         setHomeProjects(openWrite(), { listed, shown, expectedRevision: revision, actor: 'web:owner' });
         return '/?saved=projects';
       } },
-    { path: '/settings/clear-shadow', form: 'settings', back: BACK, failure,
+    { path: '/settings/clear-shadow', form: 'settings', back: settingsBack('danger'), failure,
       run({ values }) {
         if (!only(values, ['confirm']) || values.confirm !== 'yes') {
           return { ...BAD, message: 'settings.confirmMissing' };
@@ -215,14 +216,14 @@ export function createSettings({ key, port, open, openWrite, now = Date.now, lim
         return '/settings?saved=shadow';
       } },
     // The Board card: one small form per value, so a refused or conflicting save loses at most that one value.
-    { path: COLUMN_PATH, form: 'settings', back: BACK, failure: boardFailure,
+    { path: COLUMN_PATH, form: 'settings', back: settingsBack('board'), failure: boardFailure,
       run({ values, params }) {
         const columns = columnChange(params.key, params.action, values);
         if (!columns || !REVISION.test(values.revision)) return BAD;
         setConfig(openWrite(), { changes: { columns }, expectedRevision: values.revision, actor: 'web:owner' });
         return BOARD_SAVED;
       } },
-    { path: '/settings/board/lease', form: 'settings', back: BACK, failure: boardFailure,
+    { path: '/settings/board/lease', form: 'settings', back: settingsBack('board'), failure: boardFailure,
       run({ values }) {
         if (!exactly(values, ['minutes', 'revision']) || !REVISION.test(values.revision)) return BAD;
         if (!MINUTES.test(values.minutes)) return BOARD_REASONS.lease_range;
@@ -230,7 +231,7 @@ export function createSettings({ key, port, open, openWrite, now = Date.now, lim
           actor: 'web:owner' });
         return BOARD_SAVED;
       } },
-    { path: '/settings/agents/archive-days', form: 'settings', back: BACK, failure: archiveFailure,
+    { path: '/settings/agents/archive-days', form: 'settings', back: settingsBack('agents'), failure: archiveFailure,
       run({ values }) {
         if (!exactly(values, ['days', 'revision']) || !REVISION.test(values.revision)) return BAD;
         if (!DAYS.test(values.days)) return ARCHIVE_REASONS.archive_days_range;
@@ -238,7 +239,7 @@ export function createSettings({ key, port, open, openWrite, now = Date.now, lim
           expectedRevision: values.revision, actor: 'web:owner' });
         return AGENTS_SAVED;
       } },
-    { path: '/settings/agents/stale-days', form: 'settings', back: BACK, failure: archiveFailure,
+    { path: '/settings/agents/stale-days', form: 'settings', back: settingsBack('agents'), failure: archiveFailure,
       run({ values }) {
         if (!exactly(values, ['days', 'revision']) || !REVISION.test(values.revision)) return BAD;
         if (!DAYS.test(values.days)) return ARCHIVE_REASONS.stale_days_range;
@@ -247,9 +248,9 @@ export function createSettings({ key, port, open, openWrite, now = Date.now, lim
         return AGENTS_SAVED;
       } },
     // The Agents and Home project cards: one value each, an empty `project` clears it.
-    ...[['/settings/agents/project', 'agentsProject', AGENTS_SAVED],
-      ['/settings/home/featured', 'featuredProject', HOME_SAVED]].map(([path, field, saved]) => ({
-      path, form: 'settings', back: BACK, failure: projectFailure,
+    ...[['/settings/agents/project', 'agentsProject', 'agents', AGENTS_SAVED],
+      ['/settings/home/featured', 'featuredProject', 'home', HOME_SAVED]].map(([path, field, section, saved]) => ({
+      path, form: 'settings', back: settingsBack(section), failure: projectFailure,
       run({ values }) {
         if (!exactly(values, ['project', 'revision']) || !REVISION.test(values.revision)) return BAD;
         const project = projectChoice(values.project);
@@ -319,5 +320,12 @@ export function createSettings({ key, port, open, openWrite, now = Date.now, lim
     try { return features(open().config).liveUpdates; } catch { return true; }
   }
 
-  return { handle, routes, view, homeForm, liveUpdates };
+  const versions = () => ({
+    appVersion: packageVersion,
+    agentSkills: installedAgentSkills(home).map(({ target, installed, current }) => ({
+      target, version: installed, outdated: installed !== current,
+    })),
+  });
+
+  return { handle, routes, view, versions, homeForm, liveUpdates };
 }

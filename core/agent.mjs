@@ -1,7 +1,8 @@
-import { dirname, isAbsolute, join, posix, resolve, sep, win32 } from 'node:path';
+import { basename, dirname, isAbsolute, join, posix, resolve, sep, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as fs from './fsx.mjs';
 import { CairnError } from './errors.mjs';
+import { openForRead } from './paths.mjs';
 import { oneLine, stripHidden } from './text.mjs';
 
 export const repoRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -11,6 +12,7 @@ const skillTemplate = typeof __CAIRN_SKILL__ === 'undefined'
   ? fs.readFileSync(new URL('../agents/skill-template.md', import.meta.url), 'utf8') : __CAIRN_SKILL__;
 const agentsTemplate = typeof __CAIRN_AGENTS__ === 'undefined'
   ? fs.readFileSync(new URL('../agents/agents-md-template.md', import.meta.url), 'utf8') : __CAIRN_AGENTS__;
+const MAX_SKILL_BYTES = 24 * 1024;
 
 export const TARGETS = {
   claude: { path: '~/.claude/skills/cairnboard/SKILL.md', actor: 'claude' },
@@ -90,7 +92,7 @@ export function renderSkill({ version, invocation, actor, commands, features = u
   const text = fill(template, { version, invocation, actor: name, reference,
     actorGuide: actor ? `Use \`--actor ${actor}\` for every write.`
       : 'Replace `<actor>` with your own tool name: codex, gemini, cursor, antigravity. Pass it as `--actor` on every write.' });
-  if (Buffer.byteLength(text, 'utf8') > 24 * 1024) {
+  if (Buffer.byteLength(text, 'utf8') > MAX_SKILL_BYTES) {
     throw new CairnError('validation', 'The generated skill exceeds 24 KB; move the clone to a shorter path and rebuild before installing.');
   }
   return text;
@@ -193,6 +195,34 @@ export function installAgent(options) {
   return plan.data;
 }
 
+function skillVersion(text) {
+  const stamp = text?.match(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n<!-- cairnboard-skill ([^\s<>]+) -->\r?\n/u)?.[1];
+  return stamp && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u.test(stamp) ? stamp : null;
+}
+
+export function installedAgentSkills(home) {
+  const skills = [];
+  if (!home) return skills;
+  const buffer = Buffer.alloc(MAX_SKILL_BYTES);
+  for (const target of Object.keys(TARGETS)) {
+    try {
+      const path = targetPath(home, target);
+      const fd = openForRead(dirname(path), basename(path));
+      try {
+        // The stamp is near the top. Version checks need neither the rest of an oversized file nor the CLI path.
+        const bytes = fs.readSync(fd, buffer, 0, buffer.length, 0);
+        const installed = skillVersion(buffer.toString('utf8', 0, bytes));
+        skills.push({ target, installed, current: packageVersion });
+      } finally {
+        fs.closeSync(fd);
+      }
+    } catch {
+      // An absent or unreadable skill must not interfere with other targets.
+    }
+  }
+  return skills;
+}
+
 export function checkAgents({ home = process.env.HOME ?? process.env.USERPROFILE } = {}) {
   return Object.keys(TARGETS).map((target) => {
     let path;
@@ -203,7 +233,7 @@ export function checkAgents({ home = process.env.HOME ?? process.env.USERPROFILE
       return { target, installed: null, current: packageVersion, invocationOk: false, ok: false, error: error.message };
     }
     const text = readSkill(path);
-    const installed = text?.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n<!-- cairnboard-skill ([^\s<>]+) -->\r?\n/u)?.[1] ?? null;
+    const installed = skillVersion(text);
     const match = text?.match(/^node "((?:\\.|[^"\r\n])*)" /mu);
     const invocationPath = match && (process.platform === 'win32' ? match[1] : match[1].replace(/\\(["$`\\])/gu, '$1'));
     const invocationOk = !!invocationPath && fs.statSync(invocationPath, { throwIfNoEntry: false })?.isFile() === true;

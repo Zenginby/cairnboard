@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { openContext } from '../core/context.mjs';
+import { packageVersion, TARGETS } from '../core/agent.mjs';
 import { initDataDir } from '../core/roots.mjs';
 import { revision } from '../core/store.mjs';
 import { createApp } from '../server/app.mjs';
@@ -34,7 +35,7 @@ async function fixture(t, language = 'en') {
   }
   const open = () => openContext({ mode: 'read', ...options });
   const openWrite = () => openContext({ mode: 'write', actor: 'web:owner', ...options });
-  const settings = createSettings({ key, port, open, openWrite });
+  const settings = createSettings({ key, port, open, openWrite, home });
   const { writable } = createWrites({ key, port, routes: settings.routes });
   const app = createApp({ root: repo, handler, guard: createGuard({ port, key, instance, writable }),
     writes: settings.handle, locals: { settings } });
@@ -63,7 +64,7 @@ async function fixture(t, language = 'en') {
     await finished;
     return { status: res.statusCode, body: output.slice(output.indexOf('\r\n\r\n') + 4) };
   };
-  return { configFile, session, page, setConfig: (patch) => writeFileSync(configFile,
+  return { configFile, home, session, page, setConfig: (patch) => writeFileSync(configFile,
     JSON.stringify({ ...JSON.parse(readFileSync(configFile, 'utf8')), ...patch })) };
 }
 
@@ -76,6 +77,37 @@ const flags = (list) => list.map(([value, selected]) => [value, selected]);
 const options = (markup) => [...markup.matchAll(/<option value="([^"]*)"( selected)?>\s*([^]*?)\s*<\/option>/gu)]
   .map((match) => [match[1], Boolean(match[2]), match[3]]);
 
+test('Settings shows the app and installed skill versions in both languages', { skip }, async (t) => {
+  const f = await fixture(t);
+  const versions = async () => {
+    const { status, body } = await f.page();
+    assert.equal(status, 200);
+    const text = body.match(/<p class="panel-subtitle settings-versions">([^]*?)<\/p>/u)?.[1];
+    assert.ok(text);
+    return text.replace(/\s+/gu, ' ').trim();
+  };
+  assert.equal(await versions(), `Cairnboard ${packageVersion}`);
+
+  const oldVersion = `${packageVersion}-old`;
+  const stamps = [['claude', oldVersion], ['agents', packageVersion], ['antigravity-cli', `${packageVersion}\x1B`]];
+  for (const [target, version] of stamps) {
+    const path = join(f.home, TARGETS[target].path.slice(2));
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, `---\nname: cairnboard\n---\n<!-- cairnboard-skill ${version} -->\n`);
+  }
+  const command = (target) => `<code>cairn agent install --target ${target}</code>`;
+  const badge = (status, label) => `<span class="chip status-${status}">${label}</span>`;
+  assert.equal(await versions(), `Cairnboard ${packageVersion} · Agent skills: claude ${oldVersion}`
+    + ` ${badge('warning', 'outdated')} (run ${command('claude')}) · agents ${packageVersion}`
+    + ` ${badge('done', 'current')} · antigravity-cli unknown version`
+    + ` ${badge('warning', 'outdated')} (run ${command('antigravity-cli')})`);
+  process.env.CAIRN_LANGUAGE = 'tr';
+  assert.equal(await versions(), `Cairnboard ${packageVersion} · Ajan yetenekleri: claude ${oldVersion}`
+    + ` ${badge('warning', 'eski sürüm')} (çalıştır ${command('claude')}) · agents ${packageVersion}`
+    + ` ${badge('done', 'güncel')} · antigravity-cli sürüm bilinmiyor`
+    + ` ${badge('warning', 'eski sürüm')} (çalıştır ${command('antigravity-cli')})`);
+});
+
 test('Settings sections follow the documented order, with the section list outside the shared panel', { skip },
   async (t) => {
     const f = await fixture(t);
@@ -86,6 +118,9 @@ test('Settings sections follow the documented order, with the section list outsi
     const positions = order.map((id) => body.indexOf(`<section id="${id}"`));
     assert.ok(positions.every((position, index) => position > 0 && (index === 0 || position > positions[index - 1])),
       order.join(' < '));
+    for (const id of order) {
+      assert.doesNotMatch(body.match(new RegExp(`<section id="${id}"[^>]*>`, 'u'))[0], /\bhidden\b/u, id);
+    }
     for (const id of [...order, 'settings-look']) {
       assert.equal([...body.matchAll(new RegExp(`id="${id}"`, 'gu'))].length, 1, id);
     }
@@ -94,6 +129,7 @@ test('Settings sections follow the documented order, with the section list outsi
     assert.deepEqual([...nav.matchAll(/href="#([^"]+)"/gu)].map((match) => match[1]), ['settings-look', ...order]);
     assert.match(nav, /<a class="action-link" href="#settings-look" data-glass-choice-link hidden>Appearance<\/a>/u);
     assert.match(nav, /<ol>/u);
+    assert.doesNotMatch(body, /role="tab(?:list|panel)?"/u, 'the server renders section links and stacked cards');
     const panel = body.match(/<div class="settings" data-settings-panel>[^]*?<p class="settings-last">/u)[0];
     assert.doesNotMatch(panel, /settings-nav|data-mode-value|data-glass-choice/u, 'the dialog gets no list');
     assert.ok(body.indexOf('class="settings-nav"') < body.indexOf('data-settings-panel'));
@@ -162,13 +198,16 @@ test('Without a stored project the empty option is selected, and a vanished one 
 
 test('Saved notices for the agents and Home choices, and the headings in English and Turkish', { skip }, async (t) => {
   const f = await fixture(t);
-  for (const [language, nav, agents, home, saved, look] of [
-    ['en', 'Settings sections', 'Agents project', 'Home project', 'Saved', 'Appearance'],
-    ['tr', 'Ayar bölümleri', 'Ajan projesi', 'Ana sayfa projesi', 'Kaydedildi', 'Görünüm'],
+  for (const [language, nav, picker, agents, home, saved, look] of [
+    ['en', 'Settings sections', 'Settings section', 'Agents project', 'Home project', 'Saved', 'Appearance'],
+    ['tr', 'Ayar bölümleri', 'Ayarlar bölümü', 'Ajan projesi', 'Ana sayfa projesi', 'Kaydedildi', 'Görünüm'],
   ]) {
     process.env.CAIRN_LANGUAGE = language;
     const { body } = await f.page();
     assert.ok(body.includes(`<nav class="settings-nav" aria-label="${nav}">`), language);
+    const field = body.match(/<div class="panel card-field settings-section-picker" hidden>([^]*?)<\/div>/u)?.[1];
+    assert.match(field,
+      new RegExp(`<label for="settings-section">${picker}</label>\\s*<select id="settings-section">`, 'u'));
     assert.ok(body.includes(`<h2 id="settings-agents-title">${agents}</h2>`), language);
     assert.ok(body.includes(`<h2 id="settings-home-title">${home}</h2>`), language);
     assert.ok(body.includes(`href="#settings-agents">${agents}</a>`), language);
@@ -176,10 +215,16 @@ test('Saved notices for the agents and Home choices, and the headings in English
     assert.ok(body.includes(`data-glass-choice-link hidden>${look}</a>`), language);
     for (const [name, title] of [['agents', agents], ['home', home]]) {
       assert.match((await f.page(`/settings?saved=${name}`)).body,
-        new RegExp(`role="status"[^>]*>${saved}: ${title}`, 'u'), `${language} ${name}`);
+        new RegExp(`role="status" data-settings-saved-for="settings-${name}">${saved}: ${title}`, 'u'),
+        `${language} ${name}`);
     }
   }
   process.env.CAIRN_LANGUAGE = 'en';
+  for (const [saved, section] of [['board', 'board'], ['language', 'language'], ['mentions', 'features'],
+    ['shadow', 'danger']]) {
+    const { body } = await f.page(`/settings?saved=${saved}`);
+    assert.ok(body.includes(`data-settings-saved-for="settings-${section}"`));
+  }
   assert.doesNotMatch((await f.page('/settings?saved=other')).body, /Saved:/u);
 });
 

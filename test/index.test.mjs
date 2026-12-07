@@ -6,7 +6,8 @@ import * as fs from '../core/fsx.mjs';
 import { tempDir } from './support/env.mjs';
 import { PRESETS } from '../core/presets.mjs';
 import {
-  openIndex, refresh, rows, search, searchCount, findById, backlinks, outlinks, journalEntries, indexPath, dropPath,
+  openIndex, refresh, rows, rowsWithDuplicates, withReadCache, search, searchCount, findById, backlinks, outlinks,
+  journalEntries, indexPath, dropPath,
 } from '../core/index.mjs';
 
 function setup(t, preset = 'default') {
@@ -497,4 +498,69 @@ test('per-file read errors do not hide healthy pages or unexpected failures', (t
     if (path === join(ctx.root, 'notes/acme.md')) throw Object.assign(new Error('Unexpected failure.'), { code: 'EIO' });
   } });
   assert.throws(() => refresh(ctx, { verify: true }), { code: 'EIO' });
+});
+
+test('indexed rows retain unknownKind and cross-type duplicate ids without full re-classification', (t) => {
+  const ctx = setup(t, 'tr-wiki');
+  put(ctx, 'pano.md', '---\nid: n-000001\ntur: pano\n---\n# Pano');
+  put(ctx, 'wiki/kavramlar/k.md', '---\nid: n-000002\ntur: kavram\n---\n# Concept');
+  put(ctx, 'cards/c.md', '---\nid: n-000001\ntitle: Colliding card\ncolumn: planned\n---\n');
+  refresh(ctx);
+  const all = rows(ctx);
+  assert.equal(all.find((row) => row.path === 'pano.md').unknownKind, 'pano');
+  assert.equal(all.find((row) => row.path === 'wiki/kavramlar/k.md').unknownKind, undefined);
+  assert.equal(all.find((row) => row.path === 'cards/c.md').unknownKind, undefined);
+  const notes = rowsWithDuplicates(ctx, 'note');
+  assert.deepEqual(notes.rows.map((row) => row.path), ['pano.md', 'wiki/kavramlar/k.md']);
+  assert.deepEqual([...notes.duplicates], ['n-000001']);
+});
+
+test('withReadCache reuses rows per scope, isolates mutations and invalidates on refresh or exit', async (t) => {
+  const ctx = setup(t);
+  put(ctx, 'notes/a.md', '---\nid: n-000001\ntags: [one]\n---\n# A');
+  put(ctx, 'cards/c.md', '---\nid: c-000001\ntitle: Card\ncolumn: planned\n---\n');
+  refresh(ctx);
+  const prepare = DatabaseSync.prototype.prepare;
+  let fileQueries = 0;
+  t.mock.method(DatabaseSync.prototype, 'prepare', function (sql, ...args) {
+    if (sql.startsWith('SELECT * FROM files')) fileQueries++;
+    return prepare.call(this, sql, ...args);
+  });
+  await withReadCache(ctx, async () => {
+    const first = rows(ctx);
+    assert.equal(fileQueries, 1);
+    const note = first.find((row) => row.path === 'notes/a.md');
+    note.title = 'Mutated';
+    note.data.tags.push('mutated');
+    note.acceptance.done = 99;
+    first.reverse();
+    const notes = rows(ctx, 'note');
+    assert.equal(fileQueries, 1);
+    assert.equal(notes.length, 1);
+    assert.equal(notes[0].title, 'A');
+    assert.deepEqual(notes[0].data.tags, ['one']);
+    assert.equal(notes[0].acceptance.done, 0);
+    const cards = rowsWithDuplicates(ctx, 'card');
+    assert.equal(fileQueries, 1);
+    assert.equal(cards.rows.length, 1);
+    cards.duplicates.add('injected');
+    assert.equal(rowsWithDuplicates(ctx, 'card').duplicates.size, 0);
+    // Refresh inside the scope clears cached rows immediately.
+    put(ctx, 'notes/a.md', '---\nid: n-000001\ntags: [two]\n---\n# Updated');
+    refresh(ctx);
+    const afterRefresh = rows(ctx, 'note');
+    assert.equal(fileQueries, 2);
+    assert.equal(afterRefresh[0].title, 'Updated');
+  });
+  // After the scope exits, subsequent reads query SQLite fresh.
+  assert.equal(rows(ctx, 'note')[0].title, 'Updated');
+  assert.equal(fileQueries, 3);
+  // Rejecting async scopes still release their cache.
+  await assert.rejects(withReadCache(ctx, async () => {
+    rows(ctx, 'note');
+    throw new Error('boom');
+  }), /boom/u);
+  assert.equal(fileQueries, 4);
+  rows(ctx, 'note');
+  assert.equal(fileQueries, 5);
 });

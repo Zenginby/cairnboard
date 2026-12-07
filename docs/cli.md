@@ -117,11 +117,16 @@ Cursor and Antigravity desktop). `--target antigravity-cli` selects `~/.gemini/c
 CLI's machine-wide skills folder, writing `cairnboard/SKILL.md` there. Repeat `--target` to select several.
 The generated skill contains the quoted full CLI path. For a stable path, `agent install`, `agent check`,
 and `agent print` require a global install when run from the `npx` cache.
-Reinstall the skill after moving or updating the CLI.
+After moving or updating the CLI, run `cairn agent install --target <target>` for each installed skill.
 `agent check` reports installed versions and path validity. `agent print` prints a fragment you can
 copy into a project's `AGENTS.md`; it does not edit that file.
 Generated skills must fit within 24 KB of UTF-8 text. If a long clone path makes them exceed that
 limit, installation and dry-run fail before changing any skill files; move the clone to a shorter path and rebuild.
+
+Start an agent session with `cairn context` (see [context packs](wiki.md)). If an installed skill's version differs
+from the package version or its stamp is missing or invalid, stderr recommends `cairn agent install --target <target>`
+for that skill. With `--json`, `warnings` contains `agent_skill_outdated` and `data.outdatedSkills` lists the affected
+targets with `target`, `installed` (null for an unknown version), and `current` (the package version).
 
 Run this from a separate project's Git repository. Replace `<project-id>` with the ID returned by
 `project add` and set `CAIRN_DATA` to the data folder if needed:
@@ -150,6 +155,9 @@ cairn project doc acme "https://github.com/acme-labs/orbit/blob/main/README.md" 
 `--max-bytes`), or a folder's `items`. Paths outside a source, hidden or symlinked components and non-Markdown files
 return `not_found` (exit 3).
 
+Each word of a `cairn search` query matches the start of a word (`cairnboar` finds `Cairnboard`); a single letter
+matches only a whole word.
+
 `cairn search <q>` also finds these documents, with the same document search as the web search. They come after
 the pages, at most 20, as items of type `doc`: `path` is the address `project doc` opens, `meta.project` the
 project id, `meta.source` the source key, `file` the local file and `content.snippet` an excerpt. `--type doc`
@@ -165,6 +173,25 @@ searches only documents; the other types leave them out. A compact line is `doc`
 `data` varies by command; `error.current` is optional. `--compact --json` returns one text line per
 item inside `data.items`. Writes return a revision for `--if-revision`. `schema --json` lists commands,
 options, fields and error codes. `doctor` can return `ok: true` with exit 5 when a check fails.
+
+`cairn doctor --board` adds a read-only report of expired claims, stale doing cards, finished agent cards due
+for archive, and done cards with live claims. It checks missing and tied positions in visible working columns
+only. Doing cards with neither a live nor an expired claim appear last under Info as `doing_unclaimed`. The
+report suggests claiming a card only in the first doing column, since claiming moves the card there.
+
+With `--json`, `data` has `checks`, `findings`, `counts` by kind and `total`. Each finding names the card and
+has a `severity` of `warning` or `info`. Findings return exit 0 when the regular doctor checks pass. Failed doctor
+checks return exit 5. The report leaves card files and change history untouched and can refresh the index cache.
+
+Suggested writes require `--actor` with your actor name. When the report uses `--data` or `CAIRN_DATA`, each
+suggestion includes the resolved data directory. Review each command and apply position fixes in report order.
+A tie keeps its first displayed card and places later cards after their displayed predecessors. For a missing
+position, the suggested move uses its displayed neighbor or appends it if it is already last. JSON uses
+`fix: null` for duplicate IDs and dependent moves, selectors or data paths that cannot be shown on one line,
+and positions for which no move preserves the displayed order.
+For a stale card, replace `<current status>` with a current status update. `cairn context` shows a `board_health`
+summary only when it finds warnings. With `--project`, it counts only that project's cards and checks ties against
+the full column.
 
 | Exit | Meaning |
 | --- | --- |

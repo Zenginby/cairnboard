@@ -63,6 +63,9 @@ test('schema needs no data and matches the public snapshot', async (t) => {
     mode: 'read', needsData: true, dangerous: false,
   });
   const common = expected.commands.find(({ name }) => name === 'agent print').options;
+  expected.commands.find(({ name }) => name === 'doctor').options.board = {
+    type: 'boolean', summary: 'Report board health and suggest fixes without applying them.',
+  };
   expected.commands.splice(expected.commands.findIndex(({ name }) => name === 'doctor'), 0,
     { name: 'config', summary: 'Show feature settings, shadow size and last change.', args: [], options: common,
       mode: 'read', needsData: true, dangerous: false },

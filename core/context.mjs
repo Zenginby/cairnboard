@@ -39,7 +39,8 @@ export function openContext({ mode, dataDir, preset, env = process.env, home = h
     if (!metadata.isDirectory()) throw new CairnError('validation', 'Invalid data directory.');
     config = loadConfig(root);
   }
-  const ctx = { root, config, schema: resolveSchema(config), clock, actor, mode, ephemeral, warnings: [],
+  const ctx = { root, dataSource: found.source, config, schema: resolveSchema(config), clock, actor, mode,
+    ephemeral, warnings: [],
     stateDir: stateDir({ platform, env, home }),
     host: hostname(), pid: process.pid, instance: randomBytes(8).toString('hex'),
     indexPath: ephemeral ? join(stateDir({ platform, env, home }), 'cache',

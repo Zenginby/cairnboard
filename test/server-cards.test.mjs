@@ -22,7 +22,7 @@ import { acceptanceItems } from '../core/frontmatter.mjs';
 import { cardControls } from '../server/card-controls.mjs';
 import { CairnError } from '../core/errors.mjs';
 import { resolve, update } from '../core/entity.mjs';
-import { addCard, claimCard, listCards } from '../core/card.mjs';
+import { addCard, claimCard, listCards, releaseCard } from '../core/card.mjs';
 import * as project from '../core/project.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
 // The pages below are asserted in Turkish. The interface falls back to English, so this file sets the language
@@ -480,7 +480,8 @@ test('all actions refuse an uninitialised data folder before opening a write con
   const values = [
     { title: 'Reading plan', project: '', priority: '', now: '', next: '', needs: '', body: '',
       revision: 'a'.repeat(16) },
-    { column: 'todo' }, {}, {}, { n: '1', checked: 'on', mark: 'a'.repeat(16) }, { text: 'A thought' },
+    { column: 'todo' }, {}, {}, { revision: 'a'.repeat(16) }, { n: '1', checked: 'on', mark: 'a'.repeat(16) },
+    { text: 'A thought' },
   ];
   for (const [index, route] of cards.routes.slice(1).entries()) {
     const response = route.run({ values: values[index], params: { id: 'c-000000' } });
@@ -734,4 +735,83 @@ test('editing sets, changes and clears the one-line status fields; line breaks b
     assert.equal(response.status, 400, JSON.stringify(value));
   }
   assert.deepEqual(f.stored(), before);
+});
+
+test('Release clears only an ended claim the owner saw; other cases answer 409 or write nothing', async (t) => {
+  const f = actionFixture(t);
+  const claimAs = (actor, at) => claimCard(openContext({ mode: 'write', ...f.options, clock: fixedClock(at), actor }),
+    f.id);
+  const release = (fields = { revision: f.current().revision }) => f.send('/release', fields);
+  // The fixture's clock is 12:00: a claim from 9:00 with the default 120-minute lease ended at 11:00.
+  claimAs('agent:reader', '2026-11-08T09:00:00Z');
+  assert.deepEqual(f.cards.view(null, f.id).claimEnded, { assignee: 'reader', lease: '2026-11-08T11:00:00.000Z' });
+  for (const fields of [{}, { revision: 'x' }, { revision: f.current().revision, extra: 'x' }]) {
+    assert.equal((await release(fields)).status, 400);
+  }
+  assert.equal((await release({ revision: 'a'.repeat(16) })).status, 409, 'a revision the owner did not see');
+  assert.equal(f.current().data.assignee, 'reader');
+  const released = await release();
+  assert.equal(released.status, 303);
+  assert.equal(released.headers.location, `/cards/${f.id}`);
+  assert.equal(f.current().data.assignee, undefined);
+  assert.equal(f.current().data.lease, undefined);
+  assert.equal(readEvents(f.open()).at(-1).op, 'card.release');
+  assert.equal(readEvents(f.open()).at(-1).actor, 'web:owner');
+  assert.equal(f.cards.view(null, f.id).claimEnded, null);
+
+  // Nothing to release: no write context is opened.
+  const writes = f.writeCalls();
+  assert.equal((await release()).status, 303);
+  assert.equal(f.writeCalls(), writes);
+
+  // Within the 5-minute tolerance the claim is live: no notice, and Release is refused, even for an agent whose
+  // name is the owner's. A hand-typed name without a lease was never offered for release.
+  for (const actor of ['agent:reader', 'agent:owner']) {
+    claimAs(actor, '2026-11-08T09:56:00Z');
+    assert.equal(f.cards.view(null, f.id).claimEnded, null);
+    const before = f.stored();
+    const refused = await release();
+    assert.equal(refused.status, 409, actor);
+    assert.match(refused.body, /Kart bir ajanda/u);
+    assert.deepEqual(f.stored(), before);
+    releaseCard(openContext({ mode: 'write', ...f.options, actor }), f.id);
+  }
+  update(f.openWrite(), 'card', f.id, { lease: undefined, claimed: undefined, assignee: 'someone' });
+  const typed = f.stored();
+  assert.equal((await release()).status, 409);
+  assert.deepEqual(f.stored(), typed);
+
+  // A done card that kept an old lease shows no notice.
+  claimAs('agent:reader', '2026-11-08T09:00:00Z');
+  const done = f.open().config.columns.find((column) => column.role === 'done').key;
+  await f.send('/move', { column: done });
+  assert.equal(f.cards.view(null, f.id).claimEnded, null);
+});
+
+test('the built board marks ended claims only, and the card page offers Release', async (t) => {
+  if (!built) return t.skip('Astro output missing; run npm run build:app to enable integration coverage.');
+  const { handler } = await import('../dist/app/server/entry.mjs');
+  const f = actionFixture(t, { handler });
+  const cookie = mintCookie(key, port), headers = { cookie: `${cookieName(port)}=${cookie}` };
+  const agent = (clock) => openContext({ mode: 'write', ...f.options, clock, actor: 'agent:reader' });
+  // The board reads the real clock; the fixture's 2026 claim ended long ago, a claim made now is live.
+  claimCard(agent(fixedClock('2026-11-08T09:00:00Z')), f.id);
+  const live = addCard(f.openWrite(), { title: 'Busy card', column: f.column }).entity.id;
+  claimCard(agent(fixedClock(new Date().toISOString())), live);
+  const board = await call(f.app, { path: '/board', headers });
+  assert.equal(board.status, 200);
+  const chips = [...board.body.matchAll(/<li id="card-([^"]+)"[\s\S]*?<\/li>/gu)]
+    .filter((match) => match[0].includes('claim-ended-chip')).map((match) => match[1]);
+  assert.deepEqual(chips, [f.id]);
+  assert.match(board.body, /reader için süre doldu/u);
+  assert.match(board.body, /<time datetime="2026-11-08T11:00:00.000Z"/u);
+
+  const page = await call(f.app, { path: `/cards/${f.id}`, headers });
+  assert.match(page.body, /class="claim-ended-notice"/u);
+  assert.match(page.body, /Kartı reader tutuyordu, süresi doldu/u);
+  const form = page.body.match(new RegExp(`action="/cards/${f.id}/release"><input type="hidden" name="csrf" `
+    + 'value="([^"]+)"', 'u'));
+  assert.ok(form && verifyCsrf(key, port, cookie, form[1], 'card'));
+  const busy = await call(f.app, { path: `/cards/${live}`, headers });
+  assert.doesNotMatch(busy.body, /claim-ended-notice|\/release"/u);
 });

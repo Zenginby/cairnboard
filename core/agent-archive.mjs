@@ -3,6 +3,7 @@ import * as entity from './entity.mjs';
 import { normalizeId } from './ids.mjs';
 import { loadConfig } from './config.mjs';
 import { archiveColumn, effectiveColumn, listCards, moveCard } from './card.mjs';
+import { archiveDays } from './settings.mjs';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -55,4 +56,31 @@ export function archiveAgentCards(ctx, { days = 0, dryRun = false } = {}) {
     } else moved.push({ id: card.id ?? null, title: card.title });
   }
   return { moved, days, column: target.key };
+}
+
+/** Whether `card` belongs to the configured agents project and sits in a done column; false when none is configured. */
+export function isFinishedAgentCard(ctx, card) {
+  if (card?.type !== 'card' || effectiveColumn(ctx.config, card).role !== 'done') return false;
+  try {
+    return agentRefs(ctx, normalizeId(ctx.config.agents?.project)).has(card.data?.project);
+  } catch { return false; }
+}
+
+/**
+ * The automatic archive run (server start, hourly, and after an agent card is finished from the CLI): the saved
+ * `agents.archiveAfterDays`, nothing when it is 0 or the context does not write. It never throws: a concurrent write,
+ * a missing agents project or archive column, or any other error ends the run quietly, and the next run tries again;
+ * `skipped` names the error code (`error` for an unexpected one, which is returned as `error` for the caller to log).
+ * `archive` is for tests.
+ * @returns {{ moved: Array<{ id: string|null, title: string }>, skipped: string|null, error?: unknown }}
+ */
+export function autoArchiveAgentCards(ctx, { archive = archiveAgentCards } = {}) {
+  if (ctx.mode !== 'write') return { moved: [], skipped: null };
+  try {
+    const days = archiveDays(ctx.config);
+    if (days === 0) return { moved: [], skipped: null };
+    return { moved: archive(ctx, { days }).moved, skipped: null };
+  } catch (error) {
+    return error instanceof CairnError ? { moved: [], skipped: error.code } : { moved: [], skipped: 'error', error };
+  }
 }

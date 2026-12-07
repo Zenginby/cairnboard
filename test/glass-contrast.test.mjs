@@ -97,7 +97,7 @@ export function pngColors(buffer) {
   return [...colors.values()];
 }
 
-// The base image and every layer glass.css moves over it (clouds, mist, twinkle).
+// The base image, its frosted copy (what boxes sit on) and every layer glass.css moves over it (clouds, mist, twinkle).
 function sceneColors(mode) {
   const files = readdirSync(sceneDir).filter((name) => new RegExp(`^cam-${mode}(?:-[a-z-]+)?\\.png$`, 'u').test(name));
   const colors = new Map(files.flatMap((name) => pngColors(readFileSync(new URL(name, sceneDir))))
@@ -114,8 +114,8 @@ test('only themes with a scene image use translucent glass backgrounds', () => {
   for (const { file } of glassThemes) {
     const mode = basename(file, '.md').endsWith('-dark') ? 'dark' : 'light';
     assert.ok(existsSync(new URL(`cam-${mode}.png`, sceneDir)), `${file}: scene image cam-${mode}.png is missing`);
-    assert.deepEqual(sceneColors(mode).files.sort(), ['', '-clouds-far', '-clouds-near', '-mist', '-twinkle-a',
-      '-twinkle-b'].map((layer) => `cam-${mode}${layer}.png`).sort(), `${file}: scene layers`);
+    assert.deepEqual(sceneColors(mode).files.sort(), ['', '-clouds-far', '-clouds-near', '-frost', '-mist',
+      '-twinkle-a', '-twinkle-b'].map((layer) => `cam-${mode}${layer}.png`).sort(), `${file}: scene layers`);
   }
 });
 

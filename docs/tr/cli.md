@@ -120,11 +120,17 @@ altında `cairnboard/SKILL.md` yazar.
 Birden çok hedef için `--target` tekrarlanabilir. Üretilen skill, CLI'nin tırnaklanmış tam yolunu içerir.
 `npx` önbelleğinden çalıştırılan `agent install`, `agent check` ve `agent print`, kalıcı bir yol için
 genel kurulum ister.
-CLI taşındığında veya güncellendiğinde yeteneği yeniden kurun. `agent check` kurulu sürümleri ve yol
-geçerliliğini bildirir. `agent print`, projenin `AGENTS.md` dosyasına kopyalayabileceğiniz bir parça basar;
-dosyayı kendisi değiştirmez.
+CLI taşındığında veya güncellendiğinde her kurulu yetenek için `cairn agent install --target <target>` çalıştırın.
+`agent check` kurulu sürümleri ve yol geçerliliğini bildirir. `agent print`, projenin `AGENTS.md` dosyasına
+kopyalayabileceğiniz bir parça basar; dosyayı kendisi değiştirmez.
 Üretilen skill UTF-8 olarak en fazla 24 KB olabilir. Uzun klon yolu sınırı aştırırsa kurulum ve
 önizleme hiçbir skill dosyasını değiştirmeden hata verir; klonu daha kısa bir yola taşıyıp yeniden derleyin.
+
+Ajan oturumuna `cairn context` ile başlayın (bkz. [bağlam paketi](wiki.md)). Kurulu yeteneğin sürümü paket
+sürümünden farklıysa ya da damgası eksik veya geçersizse stderr'deki uyarı o hedef için
+`cairn agent install --target <target>` komutunu önerir. `--json` çıktısında
+`warnings` dizisine `agent_skill_outdated` eklenir. `data.outdatedSkills` etkilenen hedefleri `target`,
+`installed` (sürüm bilinmiyorsa `null`) ve `current` (paket sürümü) alanlarıyla listeler.
 
 Ayrı bir projenin Git deposunda aşağıdakini çalıştırın.
 `<project-id>` yerine `project add` sonucundaki kimliği yazın; gerekirse `CAIRN_DATA` değişkenini
@@ -154,6 +160,9 @@ cairn project doc acme "https://github.com/acme-labs/orbit/blob/main/README.md" 
 sınırlı) ya da klasörün `items` listesini döndürür. Kaynak dışına çıkan yol, gizli ya da sembolik bağlantılı bileşen ve
 Markdown olmayan dosya `not_found` (çıkış 3) verir.
 
+`cairn search` sorgusundaki her kelime bir kelimenin başıyla eşleşir (`cairnboar` `Cairnboard`'u bulur); tek harf
+yalnız tam kelimeyle eşleşir.
+
 `cairn search <q>` bu belgeleri de web aramasıyla aynı belge aramasıyla bulur. Belgeler sayfalardan sonra, en çok 20
 tane, `doc` türünde gelir: `path` `project doc` komutunun açtığı adres, `meta.project` proje kimliği, `meta.source`
 kaynak anahtarı, `file` yerel dosya ve `content.snippet` bir alıntıdır. `--type doc` yalnız belgeleri arar; öbür
@@ -170,6 +179,27 @@ türler belgeleri dışarıda bırakır. Kısa satır `doc`, proje kimliği, yol
 öğe başına tek metin satırı döndürür. Yazmalar `--if-revision` için revision döndürür. `schema --json`
 komutları, seçenekleri, alanları ve hata kodlarını listeler. `doctor`, denetim başarısızsa `ok: true`
 yanında çıkış 5 döndürebilir.
+
+`cairn doctor --board` salt okunur bir pano raporu ekler. Süresi dolan üstlenmeleri, güncellenmeyen devam eden
+kartları, arşiv zamanı gelen bitmiş ajan kartlarını ve hâlâ üstlenilmiş bitmiş kartları listeler. Eksik ve eşit
+konumları yalnızca görünür çalışma sütunlarında denetler. Geçerli ya da süresi dolmuş bir üstlenmesi olmayan
+devam eden kartlar en sonda Info başlığı altında `doing_unclaimed` olarak görünür. Üstlenme kartı ilk devam eden
+sütununa taşıdığı için rapor bu komutu yalnızca o sütundaki kartlar için önerir.
+
+`--json` ile `data` alanında `checks`, `findings`, türe göre `counts` ve `total` bulunur. Her bulgu kartı ve
+`warning` ya da `info` değerini alan `severity` alanını içerir. Normal denetimler başarılıysa çıkış kodu 0 olur.
+Başarısız denetimler çıkış 5 döndürür. Rapor kart dosyalarını ve değişiklik geçmişini olduğu gibi bırakır ve
+dizin önbelleğini yenileyebilir.
+
+Önerilen yazma komutlarına kendi aktör adınızla `--actor` ekleyin. Rapor `--data` veya `CAIRN_DATA` ile
+açıldıysa her öneri çözümlenen veri klasörünü içerir. Komutları gözden geçirin ve konum düzeltmelerini rapordaki
+sırayla uygulayın. Konumu eşit olan kartlardan görünürdeki ilki yerinde kalır. Diğerleri, görünürde hemen
+önlerindeki kartın arkasına taşınır. Konumu eksik kart için önerilen taşıma, görünürdeki komşuyu kullanır. Kart
+zaten son sıradaysa sütunun sonuna taşınır. Yinelenen kimlikler ve onlara bağlı taşımalar, tek satırda gösterilemeyen
+kart seçicileri veya veri yolları ve görünen sırayı koruyacak taşıma bulunamayan kartlar için JSON çıktısında
+`fix` değeri `null` olur. Güncellenmeyen bir kart için `<current status>` yerine güncel durumunu yazın.
+`cairn context`, yalnızca uyarı varsa `board_health` özetini gösterir. `--project` ile yalnızca projenin kartlarını
+sayar ve eşit konumları sütunun tamamında denetler.
 
 | Çıkış | Anlamı |
 | --- | --- |

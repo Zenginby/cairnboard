@@ -19,9 +19,15 @@ kapatabilir. `.cairn/config.json` içinde yazılmayan özellik varsayılan olara
   çıkarır. Önceki bağlantılara dokunulmaz.
 
 `/settings` sayfasındaki kartlar sabit bir sıradadır: Görünüm, Dil, Pano, Ajan projesi, Ana sayfa projesi,
-Özellikler, Değişiklik izi deposu ve Tehlikeli işlemler. Bir bölüm listesi her karta bağlanır: geniş ekranda kartların
-yanında sabit duran bir sütun, dar ekranda kartların üstünde kendi içinde kayan bir satırdır. Üst çubuktaki Ayarlar
-penceresi aynı kartları listesiz gösterir.
+Özellikler, Değişiklik izi deposu ve Tehlikeli işlemler. Bölümü dikey sekmelerden, dar ekranda **Ayarlar bölümü**
+listesinden seç. `/settings#settings-board` gibi bağlantılar ilgili bölümü açar. Bir değişiklik kaydedildiğinde onay
+iletisiyle birlikte ilgili bölüm açılır. JavaScript kapalıyken sunucunun hazırladığı kartlar alt alta kalır ve bölüm
+bağlantıları çalışır. Üst çubuktaki Ayarlar penceresi de aynı bölümleri sekmelerle gösterir; orada sekme seçmek
+sayfanın adresini değiştirmez.
+
+`/settings` başlığının altında Cairnboard sürümü ve her kurulu ajan yeteneğinin sürüm bilgisi görünür. Yetenekler
+güncel ya da eski olarak işaretlenir. Sürüm farklıysa veya bilinmiyorsa terminalde
+`cairn agent install --target <target>` komutunu çalıştır.
 
 ## Dil
 
@@ -80,6 +86,11 @@ Biten ajan kartları belirli bir gün sayısından sonra kendiliğinden arşive 
   sütununa taşır. `--days <n>` tek bir çalıştırma için ayarın yerine geçer, `--dry-run` kartları taşımadan listeler,
   `--json` sonucu veri olarak yazar. Liste çıkarıldıktan sonra değişen bir kart çalışmayı durdurur; taşınmış kartlar
   taşınmış kalır.
+- Aynı arşiv kayıtlı ayarla kendiliğinden de çalışır: sunucu başlarken, sunucu açıkken saatte bir ve
+  `cairn card done`, `cairn card move` ya da `cairn card update --column` ajan projesinin bir kartını bitti sütununa
+  koyduğunda. Sunucu bu taşımaları `system:archive` aktörüyle kaydeder. Eşzamanlı yazma, eksik arşiv sütunu ya da ajan
+  projesi gibi her sorun o çalışmayı sessizce bitirir, sonraki çalışma yeniden dener; onu tetikleyen komut bu yüzden
+  hiçbir zaman hata vermez. Sunucu yalnız beklenmeyen hataları günlüğe yazar.
 
 Yapılıyor sütununda takılan kartlar `cairn context` çıktısının `stale_cards` bölümünde listelenir:
 

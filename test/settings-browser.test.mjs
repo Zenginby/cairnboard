@@ -26,7 +26,7 @@ const key = Buffer.alloc(32, 7), instance = 'run-aaaaaaaaaaaaaaaa';
 
 // A real headless Chromium (CAIRN_BROWSER_PATH, or the downloaded one) against the real built pages, clicking the real
 // buttons. Not run in the Codex sandbox: it needs a browser and a loopback listener.
-test('Settings dialog and fallback: switches save, closing reloads, axe and console stay clean', async (t) => {
+test('Settings dialog, page tabs and no-script fallback save settings and stay accessible', async (t) => {
   const cleanup = liveCleanup(t);
   // The language steps at the end switch this process to English; later runs of this file start in Turkish again.
   cleanup(() => { process.env.CAIRN_LANGUAGE = 'tr'; });
@@ -56,7 +56,7 @@ test('Settings dialog and fallback: switches save, closing reloads, axe and cons
   const options = { dataDir, home, env: {}, clock };
   const open = () => openContext({ mode: 'read', ...options });
   const openWrite = () => openContext({ mode: 'write', ...options, actor: 'web:owner' });
-  const settings = createSettings({ key, port, open, openWrite });
+  const settings = createSettings({ key, port, open, openWrite, home });
   const { handler } = await import('../dist/app/server/entry.mjs');
   const empty = { data: { pinned: [], recentNotes: [], openCards: [], projects: [], featuredProject: null,
     journal: null }, warnings: [] };
@@ -86,12 +86,32 @@ test('Settings dialog and fallback: switches save, closing reloads, axe and cons
   await dialog.locator('[data-settings-panel]').waitFor();
   assert.equal(page.url(), `${origin}/`, 'opening Settings keeps Home in the address bar');
   assert.equal(await dialog.locator('.settings-row').count(), 4);
-  assert.equal(await dialog.locator('.settings-nav').count(), 0, 'the dialog has no section list');
-  assert.equal(await page.locator('.settings-nav').count(), 0, 'and neither does Home');
+  assert.equal(await page.locator('main .settings-nav').count(), 0, 'Home has no section list of its own');
+  // The window shows the page's sections as vertical tabs, Appearance first.
+  const dialogTabs = dialog.getByRole('tablist', { name: 'Ayar bölümleri' });
+  const dialogTab = (name) => dialogTabs.getByRole('tab', { name, exact: true });
+  assert.equal(await dialogTabs.getAttribute('aria-orientation'), 'vertical');
+  assert.equal(await dialogTab('Görünüm').getAttribute('aria-selected'), 'true');
+  assert.equal(await dialog.getByRole('tabpanel').count(), 1, 'one section shows at a time');
+  assert.equal(await dialog.getByRole('heading', { name: 'Özellikler', exact: true }).count(), 0);
+  const [tabsBox, panelBox] = await Promise.all([dialogTabs.boundingBox(),
+    dialog.getByRole('tabpanel').boundingBox()]);
+  assert.ok(tabsBox.x + tabsBox.width <= panelBox.x, 'the tab list sits beside the open section');
+  await dialogTab('Görünüm').focus();
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await dialogTab('Dil').evaluate((element) => element === document.activeElement), true);
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  assert.equal(await dialog.getByRole('heading', { name: 'Tehlikeli işlemler', exact: true }).count(), 1);
+  assert.equal(page.url(), `${origin}/`, 'picking a tab in the window keeps Home in the address bar');
+  await dialogTab('Özellikler').click();
   assert.equal(await dialog.getByRole('switch', { checked: true }).count(), 4);
 
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 900 });
+    assert.equal(await dialogTabs.isVisible(), width > 800, `the tab list shows at ${width}px`);
+    assert.equal(await dialog.getByLabel('Ayarlar bölümü').isVisible(), width <= 800,
+      `the section picker shows at ${width}px`);
     assert.equal(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth), true,
       `the dialog fits at ${width}px`);
     assert.equal(await dialog.locator('[data-settings-body]').evaluate((element) =>
@@ -112,6 +132,8 @@ test('Settings dialog and fallback: switches save, closing reloads, axe and cons
   }
 
   // The glass choice is per browser and applies at once; Follow system reads reduced transparency and contrast.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await dialogTab('Görünüm').click();
   assert.equal(await dialog.locator('[data-glass-choice]').isVisible(), true, 'the glass choice shows with script');
   const glass = () => page.evaluate(() =>
     [document.documentElement.dataset.glass, localStorage.getItem('cairn-glass')]);
@@ -147,6 +169,7 @@ test('Settings dialog and fallback: switches save, closing reloads, axe and cons
 
   const writeRequest = page.waitForRequest((request) => request.method() === 'POST'
     && request.url() === `${origin}/settings/feature`);
+  await dialogTab('Özellikler').click();
   await dialog.getByRole('switch', { name: 'Canlı güncelleme: Kapat' }).click();
   const request = await writeRequest;
   const headers = await request.allHeaders();
@@ -154,6 +177,9 @@ test('Settings dialog and fallback: switches save, closing reloads, axe and cons
   assert.equal(headers['sec-fetch-site'], 'same-origin');
   assert.match(headers['content-type'], /^application\/x-www-form-urlencoded/u);
   await dialog.getByRole('switch', { name: 'Canlı güncelleme: Aç', checked: false }).waitFor();
+  assert.equal(await dialogTab('Özellikler').getAttribute('aria-selected'), 'true', 'a save keeps its tab open');
+  assert.match(await dialog.getByRole('tabpanel').getByRole('status').innerText(), /Kaydedildi/u,
+    'the saved notice shows inside its section');
   assert.equal(page.url(), `${origin}/`, 'saving inside Settings keeps Home in the address bar');
   assert.equal(loadConfig(dataDir).features.liveUpdates, false, 'the write reached the data directory');
   assert.equal(await page.locator('script[src*="live-updates"]').count(), 1, 'the shell waits until close to reload');
@@ -177,12 +203,48 @@ test('Settings dialog and fallback: switches save, closing reloads, axe and cons
   await dialog.waitFor({ state: 'hidden' });
   assert.equal(await gear.evaluate((element) => element === document.activeElement), true);
 
+  // While the sections load, the window already shows its tabbed layout; a tab picked then opens when they arrive.
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route('**/settings', async (route) => { await held; await route.continue(); });
+  let loadingWidth;
+  try {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await gear.click();
+    // The stand-in list is hidden from assistive technology, so it is found by its markup, not its role.
+    const standIn = dialog.locator('.settings-nav[aria-hidden="true"]');
+    const standInTab = (name) => standIn.locator('a', { hasText: name });
+    await standIn.waitFor();
+    assert.equal(await dialog.locator('[data-settings-panel]').count(), 0, 'the sections are still loading');
+    assert.equal(await standInTab('Görünüm').getAttribute('aria-selected'), 'true');
+    assert.equal(await standIn.locator('a[tabindex="0"]').count(), 0, 'the stand-in takes no keyboard focus');
+    assert.equal(await dialog.locator('[data-glass-choice]').isVisible(), true);
+    assert.equal(await dialog.locator('[data-settings-skeleton]').isVisible(), false);
+    // offsetWidth ignores the opening scale transition.
+    loadingWidth = await dialog.evaluate((element) => element.offsetWidth);
+    await standInTab('Pano').click();
+    assert.equal(await dialog.locator('[data-glass-choice]').isVisible(), false);
+    assert.equal(await dialog.locator('[data-settings-skeleton]').isVisible(), true);
+    assert.equal(page.url(), `${origin}/`, 'a tab picked while loading keeps Home in the address bar');
+  } finally {
+    // A failed check above must not leave the read held until the test times out.
+    release();
+  }
+  await dialog.locator('[data-settings-panel]').waitFor();
+  assert.equal(await dialogTab('Pano').getAttribute('aria-selected'), 'true', 'the tab picked while loading opens');
+  assert.equal(await dialog.evaluate((element) => element.offsetWidth), loadingWidth,
+    'the window keeps its width when the sections arrive');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  await page.unroute('**/settings');
+
   // A malformed read offers the fallback page without changing Home's URL.
   await page.route('**/settings', (route) => route.fulfill({ status: 200, contentType: 'text/html',
     body: '<main>Panel missing</main>' }));
   await gear.click();
   await dialog.getByRole('link', { name: 'Ayarları aç' }).waitFor();
   assert.match(await dialog.getByRole('status').innerText(), /Ayarlar yüklenemedi/u);
+  assert.equal(await dialog.locator('.settings-nav').count(), 0, 'a failed read shows no section list');
   assert.equal(page.url(), `${origin}/`);
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
@@ -206,8 +268,8 @@ test('Settings dialog and fallback: switches save, closing reloads, axe and cons
   await dialog.waitFor({ state: 'hidden' });
   await page.unroute('**/settings/feature');
 
-  // Restore live updates through the no-script form path below.
-  await page.goto(`${origin}/settings`);
+  // Restore live updates through the page's native form.
+  await page.goto(`${origin}/settings#settings-features`);
   await page.getByRole('switch', { name: 'Canlı güncelleme: Aç' }).click();
   await page.waitForURL(`${origin}/settings?saved=liveUpdates`);
   assert.match(await page.getByRole('status').first().innerText(), /Kaydedildi: Canlı güncelleme/u);
@@ -218,61 +280,178 @@ test('Settings dialog and fallback: switches save, closing reloads, axe and cons
   await page.goto(`${origin}/`);
   assert.equal(await page.locator('script[src*="live-updates"]').count(), 1, 'fallback restored live updates');
 
-  await page.goto(`${origin}/settings`);
+  await page.goto(`${origin}/settings#settings-features`);
   await page.getByRole('switch', { name: 'Değişiklik izi: Kapat' }).click();
   await page.waitForURL(`${origin}/settings?saved=changeTrail`);
   assert.equal(await page.getByRole('switch', { name: 'Ne değişti: Kapat' }).isDisabled(), true,
     'content needs the trail');
 
-  await page.goto(`${origin}/settings`);
+  await page.goto(`${origin}/settings#settings-danger`);
   await page.getByRole('button', { name: 'Gölgeyi temizle' }).click();
   assert.match(await page.locator('body').innerText(), /onay kutusunu işaretle/u,
     'an unticked box is refused with a message');
 
-  // The page's section list: visible, never widening the page, and each link scrolls to its card.
+  // The page uses one panel at both widths, with a tab list on desktop and a native select on mobile.
   const axeScan = async () => {
+    // A panel fades in after a tab change; scanning mid-fade reports false contrast failures.
+    await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running'
+      || animation.effect?.getComputedTiming().iterations === Infinity));
     await page.evaluate(axeSource);
     return page.evaluate(async () => {
       const result = await window.axe.run(document.querySelector('main'), { resultTypes: ['violations'] });
       return result.violations.map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target) }));
     });
   };
-  for (const [width, height] of [[375, 800], [1440, 900]]) {
-    await page.setViewportSize({ width, height });
-    await page.goto(`${origin}/settings`);
-    const nav = page.getByRole('navigation', { name: 'Ayar bölümleri' });
-    await nav.waitFor();
-    assert.equal(await page.locator('.settings-nav').count(), 1);
-    assert.equal(await nav.isVisible(), true, `the section list shows at ${width}px`);
-    assert.equal(await nav.getByRole('link', { name: 'Görünüm', exact: true }).isVisible(), true,
-      'the Look link shows once script shows its card');
+  const panels = page.getByRole('tabpanel');
+  const tabList = page.getByRole('tablist', { name: 'Ayar bölümleri' });
+  const tab = (name) => tabList.getByRole('tab', { name, exact: true });
+  const picker = page.getByLabel('Ayarlar bölümü', { exact: true });
+  const assertPanel = async (id) => {
+    const panelId = `${id}-panel`;
+    await page.locator(`#${panelId}[role="tabpanel"]:visible`).waitFor();
+    assert.deepEqual(await panels.evaluateAll((elements) => elements.map((element) => element.id)), [panelId]);
+    assert.equal(await page.locator('.screen-heading .settings-versions').isVisible(), true);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth
-      <= document.documentElement.clientWidth), true, `no horizontal page overflow at ${width}px`);
-    const layout = await page.evaluate(() => {
-      const box = (selector) => document.querySelector(selector).getBoundingClientRect();
-      return { navRight: box('.settings-nav').right, cardLeft: box('#settings-language').left,
-        navBottom: box('.settings-nav').bottom, cardTop: box('#settings-language').top,
-        sticky: getComputedStyle(document.querySelector('.settings-nav')).position };
+      <= document.documentElement.clientWidth), true, 'no horizontal page overflow');
+  };
+  const assertAtTop = async () => assert.equal(await page.evaluate(() => scrollY), 0, 'heading stays in view');
+  const assertNoPanelFocusRing = async () => {
+    const [outline, focusBorder] = await panels.evaluate((panel) => {
+      const { outlineStyle, borderTopStyle, borderTopColor } = getComputedStyle(panel);
+      const selectedTab = document.getElementById(panel.getAttribute('aria-labelledby'));
+      const focusColor = getComputedStyle(selectedTab).borderTopColor;
+      return [outlineStyle, borderTopStyle !== 'none' && borderTopColor === focusColor];
     });
-    if (width >= 1280) {
-      assert.ok(layout.navRight <= layout.cardLeft, 'wide: the list is a column beside the cards');
-      assert.equal(layout.sticky, 'sticky');
-    } else {
-      assert.ok(layout.navBottom <= layout.cardTop, 'narrow: the list sits above the cards');
-      assert.equal(await page.locator('.settings-nav ol').evaluate((list) => getComputedStyle(list).overflowX), 'auto');
-    }
-    await nav.getByRole('link', { name: 'Ajan projesi', exact: true }).click();
-    assert.equal(new URL(page.url()).hash, '#settings-agents');
-    const heading = await page.locator('#settings-agents-title')
-      .evaluate((element) => element.getBoundingClientRect().top);
-    const bar = await page.locator('.app-shell').evaluate((element) => element.getBoundingClientRect().bottom);
-    assert.ok(heading >= bar, 'the heading is not hidden under the top bar');
-    assert.deepEqual(await axeScan(), [], `axe clean on the Settings page at ${width}px`);
-    errors.length = 0;
-  }
+    assert.equal(outline, 'none', 'the panel has no focus outline');
+    assert.equal(focusBorder, false, 'the panel has no focus-colored border');
+  };
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`${origin}/settings#settings-board`);
+  await assertPanel('settings-board');
+  await assertAtTop();
+  await assertNoPanelFocusRing();
+  await panels.getByRole('heading', { level: 2 }).click();
+  await assertNoPanelFocusRing();
+  await tab('Pano').focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await panels.evaluate((panel) => panel.matches(':focus-visible')), true);
+  assert.equal(await panels.evaluate((panel) => getComputedStyle(panel).outlineStyle), 'solid');
+
+  await page.goto(`${origin}/settings`);
+  await assertPanel('settings-look');
+  assert.equal(await tabList.getAttribute('aria-orientation'), 'vertical');
+  assert.equal(await picker.isVisible(), false);
+  assert.ok((await tabList.boundingBox()).x < (await panels.boundingBox()).x);
+  const beforeClick = await page.evaluate(() => [scrollY, history.length]);
+  await tab('Pano').click();
+  assert.equal(page.url(), `${origin}/settings#settings-board`);
+  assert.deepEqual(await page.evaluate(() => [scrollY, history.length]), beforeClick);
+  await assertPanel('settings-board');
+
+  await page.getByRole('link', { name: 'İçeriğe geç' }).focus();
+  await Promise.all([
+    page.evaluate(() => new Promise((resolve) => addEventListener('hashchange', () => resolve(), { once: true }))),
+    page.keyboard.press('Enter'),
+  ]);
+  assert.equal(new URL(page.url()).hash, '#main');
+  await assertPanel('settings-board');
+  assert.equal(await page.locator('#main').evaluate((main) => document.activeElement === main), true);
+  await tab('Pano').focus();
+
+  await page.keyboard.press('Control+ArrowDown');
+  assert.equal(await tab('Pano').evaluate((element) => document.activeElement === element), true);
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await tab('Ajan projesi').getAttribute('tabindex'), '0');
+  assert.equal(await tab('Pano').getAttribute('tabindex'), '-1');
+  assert.equal(await tab('Pano').getAttribute('aria-selected'), 'true', 'moving focus keeps the current panel');
+  await page.keyboard.press('Tab');
+  assert.equal(await panels.evaluate((panel) => document.activeElement === panel), true);
+  assert.equal(await tab('Pano').getAttribute('tabindex'), '0', 'leaving the list restores the selected tab stop');
+  assert.equal(await tab('Ajan projesi').getAttribute('tabindex'), '-1');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await tab('Pano').evaluate((element) => document.activeElement === element), true);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await assertPanel('settings-agents');
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await tab('Tehlikeli işlemler').evaluate((element) => element === document.activeElement), true);
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await tab('Görünüm').evaluate((element) => element === document.activeElement), true);
+  await page.keyboard.press('End');
+  await page.keyboard.press('Space');
+  await assertPanel('settings-danger');
+  assert.equal(new URL(page.url()).hash, '#settings-danger');
+  await page.evaluate(() => { location.hash = '#settings-home'; });
+  await assertPanel('settings-home');
+  await assertAtTop();
+  assert.deepEqual(await axeScan(), [], 'axe clean on the desktop Settings page');
+  errors.length = 0;
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await tab('Pano').click();
+  await assertPanel('settings-board');
+  assert.equal(await panels.evaluate((panel) => getComputedStyle(panel).transitionDuration), '0s');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+  const boardSaved = `${origin}/settings?saved=board#settings-board`;
+  await page.goto(boardSaved);
+  await assertPanel('settings-board');
+  await assertAtTop();
+  assert.equal(await panels.getByRole('status').innerText(), 'Kaydedildi: Pano');
+  const rename = panels.locator('form[action$="/label"]').first();
+  await rename.locator('input[name="label"]').fill('İncelenecek');
+  await rename.getByRole('button').click();
+  await page.waitForURL(boardSaved);
+  await assertPanel('settings-board');
+  assert.equal(await panels.getByRole('status').innerText(), 'Kaydedildi: Pano');
+  await panels.getByRole('heading', { name: 'İncelenecek', exact: true }).waitFor();
+  await assertAtTop();
+  await tab('Ajan projesi').click();
+  assert.equal(page.url(), `${origin}/settings#settings-agents`, 'switching tabs clears the saved query');
+  await page.reload();
+  await assertPanel('settings-agents');
+  assert.equal(await page.locator('[data-settings-saved-for]').count(), 0);
+
+  await page.goto(`${origin}/settings?saved=board#settings-agents`);
+  await assertPanel('settings-agents');
+  assert.equal(await panels.getByRole('status').count(), 0, 'a section hash takes precedence over the saved query');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${origin}/settings#settings-agents`);
+  await assertPanel('settings-agents');
+  await assertAtTop();
+  await assertNoPanelFocusRing();
+  assert.equal(await picker.inputValue(), 'settings-agents');
+  await page.evaluate(() => new Promise((resolve) => {
+    addEventListener('hashchange', () => resolve(), { once: true });
+    location.hash = '#unknown';
+  }));
+  await assertPanel('settings-agents');
+  await page.reload();
+  await assertPanel('settings-look');
+  assert.equal(await tabList.isVisible(), false);
+  assert.equal(await picker.inputValue(), 'settings-look');
+  const pickerBox = await picker.boundingBox();
+  assert.ok(pickerBox.y + pickerBox.height <= (await panels.boundingBox()).y);
+  await picker.selectOption('settings-board');
+  assert.equal(new URL(page.url()).hash, '#settings-board');
+  await assertPanel('settings-board');
+  await page.evaluate(() => new Promise((resolve) => {
+    addEventListener('hashchange', () => resolve(), { once: true });
+    location.hash = '#settings-lease-hint';
+  }));
+  await assertPanel('settings-board');
+  assert.ok(await page.evaluate(() => scrollY > 0), 'an in-panel anchor still scrolls to its target');
+  await page.evaluate(() => { location.hash = '#settings-agents'; });
+  await assertPanel('settings-agents');
+  await assertAtTop();
+  assert.deepEqual(await axeScan(), [], 'axe clean on the mobile Settings page');
+  errors.length = 0;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  assert.equal(await tab('Ajan projesi').getAttribute('aria-selected'), 'true');
 
   // Light, dark or system, from the Look card; the top-bar toggle and the radios stay in step.
-  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`${origin}/settings`);
   await page.emulateMedia({ colorScheme: 'light' });
   const modeState = () => page.evaluate(() =>
@@ -308,26 +487,39 @@ test('Settings dialog and fallback: switches save, closing reloads, axe and cons
 
   // Language, no-script path: the stored language is English while this server speaks Turkish, as after a CLI change.
   assert.equal(loadConfig(dataDir).language, 'en');
-  await page.goto(`${origin}/settings`);
-  assert.equal(await page.locator('html').getAttribute('lang'), 'tr');
-  const choice = page.getByRole('radiogroup', { name: 'Arayüz dili' });
+  const noScript = await browser.newContext({ javaScriptEnabled: false, storageState: await context.storageState() });
+  cleanup(() => noScript.close());
+  const fallback = await noScript.newPage();
+  await fallback.goto(`${origin}/settings`);
+  assert.equal(await fallback.locator('html').getAttribute('lang'), 'tr');
+  assert.equal(await fallback.getByRole('tablist').count(), 0);
+  assert.equal(await fallback.getByLabel('Ayarlar bölümü', { exact: true }).isVisible(), false);
+  for (const section of ['language', 'board', 'agents', 'home', 'features', 'shadow', 'danger']) {
+    assert.equal(await fallback.locator(`#settings-${section}`).isVisible(), true, section);
+  }
+  await fallback.getByRole('link', { name: 'Dil', exact: true }).click();
+  assert.equal(new URL(fallback.url()).hash, '#settings-language');
+  assert.ok(await fallback.evaluate(() => scrollY > 0), 'section links still scroll without JavaScript');
+  const choice = fallback.getByRole('radiogroup', { name: 'Arayüz dili' });
   assert.equal(await choice.getByRole('radio', { name: 'English', exact: true }).isChecked(), true);
   await choice.getByRole('radio', { name: 'Türkçe', exact: true }).check();
-  await page.getByRole('button', { name: 'Dili kaydet', exact: true }).click();
-  await page.waitForURL(`${origin}/settings?saved=language`);
-  assert.match(await page.getByRole('status').first().innerText(), /Kaydedildi: Dil/u);
+  await fallback.getByRole('button', { name: 'Dili kaydet', exact: true }).click();
+  await fallback.waitForURL(`${origin}/settings?saved=language`);
+  assert.match(await fallback.getByRole('status').first().innerText(), /Kaydedildi: Dil/u);
   assert.equal(loadConfig(dataDir).language, 'tr');
-  assert.equal(await page.getByRole('radio', { name: 'Türkçe', exact: true }).isChecked(), true);
+  assert.equal(await choice.getByRole('radio', { name: 'Türkçe', exact: true }).isChecked(), true);
 
   // Language, dialog path: the panel comes back in the new language and closing reloads the shell into it.
   await page.goto(`${origin}/`);
   await gear.click();
   await dialog.locator('[data-settings-panel]').waitFor();
+  await dialog.getByRole('tab', { name: 'Dil', exact: true }).click();
   await dialog.getByRole('radio', { name: 'English', exact: true }).check();
   await dialog.getByRole('button', { name: 'Dili kaydet', exact: true }).click();
   await dialog.getByRole('button', { name: 'Save language', exact: true }).waitFor();
   assert.match(await dialog.getByRole('status').first().innerText(), /Saved: Language/u);
-  assert.equal(await dialog.getByRole('heading', { name: 'Features', exact: true }).count(), 1);
+  assert.equal(await dialog.getByRole('tab', { name: 'Features', exact: true }).count(), 1);
+  assert.equal(await dialog.getByRole('tab', { name: 'Language', exact: true }).getAttribute('aria-selected'), 'true');
   assert.equal(loadConfig(dataDir).language, 'en');
   assert.equal(page.url(), `${origin}/`);
   const english = page.waitForEvent('load');
