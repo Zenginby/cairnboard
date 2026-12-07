@@ -14,7 +14,8 @@
 
 ### Changed
 
-- Settings shows one section at a time, with vertical tabs on desktop and a section picker on mobile.
+- Settings, the page and the window from the top bar, shows one section at a time, with vertical tabs on desktop
+  and a section picker on mobile.
 
 ## [0.6.1] - 2026-12-04
 

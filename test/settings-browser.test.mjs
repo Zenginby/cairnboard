@@ -86,12 +86,32 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   await dialog.locator('[data-settings-panel]').waitFor();
   assert.equal(page.url(), `${origin}/`, 'opening Settings keeps Home in the address bar');
   assert.equal(await dialog.locator('.settings-row').count(), 4);
-  assert.equal(await dialog.locator('.settings-nav').count(), 0, 'the dialog has no section list');
-  assert.equal(await page.locator('.settings-nav').count(), 0, 'and neither does Home');
+  assert.equal(await page.locator('main .settings-nav').count(), 0, 'Home has no section list of its own');
+  // The window shows the page's sections as vertical tabs, Appearance first.
+  const dialogTabs = dialog.getByRole('tablist', { name: 'Ayar bölümleri' });
+  const dialogTab = (name) => dialogTabs.getByRole('tab', { name, exact: true });
+  assert.equal(await dialogTabs.getAttribute('aria-orientation'), 'vertical');
+  assert.equal(await dialogTab('Görünüm').getAttribute('aria-selected'), 'true');
+  assert.equal(await dialog.getByRole('tabpanel').count(), 1, 'one section shows at a time');
+  assert.equal(await dialog.getByRole('heading', { name: 'Özellikler', exact: true }).count(), 0);
+  const [tabsBox, panelBox] = await Promise.all([dialogTabs.boundingBox(),
+    dialog.getByRole('tabpanel').boundingBox()]);
+  assert.ok(tabsBox.x + tabsBox.width <= panelBox.x, 'the tab list sits beside the open section');
+  await dialogTab('Görünüm').focus();
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await dialogTab('Dil').evaluate((element) => element === document.activeElement), true);
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  assert.equal(await dialog.getByRole('heading', { name: 'Tehlikeli işlemler', exact: true }).count(), 1);
+  assert.equal(page.url(), `${origin}/`, 'picking a tab in the window keeps Home in the address bar');
+  await dialogTab('Özellikler').click();
   assert.equal(await dialog.getByRole('switch', { checked: true }).count(), 4);
 
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 900 });
+    assert.equal(await dialogTabs.isVisible(), width > 800, `the tab list shows at ${width}px`);
+    assert.equal(await dialog.getByLabel('Ayarlar bölümü').isVisible(), width <= 800,
+      `the section picker shows at ${width}px`);
     assert.equal(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth), true,
       `the dialog fits at ${width}px`);
     assert.equal(await dialog.locator('[data-settings-body]').evaluate((element) =>
@@ -112,6 +132,8 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   }
 
   // The glass choice is per browser and applies at once; Follow system reads reduced transparency and contrast.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await dialogTab('Görünüm').click();
   assert.equal(await dialog.locator('[data-glass-choice]').isVisible(), true, 'the glass choice shows with script');
   const glass = () => page.evaluate(() =>
     [document.documentElement.dataset.glass, localStorage.getItem('cairn-glass')]);
@@ -147,6 +169,7 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
 
   const writeRequest = page.waitForRequest((request) => request.method() === 'POST'
     && request.url() === `${origin}/settings/feature`);
+  await dialogTab('Özellikler').click();
   await dialog.getByRole('switch', { name: 'Canlı güncelleme: Kapat' }).click();
   const request = await writeRequest;
   const headers = await request.allHeaders();
@@ -154,6 +177,9 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   assert.equal(headers['sec-fetch-site'], 'same-origin');
   assert.match(headers['content-type'], /^application\/x-www-form-urlencoded/u);
   await dialog.getByRole('switch', { name: 'Canlı güncelleme: Aç', checked: false }).waitFor();
+  assert.equal(await dialogTab('Özellikler').getAttribute('aria-selected'), 'true', 'a save keeps its tab open');
+  assert.match(await dialog.getByRole('tabpanel').getByRole('status').innerText(), /Kaydedildi/u,
+    'the saved notice shows inside its section');
   assert.equal(page.url(), `${origin}/`, 'saving inside Settings keeps Home in the address bar');
   assert.equal(loadConfig(dataDir).features.liveUpdates, false, 'the write reached the data directory');
   assert.equal(await page.locator('script[src*="live-updates"]').count(), 1, 'the shell waits until close to reload');
@@ -183,6 +209,7 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   await gear.click();
   await dialog.getByRole('link', { name: 'Ayarları aç' }).waitFor();
   assert.match(await dialog.getByRole('status').innerText(), /Ayarlar yüklenemedi/u);
+  assert.equal(await dialog.locator('.settings-nav').count(), 0, 'a failed read shows no section list');
   assert.equal(page.url(), `${origin}/`);
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
@@ -451,11 +478,13 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   await page.goto(`${origin}/`);
   await gear.click();
   await dialog.locator('[data-settings-panel]').waitFor();
+  await dialog.getByRole('tab', { name: 'Dil', exact: true }).click();
   await dialog.getByRole('radio', { name: 'English', exact: true }).check();
   await dialog.getByRole('button', { name: 'Dili kaydet', exact: true }).click();
   await dialog.getByRole('button', { name: 'Save language', exact: true }).waitFor();
   assert.match(await dialog.getByRole('status').first().innerText(), /Saved: Language/u);
-  assert.equal(await dialog.getByRole('heading', { name: 'Features', exact: true }).count(), 1);
+  assert.equal(await dialog.getByRole('tab', { name: 'Features', exact: true }).count(), 1);
+  assert.equal(await dialog.getByRole('tab', { name: 'Language', exact: true }).getAttribute('aria-selected'), 'true');
   assert.equal(loadConfig(dataDir).language, 'en');
   assert.equal(page.url(), `${origin}/`);
   const english = page.waitForEvent('load');

@@ -1,4 +1,6 @@
-// The page remains the no-script fallback; only its shared panel is imported into this native dialog.
+// The page remains the no-script fallback; its shared panel and section list are imported into this native dialog.
+import { settingsTabList } from './settings-tab-list.js';
+
 const dialog = document.querySelector('[data-settings-dialog]');
 const opener = document.querySelector('[data-settings-open]');
 
@@ -10,12 +12,54 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
   let sequence = 0;
   let writing = false;
   let changed = false;
+  // The section the reader last picked stays open across saves and reopening.
+  let current = null;
+  const glassBox = body.querySelector('[data-glass-choice]');
+  const glassLabel = glassBox?.getAttribute('aria-labelledby');
+
+  // Back to the stacked layout: no section list, every section shown (loading, errors, no list from the server).
+  const untab = () => {
+    body.querySelector(':scope > .settings-nav')?.remove();
+    delete body.dataset.settingsTabs;
+    if (!glassBox) return;
+    glassBox.removeAttribute('id');
+    for (const name of ['role', 'tabindex']) glassBox.removeAttribute(name);
+    if (glassLabel) glassBox.setAttribute('aria-labelledby', glassLabel);
+    glassBox.hidden = false;
+  };
+  const tab = (nav, imported, focusName) => {
+    const lookLink = nav.querySelector('[data-glass-choice-link]');
+    if (lookLink) lookLink.hidden = false;
+    // A new-tab or middle click opens the section on the Settings page, not the page under the window.
+    for (const link of nav.querySelectorAll('ol a')) link.setAttribute('href', `/settings${link.hash}`);
+    nav.querySelector('select').id = 'settings-dialog-section';
+    nav.querySelector('label[for]')?.setAttribute('for', 'settings-dialog-section');
+    body.prepend(nav);
+    const tabs = settingsTabList({
+      nav,
+      panelFor: (id) => (id === 'settings-look' ? glassBox : imported.querySelector(`#${CSS.escape(id)}`)),
+      onSelect: ({ id }) => {
+        current = id;
+        // A newly picked section starts at its top, not where the previous one was scrolled to.
+        body.scrollTo({ top: 0, behavior: 'instant' });
+      },
+    });
+    const { sections, saved, error } = tabs;
+    const written = focusName === null ? -1 : sections.findIndex(({ panel }) =>
+      [...panel.querySelectorAll('form')].some((form) =>
+        (form.querySelector('[name="name"]')?.value ?? form.getAttribute('action')) === focusName));
+    const index = [error, written, tabs.index(current), saved].find((item) => item !== -1) ?? 0;
+    tabs.show(index);
+    current = sections[index]?.id ?? null;
+    body.dataset.settingsTabs = '';
+  };
 
   const loading = (pending) => {
     skeleton.hidden = !pending;
     body.setAttribute('aria-busy', String(pending));
   };
   const failed = () => {
+    untab();
     content.replaceChildren();
     loading(false);
     error.hidden = false;
@@ -46,7 +90,10 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
         const button = form.querySelector('[role="switch"]');
         if (button && before && before !== button.getAttribute('aria-checked')) button.dataset.settingsFrom = before;
       }
+      untab();
       content.replaceChildren(imported);
+      const nav = page.querySelector('.settings-nav');
+      if (nav) tab(document.importNode(nav, true), imported, focusName);
       loading(false);
       if (focusName) {
         const form = [...content.querySelectorAll('form')].find((item) =>
@@ -65,6 +112,7 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
     error.hidden = true;
     // A POST already in flight keeps its content and lock if the window is reopened.
     if (!writing) {
+      untab();
       content.replaceChildren();
       loading(true);
     }

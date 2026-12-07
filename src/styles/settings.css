@@ -37,13 +37,16 @@
   }
 }
 .settings-nav [role="tab"]::after { display: none; }
-.settings-page [role="tabpanel"] > .settings-saved { margin-top: var(--space-sm); }
+.settings-page [role="tabpanel"] > .settings-saved,
+.settings-dialog [role="tabpanel"] > .settings-saved { margin-top: var(--space-sm); }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion="less"]) .settings-page [role="tabpanel"] {
+  :root:not([data-motion="less"]) .settings-page [role="tabpanel"],
+  :root:not([data-motion="less"]) .settings-dialog [role="tabpanel"] {
     transition: opacity var(--motion-duration-quick) var(--motion-ease-out);
   }
   @starting-style {
-    :root:not([data-motion="less"]) .settings-page [role="tabpanel"] { opacity: 0; }
+    :root:not([data-motion="less"]) .settings-page [role="tabpanel"],
+    :root:not([data-motion="less"]) .settings-dialog [role="tabpanel"] { opacity: 0; }
   }
 }
 .settings-agents .card-field, .settings-home .card-field { flex: 1 1 calc(var(--space-xl) * 6); min-width: 0; }
@@ -84,6 +87,32 @@
 @media (max-width: 50rem) {
   .settings-nav [role="tablist"] { display: none; }
   .settings-section-picker:not([hidden]) { display: grid; }
+}
+/* The Settings window uses the same section list: a column beside the open section, or the picker above it. */
+.settings-dialog-body[data-settings-tabs] { row-gap: 0; }
+/* Under Appearance, the window's own glass card, the last-change line below it keeps its gap. */
+.settings-dialog-body[data-settings-tabs]:has(> .glass-choice:not([hidden])) > [data-settings-content] {
+  margin-top: var(--space-md);
+}
+@media (width > 50rem) {
+  .settings-dialog:has([data-settings-tabs]) {
+    width: min(calc(var(--space-content-max) * 0.75), calc(100vw - var(--space-md) * 2));
+  }
+  .settings-dialog-body[data-settings-tabs] {
+    grid-template-columns: calc(var(--space-xl) * 5) minmax(0, 1fr);
+    column-gap: var(--space-lg);
+  }
+  .settings-dialog-body[data-settings-tabs] > * { grid-column: 2; }
+  .settings-dialog-body[data-settings-tabs] > .settings-nav {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    align-self: start;
+    position: sticky;
+    top: 0;
+  }
+}
+@media (max-width: 50rem) {
+  .settings-dialog-body[data-settings-tabs] > .settings-nav { margin-bottom: var(--space-md); }
 }
 .settings { display: grid; gap: var(--space-md); width: 100%; min-width: 0; }
 .settings .page-state { margin-block: 0; }
