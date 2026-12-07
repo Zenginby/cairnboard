@@ -27,6 +27,8 @@
 
 ### Changed
 
+- Settings, the page and the window from the top bar, shows one section at a time, with vertical tabs on desktop
+  and a section picker on mobile.
 - Search matches word prefixes: each query word finds words that start with it (`cairnboar` finds `Cairnboard`),
   in ⌘K, `/search` and `cairn search`, for pages, raw sources (`--type raw`) and project documents, and snippets
   mark those words. A single letter still matches only a whole word. The `related` pages of `cairn ingest` still

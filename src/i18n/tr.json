@@ -215,6 +215,7 @@
     "Her rolün ilk sütunu görünür kalmalı; önce o rolden görünür bir sütunu onun üstüne taşı.",
   "settings.board.leaseRange": "Sahiplenme süresi 5 ile 1440 arasında tam dakika olmalı.",
   "settings.nav": "Ayar bölümleri",
+  "settings.section": "Ayarlar bölümü",
   "settings.agents": "Ajan projesi",
   "settings.agents.about": "Bir proje seçmek kartlarını ve notlarını kendi panolarından alıp Ajanlar panosuna taşır.",
   "settings.agents.none": "Proje seçilmedi. Ajanlar panosu kurulum adımlarını gösterir. Kart dosyalarını değiştirmez.",
