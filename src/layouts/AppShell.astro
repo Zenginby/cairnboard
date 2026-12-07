@@ -196,7 +196,8 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
     </dialog>
     <dialog class="settings-dialog" data-settings-dialog aria-labelledby="settings-dialog-title"
       data-settings-sections={JSON.stringify({ nav: t('settings.nav'), picker: t('settings.section'),
-        items: [['look', t('settings.look')], ...settingsSections.map((name) => [name, t(sectionKey(name))])] })}>
+        items: [{ name: 'look', label: t('settings.look') },
+          ...settingsSections.map((name) => ({ name, label: t(sectionKey(name)) }))] })}>
       <header class="settings-dialog-header">
         <h2 id="settings-dialog-title">{t('settings.title')}</h2>
         <button type="button" class="action-link" data-settings-close aria-label={t('settings.close')} autofocus>

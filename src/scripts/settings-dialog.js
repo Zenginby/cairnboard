@@ -47,7 +47,7 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
     nav.className = 'settings-nav';
     nav.setAttribute('aria-label', listed.nav);
     const ol = nav.appendChild(document.createElement('ol'));
-    for (const [name, label] of listed.items) {
+    for (const { name, label } of listed.items) {
       const link = ol.appendChild(document.createElement('li')).appendChild(document.createElement('a'));
       link.className = name === 'danger' ? 'action-link action-danger' : 'action-link';
       link.href = `#settings-${name}`;
