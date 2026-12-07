@@ -68,9 +68,11 @@ test('snippetHtml escapes text and turns only balanced marks into <mark>', () =>
   assert.equal(snippetHtml(`"q" 'r'`, { marked: true, terms: [] }), '&quot;q&quot; &#39;r&#39;');
 });
 
-test('snippetHtml fallback marks whole words whose fold equals a term', () => {
+test('snippetHtml fallback marks words whose fold starts with a term', () => {
   assert.equal(snippetHtml('ıstanbul ve istanbullu', { marked: false, terms: ['istanbul'] }),
-    '<mark>ıstanbul</mark> ve istanbullu');
+    '<mark>ıstanbul</mark> ve <mark>istanbullu</mark>');
+  // A one-letter term matches only the whole word.
+  assert.equal(snippetHtml('a ab', { marked: false, terms: ['a'] }), '<mark>a</mark> ab');
   assert.equal(snippetHtml('<x> plan \uE000', { marked: false, terms: ['plan'] }), '&lt;x&gt; <mark>plan</mark> ');
 });
 
@@ -464,4 +466,53 @@ test('document snippets show link text, and a run of brackets stays fast', (t) =
   const [row] = searchView(ctx, { q: 'orbit' }, projects).results.doc;
   assert.ok(Date.now() - started < 2000, 'bounded link pattern');
   assert.match(row.snippetHtml, /See Guide for <mark>orbit<\/mark>/u);
+});
+
+test('terms match word prefixes in the index, the fallback scan and project documents', (t) => {
+  clearDocSearch();
+  t.after(clearDocSearch);
+  const { data, put, reopen } = fixture(t);
+  const vault = tempDir(t);
+  mkdirSync(join(vault, 'guides'), { recursive: true });
+  writeFileSync(join(vault, 'guides/launch.md'), '# Launch checklist\n\nFuel the rocket before the countdown.\n');
+  writeFileSync(join(vault, 'guides/update.md'), '# Güncelleme notları\n\nSürüm yayımlandı.\n');
+  const configPath = join(data, '.cairn/config.json');
+  const config = JSON.parse(readFileSync(configPath, 'utf8'));
+  writeFileSync(configPath, JSON.stringify({ ...config, documents: { vaults: { Atlas: vault } } }));
+  put('projects/alpha.md', { id: 'p-000001', title: 'Alpha', tone: 3 },
+    'Docs: [Guides](obsidian://open?vault=Atlas&file=guides)\n');
+  put('notes/cairn.md', { id: 'n-000004', title: 'Cairnboard release' }, 'Notes on Cairnboard.');
+  const { ctx, projects } = reopen();
+
+  const partial = searchView(ctx, { q: 'cairnboar' }, projects);
+  assert.deepEqual(partial.results.note.map((row) => row.ref), ['n-000004']);
+  assert.equal(partial.results.note[0].title, 'Cairnboard release');
+  assert.match(partial.results.note[0].snippetHtml, /<mark>Cairnboard<\/mark>/u);
+  assert.equal(searchView(ctx, { q: 'pla' }, projects).counts.card, 7);
+  assert.equal(searchView(ctx, { q: 'release pla' }, projects).counts.card, 7, 'every term is a prefix');
+  assert.equal(index.searchCount(ctx, 'step pla'), 7);
+  assert.deepEqual(index.search(ctx, 'cairnb').map((row) => row.path), ['notes/cairn.md']);
+  // One letter matches whole words only, so it cannot sweep the index.
+  assert.equal(searchView(ctx, { q: 'p' }, projects).counts.card, 0);
+
+  // Documents: prefixes in text and title, with Turkish folding.
+  assert.deepEqual(searchView(ctx, { q: 'rock', type: 'doc' }, projects).results.doc.map((row) => row.title),
+    ['Launch checklist']);
+  const turkish = searchView(ctx, { q: 'guncel', type: 'doc' }, projects);
+  assert.deepEqual(turkish.results.doc.map((row) => row.title), ['Güncelleme notları']);
+  assert.match(turkish.results.doc[0].snippetHtml, /^Sürüm yayımlandı\.$/u, 'a title-only hit shows the body start');
+  assert.match(searchView(ctx, { q: 'yayim', type: 'doc' }, projects).results.doc[0].snippetHtml,
+    /<mark>yayımlandı<\/mark>/u);
+
+  // The fallback scan (index unavailable) matches prefixes too.
+  const blocker = new DatabaseSync(ctx.indexPath);
+  t.after(() => { if (blocker.isOpen) blocker.close(); });
+  blocker.exec('BEGIN IMMEDIATE');
+  const fallback = { ...ctx, warnings: [], indexTimeoutMs: 50 };
+  const view = searchView(fallback, { q: 'CAIRNBOA' }, projects);
+  blocker.exec('ROLLBACK');
+  blocker.close();
+  assert.ok(fallback.warnings.includes('index_unavailable'));
+  assert.deepEqual(view.results.note.map((row) => row.ref), ['n-000004']);
+  assert.match(view.results.note[0].snippetHtml, /<mark>Cairnboard<\/mark>/u);
 });

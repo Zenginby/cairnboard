@@ -1,4 +1,4 @@
-import { foldTr } from './text.mjs';
+import { foldTr, termMatches } from './text.mjs';
 
 // Short plain-text excerpts around the first query word, shared by the web search and `cairn search`.
 
@@ -19,15 +19,15 @@ export function capSnippet(text) {
 
 const BEFORE = 8, AFTER = 16;
 
-// A window of words from the original body around the first word whose fold is a query term (the body's start when
+// A window of words from the original body around the first word whose fold matches a query term (the body's start when
 // only the title matched), with line breaks collapsed and an ellipsis wherever the body was cut.
 export function excerpt(body, terms) {
   const text = body.replace(MARKS, '').replace(/\s+/gu, ' ').trim();
-  const wanted = new Set(terms);
   const before = [];
   let at = 0, from = 0, to = text.length, end = BEFORE + AFTER, found = false;
   for (const word of text.matchAll(WORD)) {
-    if (!found && wanted.has(foldTr(word[0]))) {
+    const folded = foldTr(word[0]);
+    if (!found && terms.some((term) => termMatches(folded, term))) {
       found = true;
       from = at > BEFORE ? before[0] : 0;
       to = text.length;

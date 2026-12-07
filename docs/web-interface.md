@@ -24,11 +24,25 @@ never in the data folder.
 The cookie-protected read API serves `/api/home`, `/api/board`, `/api/cards/:id` and `/api/notes/:id` via GET
 (HEAD is also supported).
 
+**Smooth scrolling and page changes.** In the Cam theme the glass boxes (panels, board columns, headings, document
+pages) are drawn as their glass tint over `cam-<mode>-frost.png`, a pre-blurred copy of the scene fixed to the
+window, instead of asking the browser for a live backdrop blur of every box, which held a software-rendered browser
+(a Linux machine without GPU raster) to about 20 frames a second. The look is the same; only the top bar, dialogs and
+the small floating items keep the live blur. Resting the pointer on a link prefetches the page, so opening a tab is
+quick: pages answer with a `Speculation-Rules` header naming `/speculation-rules.json` (same origin and session
+cookie; never `/api`, `/auth`, `/board?columns=` or links that download, open elsewhere, carry `rel="nofollow"` or
+`data-no-prefetch`). The new page then fades in over the old one for 150 ms while the app bar stays still (a
+cross-document view transition); with reduced motion, pages swap instantly. Browsers without these
+features simply load the page as before.
+
 **Agent board.** Keep agent work in one project and name it in `.cairn/config.json` as
 `"agents": { "project": "<project-id>" }`. Its cards then leave the main board and Home and appear on `/agents` (the
 robot button beside search); Home shows how many sit in each column. A column with `"hidden": true` (for example
 `{ "key": "archive", "label": "Archive", "role": "done", "hidden": true }`) is left off both boards: move reviewed
 agent cards there and open them from the board's Archive link. The CLI and the API still list every column and card.
+A card whose claim lease ran out (5 minutes of clock tolerance, as for the claim check) shows a "Claim ended" chip
+with the time it ended, on both boards; its page says anyone can claim it now and has a Release button that clears the
+agent's name (`POST /cards/<id>/release`).
 
 **Tools (optional).** Cairnboard does not scan your machine. A scanner of your own may write one snapshot per machine
 to `.cairn/tools/<machine>.json`; when at least one exists, a Tools tab lists every tool with its kind, the machines
@@ -59,7 +73,9 @@ source ([Settings](settings.md)) become tree items: `obsidian://open?vault=…&f
 Markdown files appear with `README.md` first and subfolders as groups, skipping hidden folders and `node_modules`, up
 to depth 4 and 300 files). A line made only of such links is not repeated in the rendered description; other links stay
 in the Links panel. Search (⌘K and `/search`) finds projects and the documents in project trees as well as cards, notes
-and research; the list of documents is refreshed at most every 30 seconds. Agents read the same tree with
+and research; the list of documents is refreshed at most every 30 seconds. Each word of the query matches the start
+of a word (`cairnboar` finds `Cairnboard`; a single letter matches only a whole word), as in `cairn search`. Agents
+read the same tree with
 `cairn project docs <project>` and one document with `cairn project doc <project> <path|link>` ([CLI](cli.md)).
 
 A document opens at `/projects/<id>/docs/<source>/<path>` in the same frame, with an "On this page" table of contents

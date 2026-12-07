@@ -24,6 +24,7 @@ import { readBody, readFileBytes, readStdinBytes } from '../body.mjs';
 import { ingest, MAX_INPUT } from '../../core/ingest.mjs';
 import { lockName, withLock } from '../../core/lock.mjs';
 import { readShadow, recordShadow, shadowEntry } from '../../core/shadow.mjs';
+import { autoArchiveAgentCards, isFinishedAgentCard } from '../../core/agent-archive.mjs';
 
 // Card status lines (one line each): what happens now, what comes next, what the owner is needed for.
 const CARD_LINES = ['now', 'next', 'needs'];
@@ -33,6 +34,16 @@ const environment = (io) => ({ home: io.env.HOME ?? io.env.USERPROFILE, env: io.
 
 function summary(ctx, item, opts, warnings) {
   return toJson(item, { raw: opts.raw, maxBytes: opts['max-bytes'], columns: ctx.config.columns, warnings });
+}
+
+// After an agent card reaches a done column, archive the agents project's old finished cards (never fails the command).
+function archiveAfterDone(ctx, changed, opts) {
+  if (opts['dry-run'] || changed.dryRun) return changed;
+  let item = changed.entity;
+  if (!item) { try { item = entity.resolve(ctx, 'card', `@${changed.path}`); } catch { return changed; } }
+  // Its own warnings list: a warning from moving other cards does not belong to this command's card.
+  if (isFinishedAgentCard(ctx, item)) autoArchiveAgentCards({ ...ctx, warnings: [] });
+  return changed;
 }
 
 function mutation(ctx, changed, opts, preview) {
@@ -251,6 +262,7 @@ export function writeCommands({ string, boolean }) {
       const body = await readBody(opts, io), patch = patchFields(ctx, type, opts);
       const before = entity.resolve(ctx, type, ref);
       const changed = entity.update(ctx, type, ref, patch, { ...mutationOptions(opts), body });
+      if (type === 'card' && patch.column !== undefined) archiveAfterDone(ctx, changed, opts);
       return mutation(ctx, changed, opts, { ...before, title: patch.title ?? before.title,
         data: { ...before.data, ...patch, updated: ctx.clock.now().toISOString() },
         ...(body === undefined ? {} : { body, acceptance: acceptanceCounts(body) }) });
@@ -265,7 +277,9 @@ export function writeCommands({ string, boolean }) {
     column: string('Set the target column key.'), before: string('Place before this card.'), after: string('Place after this card.'),
   }, (ctx, [ref, column], opts) => {
     if (column !== undefined && opts.column !== undefined) throw new CairnError('usage', 'Specify the column once.');
-    return mutation(ctx, card.moveCard(ctx, ref, { column: column ?? opts.column, before: opts.before, after: opts.after }, mutationOptions(opts)), opts);
+    const moved = card.moveCard(ctx, ref, { column: column ?? opts.column, before: opts.before, after: opts.after },
+      mutationOptions(opts));
+    return mutation(ctx, archiveAfterDone(ctx, moved, opts), opts);
   });
   add('card claim', 'Claim a card or renew its lease.', ['<ref>'], {
     renew: boolean('Renew your current lease.'), steal: boolean('Take an unexpired claim with confirmation.'),
@@ -273,7 +287,10 @@ export function writeCommands({ string, boolean }) {
   { dangerous: { option: 'steal' } });
   for (const [name, fn] of [['release', card.releaseCard], ['done', card.doneCard]]) {
     add(`card ${name}`, `${name === 'release' ? 'Release' : 'Complete'} a card.`, ['<ref>'], {},
-      (ctx, [ref], opts) => mutation(ctx, fn(ctx, ref, mutationOptions(opts)), opts));
+      (ctx, [ref], opts) => {
+        const changed = fn(ctx, ref, mutationOptions(opts));
+        return mutation(ctx, name === 'done' ? archiveAfterDone(ctx, changed, opts) : changed, opts);
+      });
   }
   add('card comment', 'Append a card comment.', ['<ref>', '[text]'], bodyOptions, async (ctx, [ref, text], opts, io) => {
     if (text !== undefined && (opts.body !== undefined || opts['body-file'] !== undefined)) throw new CairnError('usage', 'Specify comment text once.');

@@ -289,7 +289,7 @@ Glass layers (`glass-surface`, `glass-surface-inset`, `glass-surface-inset-2`, `
 `glass-pill-indicator`, `glass-column`, `glass-card`, `glass-row-hover`, with `glass-rim` and `glass-highlight` for
 the edge light) exist in every theme. In an opaque theme they repeat the plain tokens; in the Cam theme they are
 translucent and sit over the theme's scene (`src/styles/scene/`, a base image and its cloud, mist and twinkle layers,
-built by `npm run design:scene`), while the
+built by `npm run design:scene`, and a frosted copy of the base built by `npm run design:frost`), while the
 plain tokens keep the opaque fallback for missing backdrop blur, reduced transparency and more contrast.
 
 ## Copy
@@ -349,8 +349,11 @@ Closing is one step shorter than opening and uses `ease-out`. Things opened by k
 animation. Stagger is used only on first load, at most `stagger-max-items` items. With `prefers-reduced-motion:
 reduce` or the "Motion: less" setting, movement (`transform`, `grid-template-rows`, `background-size`,
 `stroke-dashoffset`, `clip-path`) is removed; only short opacity and colour fades remain, and blur is dropped. `ease-spring` and `ease-spring-bouncy`
-fall back to `ease-spring-fallback` where `linear()` is not supported. Page changes are plain: content swaps instantly;
-only the tab pill slides and a home box may grow into its page title. Never give long content a view-transition name.
+fall back to `ease-spring-fallback` where `linear()` is not supported.
+Opening a page fades the new page in over the old one with `duration-quick` and `ease-out`
+(a cross-document view transition: opacity only, the app bar is the one named element and only while it runs, so it
+stays still); with reduced motion or "Motion: less" content swaps instantly. Besides that, only the tab pill slides
+and a home box may grow into its page title. Never give long content a view-transition name.
 Theme changes reveal the new palette as a circle growing from the control that changed it (a view transition on
 the root, `clip-path` from radius 0 to the farthest corner, `duration-theme-reveal` with `ease-out-quart`). During it nothing else transitions, and without view
 transition support, with reduced motion or with "Motion: less" the theme changes instantly.
@@ -428,7 +431,9 @@ front matter so their contrast is checked in every theme.
 - Don't animate layout properties (width, height, top, left) or start anything from `scale(0)`.
 - Don't put a box inside a box on document pages.
 - Don't add theme-specific shapes or motion; a theme is colors and shadows only. The one exception is Cam's
-  `src/styles/glass.css`: the scene layer and its slow drift, backdrop blur and edge light, glass bands that keep text
-  off the scene, and its chevron links. It switches glass on only with `data-glass="on"` (set by `theme-boot.js` from
+  `src/styles/glass.css`: the scene layer and its slow drift, glass boxes drawn as their tint over the scene's frosted
+  copy (live backdrop blur stays on the app bar, dialogs and small floating items, because a blur per large box is
+  too slow where the browser composites in software), edge light, glass bands that keep text off the scene, and its
+  chevron links. It switches glass on only with `data-glass="on"` (set by `theme-boot.js` from
   the reader's Settings choice, or from their system's reduced transparency and contrast) and where backdrop blur is
   supported.

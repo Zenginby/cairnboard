@@ -43,7 +43,7 @@ const needsReferrerMeta = Boolean(noteCsrf) && Astro.response.headers.get('Refer
 if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
 ---
 <!doctype html>
-<html lang={language} data-theme="cam">
+<html lang={language} data-theme="cam" data-live-updates={liveUpdates ? '' : undefined}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />

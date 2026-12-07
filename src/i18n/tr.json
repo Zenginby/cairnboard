@@ -340,6 +340,11 @@
   "card.claimedTitle": "Kart bir ajanda",
   "card.claimed":
 "Bu kart şu anda bir ajanda. Ajan bırakana ya da süresi dolana kadar değiştirilemez; yorum ekleyebilirsin.",
+  "card.claimEnded": "Süresi doldu",
+  "card.claimEndedLabel": "{agent} için süre doldu",
+  "card.claimEndedBody":
+"Kartı {agent} tutuyordu, süresi doldu. Kartı artık herkes alabilir; adını kaldırmak için Bırak'a bas.",
+  "card.release": "Bırak",
   "card.blockedTitle": "Kart dosyası onarım istiyor",
   "card.blocked":
 "Bu kartın dosyası buradan değiştirilemiyor: kimliği yineleniyor ya da üst bilgisi desteklenmiyor.",

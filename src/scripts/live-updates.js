@@ -137,6 +137,9 @@ if ((main || rail) && status) {
   const probe = () => fetch('/api/events', { method: 'HEAD', credentials: 'same-origin' })
     .then((response) => response.status === 404, () => false);
 
+  let stale = typeof performance !== 'undefined'
+    && performance.getEntriesByType?.('navigation')?.[0]?.deliveryType === 'navigational-prefetch';
+
   function connect(recover = false) {
     if (source || document.visibilityState !== 'visible') return;
     const current = new EventSource('/api/events');
@@ -147,8 +150,11 @@ if ((main || rail) && status) {
       failures = retryStep = 0;
       showStatus('');
       // A not-ready page may have missed the one change sent when the data directory appeared.
-      const refresh = refreshOnOpen || Boolean((main ?? rail).querySelector('[data-not-ready]'));
+      // A page delivered from a prefetch may be older than a change broadcast before the click, and the stream does not
+      // replay it: refresh once on the first connection.
+      const refresh = refreshOnOpen || stale || Boolean((main ?? rail).querySelector('[data-not-ready]'));
       refreshOnOpen = false;
+      stale = false;
       void reconcile().then(() => { if (refresh && source === current) void update(); });
     });
     current.addEventListener('error', () => {

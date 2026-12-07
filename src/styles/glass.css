@@ -2,11 +2,13 @@
 
 [data-theme="cam"] {
   --scene-image: url("./scene/cam-light.png");
+  --scene-frost: url("./scene/cam-light-frost.png");
   --scene-clouds-far: url("./scene/cam-light-clouds-far.png");
   --scene-clouds-near: url("./scene/cam-light-clouds-near.png");
   --scene-mist: url("./scene/cam-light-mist.png");
   --scene-twinkle-a: url("./scene/cam-light-twinkle-a.png");
   --scene-twinkle-b: url("./scene/cam-light-twinkle-b.png");
+  --scene-min-width: 1520px;
   --glass-blur: 18px;
   --glass-saturate: 165%;
   --project-wash-strength: 14%;
@@ -14,6 +16,7 @@
 
 [data-theme="cam"][data-mode="dark"] {
   --scene-image: url("./scene/cam-dark.png");
+  --scene-frost: url("./scene/cam-dark-frost.png");
   --scene-clouds-far: url("./scene/cam-dark-clouds-far.png");
   --scene-clouds-near: url("./scene/cam-dark-clouds-near.png");
   --scene-mist: url("./scene/cam-dark-mist.png");
@@ -27,6 +30,7 @@
 @media (prefers-color-scheme: dark) {
   [data-theme="cam"]:not([data-mode="light"]) {
     --scene-image: url("./scene/cam-dark.png");
+    --scene-frost: url("./scene/cam-dark-frost.png");
     --scene-clouds-far: url("./scene/cam-dark-clouds-far.png");
     --scene-clouds-near: url("./scene/cam-dark-clouds-near.png");
     --scene-mist: url("./scene/cam-dark-mist.png");
@@ -62,8 +66,8 @@
 [data-theme="cam"] .scene-stage {
   position: absolute;
   top: 0;
-  left: min(0px, (100% - 1520px) / 2);
-  width: max(100%, 1520px);
+  left: min(0px, (100% - var(--scene-min-width)) / 2);
+  width: max(100%, var(--scene-min-width));
   aspect-ratio: 4 / 3;
   overflow: hidden;
   background: var(--scene-image) 0 0 / 100% 100% no-repeat;
@@ -224,6 +228,11 @@
     --color-material: var(--color-glass-material);
     --color-pill-bg: var(--color-glass-pill-bg);
     --color-pill-indicator: var(--color-glass-pill-indicator);
+    /* The frosted scene as a box background: the pre-blurred picture (npm run design:frost) placed exactly like
+       .scene-stage but fixed to the viewport, so each box shows the part of the scene that sits behind it. Below the
+       picture the canvas colour shows, as it does under the real scene. */
+    --scene-frost-layer: var(--scene-frost) 50% 0 / max(100%, var(--scene-min-width)) auto no-repeat fixed
+      var(--color-canvas);
   }
 
   [data-theme="cam"][data-glass="on"] .app-shell::before {
@@ -244,6 +253,17 @@
     box-shadow: inset 0 var(--space-hairline) 0 var(--color-glass-highlight), var(--shadow-box);
   }
 
+  /* Small floating items keep the live backdrop blur: the tab and the status pill are a few hundred pixels each. */
+  [data-theme="cam"][data-glass="on"] .pinned-rail-tab,
+  [data-theme="cam"][data-glass="on"] .live-status:not(:empty) {
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    border: var(--space-hairline) solid var(--color-glass-rim);
+    box-shadow: inset 0 var(--space-hairline) 0 var(--color-glass-highlight), var(--shadow-box);
+  }
+
+  /* Large boxes blur what is behind them live by default (touch screens, and any engine that does not match the
+     frost query below). */
   [data-theme="cam"][data-glass="on"] .panel,
   [data-theme="cam"][data-glass="on"] .board-column,
   [data-theme="cam"][data-glass="on"] .screen-heading,
@@ -268,13 +288,120 @@
   [data-theme="cam"][data-glass="on"] .page-frame > .card-form,
   [data-theme="cam"][data-glass="on"] .page-frame > .card-panel:not(.card-read-panel),
   [data-theme="cam"][data-glass="on"] .warnings,
-  [data-theme="cam"][data-glass="on"] .pinned-rail,
-  [data-theme="cam"][data-glass="on"] .pinned-rail-tab,
-  [data-theme="cam"][data-glass="on"] .live-status:not(:empty) {
+  [data-theme="cam"][data-glass="on"] .pinned-rail {
     -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
     backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
     border: var(--space-hairline) solid var(--color-glass-rim);
     box-shadow: inset 0 var(--space-hairline) 0 var(--color-glass-highlight), var(--shadow-box);
+  }
+
+  [data-theme="cam"][data-glass="on"] .board-column {
+    background: var(--color-glass-column);
+  }
+
+  /* Where fixed backgrounds are painted against the window (a mouse or trackpad), the boxes carry no backdrop-filter:
+     a live blur of every large box is what held scrolling to about 20 fps on a software compositor. They draw the
+     glass tint over the frosted scene instead (see --scene-frost-layer). Touch screens (iOS Safari paints element-level
+     fixed backgrounds as scroll) keep the live blur above. */
+  @media (hover: hover) and (pointer: fine) {
+    [data-theme="cam"][data-glass="on"] .panel,
+    [data-theme="cam"][data-glass="on"] .board-column,
+    [data-theme="cam"][data-glass="on"] .screen-heading,
+    [data-theme="cam"][data-glass="on"] .board-toolbar,
+    [data-theme="cam"][data-glass="on"] .projects-group-title,
+    [data-theme="cam"][data-glass="on"] .agents-empty,
+    [data-theme="cam"][data-glass="on"] .journal-filters,
+    [data-theme="cam"][data-glass="on"] .journal-preview,
+    [data-theme="cam"][data-glass="on"] .journal-prompt,
+    [data-theme="cam"][data-glass="on"] .journal-day-layout .empty-copy,
+    [data-theme="cam"][data-glass="on"] .research-header,
+    [data-theme="cam"][data-glass="on"] .research-toolbar,
+    [data-theme="cam"][data-glass="on"] .research-summary,
+    [data-theme="cam"][data-glass="on"] .research-list,
+    [data-theme="cam"][data-glass="on"] .research-page .empty-state,
+    [data-theme="cam"][data-glass="on"] .research-page > .empty-copy,
+    [data-theme="cam"][data-glass="on"] .settings-last,
+    [data-theme="cam"][data-glass="on"] .search-page,
+    [data-theme="cam"][data-glass="on"] .document,
+    [data-theme="cam"][data-glass="on"] .document-sidebar,
+    [data-theme="cam"][data-glass="on"] .page-frame .doc-toc,
+    [data-theme="cam"][data-glass="on"] .page-frame > .card-form,
+    [data-theme="cam"][data-glass="on"] .page-frame > .card-panel:not(.card-read-panel),
+    [data-theme="cam"][data-glass="on"] .warnings,
+    [data-theme="cam"][data-glass="on"] .pinned-rail {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+
+    [data-theme="cam"][data-glass="on"] .panel,
+    [data-theme="cam"][data-glass="on"] .agents-empty,
+    [data-theme="cam"][data-glass="on"] .journal-prompt,
+    [data-theme="cam"][data-glass="on"] .journal-day-layout .empty-copy,
+    [data-theme="cam"][data-glass="on"] .research-list,
+    [data-theme="cam"][data-glass="on"] .research-page .empty-state,
+    [data-theme="cam"][data-glass="on"] .research-page > .empty-copy,
+    [data-theme="cam"][data-glass="on"] .search-page,
+    [data-theme="cam"][data-glass="on"] .document,
+    [data-theme="cam"][data-glass="on"] .document-sidebar,
+    [data-theme="cam"][data-glass="on"] .page-frame .doc-toc,
+    [data-theme="cam"][data-glass="on"] .page-frame > .card-form,
+    [data-theme="cam"][data-glass="on"] .page-frame > .card-panel:not(.card-read-panel),
+    [data-theme="cam"][data-glass="on"] .warnings,
+    [data-theme="cam"][data-glass="on"] .pinned-rail {
+      background: linear-gradient(var(--color-surface), var(--color-surface)), var(--scene-frost-layer);
+    }
+
+    [data-theme="cam"][data-glass="on"] .screen-heading,
+    [data-theme="cam"][data-glass="on"] .board-toolbar,
+    [data-theme="cam"][data-glass="on"] .projects-group-title,
+    [data-theme="cam"][data-glass="on"] .journal-filters,
+    [data-theme="cam"][data-glass="on"] .research-header,
+    [data-theme="cam"][data-glass="on"] .research-toolbar,
+    [data-theme="cam"][data-glass="on"] .research-summary,
+    [data-theme="cam"][data-glass="on"] .settings-last {
+      background: linear-gradient(var(--color-material), var(--color-material)), var(--scene-frost-layer);
+    }
+
+    [data-theme="cam"][data-glass="on"] .journal-preview {
+      background: linear-gradient(var(--color-surface-inset), var(--color-surface-inset)), var(--scene-frost-layer);
+    }
+
+    [data-theme="cam"][data-glass="on"] .board-column {
+      background: linear-gradient(var(--color-glass-column), var(--color-glass-column)), var(--scene-frost-layer);
+    }
+
+    /* A dialog is opaque canvas, not the scene: its boxes tint the dialog instead. */
+    [data-theme="cam"][data-glass="on"] .settings-dialog .panel,
+    [data-theme="cam"][data-glass="on"] .settings-dialog .journal-prompt,
+    [data-theme="cam"][data-glass="on"] .settings-dialog .doc-toc,
+    [data-theme="cam"][data-glass="on"] .settings-dialog .document-sidebar,
+    [data-theme="cam"][data-glass="on"] .settings-dialog .journal-day-layout .empty-copy,
+    [data-theme="cam"][data-glass="on"] .settings-dialog .warnings {
+      background: var(--color-surface);
+    }
+
+    /* The journal add form sits bare on its dialog (journal.css). */
+    [data-theme="cam"][data-glass="on"] .journal-add-dialog form.journal-form {
+      background: none;
+    }
+
+    [data-theme="cam"][data-glass="on"] .settings-dialog .journal-preview {
+      background: var(--color-surface-inset);
+    }
+
+    [data-theme="cam"][data-glass="on"] .settings-dialog .settings-last {
+      background: var(--color-material);
+    }
+
+    /* A fixed background follows its element's transform, so the frost must sit on elements that never move: the
+       project box lifts by shadow only, and the pinned rail fades instead of sliding. */
+    :root[data-theme="cam"][data-glass="on"] .project-box:has(.project-cover-link):hover {
+      transform: none;
+    }
+
+    :root[data-theme="cam"][data-glass="on"][data-pinned-rail="closed"] .pinned-rail {
+      transform: none;
+    }
   }
 
   [data-theme="cam"][data-glass="on"] .search-dialog {
@@ -282,10 +409,6 @@
     backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
     border: var(--space-hairline) solid var(--color-glass-rim);
     box-shadow: inset 0 var(--space-hairline) 0 var(--color-glass-highlight), var(--shadow-box-raised);
-  }
-
-  [data-theme="cam"][data-glass="on"] .board-column {
-    background: var(--color-glass-column);
   }
 
   /* Board cards sit on the blurred column with no backdrop-filter of their own. */
@@ -312,6 +435,19 @@
         transparent calc(var(--space-lg) * 4)
       ),
       var(--color-surface);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    [data-theme="cam"][data-glass="on"] .project-box {
+      background:
+        linear-gradient(
+          180deg,
+          color-mix(in srgb, var(--project-tone) var(--project-wash-strength), transparent),
+          transparent calc(var(--space-lg) * 4)
+        ),
+        linear-gradient(var(--color-surface), var(--color-surface)),
+        var(--scene-frost-layer);
+    }
   }
 
   [data-theme="cam"][data-glass="on"] .project-cover {
