@@ -24,6 +24,17 @@ never in the data folder.
 The cookie-protected read API serves `/api/home`, `/api/board`, `/api/cards/:id` and `/api/notes/:id` via GET
 (HEAD is also supported).
 
+**Smooth scrolling and page changes.** In the Cam theme the glass boxes (panels, board columns, headings, document
+pages) are drawn as their glass tint over `cam-<mode>-frost.png`, a pre-blurred copy of the scene fixed to the
+window, instead of asking the browser for a live backdrop blur of every box, which held a software-rendered browser
+(a Linux machine without GPU raster) to about 20 frames a second. The look is the same; only the top bar, dialogs and
+the small floating items keep the live blur. Resting the pointer on a link prefetches the page, so opening a tab is
+quick: pages answer with a `Speculation-Rules` header naming `/speculation-rules.json` (same origin and session
+cookie; never `/api`, `/auth`, `/board?columns=` or links that download, open elsewhere, carry `rel="nofollow"` or
+`data-no-prefetch`). The new page then fades in over the old one for 150 ms while the app bar stays still (a
+cross-document view transition); with reduced motion, pages swap instantly. Browsers without these
+features simply load the page as before.
+
 **Agent board.** Keep agent work in one project and name it in `.cairn/config.json` as
 `"agents": { "project": "<project-id>" }`. Its cards then leave the main board and Home and appear on `/agents` (the
 robot button beside search); Home shows how many sit in each column. A column with `"hidden": true` (for example

@@ -4,6 +4,13 @@
 
 ### Added
 
+- Smooth scrolling in the Cam theme on machines without GPU raster (Linux, software compositing): glass boxes draw
+  their tint over a pre-blurred copy of the scene (`npm run design:frost`) instead of a live backdrop blur, and look
+  the same. The top bar, dialogs and small floating items keep the live blur.
+- Pages open quickly and softly: hovering a link prefetches the page (a `Speculation-Rules` header and
+  `/speculation-rules.json`, never `/api`, `/auth` or links that download or open elsewhere), and the new page fades in
+  over the old one with the app bar held still. Reduced motion turns the fade off.
+
 - The agent archive runs on its own with the saved setting: when the server starts, once an hour while it runs, and
   after `cairn card done`, `card move` or `card update --column` finishes an agents project card. A conflict skips that
   run quietly; `cairn agent archive` stays for manual runs and `--dry-run`.

@@ -2,6 +2,7 @@ import { constants } from 'node:fs';
 import { lstat, open } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 import { t, uiLanguage } from '../src/i18n/index.mjs';
+import { SPECULATION_RULES_HEADER, SPECULATION_RULES_PATH, sendSpeculationRules } from './speculation.mjs';
 
 const escapeHtml = (text) => String(text).replace(/[&<>"']/gu, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -123,6 +124,7 @@ export function createApp({ root, appDir = 'dist/app', handler, guard, api, writ
         return await errorPage(req, res, 404);
       }
       if (path === null) return await errorPage(req, res, 404);
+      if (path === SPECULATION_RULES_PATH) return sendSpeculationRules(req, res);
       const body = documentRoute ? null : await clientFile(root, appDir, path);
       // The guard lets /_astro/ through without a cookie, so a missing asset must never reach page routes.
       if (body === false || (body === null && path.startsWith('/_astro/'))) return await errorPage(req, res, 404);
@@ -135,6 +137,8 @@ export function createApp({ root, appDir = 'dist/app', handler, guard, api, writ
       }
       let nextError;
       viaApp = true;
+      // Pages tell the browser which links it may prefetch (server/speculation.mjs).
+      res.setHeader('Speculation-Rules', SPECULATION_RULES_HEADER);
       await handler(req, res, (error) => { nextError = error; }, locals);
       if (nextError) throw nextError;
       if (!res.writableEnded && !res.headersSent) await errorPage(req, res, 404, true);
