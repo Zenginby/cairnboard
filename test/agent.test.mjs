@@ -99,6 +99,21 @@ test('check detects old versions and moved bundles without writing', (t) => {
   assert.equal(checkAgents(f)[1].invocationOk, false);
 });
 
+test('agent check accepts a leading BOM and rejects invalid version stamps', (t) => {
+  const f = fixture(t);
+  const [{ path }] = installAgent({ ...f, targets: ['claude'] });
+  const skill = fs.readFileSync(path, 'utf8');
+  fs.writeFileSync(path, `\uFEFF${skill}`);
+  assert.equal(checkAgents(f)[0].ok, true);
+
+  for (const version of ['', 'latest', `${packageVersion}\u200B`, `${packageVersion}\x1B`]) {
+    fs.writeFileSync(path, skill.replace(`cairnboard-skill ${packageVersion}`, `cairnboard-skill ${version}`));
+    const checked = checkAgents(f)[0];
+    assert.equal(checked.installed, null);
+    assert.equal(checked.ok, false);
+  }
+});
+
 test('invalid targets and missing bundle fail before any write', (t) => {
   const f = fixture(t);
   assert.throws(() => installAgent({ ...f, targets: ['claude', 'unknown'] }), { code: 'usage' });

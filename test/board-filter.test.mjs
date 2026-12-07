@@ -144,11 +144,11 @@ function fixture(t) {
   return { open, dataDir };
 }
 
-async function inProcess(app, path) {
+async function inProcess(app, path, headers = {}) {
   const req = new IncomingMessage(new Socket());
   req.url = path;
   req.method = 'GET';
-  req.headers = { host: '127.0.0.1:4321' };
+  req.headers = { host: '127.0.0.1:4321', ...headers };
   let output = '';
   const socket = new Writable({ write(chunk, _encoding, done) { output += chunk.toString(); done(); } });
   const res = new ServerResponse(req);
@@ -157,7 +157,7 @@ async function inProcess(app, path) {
   const finished = new Promise((resolve) => res.once('finish', resolve));
   await app(req, res);
   await finished;
-  return { status: res.statusCode, body: output.slice(output.indexOf('\r\n\r\n') + 4) };
+  return { status: res.statusCode, headers: res.getHeaders(), body: output.slice(output.indexOf('\r\n\r\n') + 4) };
 }
 
 test('/board smoke: 200, search, project choice, priority pills and counter in HTML, now/needs and no next',
@@ -197,6 +197,20 @@ test('/board smoke: 200, search, project choice, priority pills and counter in H
   assert.match(all.body, /data-board-summary[^>]*>\s*3 kart · 4 sütun\s*</u);
   assert.doesNotMatch(all.body, /column-chip/u);
   assert.match(all.body, /href="\/board\?columns=lanes">Sütunları grupla/u);
+  // The reader's choice sets the cookie; a prefetch (either header, either path spelling) shows the page but never
+  // writes it.
+  assert.match(String(all.headers['set-cookie']), /cairn-board-columns=all/u);
+  for (const path of ['/board?columns=all', '/board/?columns=all']) {
+    for (const headers of [{ 'sec-purpose': 'prefetch' }, { purpose: 'prefetch' },
+      { 'sec-purpose': 'prefetch;anonymous-client-ip' }, { 'sec-purpose': 'prerender' }]) {
+      const speculative = await inProcess(app, path, headers);
+      assert.equal(speculative.status, 200, `${path} ${JSON.stringify(headers)}`);
+      assert.match(speculative.body, /3 kart · 4 sütun/u, 'the page still follows ?columns=');
+      assert.equal(speculative.headers['set-cookie'], undefined, `${path} ${JSON.stringify(headers)} sets no cookie`);
+    }
+  }
+  assert.match(String((await inProcess(app, '/board/?columns=lanes')).headers['set-cookie']),
+    /cairn-board-columns=lanes/u);
 
   assert.match(board.body, /class="status-lines"/u);
   assert.match(board.body, /Kontur çizgileri yeniden ölçekleniyor/u);

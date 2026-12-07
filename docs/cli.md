@@ -117,11 +117,16 @@ Cursor and Antigravity desktop). `--target antigravity-cli` selects `~/.gemini/c
 CLI's machine-wide skills folder, writing `cairnboard/SKILL.md` there. Repeat `--target` to select several.
 The generated skill contains the quoted full CLI path. For a stable path, `agent install`, `agent check`,
 and `agent print` require a global install when run from the `npx` cache.
-Reinstall the skill after moving or updating the CLI.
+After moving or updating the CLI, run `cairn agent install --target <target>` for each installed skill.
 `agent check` reports installed versions and path validity. `agent print` prints a fragment you can
 copy into a project's `AGENTS.md`; it does not edit that file.
 Generated skills must fit within 24 KB of UTF-8 text. If a long clone path makes them exceed that
 limit, installation and dry-run fail before changing any skill files; move the clone to a shorter path and rebuild.
+
+Start an agent session with `cairn context` (see [context packs](wiki.md)). If an installed skill's version differs
+from the package version or its stamp is missing or invalid, stderr recommends `cairn agent install --target <target>`
+for that skill. With `--json`, `warnings` contains `agent_skill_outdated` and `data.outdatedSkills` lists the affected
+targets with `target`, `installed` (null for an unknown version), and `current` (the package version).
 
 Run this from a separate project's Git repository. Replace `<project-id>` with the ID returned by
 `project add` and set `CAIRN_DATA` to the data folder if needed:
@@ -149,6 +154,9 @@ cairn project doc acme "https://github.com/acme-labs/orbit/blob/main/README.md" 
 `obsidian://` links, and returns the document's `title`, `frontmatter` and Markdown `body` (bounded by
 `--max-bytes`), or a folder's `items`. Paths outside a source, hidden or symlinked components and non-Markdown files
 return `not_found` (exit 3).
+
+Each word of a `cairn search` query matches the start of a word (`cairnboar` finds `Cairnboard`); a single letter
+matches only a whole word.
 
 `cairn search <q>` also finds these documents, with the same document search as the web search. They come after
 the pages, at most 20, as items of type `doc`: `path` is the address `project doc` opens, `meta.project` the

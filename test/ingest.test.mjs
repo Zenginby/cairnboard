@@ -38,6 +38,9 @@ test('ingest writes the raw source and an unprocessed research record in one ope
   const f = setup(t);
   const note = await f.run(['note', 'add', '--title', 'Zorblax engine', '--actor', 'codex']);
   assert.equal(note.code, 0, note.stdout);
+  // `related` shares whole words: a page with only a longer word (`zorblaxian`) is not related.
+  const near = await f.run(['note', 'add', '--title', 'Zorblaxian drive', '--actor', 'codex']);
+  assert.equal(near.code, 0, near.stdout);
   const input = 'Zorblax engine notes\nSecond line\n';
   const response = await f.run(['ingest', '--title', 'Acme Report', '--body', '-', '--url', 'https://example.test/a',
     '--date', '2026-10-30', '--actor', 'codex'], { stdin: input });

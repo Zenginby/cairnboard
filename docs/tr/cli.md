@@ -120,11 +120,17 @@ altında `cairnboard/SKILL.md` yazar.
 Birden çok hedef için `--target` tekrarlanabilir. Üretilen skill, CLI'nin tırnaklanmış tam yolunu içerir.
 `npx` önbelleğinden çalıştırılan `agent install`, `agent check` ve `agent print`, kalıcı bir yol için
 genel kurulum ister.
-CLI taşındığında veya güncellendiğinde yeteneği yeniden kurun. `agent check` kurulu sürümleri ve yol
-geçerliliğini bildirir. `agent print`, projenin `AGENTS.md` dosyasına kopyalayabileceğiniz bir parça basar;
-dosyayı kendisi değiştirmez.
+CLI taşındığında veya güncellendiğinde her kurulu yetenek için `cairn agent install --target <target>` çalıştırın.
+`agent check` kurulu sürümleri ve yol geçerliliğini bildirir. `agent print`, projenin `AGENTS.md` dosyasına
+kopyalayabileceğiniz bir parça basar; dosyayı kendisi değiştirmez.
 Üretilen skill UTF-8 olarak en fazla 24 KB olabilir. Uzun klon yolu sınırı aştırırsa kurulum ve
 önizleme hiçbir skill dosyasını değiştirmeden hata verir; klonu daha kısa bir yola taşıyıp yeniden derleyin.
+
+Ajan oturumuna `cairn context` ile başlayın (bkz. [bağlam paketi](wiki.md)). Kurulu yeteneğin sürümü paket
+sürümünden farklıysa ya da damgası eksik veya geçersizse stderr'deki uyarı o hedef için
+`cairn agent install --target <target>` komutunu önerir. `--json` çıktısında
+`warnings` dizisine `agent_skill_outdated` eklenir. `data.outdatedSkills` etkilenen hedefleri `target`,
+`installed` (sürüm bilinmiyorsa `null`) ve `current` (paket sürümü) alanlarıyla listeler.
 
 Ayrı bir projenin Git deposunda aşağıdakini çalıştırın.
 `<project-id>` yerine `project add` sonucundaki kimliği yazın; gerekirse `CAIRN_DATA` değişkenini
@@ -153,6 +159,9 @@ cairn project doc acme "https://github.com/acme-labs/orbit/blob/main/README.md" 
 `obsidian://` bağlantısını alır; belgenin `title`, `frontmatter` ve Markdown `body` alanlarını (`--max-bytes` ile
 sınırlı) ya da klasörün `items` listesini döndürür. Kaynak dışına çıkan yol, gizli ya da sembolik bağlantılı bileşen ve
 Markdown olmayan dosya `not_found` (çıkış 3) verir.
+
+`cairn search` sorgusundaki her kelime bir kelimenin başıyla eşleşir (`cairnboar` `Cairnboard`'u bulur); tek harf
+yalnız tam kelimeyle eşleşir.
 
 `cairn search <q>` bu belgeleri de web aramasıyla aynı belge aramasıyla bulur. Belgeler sayfalardan sonra, en çok 20
 tane, `doc` türünde gelir: `path` `project doc` komutunun açtığı adres, `meta.project` proje kimliği, `meta.source`

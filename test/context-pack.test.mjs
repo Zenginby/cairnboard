@@ -12,6 +12,7 @@ import { appendEvent, readEvents } from '../core/events.mjs';
 import { withLock } from '../core/lock.mjs';
 import { readSettings, setFeature } from '../core/settings.mjs';
 import { revision } from '../core/store.mjs';
+import { TARGETS, packageVersion } from '../core/agent.mjs';
 
 const clock = () => fixedClock('2026-11-01T12:00:00Z');
 const names = (pack) => pack.sections.map((section) => section.name);
@@ -42,6 +43,74 @@ async function full(t) {
   seedDataDir(data, { home, env: {}, clock: clock() });
   return { data, home, run, opts };
 }
+
+const stamp = (version) => `---\nname: cairnboard\n---\n<!-- cairnboard-skill ${version} -->\n`;
+
+function writeSkill(home, target, text) {
+  const path = join(home, TARGETS[target].path.slice(2));
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+}
+
+test('context warns about mismatched and missing stamps even if another skill cannot be read', async (t) => {
+  const { home, opts } = await full(t);
+  const oldVersion = `${packageVersion}-old`;
+  mkdirSync(join(home, TARGETS.claude.path.slice(2)), { recursive: true });
+  writeSkill(home, 'agents', stamp(oldVersion));
+  writeSkill(home, 'antigravity-cli', '# Unstamped skill\n');
+
+  const json = await runCli(['context', '--json'], opts);
+  assert.equal(json.code, 0, json.stdout);
+  assert.deepEqual(json.json.warnings, ['agent_skill_outdated']);
+  assert.deepEqual(json.json.data.outdatedSkills, [
+    { target: 'agents', installed: oldVersion, current: packageVersion },
+    { target: 'antigravity-cli', installed: null, current: packageVersion },
+  ]);
+
+  const plain = await runCli(['context'], opts);
+  assert.equal(plain.code, 0, plain.stderr);
+  assert.deepEqual(plain.stderr.trimEnd().split('\n'), [
+    `warning: Agent skill for agents is ${oldVersion}, Cairnboard is ${packageVersion};`
+      + ' run cairn agent install --target agents.',
+    `warning: Agent skill for antigravity-cli is unknown version, Cairnboard is ${packageVersion};`
+      + ' run cairn agent install --target antigravity-cli.',
+  ]);
+});
+
+test('context reports stamps with hidden or control characters as unknown', async (t) => {
+  const { home, opts } = await full(t);
+  writeSkill(home, 'claude', stamp(`${packageVersion}\u200B`));
+  writeSkill(home, 'agents', stamp(`${packageVersion}\x1B`));
+
+  const json = await runCli(['context', '--json', '--raw'], opts);
+  assert.equal(json.code, 0, json.stdout);
+  assert.deepEqual(json.json.data.outdatedSkills, [
+    { target: 'claude', installed: null, current: packageVersion },
+    { target: 'agents', installed: null, current: packageVersion },
+  ]);
+  const plain = await runCli(['context'], opts);
+  assert.equal(plain.code, 0, plain.stderr);
+  assert.deepEqual(plain.stderr.trimEnd().split('\n'), ['claude', 'agents'].map((target) =>
+    `warning: Agent skill for ${target} is unknown version, Cairnboard is ${packageVersion};`
+      + ` run cairn agent install --target ${target}.`));
+});
+
+test('context has no skill warnings for missing files or matching versions, including with a BOM', async (t) => {
+  const { home, opts } = await full(t);
+  async function assertNoWarning() {
+    const json = await runCli(['context', '--json'], opts);
+    assert.equal(json.code, 0, json.stdout);
+    assert.deepEqual(json.json.warnings, []);
+    assert.equal(json.json.data.outdatedSkills, undefined);
+    const plain = await runCli(['context'], opts);
+    assert.equal(plain.code, 0, plain.stderr);
+    assert.equal(plain.stderr, '');
+  }
+  await assertNoWarning();
+  writeSkill(home, 'claude', stamp(packageVersion));
+  writeSkill(home, 'agents', `\uFEFF${stamp(packageVersion)}`);
+  await assertNoWarning();
+});
 
 test('sections come in priority order with sources and a cleaned, bounded shape', async (t) => {
   const { data, run, opts } = await full(t);

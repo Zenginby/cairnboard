@@ -18,6 +18,7 @@ import { createNotes } from './notes.mjs';
 import { createWrites } from './writes.mjs';
 import { createLiveWatcher } from './live.mjs';
 import { installShutdown } from './shutdown.mjs';
+import { createAutoArchive } from './auto-archive.mjs';
 import { reconcileExternal } from '../core/changes.mjs';
 import { useLanguage } from '../src/i18n/index.mjs';
 
@@ -63,7 +64,7 @@ async function start() {
     return readWatcher;
   });
   const events = createEvents(watcher);
-  const settings = createSettings({ key, port, open: openRead,
+  const settings = createSettings({ key, port, open: openRead, home: process.env.HOME || process.env.USERPROFILE,
     openWrite: () => openContext({ mode: 'write', actor: 'web:owner' }) });
   const cards = createCards({ key, port, open: openRead,
     openWrite: () => openContext({ mode: 'write', actor: 'web:owner' }) });
@@ -82,7 +83,14 @@ async function start() {
     locals: { cairn: createRead({ open: openRead, render }), settings, cards, projects, journal, notes } });
   for (const server of servers) server.on('request', app);
   const server = serverGroup(servers);
-  const shutdown = installShutdown(server, { close: async () => { events.close(); await watcher.close(); } });
+  // Its own actor, so the change trail never shows these moves as the owner's. A data folder that cannot be opened
+  // yet stays quiet; the next hourly run tries again.
+  const archive = createAutoArchive({ openWrite: () => openContext({ mode: 'write', actor: 'system:archive' }) });
+  const shutdown = installShutdown(server, { close: async () => {
+    archive.close();
+    events.close();
+    await watcher.close();
+  } });
   try {
     const { url } = writeServerState({ port, instance, host: siteHost(key) });
     console.log(`Cairnboard: ${url}`);

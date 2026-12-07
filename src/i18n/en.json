@@ -105,6 +105,12 @@
   "warnings.document_render_failed": "The content could not be formatted; plain text is shown.",
   "shell.settings": "Settings",
   "settings.title": "Settings",
+  "settings.versions.app": "Cairnboard {version}",
+  "settings.versions.skills": "Agent skills:",
+  "settings.versions.unknown": "unknown version",
+  "settings.versions.current": "current",
+  "settings.versions.outdated": "outdated",
+  "settings.versions.run": "run",
   "settings.sections": "Settings sections",
   "settings.features": "Features",
   "settings.features.about": "Switch workspace trackers and helpers on or off.",
@@ -330,6 +336,10 @@
   "card.claimedTitle": "An agent holds this card",
   "card.claimed":
 "An agent holds this card. It cannot be changed until the agent releases it or its lease ends; you can comment.",
+  "card.claimEnded": "Claim ended",
+  "card.claimEndedLabel": "{agent}'s claim ended",
+  "card.claimEndedBody": "{agent}'s claim on this card ended. Anyone can claim it now; Release clears the name.",
+  "card.release": "Release",
   "card.blockedTitle": "The card file needs repair",
   "card.blocked":
 "This card cannot be changed here: its id is used twice or its front matter is not supported.",
