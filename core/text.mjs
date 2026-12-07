@@ -117,3 +117,21 @@ export function firstSentence(body) {
   const end = text.search(/[.!?](?:\s|$)/u);
   return (end < 0 ? text : text.slice(0, end + 1)).slice(0, SUMMARY_MAX).trim();
 }
+
+/** Terms this long or longer match the start of a word; shorter ones (one letter) match only the whole word. */
+export const PREFIX_MIN = 2;
+
+/** Whether a folded word matches a folded search term: the word starts with it, or equals a one-letter term. */
+export const termMatches = (word, term) => (Array.from(term).length >= PREFIX_MIN ? word.startsWith(term)
+  : word === term);
+
+/** Whether any of the folded `words` matches `term` (see `termMatches`). */
+export function hasTerm(words, term) {
+  if (words.has(term)) return true;
+  if (Array.from(term).length < PREFIX_MIN) return false;
+  for (const word of words) if (word.startsWith(term)) return true;
+  return false;
+}
+
+/** The FTS5 query for one folded term: a prefix query from `PREFIX_MIN` characters, else the exact token. */
+export const ftsTerm = (term) => (Array.from(term).length >= PREFIX_MIN ? `"${term}"*` : `"${term}"`);

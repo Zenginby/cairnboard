@@ -11,12 +11,22 @@
   `/speculation-rules.json`, never `/api`, `/auth` or links that download or open elsewhere), and the new page fades in
   over the old one with the app bar held still. Reduced motion turns the fade off.
 
+- The agent archive runs on its own with the saved setting: when the server starts, once an hour while it runs, and
+  after `cairn card done`, `card move` or `card update --column` finishes an agents project card. A conflict skips that
+  run quietly; `cairn agent archive` stays for manual runs and `--dry-run`.
 - `cairn search` also returns matching project documents from configured vaults and clones, after the pages, as
   `doc` items with their project, path and local file; `--type doc` searches only documents. The agent skill
   mentions it.
 - `cairn context` has a `stale_cards` section: cards in a doing column whose claim has ended, or that were not updated
   for a number of days, each with the reason. The day count is the `agents.staleAfterDays` setting (default 7, 0 is
   off), set with `cairn config set agents-stale-days` or on the Settings page.
+
+### Changed
+
+- Search matches word prefixes: each query word finds words that start with it (`cairnboar` finds `Cairnboard`),
+  in ⌘K, `/search` and `cairn search`, for pages, raw sources (`--type raw`) and project documents, and snippets
+  mark those words. A single letter still matches only a whole word. The `related` pages of `cairn ingest` still
+  share whole words.
 
 ## [0.6.1] - 2026-12-04
 

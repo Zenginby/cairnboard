@@ -60,12 +60,13 @@ function checkUrl(url) {
   }
 }
 
-// Pages whose text shares words with the title and the first three lines of the source, best first (wiki spec §12).
+// Pages whose text shares whole words with the title and the first three lines of the source, best first
+// (wiki spec §12).
 function related(ctx, title, text) {
   const lines = text.replace(/^﻿/u, '').split(/\r?\n/u).map((line) => line.trim()).filter(Boolean).slice(0, 3);
   const words = `${title}\n${lines.join('\n')}`.match(/[\p{L}\p{N}]+/gu) ?? [];
   const query = [...new Set(words.map((word) => word.slice(0, 64)))].slice(0, MAX_TERMS).join(' ');
-  return search(ctx, query, { any: true, limit: MAX_RELATED })
+  return search(ctx, query, { any: true, prefix: false, limit: MAX_RELATED })
     .map((item) => ({ path: item.path, content: { title: stripHidden(String(item.title)).text.slice(0, MAX_TITLE) } }));
 }
 
