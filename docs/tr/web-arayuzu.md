@@ -24,6 +24,18 @@ durum klasöründe tutulur.
 Oturum çereziyle korunan okuma API’si `/api/home`, `/api/board`, `/api/cards/:id` ve `/api/notes/:id` yollarında
 yalnız GET sunar (HEAD de desteklenir).
 
+**Akıcı kaydırma ve sayfa geçişleri.** Cam temasında cam kutular (paneller, pano sütunları, başlıklar, belge
+sayfaları) her kutu için canlı arka plan bulanıklığı istemek yerine, camın rengi ile pencereye sabitlenmiş, önceden
+bulanıklaştırılmış `cam-<mod>-frost.png` sahne kopyası üst üste çizilerek gösterilir; canlı bulanıklık yazılımla
+çizim yapan bir tarayıcıyı (GPU rasterı olmayan bir Linux makinesi) saniyede yaklaşık 20 kareye düşürüyordu. Görünüm
+aynıdır; yalnız üst çubuk, pencereler ve küçük yüzen öğeler canlı bulanıklığı korur. İmleci bir bağlantının üstünde
+tutmak sayfayı önceden yükler, böylece sekme açmak hızlıdır: sayfalar `/speculation-rules.json` dosyasını gösteren bir
+`Speculation-Rules` başlığıyla döner (aynı kaynak ve oturum çerezi; `/api`, `/auth`, `/board?columns=` ile indiren,
+başka yerde açılan, `rel="nofollow"` ya da `data-no-prefetch` taşıyan bağlantılar hiçbir zaman önceden yüklenmez).
+Yeni sayfa, üst çubuk yerinde dururken eskisinin üzerinde 150 ms içinde belirir (belgeler arası görünüm geçişi);
+hareket azaltma açıkken sayfalar anında değişir. Bu özellikleri bilmeyen tarayıcılar sayfayı eskisi
+gibi yükler.
+
 **Ajan panosu.** Ajan işlerini bir projede toplayın ve `.cairn/config.json` dosyasına
 `"agents": { "project": "<proje-kimliği>" }` olarak yazın. Bu projenin kartları ana panodan ve Ana sayfadan çıkar,
 `/agents` sayfasında (aramanın yanındaki robot düğmesi) görünür; Ana sayfa her sütunda kaç iş olduğunu gösterir.

@@ -1221,6 +1221,23 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 ::view-transition-new(root) { z-index: 1; }
 :root:active-view-transition * { transition: none; }
+/* Page changes: opening a page fades its content in over the page being left (a cross-document view transition),
+   while the app bar stays where it is. Off with reduced motion (no @view-transition at all) and with "Motion: less"
+   (no animation). theme-boot.js sets data-page-nav on the root only while such a transition runs, so the theme reveal
+   above keeps its own look and the app bar carries its name only then (a standing name changes how its glass is
+   drawn). The scene is not named: a named group paints above the root, so a named scene would cover the page;
+   instead the new page fades in over an old one that stays opaque, and the identical scene never changes. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+}
+:root[data-page-nav]:not([data-motion="less"]) .app-shell { view-transition-name: app-bar; }
+:root[data-page-nav]:not([data-motion="less"])::view-transition-new(root) {
+  animation: page-fade-in var(--motion-duration-quick) var(--motion-ease-out) both;
+}
+:root[data-page-nav]:not([data-motion="less"])::view-transition-group(app-bar),
+:root[data-page-nav]:not([data-motion="less"])::view-transition-new(app-bar) { animation: none; }
+:root[data-page-nav]:not([data-motion="less"])::view-transition-old(app-bar) { display: none; }
+@keyframes page-fade-in { from { opacity: 0; } }
 @media (min-width: 80rem) {
   :root { --shell-height: calc(var(--space-header-height-wide) + var(--space-hairline)); }
   .shell-top-row { height: var(--space-header-height-wide); }
