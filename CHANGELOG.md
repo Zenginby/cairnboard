@@ -4,6 +4,9 @@
 
 ### Added
 
+- The board marks a card whose claim lease ran out with a "Claim ended" chip and the time it ended, using the same
+  clock tolerance as the claim check. The card page says anyone can claim it now and offers Release, which clears
+  the agent's name.
 - Smooth scrolling in the Cam theme on machines without GPU raster (Linux, software compositing): glass boxes draw
   their tint over a pre-blurred copy of the scene (`npm run design:frost`) instead of a live backdrop blur, and look
   the same. The top bar, dialogs and small floating items keep the live blur.

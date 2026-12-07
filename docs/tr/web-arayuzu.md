@@ -42,6 +42,9 @@ gibi yükler.
 `"hidden": true` taşıyan sütun (örneğin `{ "key": "archive", "label": "Arşiv", "role": "done", "hidden": true }`) iki
 panoda da görünmez: incelenen ajan kartlarını oraya taşıyın, panonun Arşiv bağlantısından açın. CLI ve API bütün
 sütunları ve kartları listelemeyi sürdürür.
+Süresi dolan bir kartta (sahiplenme kontrolündeki gibi 5 dakikalık saat payıyla) iki panoda da bitiş zamanıyla
+"Süresi doldu" etiketi görünür; kart sayfası kartı artık herkesin alabileceğini söyler ve ajanın adını kaldıran
+bir Bırak düğmesi sunar (`POST /cards/<id>/release`).
 
 **Araçlar (isteğe bağlı).** Cairnboard makinenizi taramaz. Kendi tarayıcınız her makine için bir görüntüyü
 `.cairn/tools/<makine>.json` dosyasına yazabilir; en az biri varsa Araçlar sekmesi her aracı türü, hangi makinelerde
