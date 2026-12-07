@@ -65,7 +65,9 @@ bozuk notlar ve ajan projesinin notlarında Düzenle eylemi yoktur; bunlar dosya
 Markdown dosyaları `README.md` başta olacak biçimde, alt klasörler grup olarak listelenir; gizli klasörler ve
 `node_modules` atlanır, en çok 4 derinlik ve 300 dosya taranır). Yalnız bu tür bağlantılardan oluşan bir satır
 açıklamada yinelenmez; diğer bağlantılar Bağlantılar panelinde kalır. Arama (⌘K ve `/search`) projeleri ve
-ağaçtaki dosyaları da kapsar; dosya dizini yarım dakikada tazelenir. Ajanlar aynı ağacı
+ağaçtaki dosyaları da kapsar; dosya dizini yarım dakikada tazelenir. Sorgudaki her kelime bir kelimenin başıyla
+eşleşir (`cairnboar` `Cairnboard`'u bulur; tek harf yalnız tam kelimeyle eşleşir), `cairn search` de böyledir.
+Ajanlar aynı ağacı
 `cairn project docs <proje>`, tek bir belgeyi `cairn project doc <proje> <yol|bağlantı>` ile okur ([CLI](cli.md)).
 
 Bir belge aynı çerçevede `/projects/<id>/docs/<source>/<path>` adresinde açılır; sağda "Bu sayfada" içindekiler
