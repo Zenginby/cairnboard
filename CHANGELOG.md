@@ -4,6 +4,9 @@
 
 ### Added
 
+- `cairn doctor --board` reports card problems and suggests position fixes that preserve the displayed order.
+  Fixes target the selected data folder and omit unsafe moves or selectors. `cairn context` counts only warnings
+  and honors the project filter.
 - The board marks a card whose claim lease ran out with a "Claim ended" chip and the time it ended, using the same
   clock tolerance as the claim check. The card page says anyone can claim it now and offers Release, which clears
   the agent's name.

@@ -174,6 +174,25 @@ searches only documents; the other types leave them out. A compact line is `doc`
 item inside `data.items`. Writes return a revision for `--if-revision`. `schema --json` lists commands,
 options, fields and error codes. `doctor` can return `ok: true` with exit 5 when a check fails.
 
+`cairn doctor --board` adds a read-only report of expired claims, stale doing cards, finished agent cards due
+for archive, and done cards with live claims. It checks missing and tied positions in visible working columns
+only. Doing cards with neither a live nor an expired claim appear last under Info as `doing_unclaimed`. The
+report suggests claiming a card only in the first doing column, since claiming moves the card there.
+
+With `--json`, `data` has `checks`, `findings`, `counts` by kind and `total`. Each finding names the card and
+has a `severity` of `warning` or `info`. Findings return exit 0 when the regular doctor checks pass. Failed doctor
+checks return exit 5. The report leaves card files and change history untouched and can refresh the index cache.
+
+Suggested writes require `--actor` with your actor name. When the report uses `--data` or `CAIRN_DATA`, each
+suggestion includes the resolved data directory. Review each command and apply position fixes in report order.
+A tie keeps its first displayed card and places later cards after their displayed predecessors. For a missing
+position, the suggested move uses its displayed neighbor or appends it if it is already last. JSON uses
+`fix: null` for duplicate IDs and dependent moves, selectors or data paths that cannot be shown on one line,
+and positions for which no move preserves the displayed order.
+For a stale card, replace `<current status>` with a current status update. `cairn context` shows a `board_health`
+summary only when it finds warnings. With `--project`, it counts only that project's cards and checks ties against
+the full column.
+
 | Exit | Meaning |
 | --- | --- |
 | 0 | Completed |

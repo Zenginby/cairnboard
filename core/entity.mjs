@@ -29,8 +29,8 @@ const missing = () => new CairnError('not_found', 'Entity was not found.');
 // Only a valid, unexpired lease protects a claim (5 minutes of clock tolerance, see claim.mjs). A finished card or a
 // hand-typed `assignee:` without a lease protects nothing, so it can never lock other actors out for good.
 export function liveClaim(ctx, data) {
-  if (!claimLive(data, ctx.clock.now().getTime())) return null;
-  const { assignee, lease } = data;
+  const { assignee, lease } = data ?? {};
+  if (typeof assignee !== 'string' || !assignee.trim() || !claimLive(data, ctx.clock.now().getTime())) return null;
   return { assignee, lease };
 }
 
