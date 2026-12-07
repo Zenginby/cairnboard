@@ -7,6 +7,7 @@ import { t } from '../i18n/index.mjs';
 const sections = ['language', 'board', 'agents', 'home', 'features', 'shadow', 'danger'];
 const headings = { shadow: 'settings.shadowTitle', danger: 'settings.dangerTitle' };
 const view = (await Astro.locals.settings?.view(Astro.request.headers.get('cookie'))) ?? { state: 'error' };
+const versions = Astro.locals.settings?.versions?.();
 Astro.response.status = { ready: 200, invalid: 200, notReady: 409, busy: 503, error: 500 }[view.state] ?? 500;
 // A same-origin form post must carry the real Origin header; the site-wide no-referrer policy would make it "null".
 Astro.response.headers.set('Referrer-Policy', 'same-origin');
@@ -17,6 +18,18 @@ Astro.response.headers.set('Referrer-Policy', 'same-origin');
     <header class="screen-heading">
       <h1>{t('settings.title')}</h1>
       <p class="panel-subtitle">{t('settings.summary')}</p>
+      {versions && <p class="panel-subtitle settings-versions">
+        {t('settings.versions.app', { version: versions.appVersion })}
+        {versions.agentSkills.length > 0 && ` · ${t('settings.versions.skills')} `}
+        {versions.agentSkills.map(({ target, version, outdated }, index) => <>
+          {index > 0 && ' · '}{target}{' '}{version ?? t('settings.versions.unknown')}{' '}
+          <span class:list={['chip', outdated ? 'status-warning' : 'status-done']}>
+            {t(outdated ? 'settings.versions.outdated' : 'settings.versions.current')}
+          </span>
+          {outdated && <> ({t('settings.versions.run')}{' '}
+            <code>cairn agent install --target {target}</code>)</>}
+        </>)}
+      </p>}
     </header>
     {view.state === 'ready' && <nav class="settings-nav" aria-label={t('settings.nav')}>
       <ol>

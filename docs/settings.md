@@ -23,6 +23,9 @@ Change trail store and Dangerous actions. A section list links to each card: a s
 screens, a row above them that scrolls on its own on narrow screens. The Settings dialog in the top bar shows the
 same cards without the list.
 
+The `/settings` header shows the Cairnboard version and marks each installed agent skill as current or outdated.
+A skill with a different or unknown version shows `cairn agent install --target <target>` to run in your terminal.
+
 ## Language
 
 `language` (`en` or `tr`) is the interface language of the data folder; the interface falls back to English. It is
