@@ -14,6 +14,13 @@
   for a number of days, each with the reason. The day count is the `agents.staleAfterDays` setting (default 7, 0 is
   off), set with `cairn config set agents-stale-days` or on the Settings page.
 
+### Changed
+
+- Search matches word prefixes: each query word finds words that start with it (`cairnboar` finds `Cairnboard`),
+  in ⌘K, `/search` and `cairn search`, for pages, raw sources (`--type raw`) and project documents, and snippets
+  mark those words. A single letter still matches only a whole word. The `related` pages of `cairn ingest` still
+  share whole words.
+
 ## [0.6.1] - 2026-12-04
 
 ### Added
