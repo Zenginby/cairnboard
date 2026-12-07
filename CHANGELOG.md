@@ -37,6 +37,12 @@
   mark those words. A single letter still matches only a whole word. The `related` pages of `cairn ingest` still
   share whole words.
 
+### Changed
+
+- Server page rendering reads indexed rows much faster: ignore globs are compiled once per pattern, indexed rows no
+  longer run full path classification on every query, entity list queries filter by type in SQL, and repeated row reads
+  within one page render reuse a request-scoped snapshot.
+
 ## [0.6.1] - 2026-12-04
 
 ### Added

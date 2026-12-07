@@ -11,7 +11,7 @@ import { foldTr, oneLine } from './text.mjs';
 import { dayOf, localDate, validateDate } from './dates.mjs';
 import { claimLive } from './claim.mjs';
 
-import { ensureFresh, rows, findById } from './index.mjs';
+import { ensureFresh, rows, rowsWithDuplicates, findById } from './index.mjs';
 import { readFile, revision, write } from './store.mjs';
 import { retryWhileLocked, withLock } from './lock.mjs';
 import { keyBetween } from './position.mjs';
@@ -140,14 +140,10 @@ export function resolve(ctx, type, ref) {
 
 // Omitting type returns all entity summaries from one index snapshot.
 export function list(ctx, type, filters = {}) {
-  ensureFresh(ctx);
   const kind = type === 'note' && !filters.all ? filters.kind ?? 'note' : undefined;
-  // One pass over every row finds duplicate ids without a query per entity.
-  const all = rows(ctx);
-  const seen = new Map();
-  for (const item of all) if (item.id !== null) seen.set(item.id, (seen.get(item.id) ?? 0) + 1);
-  return all.filter((item) => (type === undefined || item.type === type) && (kind === undefined || item.kind === kind))
-    .map((item) => summary(ctx, item, item.revision, seen.get(item.id) > 1));
+  // One pass over every row (or one SQL duplicate check when filtered) finds duplicate ids without a query per entity.
+  const { rows: items, duplicates } = rowsWithDuplicates(ctx, type, { kind });
+  return items.map((item) => summary(ctx, item, item.revision, item.id !== null && duplicates.has(item.id)));
 }
 
 function freshId(ctx, type) {

@@ -4,7 +4,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import * as fs from './fsx.mjs';
 import { checkedPath, openForRead, readChecked, safeRelative } from './paths.mjs';
 import { parseFile } from './frontmatter.mjs';
-import { classify, fingerprint, isRawPath } from './schema.mjs';
+import { classify, fingerprint, isRawPath, unknownKind } from './schema.mjs';
 import { firstSentence, foldTr, pathKey, ftsTerm, hasTerm } from './text.mjs';
 import { revision } from './store.mjs';
 import { checkRuntime } from './runtime.mjs';
@@ -20,6 +20,7 @@ const UNREADABLE_FS = new Set(['EACCES', 'EPERM', 'EISDIR', 'ELOOP', 'ENOTDIR', 
 const MAX_SIZE = 5 * 1024 * 1024;
 export const SKIPPED_DIRS = new Set(['.cairn', '.git', 'node_modules']);
 const fresh = new WeakMap();
+const readCache = new WeakMap();
 const handles = new Map();
 const nameKey = (name) => pathKey(name).replace(/\.md$/u, '');
 const fileName = (path) => nameKey(path).split('/').at(-1);
@@ -210,7 +211,7 @@ export function openIndex(ctx) {
   }
   if (!replace) return index;
   index?.close();
-  fresh.delete(ctx);
+  invalidate(ctx);
   try {
     return rebuild(ctx, path);
   } catch (error) {
@@ -532,10 +533,84 @@ function resolveLinks(db, affected, changedSources) {
 // The stamp ties freshness to this cache's generation, so a cache rebuilt by another process is noticed.
 const stamp = (ctx, db) => `${signature(ctx)}#${generation(db)}`;
 
+function clearReadCache(ctx) {
+  const state = readCache.get(ctx);
+  if (!state) return;
+  state.stamp = null;
+  state.all = null;
+  state.byType.clear();
+  state.duplicates = null;
+}
+
+function invalidate(ctx) {
+  fresh.delete(ctx);
+  clearReadCache(ctx);
+}
+
+function cloneValue(value) {
+  if (Array.isArray(value)) return value.map(cloneValue);
+  if (value !== null && typeof value === 'object') {
+    const copy = {};
+    for (const [key, item] of Object.entries(value)) {
+      if (key === '__proto__') {
+        Object.defineProperty(copy, key, {
+          value: cloneValue(item), enumerable: true, configurable: true, writable: true,
+        });
+      } else copy[key] = cloneValue(item);
+    }
+    return copy;
+  }
+  return value;
+}
+
+const cloneRow = (row) => ({ ...row, data: cloneValue(row.data), acceptance: { ...row.acceptance } });
+
+function duplicatesOf(items) {
+  const seen = new Set();
+  const duplicates = new Set();
+  for (const item of items) {
+    if (item.id === null) continue;
+    if (seen.has(item.id)) duplicates.add(item.id);
+    else seen.add(item.id);
+  }
+  return duplicates;
+}
+
+/**
+ * Reuse indexed row queries for the duration of one read operation on `ctx` while the cache stamp is unchanged.
+ * Invalidated automatically if `refresh` or an index failure runs on `ctx`.
+ * @template T
+ * @param {*} ctx @param {() => T} fn
+ * @returns {T}
+ */
+export function withReadCache(ctx, fn) {
+  if (!ctx || typeof ctx !== 'object') return fn();
+  let state = readCache.get(ctx);
+  if (!state) {
+    state = { depth: 0, stamp: null, all: null, byType: new Map(), duplicates: null };
+    readCache.set(ctx, state);
+  }
+  state.depth++;
+  const release = () => {
+    if (--state.depth <= 0 && readCache.get(ctx) === state) readCache.delete(ctx);
+  };
+  try {
+    const value = fn();
+    if (value && typeof (/** @type {any} */ (value)).then === 'function') {
+      return /** @type {T} */ (Promise.resolve(value).finally(release));
+    }
+    release();
+    return value;
+  } catch (error) {
+    release();
+    throw error;
+  }
+}
+
 /** @param {*} ctx @param {{ verify?: boolean, onBytes?: (path: string, bytes: Buffer) => void }} [options] */
 export function refresh(ctx, { verify = false, onBytes } = {}) {
   let index;
-  fresh.delete(ctx);
+  invalidate(ctx);
   try {
     index = openIndex(ctx);
     const db = index.db;
@@ -577,7 +652,7 @@ export function refresh(ctx, { verify = false, onBytes } = {}) {
     });
     return result;
   } catch (error) {
-    fresh.delete(ctx);
+    invalidate(ctx);
     if (!unavailable(error)) throw error;
     warn(ctx);
     return emptyResult();
@@ -611,20 +686,20 @@ export function ensureFresh(ctx) {
 
 // Hooks deliberately refresh metadata too: other processes may have changed link targets.
 export function indexPath(ctx, path) {
-  try { refresh(ctx); } catch { fresh.delete(ctx); warn(ctx); }
+  try { refresh(ctx); } catch { invalidate(ctx); warn(ctx); }
 }
 
 export function dropPath(ctx, path) {
-  try { refresh(ctx); } catch { fresh.delete(ctx); warn(ctx); }
+  try { refresh(ctx); } catch { invalidate(ctx); warn(ctx); }
 }
 
 function rowFrom(ctx, item) {
   const data = JSON.parse(item.data_json);
-  const classification = classify(ctx.schema, item.path, data);
+  const badKind = item.type === 'note' && item.kind === 'note' ? unknownKind(ctx.schema, data) : undefined;
   return { path: item.path, type: item.type, kind: item.kind, id: item.id, ref: entityRef(item),
     title: item.title, data, body: null, revision: item.hash, acceptance: { done: item.acc_done, total: item.acc_total }, error: item.error,
     ...(item.bad_encoding ? { badEncoding: true } : {}),
-    ...(classification.unknownKind === undefined ? {} : { unknownKind: classification.unknownKind }) };
+    ...(badKind === undefined ? {} : { unknownKind: badKind }) };
 }
 
 function snapshot(ctx, { raw = false } = {}) {
@@ -642,22 +717,36 @@ function snapshot(ctx, { raw = false } = {}) {
   return result;
 }
 
+function openFreshIndex(ctx) {
+  let index;
+  try {
+    index = openIndex(ctx);
+    if (fresh.get(ctx) === stamp(ctx, index.db)) return index;
+    index.close();
+    index = undefined;
+    refresh(ctx);
+    if (!fresh.has(ctx)) return null;
+    index = openIndex(ctx);
+    if (fresh.get(ctx) === stamp(ctx, index.db)) return index;
+    // Another process may have rebuilt the cache since refresh.
+    index.close();
+    index = undefined;
+    refresh(ctx);
+    if (!fresh.has(ctx)) return null;
+    return openIndex(ctx);
+  } catch (error) {
+    index?.close();
+    throw error;
+  }
+}
+
 function query(ctx, indexed, fallback, snapshotOptions) {
   let index;
   try {
-    if (ensureFresh(ctx)) {
-      index = openIndex(ctx);
-      // Another process may have rebuilt the cache since the freshness check.
-      if (fresh.get(ctx) !== stamp(ctx, index.db)) {
-        index.close();
-        index = undefined;
-        if (!ensureFresh(ctx)) return fallback(snapshot(ctx, snapshotOptions));
-        index = openIndex(ctx);
-      }
-      return indexed(index.db);
-    }
+    index = openFreshIndex(ctx);
+    if (index) return indexed(index.db);
   } catch (error) {
-    fresh.delete(ctx);
+    invalidate(ctx);
     if (!unavailable(error)) throw error;
     warn(ctx);
   } finally {
@@ -672,18 +761,11 @@ export function withIndex(ctx, fn) {
   const unusable = () => new CairnError('index_unavailable', 'The index cache is unavailable.');
   let index;
   try {
-    if (!ensureFresh(ctx)) throw unusable();
-    index = openIndex(ctx);
-    // Another process may have rebuilt the cache since the freshness check.
-    if (fresh.get(ctx) !== stamp(ctx, index.db)) {
-      index.close();
-      index = undefined;
-      if (!ensureFresh(ctx)) throw unusable();
-      index = openIndex(ctx);
-    }
+    index = openFreshIndex(ctx);
+    if (!index) throw unusable();
     return fn(index.db);
   } catch (error) {
-    fresh.delete(ctx);
+    invalidate(ctx);
     if (error instanceof CairnError) throw error;
     if (!unavailable(error)) throw error;
     warn(ctx);
@@ -710,14 +792,86 @@ export function targetRevisions(ctx, { byteSafe = false } = {}) {
     .map(({ path, hash }) => [path, hash])));
 }
 
+function cachedRows(ctx, type, kind, needDuplicates) {
+  const cache = readCache.get(ctx);
+  if (!cache || cache.stamp === null || cache.stamp !== fresh.get(ctx)) return null;
+  const filter = (items) => {
+    const out = [];
+    for (const row of items) {
+      if ((type === undefined || row.type === type) && (kind === undefined || row.kind === kind)) {
+        out.push(cloneRow(row));
+      }
+    }
+    return out;
+  };
+  if (cache.all !== null) {
+    return needDuplicates ? { rows: filter(cache.all), duplicates: new Set(cache.duplicates) } : filter(cache.all);
+  }
+  if (type !== undefined && cache.byType.has(type) && (!needDuplicates || cache.duplicates !== null)) {
+    const items = filter(cache.byType.get(type));
+    return needDuplicates ? { rows: items, duplicates: new Set(cache.duplicates) } : items;
+  }
+  return null;
+}
+
+function storeReadCache(ctx, type, loaded, duplicates) {
+  const cache = readCache.get(ctx);
+  const current = fresh.get(ctx);
+  if (!cache || !current) return;
+  if (cache.stamp !== current) {
+    clearReadCache(ctx);
+    cache.stamp = current;
+  }
+  if (type === undefined) {
+    cache.all = loaded;
+    cache.duplicates = duplicates ?? duplicatesOf(loaded);
+  } else {
+    cache.byType.set(type, loaded);
+    if (duplicates) cache.duplicates = duplicates;
+  }
+}
+
 /** @param {*} ctx @param {string} [type] @param {{ kind?: string }} [filters] */
 export function rows(ctx, type, { kind } = {}) {
+  const hit = cachedRows(ctx, type, kind, false);
+  if (hit) return hit;
   const matches = (row) => (type === undefined || row.type === type) && (kind === undefined || row.kind === kind);
   // Filtering by type in SQL spares parsing every other row; `matches` still applies the kind.
   const select = (db) => (type === undefined ? db.prepare('SELECT * FROM files ORDER BY path').all()
     : db.prepare('SELECT * FROM files WHERE type = ? ORDER BY path').all(type));
-  return query(ctx, (db) => select(db).map((row) => rowFrom(ctx, row)).filter(matches),
-    (data) => data.rows.filter(matches).map((row) => ({ ...row, body: null })));
+  return query(ctx, (db) => {
+    const loaded = select(db).map((row) => rowFrom(ctx, row));
+    if (readCache.has(ctx)) {
+      storeReadCache(ctx, type, loaded, null);
+      return loaded.filter(matches).map(cloneRow);
+    }
+    return loaded.filter(matches);
+  }, (data) => data.rows.filter(matches).map((row) => ({ ...row, body: null })));
+}
+
+/**
+ * Like `rows`, plus the set of ids shared by more than one indexed page across all types, read from one snapshot.
+ * @param {*} ctx @param {string} [type] @param {{ kind?: string }} [filters]
+ */
+export function rowsWithDuplicates(ctx, type, { kind } = {}) {
+  const hit = cachedRows(ctx, type, kind, true);
+  if (hit) return hit;
+  const matches = (row) => (type === undefined || row.type === type) && (kind === undefined || row.kind === kind);
+  return query(ctx, (db) => {
+    const loaded = (type === undefined ? db.prepare('SELECT * FROM files ORDER BY path').all()
+      : db.prepare('SELECT * FROM files WHERE type = ? ORDER BY path').all(type)).map((row) => rowFrom(ctx, row));
+    const duplicates = type === undefined ? duplicatesOf(loaded)
+      : new Set(db.prepare('SELECT id FROM files WHERE id IS NOT NULL GROUP BY id HAVING count(*) > 1').all()
+        .map((row) => row.id));
+    if (readCache.has(ctx)) {
+      storeReadCache(ctx, type, loaded, duplicates);
+      return { rows: loaded.filter(matches).map(cloneRow), duplicates: new Set(duplicates) };
+    }
+    return { rows: loaded.filter(matches), duplicates };
+  }, (data) => ({
+    rows: data.rows.filter(matches).map((row) => ({ ...row, body: null })),
+    duplicates: duplicatesOf(data.rows),
+  }));
 }
 
 /**
