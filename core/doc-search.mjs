@@ -7,7 +7,7 @@ import { checkedPath } from './paths.mjs';
 import { DOC_LIMITS, docHref, projectDocTree, readDoc } from './project-docs.mjs';
 import { extractProjectLinks, stripObsidianComments } from './project-links.mjs';
 import { readFile } from './store.mjs';
-import { foldTr } from './text.mjs';
+import { foldTr, hasTerm } from './text.mjs';
 
 // Search over project documents: the Markdown files in every project's document tree (see `project-docs.mjs`).
 // They live outside the data folder, so they are not in the search index. The catalog (which documents exist and
@@ -93,7 +93,7 @@ export function projectDocuments(ctx, now = Date.now()) {
 }
 
 /**
- * Documents whose title and text hold every query term (whole words, folded as in the index search), the ones
+ * Documents whose title and text hold every query term (word prefixes, folded as in the index search), the ones
  * with more terms in the title first. `total` counts them all; `items` holds the first `limit`, each with its
  * current text for the snippet (0 only counts), its source root and its path in that root.
  * @returns {{ total: number, items: Array<{ href: string, title: string, body: string, updated: string,
@@ -102,9 +102,9 @@ export function projectDocuments(ctx, now = Date.now()) {
 export function searchDocuments(ctx, q, limit = 20) {
   const terms = searchTerms(q);
   if (!terms.length) return { total: 0, items: [] };
-  const matches = projectDocuments(ctx).filter(({ text }) => terms.every((term) => text.words.has(term)));
+  const matches = projectDocuments(ctx).filter(({ text }) => terms.every((term) => hasTerm(text.words, term)));
   if (!limit) return { total: matches.length, items: [] };
-  const score = ({ text }) => terms.filter((term) => text.titleWords.has(term)).length;
+  const score = ({ text }) => terms.filter((term) => hasTerm(text.titleWords, term)).length;
   const ranked = matches.map((doc) => ({ doc, score: score(doc) })).sort((a, b) => b.score - a.score
     || collator.compare(a.doc.text.title, b.doc.text.title) || (a.doc.href < b.doc.href ? -1 : 1));
   const items = [];

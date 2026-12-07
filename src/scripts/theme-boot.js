@@ -19,4 +19,21 @@
   root.dataset.sceneMotion = sceneMotion === 'on' || sceneMotion === 'off' ? sceneMotion
     : matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'on';
   root.dataset.pinnedRail = rail === 'closed' ? 'closed' : 'open';
+  // Opening a page is a cross-document view transition (app.css). Both pages mark the root while it runs, so the app
+  // bar is named only then; a page restored without one (back and forward cache) clears a mark left behind.
+  // "Motion: less" skips the transition entirely, so the UA's own group animation never runs either.
+  addEventListener('pageswap', (event) => {
+    if (root.dataset.motion === 'less') { event.viewTransition?.skipTransition(); return; }
+    if (event.viewTransition) root.dataset.pageNav = '';
+  });
+  addEventListener('pagereveal', (event) => {
+    const transition = event.viewTransition;
+    if (!transition || root.dataset.motion === 'less') {
+      delete root.dataset.pageNav;
+      transition?.skipTransition();
+      return;
+    }
+    root.dataset.pageNav = '';
+    transition.finished.finally(() => { delete root.dataset.pageNav; });
+  });
 })();

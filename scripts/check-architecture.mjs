@@ -92,6 +92,11 @@ export const IMPORT_EXCEPTIONS = Object.freeze([
     reason: 'Pure link-scheme check filters project links before rendering anchors.',
   }),
   Object.freeze({
+    from: 'src/components/BoardColumns.astro',
+    to: 'core/claim.mjs',
+    reason: 'Pure claim-lease rule marks cards whose claim ended with the same tolerance as the claim check.',
+  }),
+  Object.freeze({
     from: 'src/pages/cards/[id].astro',
     to: 'server/card-controls.mjs',
     reason: 'Pure HTML transform wires rendered acceptance checkboxes to card check forms.',

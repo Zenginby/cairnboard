@@ -4,7 +4,7 @@ import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
 import { Writable } from 'node:stream';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../server/app.mjs';
 import { createApi } from '../server/api.mjs';
@@ -13,6 +13,7 @@ import { createSettings } from '../server/settings.mjs';
 import { createWrites } from '../server/writes.mjs';
 import { cookieName, csrfToken, mintCookie, siteHost, verifyCsrf } from '../server/session.mjs';
 import { openContext } from '../core/context.mjs';
+import { packageVersion, TARGETS } from '../core/agent.mjs';
 import { readEvents } from '../core/events.mjs';
 import { features, loadConfig } from '../core/config.mjs';
 import { readSettings, setFeature, setLanguage } from '../core/settings.mjs';
@@ -83,6 +84,30 @@ function fixture(t, { handler, cairn, switchLanguage, locals = {} } = {}) {
     tick: (ms) => { time += ms; },
     stored: () => readFileSync(configFile, 'utf8'), actors: () => readEvents(open()).map((event) => event.actor) };
 }
+
+test('Settings version data reports current, outdated and unknown skills', (t) => {
+  const home = tempDir(t);
+  const open = () => assert.fail('Reading versions opened the data folder');
+  const { versions } = createSettings({ key, port, home, open, openWrite: open });
+  assert.deepEqual(versions(), { appVersion: packageVersion, agentSkills: [] });
+
+  const oldVersion = '0.0.0-rc.1+build.2';
+  const stamps = [
+    ['claude', packageVersion, '\uFEFF'],
+    ['agents', oldVersion, ''],
+    ['antigravity-cli', `${packageVersion}\u202E`, ''],
+  ];
+  for (const [target, version, bom] of stamps) {
+    const path = join(home, TARGETS[target].path.slice(2));
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, `${bom}---\nname: cairnboard\n---\n<!-- cairnboard-skill ${version} -->\n`);
+  }
+  assert.deepEqual(versions(), { appVersion: packageVersion, agentSkills: [
+    { target: 'claude', version: packageVersion, outdated: false },
+    { target: 'agents', version: oldVersion, outdated: true },
+    { target: 'antigravity-cli', version: null, outdated: true },
+  ] });
+});
 
 test('a valid settings write redirects, stores the value and records the web owner', (t) => {
   const f = fixture(t);

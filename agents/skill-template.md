@@ -71,12 +71,15 @@ Use `card check` to mark each acceptance item; never rewrite the whole body to c
 
 ## Wiki
 
-Begin each board or wiki session with the wake-up, projects and recent decisions. Read the relevant pages before making changes; a context pack is a starting point, not the whole wiki.
+Start each session with the wake-up, projects and recent decisions. Read the relevant wiki pages before making changes.
 
 ```sh
 {{invocation}} context --json
 {{invocation}} wiki index --json
 ```
+
+Relay `agent_skill_outdated` and suggest `cairn agent install --target <target>`
+for each target in `data.outdatedSkills`.
 
 Capture first, compile later. When a source arrives, pass its UTF-8 text on stdin to ingest. A URL is citation metadata only; Cairnboard never fetches it. The result names the raw file and an unprocessed research record; ingestion does not write a summary for you. If `duplicate` is true, reuse the returned record.
 

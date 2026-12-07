@@ -23,6 +23,9 @@ Change trail store and Dangerous actions. A section list links to each card: a s
 screens, a row above them that scrolls on its own on narrow screens. The Settings dialog in the top bar shows the
 same cards without the list.
 
+The `/settings` header shows the Cairnboard version and marks each installed agent skill as current or outdated.
+A skill with a different or unknown version shows `cairn agent install --target <target>` to run in your terminal.
+
 ## Language
 
 `language` (`en` or `tr`) is the interface language of the data folder; the interface falls back to English. It is
@@ -78,6 +81,11 @@ Finished agent cards can be moved to the archive automatically after a number of
   into the archive (hidden) column. `--days <n>` overrides the setting for one run, `--dry-run` lists the cards
   without moving them and `--json` prints the result as data. A card that changed after the list was made stops the
   run; cards already moved stay moved.
+- The same archive also runs on its own with the saved setting: when the server starts, then once an hour while it
+  runs (as actor `system:archive`), and after `cairn card done`, `cairn card move` or `cairn card update --column`
+  puts an agents project card in a done column. Any problem, such as a concurrent write or a missing archive column or
+  agents project, ends that run quietly and the next run tries again; the command that triggered it never fails
+  because of it. The server logs only unexpected errors.
 
 Cards that stall in a doing column are listed in the `stale_cards` section of `cairn context`:
 

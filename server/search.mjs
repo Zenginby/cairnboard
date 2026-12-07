@@ -1,5 +1,5 @@
 import * as index from '../core/index.mjs';
-import { foldTr } from '../core/text.mjs';
+import { foldTr, termMatches } from '../core/text.mjs';
 import { CairnError } from '../core/errors.mjs';
 import { effectiveColumn } from '../core/card.mjs';
 import { searchDocuments } from '../core/doc-search.mjs';
@@ -33,7 +33,8 @@ function balanced(text) {
 
 /**
  * Turns a search snippet into safe HTML: everything is escaped, and only `<mark>` elements are produced.
- * `marked` snippets carry SQLite marks; otherwise whole words whose fold equals a query term are marked.
+ * `marked` snippets carry SQLite marks; otherwise whole words whose fold matches a query term
+ * (`termMatches`: starts with it) are marked.
  * @param {string} text @param {{ marked: boolean, terms: string[] }} options
  */
 export function snippetHtml(text, { marked, terms }) {
@@ -46,11 +47,12 @@ export function snippetHtml(text, { marked, terms }) {
     }).join('');
   }
   text = text.replace(MARKS, '');
-  const wanted = new Set(terms);
   let html = '', last = 0;
   for (const match of text.matchAll(WORD)) {
     html += escapeHtml(text.slice(last, match.index));
-    html += wanted.has(foldTr(match[0])) ? `<mark>${escapeHtml(match[0])}</mark>` : escapeHtml(match[0]);
+    const folded = foldTr(match[0]);
+    const hit = terms.some((term) => termMatches(folded, term));
+    html += hit ? `<mark>${escapeHtml(match[0])}</mark>` : escapeHtml(match[0]);
     last = match.index + match[0].length;
   }
   return html + escapeHtml(text.slice(last));
