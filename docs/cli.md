@@ -155,6 +155,9 @@ cairn project doc acme "https://github.com/acme-labs/orbit/blob/main/README.md" 
 `--max-bytes`), or a folder's `items`. Paths outside a source, hidden or symlinked components and non-Markdown files
 return `not_found` (exit 3).
 
+Each word of a `cairn search` query matches the start of a word (`cairnboar` finds `Cairnboard`); a single letter
+matches only a whole word.
+
 `cairn search <q>` also finds these documents, with the same document search as the web search. They come after
 the pages, at most 20, as items of type `doc`: `path` is the address `project doc` opens, `meta.project` the
 project id, `meta.source` the source key, `file` the local file and `content.snippet` an excerpt. `--type doc`
