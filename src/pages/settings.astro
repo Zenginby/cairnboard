@@ -3,9 +3,8 @@ import AppShell from '../layouts/AppShell.astro';
 import SettingsPanel from '../components/SettingsPanel.astro';
 import GlassChoice from '../components/GlassChoice.astro';
 import { t } from '../i18n/index.mjs';
+import { sections, sectionKey } from '../components/settings-sections.mjs';
 
-const sections = ['language', 'board', 'agents', 'home', 'features', 'shadow', 'danger'];
-const headings = { shadow: 'settings.shadowTitle', danger: 'settings.dangerTitle' };
 const view = (await Astro.locals.settings?.view(Astro.request.headers.get('cookie'))) ?? { state: 'error' };
 const versions = Astro.locals.settings?.versions?.();
 Astro.response.status = { ready: 200, invalid: 200, notReady: 409, busy: 503, error: 500 }[view.state] ?? 500;
@@ -36,7 +35,7 @@ Astro.response.headers.set('Referrer-Policy', 'same-origin');
         <li><a class="action-link" href="#settings-look" data-glass-choice-link hidden>{t('settings.look')}</a></li>
         {sections.map((name) => <li>
           <a class:list={['action-link', { 'action-danger': name === 'danger' }]}
-            href={`#settings-${name}`}>{t(headings[name] ?? `settings.${name}`)}</a>
+            href={`#settings-${name}`}>{t(sectionKey(name))}</a>
         </li>)}
       </ol>
       <div class="panel card-field settings-section-picker" hidden>

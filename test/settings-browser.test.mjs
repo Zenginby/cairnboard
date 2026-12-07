@@ -203,6 +203,41 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   await dialog.waitFor({ state: 'hidden' });
   assert.equal(await gear.evaluate((element) => element === document.activeElement), true);
 
+  // While the sections load, the window already shows its tabbed layout; a tab picked then opens when they arrive.
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route('**/settings', async (route) => { await held; await route.continue(); });
+  let loadingWidth;
+  try {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await gear.click();
+    // The stand-in list is hidden from assistive technology, so it is found by its markup, not its role.
+    const standIn = dialog.locator('.settings-nav[aria-hidden="true"]');
+    const standInTab = (name) => standIn.locator('a', { hasText: name });
+    await standIn.waitFor();
+    assert.equal(await dialog.locator('[data-settings-panel]').count(), 0, 'the sections are still loading');
+    assert.equal(await standInTab('Görünüm').getAttribute('aria-selected'), 'true');
+    assert.equal(await standIn.locator('a[tabindex="0"]').count(), 0, 'the stand-in takes no keyboard focus');
+    assert.equal(await dialog.locator('[data-glass-choice]').isVisible(), true);
+    assert.equal(await dialog.locator('[data-settings-skeleton]').isVisible(), false);
+    // offsetWidth ignores the opening scale transition.
+    loadingWidth = await dialog.evaluate((element) => element.offsetWidth);
+    await standInTab('Pano').click();
+    assert.equal(await dialog.locator('[data-glass-choice]').isVisible(), false);
+    assert.equal(await dialog.locator('[data-settings-skeleton]').isVisible(), true);
+    assert.equal(page.url(), `${origin}/`, 'a tab picked while loading keeps Home in the address bar');
+  } finally {
+    // A failed check above must not leave the read held until the test times out.
+    release();
+  }
+  await dialog.locator('[data-settings-panel]').waitFor();
+  assert.equal(await dialogTab('Pano').getAttribute('aria-selected'), 'true', 'the tab picked while loading opens');
+  assert.equal(await dialog.evaluate((element) => element.offsetWidth), loadingWidth,
+    'the window keeps its width when the sections arrive');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  await page.unroute('**/settings');
+
   // A malformed read offers the fallback page without changing Home's URL.
   await page.route('**/settings', (route) => route.fulfill({ status: 200, contentType: 'text/html',
     body: '<main>Panel missing</main>' }));

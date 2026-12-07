@@ -27,14 +27,81 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
     if (glassLabel) glassBox.setAttribute('aria-labelledby', glassLabel);
     glassBox.hidden = false;
   };
-  const tab = (nav, imported, focusName) => {
+  const place = (nav) => {
     const lookLink = nav.querySelector('[data-glass-choice-link]');
-    if (lookLink) lookLink.hidden = false;
+    if (lookLink) lookLink.hidden = !glassBox;
     // A new-tab or middle click opens the section on the Settings page, not the page under the window.
     for (const link of nav.querySelectorAll('ol a')) link.setAttribute('href', `/settings${link.hash}`);
     nav.querySelector('select').id = 'settings-dialog-section';
     nav.querySelector('label[for]')?.setAttribute('for', 'settings-dialog-section');
     body.prepend(nav);
+  };
+  // While the sections load, the window already has its final layout: the section list (named by the shell) with
+  // the open section marked, and that section's place held by Appearance or the loading rows.
+  const listed = (() => {
+    try { return JSON.parse(dialog.dataset.settingsSections ?? ''); } catch { return null; }
+  })();
+  const placeholder = () => {
+    if (!listed) return;
+    const nav = document.createElement('nav');
+    nav.className = 'settings-nav';
+    nav.setAttribute('aria-label', listed.nav);
+    const ol = nav.appendChild(document.createElement('ol'));
+    for (const [name, label] of listed.items) {
+      const link = ol.appendChild(document.createElement('li')).appendChild(document.createElement('a'));
+      link.className = name === 'danger' ? 'action-link action-danger' : 'action-link';
+      link.href = `#settings-${name}`;
+      link.textContent = label;
+      if (name === 'look') link.dataset.glassChoiceLink = '';
+    }
+    const picker = nav.appendChild(document.createElement('div'));
+    picker.className = 'panel card-field settings-section-picker';
+    picker.hidden = true;
+    picker.append(Object.assign(document.createElement('label'), { htmlFor: 'settings-section',
+      textContent: listed.picker }), Object.assign(document.createElement('select'), { id: 'settings-section' }));
+    place(nav);
+    // A stand-in for the eye and the mouse only: keyboard and screen reader users meet the real list once it loads,
+    // so focus never sits on something about to be replaced.
+    nav.setAttribute('aria-hidden', 'true');
+    const list = nav.querySelector('ol');
+    const select = nav.querySelector('select');
+    const links = [...list.querySelectorAll('a')].filter((link) => !link.hidden);
+    list.setAttribute('role', 'tablist');
+    list.setAttribute('aria-label', nav.getAttribute('aria-label'));
+    list.setAttribute('aria-orientation', 'vertical');
+    for (const link of links) {
+      link.parentElement.setAttribute('role', 'presentation');
+      link.setAttribute('role', 'tab');
+      select.add(new Option(link.textContent.trim(), link.hash.slice(1)));
+    }
+    select.disabled = true;
+    select.tabIndex = -1;
+    select.parentElement.hidden = false;
+    const mark = () => {
+      const id = links.some((link) => link.hash.slice(1) === current) ? current : links[0]?.hash.slice(1);
+      for (const link of links) {
+        const selected = link.hash.slice(1) === id;
+        link.setAttribute('aria-selected', String(selected));
+        link.tabIndex = -1;
+      }
+      select.value = id;
+      const look = id === 'settings-look';
+      if (glassBox) glassBox.hidden = !look;
+      skeleton.hidden = look;
+    };
+    // A tab picked before the sections arrive opens once they do.
+    list.addEventListener('click', (event) => {
+      const link = event.target.closest('a');
+      if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      current = link.hash.slice(1);
+      mark();
+    });
+    mark();
+    body.dataset.settingsTabs = '';
+  };
+  const tab = (nav, imported, focusName) => {
+    place(nav);
     const tabs = settingsTabList({
       nav,
       panelFor: (id) => (id === 'settings-look' ? glassBox : imported.querySelector(`#${CSS.escape(id)}`)),
@@ -115,6 +182,7 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
       untab();
       content.replaceChildren();
       loading(true);
+      placeholder();
     }
     dialog.showModal();
     if (!writing) load('/settings');
