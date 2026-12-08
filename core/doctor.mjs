@@ -27,11 +27,14 @@ function inventory(root) {
 
 function locks(ctx, files) {
   let failed = false;
-  const descriptions = files.filter((path) => path.startsWith('.cairn/locks/')).map((path) => {
-    const stat = fs.lstatSync(checkedPath(ctx.root, path));
+  const descriptions = files.filter((path) => path.startsWith('.cairn/locks/')).flatMap((path) => {
+    const stat = fs.lstatSync(checkedPath(ctx.root, path), { throwIfNoEntry: false });
+    if (!stat) return [];
+    const text = readChecked(ctx.root, path, 'utf8');
+    if (text === null) return [];
     let owner;
-    try { owner = JSON.parse(readChecked(ctx.root, path, 'utf8')); } catch {}
-    const leftover = path.includes('.stale-');
+    try { owner = JSON.parse(text); } catch {}
+    const leftover = /\.stale-[0-9a-f]{16}$/u.test(path);
     const valid = owner && typeof owner.host === 'string' && Number.isInteger(owner.pid)
       && owner.pid > 0 && owner.pid <= 2 ** 31 - 1 && typeof owner.instance === 'string'
       && typeof owner.ts === 'string' && Number.isFinite(Date.parse(owner.ts));
@@ -44,7 +47,7 @@ function locks(ctx, files) {
     failed ||= stale;
     const status = leftover ? 'leftover from a reclaimed lock; safe to delete' : stale ? 'old or stale' : 'active';
     const who = `${owner?.host ?? 'unknown'} pid=${owner?.pid ?? 'unknown'} since=${owner?.ts ?? stat.mtimeMs}`;
-    return `${path}: ${who} (${status})`;
+    return [`${path}: ${who} (${status})`];
   });
   return { ok: !failed, hint: descriptions.join('; ') || 'No locks.' };
 }
