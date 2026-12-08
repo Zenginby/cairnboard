@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, unlinkSync as realUnlink, utimesSync,
+  writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { lockName, withLock } from '../core/lock.mjs';
 import { pathKey } from '../core/text.mjs';
@@ -50,16 +51,16 @@ test('nested acquisition is locked with the current owner and exceptions release
   assert.equal(existsSync(file(ctx)), false);
 });
 
-test('a dead local pid is reclaimed by renaming the stale lock', (t) => {
+test('a dead local pid is reclaimed by renaming and removing the stale lock', (t) => {
   const ctx = fixture(t);
   const child = spawnSync(process.execPath, ['-e', ''], { encoding: 'utf8' });
   assert.equal(child.status, 0);
   seed(ctx, { pid: child.pid });
-  withLock(ctx, 'd-cards', () => assert.equal(JSON.parse(readFileSync(file(ctx), 'utf8')).instance, ctx.instance));
-  const names = readdirSync(join(ctx.root, '.cairn', 'locks'));
-  assert.equal(names.length, 1);
-  assert.match(names[0], /^d-cards\.stale-[0-9a-f]+$/u);
-  assert.equal(JSON.parse(readFileSync(join(ctx.root, '.cairn', 'locks', names[0]), 'utf8')).pid, child.pid);
+  withLock(ctx, 'd-cards', () => {
+    assert.deepEqual(readdirSync(join(ctx.root, '.cairn', 'locks')), ['d-cards.lock']);
+    assert.equal(JSON.parse(readFileSync(file(ctx), 'utf8')).instance, ctx.instance);
+  });
+  assert.deepEqual(readdirSync(join(ctx.root, '.cairn', 'locks')), []);
 });
 
 test('a dead reclaim guard and its dead lock are both recovered', (t) => {
@@ -72,7 +73,7 @@ test('a dead reclaim guard and its dead lock are both recovered', (t) => {
   assert.equal(withLock(ctx, 'd-cards', () => 42), 42);
   assert.equal(existsSync(file(ctx)), false);
   assert.equal(existsSync(guard), false);
-  assert.equal(readdirSync(join(ctx.root, '.cairn', 'locks')).length, 2);
+  assert.deepEqual(readdirSync(join(ctx.root, '.cairn', 'locks')), []);
 });
 
 test('remote reclaim guards follow the seven minute tolerance', (t) => {
@@ -250,4 +251,38 @@ test('two processes reclaiming a stale lock admit only one owner', { timeout: 15
   assert.equal((await winner)[0], 'won');
   writeFileSync(release, '');
   for (const [code] of await Promise.all(exits)) assert.equal(code, 0);
+  assert.deepEqual(readdirSync(join(ctx.root, '.cairn', 'locks')), []);
+});
+
+test('stale lock cleanup runs under the reclaim guard and tolerates unlink failures', (t) => {
+  const ctx = { ...fixture(t), warnings: [] };
+  const guard = join(ctx.root, '.cairn', 'locks', 'd-cards.reclaim');
+  t.after(() => __setFsHooks({}));
+
+  let sawGuardOnUnlink = false;
+  seed(ctx, { host: 'zorblax', ts: '2026-11-01T11:52:00Z' });
+  __setFsHooks({ unlinkSync(path, ...rest) {
+    if (/\.stale-[0-9a-f]+$/u.test(String(path))) {
+      sawGuardOnUnlink = existsSync(guard);
+      realUnlink(path, ...rest);
+      throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+    }
+    return realUnlink(path, ...rest);
+  } });
+  assert.equal(withLock(ctx, 'd-cards', () => 'enoent-ok'), 'enoent-ok');
+  assert.equal(sawGuardOnUnlink, true);
+  assert.deepEqual(ctx.warnings, []);
+
+  seed(ctx, { host: 'zorblax', ts: '2026-11-01T11:52:00Z' });
+  __setFsHooks({ unlinkSync(path, ...rest) {
+    if (/\.stale-[0-9a-f]+$/u.test(String(path))) {
+      throw Object.assign(new Error('denied'), { code: 'EACCES' });
+    }
+    return realUnlink(path, ...rest);
+  } });
+  assert.equal(withLock(ctx, 'd-cards', () => 'eacces-ok'), 'eacces-ok');
+  assert.deepEqual(ctx.warnings, ['stale_lock_cleanup_failed']);
+  const remaining = readdirSync(join(ctx.root, '.cairn', 'locks'));
+  assert.equal(remaining.length, 1);
+  assert.match(remaining[0], /^d-cards\.stale-[0-9a-f]+$/u);
 });

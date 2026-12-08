@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { hostname } from 'node:os';
 import * as fs from '../core/fsx.mjs';
 import { openContext } from '../core/context.mjs';
 import { refresh } from '../core/index.mjs';
@@ -96,4 +98,29 @@ test('doctor reports a symlink index as checks instead of throwing', (t) => {
   const checks = f.check();
   assert.ok(checks.some((check) => check.name === 'index_check' && !check.ok));
   assert.equal(fs.readFileSync(target, 'utf8'), 'Keep');
+});
+
+test('doctor treats .stale- leftovers as ok and fails on dead-pid .lock files', async (t) => {
+  const f = fixture(t);
+  const child = spawnSync(process.execPath, ['-e', ''], { encoding: 'utf8' });
+  assert.equal(child.status, 0);
+  const stalePath = join(f.dataDir, '.cairn/locks/d-cards.stale-deadbeef');
+  fs.mkdirSync(join(f.dataDir, '.cairn/locks'), { recursive: true });
+  fs.writeFileSync(stalePath, JSON.stringify({
+    host: hostname(), pid: child.pid, instance: 'old', ts: '2026-10-01T00:00:00Z',
+  }));
+  const before = snapshot(f.dataDir);
+  const leftoverOnly = f.check().find((check) => check.name === 'locks');
+  assert.equal(leftoverOnly.ok, true);
+  assert.match(leftoverOnly.hint, /d-cards\.stale-deadbeef.*\(leftover from a reclaimed lock; safe to delete\)/u);
+  const cliOk = await runCli(['doctor', '--json'], { home: f.home, data: f.dataDir, clock: f.clock });
+  assert.equal(cliOk.code, 0, cliOk.stdout);
+  assert.deepEqual(snapshot(f.dataDir), before);
+
+  fs.writeFileSync(join(f.dataDir, '.cairn/locks/d-cards.lock'), JSON.stringify({
+    host: hostname(), pid: child.pid, instance: 'dead', ts: f.clock.now().toISOString(),
+  }));
+  const deadLock = f.check().find((check) => check.name === 'locks');
+  assert.equal(deadLock.ok, false);
+  assert.match(deadLock.hint, /d-cards\.lock:.*\(old or stale\)/u);
 });

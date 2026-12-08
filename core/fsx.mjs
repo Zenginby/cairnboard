@@ -57,6 +57,9 @@ export function openSync(...args) {
 export function readFileSync(...args) {
   return (hooks.readFileSync ?? fs.readFileSync)(...args);
 }
+export function unlinkSync(...args) {
+  return (hooks.unlinkSync ?? fs.unlinkSync)(...args);
+}
 export const realpathSync = fs.realpathSync;
 
 // The rename is durable only once its directory entry is flushed; Windows cannot open directories for this.
