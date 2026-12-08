@@ -12,13 +12,12 @@ const language = uiLanguage();
 // done column, where a moved card may keep its old lease.
 // `cardAction` ({ csrf, kind }): `archive` puts an Archive button on done cards, `restore` a Restore button on every
 // card (the archive view). The form sits next to the card link, since a form cannot live inside a link.
-const { columns, add = true, status = false, filterable = false, projectKeys = null, lanes = false,
+const { columns, add = true, addProject, status = false, filterable = false, lanes = false,
   cardAction = null, draggable = false, csrf = '' } = Astro.props;
 const PRIORITIES = new Set(['urgent', 'important', 'low']);
 const ROLES = new Set(['todo', 'doing', 'done']);
 const now = Date.now();
-const cardProjectKey = (card) => (card.project
-  ? (projectKeys?.get(card.project.id || card.project) ?? card.project.id ?? '') : '');
+const projectQuery = addProject ? `&project=${encodeURIComponent(addProject)}` : '';
 const cardPriority = (card) => (PRIORITIES.has(card.meta?.priority) ? card.meta.priority : '');
 const roleOf = (column) => (ROLES.has(column.role) ? column.role : 'todo');
 const toneOf = (project) => (Number.isInteger(project?.tone) && project.tone >= 1 && project.tone <= 8
@@ -49,7 +48,7 @@ const assigneeOf = (card) => card.meta?.assignee
         && <span class="panel-count" data-column-recent={filterable ? '' : undefined}>{t('board.recent')}</span>}
     </header>
     {add && <a class="action-link column-add"
-      href={`/cards/new?column=${encodeURIComponent(column.addKey ?? column.key)}`}
+      href={`/cards/new?column=${encodeURIComponent(column.addKey ?? column.key)}${projectQuery}`}
       aria-label={`${t('card.add')}: ${column.label}`}>
       {t('card.add')}
     </a>}
@@ -70,7 +69,7 @@ const assigneeOf = (card) => card.meta?.assignee
         data-card-id={draggable ? card.id : undefined}
         data-card-column={draggable ? card.meta?.column : undefined}
         data-board-card={filterable ? '' : undefined}
-        data-card-project={filterable ? cardProjectKey(card) : undefined}
+        data-card-project={filterable ? (card.project?.id ?? card.project?.ref ?? '') : undefined}
         data-card-priority={filterable ? priority : undefined}
         data-card-tags={filterable && Array.isArray(card.content?.tags)
           ? card.content.tags.filter((tag) => typeof tag === 'string').join(' ') || undefined : undefined}

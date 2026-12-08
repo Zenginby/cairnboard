@@ -15,6 +15,9 @@ const requested = Astro.url.searchParams.get('column');
 const ready = view?.state === 'ready';
 if (view && !ready) Astro.response.status = 409;
 const column = ready ? view.columns.find(({ key }) => key === requested)?.key ?? view.columns[0].key : undefined;
+const requestedProject = Astro.url.searchParams.get('project');
+const project = ready && requestedProject && view.projects.some((item) => (item.id ?? item.ref) === requestedProject)
+  ? requestedProject : '';
 ---
 <AppShell title={t('card.newTitle')} current="/board" surface>
   <meta slot="head" name="referrer" content="same-origin" />
@@ -35,8 +38,9 @@ const column = ready ? view.columns.find(({ key }) => key === requested)?.key ??
         </label>
         <label class="card-field" for="card-project">{t('card.project')}
           <select id="card-project" name="project">
-            <option value="">{t('card.noProject')}</option>
-            {view.projects.map((item) => <option value={item.id ?? item.ref}>{item.title}</option>)}
+            <option value="" selected={!project}>{t('card.noProject')}</option>
+            {view.projects.map((item) => <option value={item.id ?? item.ref}
+              selected={(item.id ?? item.ref) === project}>{item.title}</option>)}
           </select>
         </label>
         <label class="card-field" for="card-priority">{t('card.priority')}
