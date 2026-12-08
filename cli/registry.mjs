@@ -328,8 +328,8 @@ read('doctor', 'Inspect data without migration or recovery.', [], {
     const checks = checkData(options);
     const exit = checks.every((check) => check.ok) ? 0 : 5;
     if (opts.json) return { data: { checks }, exit };
-    const lines = checks.map(({ name, ok, hint }) => (ok ? `ok    ${name}`
-      : `fail  ${name}${hint ? `: ${oneLine(hint)}` : ''}`));
+    const lines = checks.map(({ name, ok, hint }) =>
+      `${ok ? 'ok    ' : 'fail  '}${name}${hint ? `: ${oneLine(hint)}` : ''}`);
     return { data: lines.join('\n'), exit };
   }
   const { checks, findings } = checkBoard(options);

@@ -797,6 +797,10 @@ test('detection maps Project in a configured category field and lists both proje
 
 test('doctor prints readable check lines without --json and keeps the JSON envelope contract', async (t) => {
   const f = fixture(t);
+  const initial = await f.run(['doctor']);
+  assert.equal(initial.code, 0, initial.stderr);
+  assert.match(initial.stdout, /^ok    index_check: Index cache is absent; it can be built\.$/mu);
+  assert.match(initial.stdout, /^ok    locks: No locks\.$/mu);
   const healthy = await f.run(['doctor']);
   const healthyJson = await f.run(['doctor', '--json']);
   assert.equal(healthy.code, 0, healthy.stderr);
@@ -808,7 +812,7 @@ test('doctor prints readable check lines without --json and keeps the JSON envel
   assert.equal(healthyJson.json.ok, true);
   assert.ok(Array.isArray(healthyJson.json.data.checks));
   assert.deepEqual(healthy.stdout.trimEnd().split('\n'),
-    healthyJson.json.data.checks.map(({ name }) => `ok    ${name}`));
+    healthyJson.json.data.checks.map(({ name, hint }) => `ok    ${name}${hint ? `: ${hint}` : ''}`));
 
   const missing = join(f.data, 'missing');
   const failed = await f.run(['doctor', '--data', missing]);
@@ -828,6 +832,6 @@ test('doctor prints readable check lines without --json and keeps the JSON envel
   const mixed = await f.run(['doctor']);
   assert.equal(mixed.code, 5, mixed.stdout);
   assert.throws(() => JSON.parse(mixed.stdout));
-  assert.match(mixed.stdout, /^ok    config$/mu);
+  assert.match(mixed.stdout, /^ok    config: Configuration is valid\.$/mu);
   assert.match(mixed.stdout, /^fail  unknown_column: .*absent/mu);
 });
