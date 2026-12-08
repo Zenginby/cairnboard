@@ -172,7 +172,8 @@ searches only documents; the other types leave them out. A compact line is `doc`
 
 `data` varies by command; `error.current` is optional. `--compact --json` returns one text line per
 item inside `data.items`. Writes return a revision for `--if-revision`. `schema --json` lists commands,
-options, fields and error codes. `doctor` can return `ok: true` with exit 5 when a check fails.
+options, fields and error codes. `doctor` can return `ok: true` with exit 5 when a check fails. Without `--json`,
+`cairn doctor` prints a readable list of checks and exits 5 when a check fails.
 
 `cairn doctor --board` adds a read-only report of expired claims, stale doing cards, finished agent cards due
 for archive, and done cards with live claims. It checks missing and tied positions in visible working columns

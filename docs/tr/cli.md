@@ -178,7 +178,8 @@ türler belgeleri dışarıda bırakır. Kısa satır `doc`, proje kimliği, yol
 `data` komuta göre değişir; `error.current` isteğe bağlıdır. `--compact --json`, `data.items` içinde
 öğe başına tek metin satırı döndürür. Yazmalar `--if-revision` için revision döndürür. `schema --json`
 komutları, seçenekleri, alanları ve hata kodlarını listeler. `doctor`, denetim başarısızsa `ok: true`
-yanında çıkış 5 döndürebilir.
+yanında çıkış 5 döndürebilir. `--json` olmadan
+`cairn doctor` okunur bir denetim listesi basar ve bir denetim başarısızsa çıkış 5 döndürür.
 
 `cairn doctor --board` salt okunur bir pano raporu ekler. Süresi dolan üstlenmeleri, güncellenmeyen devam eden
 kartları, arşiv zamanı gelen bitmiş ajan kartlarını ve hâlâ üstlenilmiş bitmiş kartları listeler. Eksik ve eşit
