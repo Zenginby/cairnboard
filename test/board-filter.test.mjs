@@ -16,7 +16,7 @@ import { loginUrl, siteHost } from '../server/session.mjs';
 import { openContext } from '../core/context.mjs';
 import { APP_ALLOWLIST, filterAllowed } from '../scripts/lib/design-check/allowlist.mjs';
 import { resolveBrowser } from '../scripts/lib/design-check/config.mjs';
-import { filterBoardCards } from '../src/scripts/board-filter.js';
+import { cardAddHref, filterBoardCards } from '../src/scripts/board-filter.js';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
 import { liveCleanup, liveUnavailable } from './support/live.mjs';
 // The pages below are asserted in Turkish. The interface falls back to English, so this file sets the language
@@ -34,6 +34,16 @@ const SAMPLE_CARDS = [
   { id: 'c-4', column: 'review', project: '', priority: 'urgent' },
 ];
 const SAMPLE_COLUMNS = ['todo', 'doing', 'review', 'done'];
+
+test('cardAddHref sets, replaces and clears the project while preserving the column', () => {
+  const origin = 'http://localhost';
+  const unfiltered = '/cards/new?column=doing';
+  const filtered = '/cards/new?column=doing&project=projects%2Fnorth+route.md';
+  assert.equal(cardAddHref(origin + unfiltered, ''), unfiltered);
+  assert.equal(cardAddHref(origin + unfiltered, 'projects/north route.md'), filtered);
+  assert.equal(cardAddHref(origin + filtered, 'p-garden'), '/cards/new?column=doing&project=p-garden');
+  assert.equal(cardAddHref(origin + filtered, ''), unfiltered);
+});
 
 test('filterBoardCards returns matching cards and per-column counts', () => {
   const all = filterBoardCards(SAMPLE_CARDS, {}, SAMPLE_COLUMNS);

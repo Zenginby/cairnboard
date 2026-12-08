@@ -34,6 +34,14 @@ function formatSummary(template, cardsCount, columnsCount) {
   return template.replace('{n}', String(cardsCount)).replace('{m}', String(columnsCount));
 }
 
+/** @param {string} href Absolute URL of a board add-card link. @param {string} project */
+export function cardAddHref(href, project) {
+  const url = new URL(href);
+  if (project) url.searchParams.set('project', project);
+  else if (url.searchParams.has('project')) url.searchParams.delete('project');
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
 // What a search matches: the title, the status values (not their labels) and the project's name.
 function cardText(element, projectNames) {
   const parts = [element.querySelector('h3')?.textContent ?? ''];
@@ -63,6 +71,9 @@ function initBoardFilter() {
     // A live update re-renders the toolbar; put the owner's choices back.
     if (search instanceof HTMLInputElement && search.value !== state.query) search.value = state.query;
     if (select instanceof HTMLSelectElement && select.value !== state.project) select.value = state.project;
+    for (const link of board.querySelectorAll('a.column-add')) {
+      link.setAttribute('href', cardAddHref(link.href, state.project));
+    }
     const projectNames = new Map(options.filter((option) => option.value)
       .map((option) => [option.value, option.textContent ?? '']));
 
@@ -166,6 +177,7 @@ function initBoardFilter() {
   });
 
   document.addEventListener('live:updated', apply);
+  apply();
 }
 
 if (typeof document !== 'undefined') initBoardFilter();

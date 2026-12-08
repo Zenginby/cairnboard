@@ -245,6 +245,30 @@ test('the built card form has its session token, selected column and active proj
     }
   });
 
+test('the new card form selects an available project from the URL and falls back to no project', async (t) => {
+  if (!built) return t.skip('Astro output missing; run npm run build:app to enable integration coverage.');
+  const { handler } = await import('../dist/app/server/entry.mjs');
+  const f = fixture(t, { handler });
+  const active = project.create(f.openWrite(), { title: 'Reading garden' });
+  const legacy = project.create(f.openWrite(), { title: 'Map room' });
+  const file = join(f.dataDir, legacy.entity.path);
+  writeFileSync(file, readFileSync(file, 'utf8').replace(/^id: .*\n/mu, ''));
+  const legacyRef = f.cards.view(null).projects.find((item) => item.path === legacy.entity.path).ref;
+  const headers = { cookie: `${cookieName(port)}=${mintCookie(key, port)}` };
+  for (const [requested, expected] of [
+    [active.entity.id, active.entity.id], [legacyRef, legacyRef], ['missing-project', ''], ['', ''], [null, ''],
+  ]) {
+    const params = new URLSearchParams({ column: f.column });
+    if (requested !== null) params.set('project', requested);
+    const page = await call(f.app, { path: `/cards/new?${params}`, headers });
+    assert.equal(page.status, 200);
+    const options = page.body.match(/<select id="card-project"[^>]*>(.*?)<\/select>/su)?.[1] ?? '';
+    const selected = [...options.matchAll(/<option value="([^"]*)" selected>/gu)].map((match) => match[1]);
+    assert.deepEqual(selected, [expected]);
+    assert.ok(page.body.includes(`value="${f.column}" selected`));
+  }
+});
+
 const actionBody = '# Plan\n\n## Acceptance\n\n- [ ] Choose books\n- [x] Read the list\n\n'
   + '## Comments\n\n- Earlier note\n';
 let actionTemplate = null;

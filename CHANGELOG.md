@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- New cards opened from the board start with the selected project filter.
+
 ## [0.7.0] - 2026-12-08
 
 ### Added
