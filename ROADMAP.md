@@ -4,7 +4,7 @@ What we plan to work on, in rough order. This is a direction, not a promise: pla
 Items under **Now** and **Next** link to an issue; add a 👍 there to show interest, or open a [feature request] for
 something that is missing. Shipped work is listed in the [CHANGELOG](CHANGELOG.md).
 
-Last reviewed: 0.6.1.
+Last reviewed: 0.7.0.
 
 ## Now
 
@@ -16,16 +16,14 @@ Last reviewed: 0.6.1.
 ## Next
 
 - **Agent board** ([#43]). Show time spent and the last comment on agent cards, and move finished jobs to the top.
-  Archiving finished agent cards after a chosen number of days shipped in 0.5.0.
+  Archiving finished agent cards shipped in 0.5.0 and runs on its own since 0.7.0.
 - **Notifications** ([#44]). A floating notification button for finished or failed agent jobs and cards waiting on
   you, with optional browser notifications.
 - **Update notice and one-click update** ([#69]). Check for a newer release, show "new version available" on the
   Settings page and in the notification panel, and update with one button: `npm install -g` for a global install,
   `git pull` and a rebuild for a linked checkout, then restart the server. Can be turned off.
-- **Stale skill warning** ([#80]). Warn agents and the Settings page when an installed agent skill is older than
-  Cairnboard, and refresh unchanged skills as part of an update.
-- **Board health report** ([#81]). A read-only `cairn doctor --board` that lists ended claims, stale doing cards,
-  agent cards ready for archive and cards with tied or missing positions, each with the command that fixes it.
+- **Refresh skills on update** ([#80]). Settings and `cairn context` show stale agent skills and their reinstall
+  commands since 0.7.0; refresh unchanged skills as part of an update comes next.
 - **"While you were away" summary** ([#45]) on the home page, and an inbox of cards that wait on your answer.
 - **Untrusted content marking** ([#46]). Text that came from outside sources (web captures, imported material) is
   marked as data, not instructions, when agents read it.
@@ -51,4 +49,3 @@ Last reviewed: 0.6.1.
 [#47]: https://github.com/Zenginby/cairnboard/issues/47
 [#69]: https://github.com/Zenginby/cairnboard/issues/69
 [#80]: https://github.com/Zenginby/cairnboard/issues/80
-[#81]: https://github.com/Zenginby/cairnboard/issues/81
