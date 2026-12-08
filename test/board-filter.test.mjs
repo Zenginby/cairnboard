@@ -348,6 +348,8 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   assert.equal(await page.locator('#card-c-bah002').isVisible(), false);
   assert.equal(await page.locator('#card-c-gen003').isVisible(), false);
   const backlogCol = page.locator('[data-column-key="backlog"]');
+  const addCard = backlogCol.locator('a.column-add');
+  assert.equal(await addCard.getAttribute('href'), '/cards/new?column=backlog&project=p-kuzey1');
   assert.equal((await backlogCol.locator('[data-column-count]').innerText()).trim(), '0');
   assert.equal(await backlogCol.locator('[data-column-empty]').isVisible(), true);
   const importantPill = page.locator('[data-filter-priority="important"]');
@@ -366,6 +368,7 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   assert.equal((await summary.innerText()).trim(), '1 kart · 3 sütun');
 
   await clear.click();
+  assert.equal(await addCard.getAttribute('href'), '/cards/new?column=backlog');
   assert.equal(await page.locator('#board-project').inputValue(), '');
   assert.equal(await page.locator('[data-filter-priority=""]').getAttribute('aria-pressed'), 'true');
   assert.equal((await summary.innerText()).trim(), '3 kart · 3 sütun');
@@ -397,5 +400,7 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   assert.equal(await noJsPage.locator('#card-c-bah002').isVisible(), true);
   assert.equal(await noJsPage.locator('#card-c-gen003').isVisible(), true);
 
+  await page.goto(`${origin}/board?project=p-kuzey1`);
+  assert.equal(await addCard.getAttribute('href'), '/cards/new?column=backlog&project=p-kuzey1');
   assert.deepEqual(errors, [], 'no console or page errors');
 });

@@ -73,15 +73,16 @@ export function homeResult(ctx, view = homeView(ctx)) {
   return okEnvelope(view.data, [...ctx.warnings, ...(view.warnings ?? [])]);
 }
 
-export function projectMap(ctx) {
+export function projectMap(ctx, { includeRef = false } = {}) {
   const titles = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
   const projects = index.rows(ctx, 'project').sort((a, b) => titles.compare(a.title, b.title)
     || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const refs = new Map();
   for (const [order, row] of projects.entries()) {
     const tone = Number.isInteger(row.data.tone) && row.data.tone >= 1 && row.data.tone <= 8 ? row.data.tone : order % 8 + 1;
-    const project = { id: row.id, title: row.title, tone };
-    for (const ref of [row.id, `@${row.path.slice(0, -3)}`, `@${row.path}`]) if (ref) refs.set(ref, project);
+    const pathRef = `@${row.path.slice(0, -3)}`;
+    const project = { id: row.id, title: row.title, tone, ...(includeRef ? { ref: pathRef } : {}) };
+    for (const ref of [row.id, pathRef, `@${row.path}`]) if (ref) refs.set(ref, project);
   }
   return refs;
 }
@@ -205,7 +206,7 @@ export function createRead({ open, render = createRenderPool().render }) {
     /** @param {{ scope?: 'owner' | 'owner-archive' | 'agents' | 'archive', project?: string }} [options] */
     async board({ scope, project } = {}) {
       const ctx = await openRead();
-      const projects = projectMap(ctx);
+      const projects = projectMap(ctx, { includeRef: true });
       // An unknown project ref is not an error for the reader: the whole board is shown.
       const chosen = typeof project === 'string' ? projects.get(project) ?? null : null;
       const refs = chosen ? new Set([...projects].filter(([, value]) => value === chosen).map(([ref]) => ref)) : null;

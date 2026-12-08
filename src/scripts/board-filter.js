@@ -70,9 +70,11 @@ function initBoardFilter() {
     }
     // A live update re-renders the toolbar; put the owner's choices back.
     if (search instanceof HTMLInputElement && search.value !== state.query) search.value = state.query;
-    if (select instanceof HTMLSelectElement && select.value !== state.project) select.value = state.project;
-    for (const link of board.querySelectorAll('a.column-add')) {
-      link.setAttribute('href', cardAddHref(link.href, state.project));
+    if (select instanceof HTMLSelectElement) {
+      if (select.value !== state.project) select.value = state.project;
+      for (const link of board.querySelectorAll('a.column-add')) {
+        link.setAttribute('href', cardAddHref(link.href, state.project));
+      }
     }
     const projectNames = new Map(options.filter((option) => option.value)
       .map((option) => [option.value, option.textContent ?? '']));

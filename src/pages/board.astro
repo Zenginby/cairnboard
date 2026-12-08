@@ -47,6 +47,8 @@ const csrf = !state && Astro.locals.cards
 const cardAction = csrf && (archive || result.data.archive) ? { csrf, kind: archive ? 'restore' : 'archive' } : null;
 if (csrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
 const PRIORITY_ORDER = ['urgent', 'important', 'low'];
+const boardProject = result?.data.project;
+const addProject = boardProject?.id ?? boardProject?.ref;
 const projectEntries = new Map();
 const presentPriorities = new Set();
 // Counts of the cards on the page (a long Done column shows only its latest ones), as the filter script sees them.
@@ -55,12 +57,9 @@ let totalShown = 0;
 for (const column of columns) {
   for (const card of column.cards) {
     if (card.project) {
-      const ref = card.project.id || card.project;
-      if (!projectEntries.has(ref)) {
-        projectEntries.set(ref, {
-          key: card.project.id || `project-${projectEntries.size + 1}`,
-          title: card.project.title || t('home.untitled'),
-        });
+      const key = card.project.id ?? card.project.ref;
+      if (!projectEntries.has(key)) {
+        projectEntries.set(key, { key, title: card.project.title || t('home.untitled') });
       }
     }
     if (PRIORITY_ORDER.includes(card.meta?.priority)) {
@@ -71,10 +70,9 @@ for (const column of columns) {
   }
 }
 const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
-const projects = result?.data.project ? []
+const projects = boardProject ? []
   : [...projectEntries.values()].sort((a, b) => collator.compare(a.title, b.title));
 const priorities = PRIORITY_ORDER.filter((priority) => presentPriorities.has(priority));
-const projectKeys = new Map([...projectEntries].map(([ref, entry]) => [ref, entry.key]));
 const totalCards = columns.reduce((sum, column) => sum + column.total, 0);
 ---
 <AppShell live="card project board" title={t(archive ? 'board.archiveTitle' : 'shell.board')} current="/board" surface
@@ -141,7 +139,7 @@ const totalCards = columns.reduce((sum, column) => sum + column.total, 0);
           {t('board.archiveTitle')} <span class="panel-count">{result.data.archive.count}</span></a>}
       </div>
     </div>
-    <BoardColumns columns={columns} add={!archive} status filterable projectKeys={projectKeys} lanes={!showAll}
+    <BoardColumns columns={columns} add={!archive} addProject={addProject} status filterable lanes={!showAll}
       cardAction={cardAction} draggable={!archive} csrf={csrf} />
   </>}
   <script src="../scripts/board-drag.js"></script>

@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- New cards opened from the board start with the selected project filter.
+- New cards opened from a project board or a board with a project filter start with that project selected.
 
 ## [0.7.0] - 2026-12-08
 
