@@ -794,3 +794,44 @@ test('detection maps Project in a configured category field and lists both proje
   assert.equal(projects.code, 0, projects.stdout);
   assert.deepEqual(projects.json.data.items.map(({ path }) => path).sort(), ['Work/A.md', 'Work/B.md']);
 });
+
+test('doctor prints readable check lines without --json and keeps the JSON envelope contract', async (t) => {
+  const f = fixture(t);
+  const initial = await f.run(['doctor']);
+  assert.equal(initial.code, 0, initial.stderr);
+  assert.match(initial.stdout, /^ok    index_check: Index cache is absent; it can be built\.$/mu);
+  assert.match(initial.stdout, /^ok    locks: No locks\.$/mu);
+  const healthy = await f.run(['doctor']);
+  const healthyJson = await f.run(['doctor', '--json']);
+  assert.equal(healthy.code, 0, healthy.stderr);
+  assert.equal(healthy.stderr, '');
+  assert.throws(() => JSON.parse(healthy.stdout));
+  assert.equal(healthyJson.code, 0, healthyJson.stdout);
+  assert.deepEqual(Object.keys(healthyJson.json), ['v', 'ok', 'data', 'warnings']);
+  assert.equal(healthyJson.json.v, 1);
+  assert.equal(healthyJson.json.ok, true);
+  assert.ok(Array.isArray(healthyJson.json.data.checks));
+  assert.deepEqual(healthy.stdout.trimEnd().split('\n'),
+    healthyJson.json.data.checks.map(({ name, hint }) => `ok    ${name}${hint ? `: ${hint}` : ''}`));
+
+  const missing = join(f.data, 'missing');
+  const failed = await f.run(['doctor', '--data', missing]);
+  const failedJson = await f.run(['doctor', '--data', missing, '--json']);
+  assert.equal(failed.code, 5, failed.stdout);
+  assert.equal(failed.stderr, '');
+  assert.throws(() => JSON.parse(failed.stdout));
+  assert.match(failed.stdout, /^fail  config: validation: Initialization is required\.$/mu);
+  assert.equal(failedJson.code, 5, failedJson.stdout);
+  assert.equal(failedJson.json.v, 1);
+  assert.equal(failedJson.json.ok, true);
+  assert.equal(failedJson.json.data.checks[0].name, 'config');
+  assert.equal(failedJson.json.data.checks[0].ok, false);
+  assert.match(failedJson.json.data.checks[0].hint, /Initialization is required/u);
+
+  f.put('cards/bad.md', '---\ncolumn: absent\n---\n# Bad\n');
+  const mixed = await f.run(['doctor']);
+  assert.equal(mixed.code, 5, mixed.stdout);
+  assert.throws(() => JSON.parse(mixed.stdout));
+  assert.match(mixed.stdout, /^ok    config: Configuration is valid\.$/mu);
+  assert.match(mixed.stdout, /^fail  unknown_column: .*absent/mu);
+});

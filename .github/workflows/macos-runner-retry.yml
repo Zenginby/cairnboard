@@ -1,0 +1,37 @@
+name: macOS runner retry
+
+# Hosted macOS runners are scarce: GitHub sometimes cancels the CI macos job before any runner picks it up
+# ("The job was not acquired by Runner"). Such a job ran no step, so it says nothing about the code. Re-run it
+# once; a job that started and then failed or timed out is left alone.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.run_attempt == 1
+      && contains(fromJSON('["failure","cancelled"]'), github.event.workflow_run.conclusion)
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - name: Re-run a macos job that never started
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          jobs=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name == "macos" and .conclusion == "cancelled" and (.steps | length) == 0) | .id')
+          if [ -z "$jobs" ]; then
+            echo "No macos job was left without a runner."
+            exit 0
+          fi
+          for job in $jobs; do
+            echo "Re-running macos job $job, which no runner picked up."
+            gh api --method POST "repos/$REPO/actions/jobs/$job/rerun"
+          done
