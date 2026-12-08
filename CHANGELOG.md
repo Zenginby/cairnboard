@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-08
+
 ### Added
 
 - `cairn doctor --board` reports card problems and suggests position fixes that preserve the displayed order.
@@ -16,7 +18,6 @@
 - Pages open quickly and softly: hovering a link prefetches the page (a `Speculation-Rules` header and
   `/speculation-rules.json`, never `/api`, `/auth` or links that download or open elsewhere), and the new page fades in
   over the old one with the app bar held still. Reduced motion turns the fade off.
-
 - The agent archive runs on its own with the saved setting: when the server starts, once an hour while it runs, and
   after `cairn card done`, `card move` or `card update --column` finishes an agents project card. A conflict skips that
   run quietly; `cairn agent archive` stays for manual runs and `--dry-run`.
@@ -36,9 +37,6 @@
   in ⌘K, `/search` and `cairn search`, for pages, raw sources (`--type raw`) and project documents, and snippets
   mark those words. A single letter still matches only a whole word. The `related` pages of `cairn ingest` still
   share whole words.
-
-### Changed
-
 - Server page rendering reads indexed rows much faster: ignore globs are compiled once per pattern, indexed rows no
   longer run full path classification on every query, entity list queries filter by type in SQL, and repeated row reads
   within one page render reuse a request-scoped snapshot.
