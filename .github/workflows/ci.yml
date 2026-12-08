@@ -56,6 +56,10 @@ jobs:
           if-no-files-found: error
 
   macos:
+    # Hosted macOS runners are scarce and GitHub sometimes cancels the job before a runner picks it up. A push to
+    # main was already tested on macOS in its pull request, and Nightly tests main on macOS every night, so the
+    # job runs for pull requests only. macos-runner-retry.yml re-runs it once when no runner picked it up.
+    if: github.event_name == 'pull_request'
     timeout-minutes: 30
     runs-on: macos-latest
     steps:
