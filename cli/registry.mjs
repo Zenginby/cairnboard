@@ -225,10 +225,15 @@ read('context', 'Print the session-start context pack.', [], {
     project: opts.project, advanceCursor: !opts['dry-run'], home: io.env.HOME ?? io.env.USERPROFILE });
   const data = clean(pack, opts);
   if (opts.json) return { data, warnings };
-  for (const { target, installed, current } of pack.outdatedSkills ?? []) {
-    const version = installed ?? 'unknown version';
-    const command = `cairn agent install --target ${target}`;
-    io.stderr.write(`warning: Agent skill for ${target} is ${version}, Cairnboard is ${current}; run ${command}.\n`);
+  const outdated = pack.outdatedSkills ?? [];
+  if (outdated.length) {
+    const version = (installed) => installed ?? 'unknown version';
+    const command = `cairn agent install ${outdated.map(({ target }) => `--target ${target}`).join(' ')}`;
+    const list = outdated.map(({ target, installed }) => `${target} ${version(installed)}`).join(', ');
+    const summary = outdated.length === 1
+      ? `Agent skill for ${outdated[0].target} is ${version(outdated[0].installed)}`
+      : `${outdated.length} agent skills are out of date (${list})`;
+    io.stderr.write(`warning: ${summary}, Cairnboard is ${outdated[0].current}; run ${command}.\n`);
   }
   return { data: formatContext(data), warnings: warnings.filter((warning) => warning !== 'agent_skill_outdated') };
 });

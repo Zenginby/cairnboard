@@ -69,12 +69,26 @@ test('context warns about mismatched and missing stamps even if another skill ca
 
   const plain = await runCli(['context'], opts);
   assert.equal(plain.code, 0, plain.stderr);
-  assert.deepEqual(plain.stderr.trimEnd().split('\n'), [
+  assert.equal(
+    plain.stderr,
+    `warning: 2 agent skills are out of date (agents ${oldVersion}, antigravity-cli unknown version),`
+      + ` Cairnboard is ${packageVersion}; run cairn agent install --target agents --target antigravity-cli.\n`,
+  );
+});
+
+test('context keeps the single-target skill warning when only one skill is out of date', async (t) => {
+  const { home, opts } = await full(t);
+  const oldVersion = `${packageVersion}-old`;
+  writeSkill(home, 'claude', stamp(packageVersion));
+  writeSkill(home, 'agents', stamp(oldVersion));
+
+  const plain = await runCli(['context'], opts);
+  assert.equal(plain.code, 0, plain.stderr);
+  assert.equal(
+    plain.stderr,
     `warning: Agent skill for agents is ${oldVersion}, Cairnboard is ${packageVersion};`
-      + ' run cairn agent install --target agents.',
-    `warning: Agent skill for antigravity-cli is unknown version, Cairnboard is ${packageVersion};`
-      + ' run cairn agent install --target antigravity-cli.',
-  ]);
+      + ' run cairn agent install --target agents.\n',
+  );
 });
 
 test('context reports stamps with hidden or control characters as unknown', async (t) => {
@@ -90,9 +104,11 @@ test('context reports stamps with hidden or control characters as unknown', asyn
   ]);
   const plain = await runCli(['context'], opts);
   assert.equal(plain.code, 0, plain.stderr);
-  assert.deepEqual(plain.stderr.trimEnd().split('\n'), ['claude', 'agents'].map((target) =>
-    `warning: Agent skill for ${target} is unknown version, Cairnboard is ${packageVersion};`
-      + ` run cairn agent install --target ${target}.`));
+  assert.equal(
+    plain.stderr,
+    `warning: 2 agent skills are out of date (claude unknown version, agents unknown version),`
+      + ` Cairnboard is ${packageVersion}; run cairn agent install --target claude --target agents.\n`,
+  );
 });
 
 test('context has no skill warnings for missing files or matching versions, including with a BOM', async (t) => {

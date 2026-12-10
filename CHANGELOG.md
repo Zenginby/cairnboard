@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `cairn context` without `--json` folds multiple outdated agent skill warnings into one stderr line listing all
+  affected targets and a single `cairn agent install` command.
+
 ## [0.7.1] - 2026-12-10
 
 ### Changed
