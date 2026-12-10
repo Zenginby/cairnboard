@@ -2,7 +2,10 @@
 // page stay the no-script fallback: the dialog fetches one, imports its `[data-card-panel]` and posts forms with fetch.
 // A card opens in its reading view; Edit swaps in the edit form, and Save or Cancel return to the reading view.
 // The board refreshes through live updates after a write (or a reload when those are off).
+import { announceAdded, revealCard } from './board-reveal.js';
+
 const dialog = document.querySelector('[data-card-dialog]');
+const CARD_ID = /^c-[0-9a-hjkmnp-tv-z]{6}$/u;
 const CARD = /^\/cards\/(c-[0-9a-hjkmnp-tv-z]{6})(\/edit)?$/u;
 
 if (dialog) {
@@ -16,6 +19,8 @@ if (dialog) {
   let dirty = false;
   let writing = false;
   let changed = false;
+  let added = null;
+  let addedTitle = '';
   let current = null;
 
   const say = (text) => { status.textContent = text; status.hidden = !text; };
@@ -103,6 +108,7 @@ if (dialog) {
     if (dialog.open) return;
     opener = link;
     changed = false;
+    added = null;
     content.replaceChildren();
     heading.textContent = '';
     projectLink.hidden = true;
@@ -149,21 +155,38 @@ if (dialog) {
     if (writing) return;
     writing = true;
     const panelKind = kind();
+    const title = form.querySelector('input[name="title"]')?.value.trim() || '';
     const buttons = [...form.querySelectorAll('button[type="submit"]')];
     for (const button of buttons) button.disabled = true;
     body.setAttribute('aria-busy', 'true');
     say('');
     let done = false;
     try {
-      // A write answers 303; with `manual` that is an opaque redirect. Anything else is a refusal page.
-      const response = await fetchPage(form.action, { method: 'POST', body: new URLSearchParams(new FormData(form)),
-        redirect: 'manual' });
-      if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
-        done = true;
-        changed = true;
-        dirty = false;
+      if (panelKind === 'new') {
+        const response = await fetchPage(form.action, { method: 'POST', body: new URLSearchParams(new FormData(form)),
+          redirect: 'follow' });
+        const target = response.url ? new URL(response.url, location.origin) : null;
+        const addedId = response.redirected && target && target.origin === location.origin
+          && target.pathname === '/board' ? target.searchParams.get('added') : null;
+        if (addedId && CARD_ID.test(addedId)) {
+          done = true;
+          changed = true;
+          dirty = false;
+          added = addedId;
+        } else {
+          say(messageOf(await response.text()) || status.dataset.saveError);
+        }
       } else {
-        say(messageOf(await response.text()) || status.dataset.saveError);
+        // A write answers 303; with `manual` that is an opaque redirect. Anything else is a refusal page.
+        const response = await fetchPage(form.action, { method: 'POST', body: new URLSearchParams(new FormData(form)),
+          redirect: 'manual' });
+        if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
+          done = true;
+          changed = true;
+          dirty = false;
+        } else {
+          say(messageOf(await response.text()) || status.dataset.saveError);
+        }
       }
     } catch {
       say(status.dataset.saveError);
@@ -175,8 +198,9 @@ if (dialog) {
     if (!done) return;
     // A new card closes the dialog; an edit, a checked item or a comment shows the card as it is now.
     const back = panelKind === 'new' ? null : readUrl();
-    if (back) void load(back);
-    else dialog.close();
+    if (back) { void load(back); return; }
+    addedTitle = title;
+    dialog.close();
   });
 
   dialog.querySelector('[data-card-dialog-close]').addEventListener('click', close);
@@ -193,8 +217,26 @@ if (dialog) {
     content.replaceChildren();
     say('');
     // Without live updates the board would not show what changed.
-    if (changed && !document.querySelector('[data-live-status]')) location.reload();
+    const addedId = added;
+    added = null;
+    if (changed && !document.querySelector('[data-live-status]')) {
+      if (addedId) {
+        const next = new URL(location.href);
+        next.searchParams.set('added', addedId);
+        next.hash = `card-${addedId}`;
+        location.assign(next.href);
+      } else {
+        location.reload();
+      }
+      return;
+    }
     if (opener?.isConnected) opener.focus();
     else document.getElementById(opener?.closest('li')?.id ?? '')?.querySelector('a')?.focus();
+    // The close event runs after the dialog has closed: reveal the new card only now, so its focus wins over
+    // the opener's.
+    if (addedId) {
+      announceAdded(addedId, addedTitle);
+      revealCard(addedId);
+    }
   });
 }

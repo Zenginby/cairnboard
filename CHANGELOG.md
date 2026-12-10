@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- New cards on the board let you choose End of the column or Top, show a confirmation toast with an Open link,
+  and scroll and highlight the added card in its column.
+
 ### Fixed
 
 - `cairn context` without `--json` folds multiple outdated agent skill warnings into one stderr line listing all

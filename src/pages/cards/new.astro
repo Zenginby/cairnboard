@@ -36,6 +36,12 @@ const project = ready && requestedProject && view.projects.some((item) => (item.
               selected={item.key === column}>{item.label}</option>)}
           </select>
         </label>
+        <label class="card-field" for="card-position">{t('card.position')}
+          <select id="card-position" name="position">
+            <option value="end" selected>{t('card.positionEnd')}</option>
+            <option value="top">{t('card.positionTop')}</option>
+          </select>
+        </label>
         <label class="card-field" for="card-project">{t('card.project')}
           <select id="card-project" name="project">
             <option value="" selected={!project}>{t('card.noProject')}</option>

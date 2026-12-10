@@ -9,7 +9,6 @@ import PinnedRail from '../components/PinnedRail.astro';
 import favicon from '../assets/favicon.svg?url';
 import themeBoot from '../scripts/theme-boot.js?url';
 import liveScript from '../scripts/live-updates.js?url';
-import cardDialogScript from '../scripts/card-dialog.js?url';
 import { t, uiLanguage } from '../i18n/index.mjs';
 import { sections as settingsSections, sectionKey } from '../components/settings-sections.mjs';
 const language = uiLanguage();
@@ -228,7 +227,8 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
       <div class="settings-dialog-body" data-card-dialog-body>
         <p class="card-dialog-status" role="status" aria-live="polite" data-card-dialog-status
           data-loading={t('card.dialogLoading')} data-error={t('card.dialogError')}
-          data-save-error={t('card.dialogSaveError')} data-discard={t('card.dialogDiscard')}></p>
+          data-save-error={t('card.dialogSaveError')} data-discard={t('card.dialogDiscard')}
+          data-added={t('card.dialogAdded')} data-open={t('card.dialogOpen')}></p>
         <div data-card-dialog-content></div>
       </div>
     </dialog>}
@@ -309,6 +309,5 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
     <script src="../scripts/note-dialog.js"></script>
     <script src="../scripts/note-view.js"></script>
     <script src="../scripts/pinned-rail.js"></script>
-    {cardDialog && <script is:inline type="module" src={cardDialogScript}></script>}
   </body>
 </html>
