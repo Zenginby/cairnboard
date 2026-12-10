@@ -245,6 +245,44 @@ test('the built card form has its session token, selected column and active proj
     }
   });
 
+test('board project values select a project on the new card form; invalid values fall back', async (t) => {
+  if (!built) return t.skip('Astro output missing; run npm run build:app to enable integration coverage.');
+  const { handler } = await import('../dist/app/server/entry.mjs');
+  const f = fixture(t, { handler });
+  const active = project.create(f.openWrite(), { title: 'Reading garden' });
+  const legacy = project.create(f.openWrite(), { title: 'Map room' });
+  const file = join(f.dataDir, legacy.entity.path);
+  writeFileSync(file, readFileSync(file, 'utf8').replace(/^id: .*\n/mu, ''));
+  const legacyRef = f.cards.view(null).projects.find((item) => item.path === legacy.entity.path).ref;
+  const headers = { cookie: `${cookieName(port)}=${mintCookie(key, port)}` };
+  assert.equal((await f.post({ project: legacyRef })).status, 303);
+  const board = await call(f.app, { path: '/board', headers });
+  assert.equal(board.status, 200);
+  const boardOption = board.body.match(/<option value="([^"]*)">Map room<\/option>/u)?.[1];
+  assert.equal(boardOption, legacyRef);
+  assert.ok(board.body.includes(`data-card-project="${boardOption}"`));
+  for (const [requested, expected] of [[active.entity.id, active.entity.id], [`@${legacy.entity.path}`, legacyRef]]) {
+    const params = new URLSearchParams({ columns: 'all', project: requested });
+    const scoped = await call(f.app, { path: `/board?${params}`, headers });
+    assert.equal(scoped.status, 200);
+    assert.doesNotMatch(scoped.body, /data-board-project(?:[\s=>])/u);
+    const href = `/cards/new?column=${encodeURIComponent(f.column)}&amp;project=${encodeURIComponent(expected)}`;
+    assert.ok(scoped.body.includes(`<a class="action-link column-add" href="${href}"`));
+  }
+  for (const [requested, expected] of [
+    [active.entity.id, active.entity.id], [boardOption, legacyRef], ['missing-project', ''], ['', ''], [null, ''],
+  ]) {
+    const params = new URLSearchParams({ column: f.column });
+    if (requested !== null) params.set('project', requested);
+    const page = await call(f.app, { path: `/cards/new?${params}`, headers });
+    assert.equal(page.status, 200);
+    const options = page.body.match(/<select id="card-project"[^>]*>(.*?)<\/select>/su)?.[1] ?? '';
+    const selected = [...options.matchAll(/<option value="([^"]*)" selected>/gu)].map((match) => match[1]);
+    assert.deepEqual(selected, [expected]);
+    assert.ok(page.body.includes(`value="${f.column}" selected`));
+  }
+});
+
 const actionBody = '# Plan\n\n## Acceptance\n\n- [ ] Choose books\n- [x] Read the list\n\n'
   + '## Comments\n\n- Earlier note\n';
 let actionTemplate = null;

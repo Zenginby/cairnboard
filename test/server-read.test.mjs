@@ -184,7 +184,10 @@ test('Board and documents join all project reference forms without changing CLI 
   const board = await reader.board();
   const cards = board.data.columns.flatMap((column) => column.cards);
   const project = { id: 'p-000001', title: 'Alpha', tone: 3 };
-  for (const id of ['c-000001', 'c-000002', 'c-000003']) assert.deepEqual(cards.find((card) => card.id === id).project, project);
+  const boardProject = { ...project, ref: '@projects/alpha' };
+  for (const id of ['c-000001', 'c-000002', 'c-000003']) {
+    assert.deepEqual(cards.find((card) => card.id === id).project, boardProject);
+  }
   assert.equal(cards.find((card) => card.id === 'c-000004').project, null);
   const card = await reader.card('c-000001');
   assert.deepEqual(card.data.project, project);

@@ -16,7 +16,7 @@ import { loginUrl, siteHost } from '../server/session.mjs';
 import { openContext } from '../core/context.mjs';
 import { APP_ALLOWLIST, filterAllowed } from '../scripts/lib/design-check/allowlist.mjs';
 import { resolveBrowser } from '../scripts/lib/design-check/config.mjs';
-import { filterBoardCards } from '../src/scripts/board-filter.js';
+import { cardAddHref, filterBoardCards } from '../src/scripts/board-filter.js';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
 import { liveCleanup, liveUnavailable } from './support/live.mjs';
 // The pages below are asserted in Turkish. The interface falls back to English, so this file sets the language
@@ -34,6 +34,16 @@ const SAMPLE_CARDS = [
   { id: 'c-4', column: 'review', project: '', priority: 'urgent' },
 ];
 const SAMPLE_COLUMNS = ['todo', 'doing', 'review', 'done'];
+
+test('cardAddHref sets, replaces and clears the project while preserving the column', () => {
+  const origin = 'http://localhost';
+  const unfiltered = '/cards/new?column=doing';
+  const filtered = '/cards/new?column=doing&project=projects%2Fnorth+route.md';
+  assert.equal(cardAddHref(origin + unfiltered, ''), unfiltered);
+  assert.equal(cardAddHref(origin + unfiltered, 'projects/north route.md'), filtered);
+  assert.equal(cardAddHref(origin + filtered, 'p-garden'), '/cards/new?column=doing&project=p-garden');
+  assert.equal(cardAddHref(origin + filtered, ''), unfiltered);
+});
 
 test('filterBoardCards returns matching cards and per-column counts', () => {
   const all = filterBoardCards(SAMPLE_CARDS, {}, SAMPLE_COLUMNS);
@@ -338,6 +348,8 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   assert.equal(await page.locator('#card-c-bah002').isVisible(), false);
   assert.equal(await page.locator('#card-c-gen003').isVisible(), false);
   const backlogCol = page.locator('[data-column-key="backlog"]');
+  const addCard = backlogCol.locator('a.column-add');
+  assert.equal(await addCard.getAttribute('href'), '/cards/new?column=backlog&project=p-kuzey1');
   assert.equal((await backlogCol.locator('[data-column-count]').innerText()).trim(), '0');
   assert.equal(await backlogCol.locator('[data-column-empty]').isVisible(), true);
   const importantPill = page.locator('[data-filter-priority="important"]');
@@ -356,6 +368,7 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   assert.equal((await summary.innerText()).trim(), '1 kart · 3 sütun');
 
   await clear.click();
+  assert.equal(await addCard.getAttribute('href'), '/cards/new?column=backlog');
   assert.equal(await page.locator('#board-project').inputValue(), '');
   assert.equal(await page.locator('[data-filter-priority=""]').getAttribute('aria-pressed'), 'true');
   assert.equal((await summary.innerText()).trim(), '3 kart · 3 sütun');
@@ -387,5 +400,7 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   assert.equal(await noJsPage.locator('#card-c-bah002').isVisible(), true);
   assert.equal(await noJsPage.locator('#card-c-gen003').isVisible(), true);
 
+  await page.goto(`${origin}/board?project=p-kuzey1`);
+  assert.equal(await addCard.getAttribute('href'), '/cards/new?column=backlog&project=p-kuzey1');
   assert.deepEqual(errors, [], 'no console or page errors');
 });

@@ -6,6 +6,7 @@
 
 - Reclaiming a stale lock removes its `.stale-` temporary file once moved, and `cairn doctor` treats any remaining
   `.stale-` file as a harmless leftover instead of failing the `locks` check.
+- New cards opened from a project board or a board with a project filter start with that project selected.
 - `cairn doctor` without `--json` prints a readable check list instead of raw JSON while keeping exit 5 when a
   check fails.
 
