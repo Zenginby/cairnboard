@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, unlinkSync as realUnlink, utimesSync,
-  writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync as realRename, symlinkSync,
+  unlinkSync as realUnlink, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { lockName, withLock } from '../core/lock.mjs';
 import { pathKey } from '../core/text.mjs';
@@ -199,6 +199,37 @@ test('failed stale renames preserve the original lock and release the reclaim gu
   assert.throws(() => withLock(ctx, 'd-cards', () => assert.fail()), /rename failed/u);
   assert.equal(readFileSync(file(ctx), 'utf8'), before);
   assert.deepEqual(readdirSync(join(ctx.root, '.cairn', 'locks')), ['d-cards.lock']);
+});
+
+test('win32 EPERM on stale lock rename reports locked and ENOENT retries', (t) => {
+  const ctx = fixture(t);
+  seed(ctx, { host: 'zorblax', ts: '2026-11-01T11:52:00Z' });
+  const original = Object.getOwnPropertyDescriptor(process, 'platform');
+  t.after(() => {
+    Object.defineProperty(process, 'platform', original);
+    __setFsHooks({});
+  });
+
+  Object.defineProperty(process, 'platform', { value: 'win32' });
+  __setFsHooks({ rename() { throw Object.assign(new Error('denied'), { code: 'EPERM' }); } });
+  assert.throws(() => withLock(ctx, 'd-cards', () => assert.fail()), (error) => {
+    assert.ok(error instanceof CairnError);
+    assert.equal(error.code, 'locked');
+    return true;
+  });
+  assert.deepEqual(readdirSync(join(ctx.root, '.cairn', 'locks')), ['d-cards.lock']);
+
+  Object.defineProperty(process, 'platform', { value: 'linux' });
+  assert.throws(() => withLock(ctx, 'd-cards', () => assert.fail()), { code: 'EPERM' });
+
+  let calls = 0;
+  __setFsHooks({ rename(from, to) {
+    if (++calls === 1) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+    return realRename(from, to);
+  } });
+  assert.equal(withLock(ctx, 'd-cards', () => 'retried-ok'), 'retried-ok');
+  assert.equal(calls, 2);
+  assert.deepEqual(readdirSync(join(ctx.root, '.cairn', 'locks')), []);
 });
 
 test('two processes reclaiming a stale lock admit only one owner', { timeout: 15000 }, async (t) => {

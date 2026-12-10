@@ -120,6 +120,7 @@ function acquire(ctx, rel) {
           fs.rename(checkedPath(ctx.root, rel), checkedPath(ctx.root, moved));
         } catch (error) {
           if (error.code === 'ENOENT') continue;
+          if (transient(error)) throw locked(undefined);
           throw error;
         }
         try {
