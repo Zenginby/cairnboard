@@ -3,7 +3,7 @@
 document.addEventListener('focusin', (event) => {
   const card = event.target instanceof Element ? event.target.closest('.board .board-card') : null;
   const board = card?.closest('.board');
-  if (!board) return;
+  if (!board || card.closest('[data-card-revealing]')) return;
   const cardBox = card.getBoundingClientRect();
   const boardBox = board.getBoundingClientRect();
   if (cardBox.left >= boardBox.left && cardBox.right <= boardBox.right) return;

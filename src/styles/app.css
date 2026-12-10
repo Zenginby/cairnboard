@@ -662,7 +662,19 @@ a, button { -webkit-tap-highlight-color: transparent; }
   content: "\2713"; font-size: var(--font-caption-size); line-height: 1;
 }
 .board-cards { display: grid; gap: var(--space-sm); list-style: none; margin: 0; padding: 0 var(--space-sm) var(--space-sm); }
-.board-card { display: block; scroll-margin-inline: var(--space-sm); padding: var(--space-md); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-box); text-decoration: none; }
+.board-card {
+  display: block;
+  scroll-margin-inline: var(--space-sm);
+  scroll-margin-block-end: calc(var(--space-xl) * 2 + var(--space-md));
+  padding: var(--space-md);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-box);
+  text-decoration: none;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-out),
+    box-shadow var(--motion-duration-fast) var(--motion-ease-out);
+}
 .board-card h3 { font-size: var(--font-small-size); font-weight: var(--font-title-weight); line-height: var(--font-small-line-height); }
 .entity-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-sm); margin-top: var(--space-md); color: var(--color-text-3); font-size: var(--font-caption-size); overflow-wrap: anywhere; }
 .entity-meta > * { min-width: 0; max-width: 100%; }
@@ -1490,11 +1502,14 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
   box-shadow: var(--shadow-box-raised);
   transition: box-shadow var(--motion-duration-fast) var(--motion-ease-default);
 }
-.board-card-moved > .board-card { background: var(--color-focus-bg); }
+.board-card-moved > .board-card,
+.board-card-added > .board-card { background: var(--color-focus-bg); }
+.board-card-added > .board-card { box-shadow: 0 0 0 var(--space-2xs) var(--color-focus), var(--shadow-box); }
 @media (prefers-reduced-motion: reduce) {
-  .board-drag-ghost { transition: none; }
+  .board-drag-ghost, .board-card { transition: none; }
 }
-[data-motion="less"] .board-drag-ghost { transition: none; }
+[data-motion="less"] .board-drag-ghost,
+[data-motion="less"] .board-card { transition: none; }
 
 /* Quick-note floating action button: clear of bottom notices and the open pinned rail, round icon on phones. */
 .quick-note-fab {

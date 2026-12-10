@@ -423,8 +423,15 @@
     box-shadow: var(--shadow-box-raised);
   }
 
-  [data-theme="cam"][data-glass="on"] .board-card-moved > .board-card {
+  [data-theme="cam"][data-glass="on"] .board-card-moved > .board-card,
+  [data-theme="cam"][data-glass="on"] .board-card-added > .board-card {
     background: var(--color-focus-bg);
+  }
+
+  [data-theme="cam"][data-glass="on"] .board-card-added > .board-card {
+    border-color: var(--color-focus);
+    box-shadow: inset 0 var(--space-hairline) 0 var(--color-glass-highlight),
+      0 0 0 var(--space-2xs) var(--color-focus), var(--shadow-box);
   }
 
   [data-theme="cam"][data-glass="on"] .project-box {
@@ -513,7 +520,8 @@
   transition:
     transform var(--motion-duration-quick) var(--motion-ease-out),
     box-shadow var(--motion-duration-quick) var(--motion-ease-out),
-    border-color var(--motion-duration-quick) var(--motion-ease-out);
+    border-color var(--motion-duration-quick) var(--motion-ease-out),
+    background-color var(--motion-duration-fast) var(--motion-ease-out);
 }
 
 [data-theme="cam"] a.board-card h3 {

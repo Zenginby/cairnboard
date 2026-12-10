@@ -1,6 +1,6 @@
 // Card forms use the same write checks as Settings; only card fields are validated here.
 import { createHash } from 'node:crypto';
-import { addCard, moveCard, checkCard, commentCard, releaseCard, archiveColumn } from '../core/card.mjs';
+import { addCard, listCards, moveCard, checkCard, commentCard, releaseCard, archiveColumn } from '../core/card.mjs';
 import { endedClaim } from '../core/claim.mjs';
 import * as entity from '../core/entity.mjs';
 import { acceptanceItems } from '../core/frontmatter.mjs';
@@ -10,6 +10,7 @@ import { stripHidden } from '../core/text.mjs';
 import { createWrites } from './writes.mjs';
 
 const PRIORITIES = ['', 'urgent', 'important', 'low'];
+const POSITIONS = ['end', 'top'];
 const STATUS_LINES = ['now', 'next', 'needs'];
 const statusLine = (value) => value.replace(/[\r\n\u0085]+/gu, ' ').trim();
 /** A front matter value as a form field carries it; a missing one is the empty choice. */
@@ -26,7 +27,7 @@ const notReady = (error) => error instanceof CairnError
 export function createCards({ key, port, open, openWrite }) {
   const routes = [{ path: '/cards', form: 'card', back: { href: '/board', label: 'card.back' },
     run({ values }) {
-      if (Object.keys(values).some((name) => !['title', 'column', 'project', 'priority'].includes(name))) {
+      if (Object.keys(values).some((name) => !['title', 'column', 'position', 'project', 'priority'].includes(name))) {
         return bad('card.invalidFields');
       }
       // One visible line: no line breaks or tabs, and none of the invisible characters the core strips elsewhere.
@@ -34,6 +35,8 @@ export function createCards({ key, port, open, openWrite }) {
       if (!title || title.length > 200 || /[\t\r\n\u0085]/u.test(values.title)
         || stripHidden(values.title).removed > 0) return bad('card.invalidTitle');
       if (!PRIORITIES.includes(values.priority ?? '')) return bad('card.invalidPriority');
+      const position = values.position ?? 'end';
+      if (!POSITIONS.includes(position)) return bad('card.invalidPosition');
       let ctx;
       try { ctx = open(); } catch (error) {
         if (notReady(error)) return NOT_READY;
@@ -53,8 +56,9 @@ export function createCards({ key, port, open, openWrite }) {
         }
       }
       if (values.priority) fields.priority = values.priority;
-      const changed = addCard(openWrite(), fields, '', {});
-      return `/board#card-${changed.entity.id}`;
+      const first = position === 'top' ? listCards(ctx, { column: values.column, includeDone: true })[0] : undefined;
+      const changed = addCard(openWrite(), fields, '', {}, first ? { before: first.ref } : {});
+      return `/board?added=${changed.entity.id}#card-${changed.entity.id}`;
     } }];
   const ID = 'c-[0-9a-hjkmnp-tv-z]{6}';
   const back = ({ id }) => ({ href: `/cards/${id}`, label: 'card.backToCard' });

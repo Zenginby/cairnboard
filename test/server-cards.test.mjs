@@ -97,7 +97,7 @@ test('a valid card add appends in the selected column and records web:owner', as
   assert.equal(cards.length, 2);
   assert.equal(cards[0].id, first.entity.id);
   const card = cards[1];
-  assert.equal(response.headers.location, `/board#card-${card.id}`);
+  assert.equal(response.headers.location, `/board?added=${card.id}#card-${card.id}`);
   assert.equal(card.title, 'Prepare the reading list');
   assert.equal(card.data.column, f.column);
   assert.equal(card.data.project, selected.entity.id);
@@ -106,6 +106,36 @@ test('a valid card add appends in the selected column and records web:owner', as
   const event = readEvents(f.open()).at(-1);
   assert.equal(event.op, 'card.create');
   assert.equal(event.actor, 'web:owner');
+});
+
+test('position places a new card at the top or end of its column and rejects invalid positions', async (t) => {
+  const f = fixture(t);
+  const empty = f.open().config.columns[0].key;
+  const topEmpty = await f.post({ title: 'First in empty', column: empty, position: 'top' });
+  assert.equal(topEmpty.status, 303);
+  const emptyCards = listCards(f.open(), { column: empty, includeDone: true });
+  assert.equal(emptyCards.length, 1);
+  assert.equal(topEmpty.headers.location, `/board?added=${emptyCards[0].id}#card-${emptyCards[0].id}`);
+
+  const first = addCard(f.openWrite(), { title: 'Initial card', column: f.column }).entity.id;
+  const end = await f.post({ title: 'At end', position: 'end' });
+  const omitted = await f.post({ title: 'Also at end' });
+  const top = await f.post({ title: 'At top', position: 'top' });
+  for (const response of [end, omitted, top]) assert.equal(response.status, 303);
+  const cards = listCards(f.open(), { column: f.column, includeDone: true });
+  assert.deepEqual(cards.map((card) => card.title), ['At top', 'Initial card', 'At end', 'Also at end']);
+  assert.equal(top.headers.location, `/board?added=${cards[0].id}#card-${cards[0].id}`);
+
+  const before = f.stored(), events = readEvents(f.open()), writes = f.writeCalls();
+  for (const position of ['', 'middle', '__proto__']) {
+    const response = await f.post({ position });
+    assert.equal(response.status, 400, JSON.stringify(position));
+    assert.match(response.body, /href="\/board"/u);
+    assert.ok(!response.body.includes('card.invalidPosition'));
+  }
+  assert.equal(f.writeCalls(), writes);
+  assert.deepEqual(f.stored(), before);
+  assert.deepEqual(readEvents(f.open()), events);
 });
 
 test('empty or omitted optional fields are not stored; boundary titles and all priorities are accepted', async (t) => {
@@ -225,6 +255,7 @@ test('the built card form has its session token, selected column and active proj
     assert.ok(verifyCsrf(key, port, cookie, token, 'card'));
     assert.equal(verifyCsrf(key, port, cookie, token, 'settings'), false);
     assert.ok(page.body.includes(`value="${f.column}" selected`));
+    assert.match(page.body, /name="position"[^>]*>[\s\S]*value="end" selected[\s\S]*value="top"/u);
     assert.ok(page.body.includes(`value="${active.entity.id}"`));
     assert.ok(!page.body.includes(paused.entity.id));
     assert.ok(!page.body.includes(archived.entity.id));
@@ -280,6 +311,7 @@ test('board project values select a project on the new card form; invalid values
     const selected = [...options.matchAll(/<option value="([^"]*)" selected>/gu)].map((match) => match[1]);
     assert.deepEqual(selected, [expected]);
     assert.ok(page.body.includes(`value="${f.column}" selected`));
+    assert.match(page.body, /name="position"[^>]*>[\s\S]*value="end" selected[\s\S]*value="top"/u);
   }
 });
 
