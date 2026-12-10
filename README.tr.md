@@ -81,8 +81,9 @@ cairn agent install
 `--target` verilmezse yetenek Claude Code'a (`~/.claude/skills`) ve `~/.agents/skills` klasörünü okuyan ajanlara
 (Codex, Gemini CLI, Cursor, Antigravity masaüstü) kurulur. Ajana göre:
 
-- **Claude Code:** yetenek. İsteğe bağlı yazma kancası için `--target claude --hooks` ekleyin; kanca, Claude Code bir
-  wiki sayfasını kaydetmeden önce sayfayı kurallarınıza göre denetler ([ayrıntı](docs/tr/wiki.md)).
+- **Claude Code:** yetenek. Wiki sayfalarını kayıt öncesinde denetlemek ve oturum başında `cairn context` pano özetini
+  (açık kartlar, süresi dolmuş claim'ler ve pano sağlığı) yüklemek için `--target claude --hooks` ekleyin. Tek kanca
+  seçmek için `--hooks write` veya `--hooks session` kullanın. [Kanca ayrıntıları](docs/tr/wiki.md)
 - **Codex, Gemini CLI ve diğerleri:** yetenek. `cairn agent print`, bir projenin `AGENTS.md` dosyasına
   yapıştıracağınız kısa bir parça basar; o projede çalışan ajanlar panoyu böylece bilir.
 - **Antigravity CLI:** ilk kez `cairn agent install --target antigravity-cli`; sonraki düz kurulumlar onu da günceller.

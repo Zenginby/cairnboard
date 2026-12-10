@@ -1,16 +1,26 @@
 import { parseArgs } from 'node:util';
 import { CairnError } from '../core/errors.mjs';
-import { commands, commonOptions, suggestCommand } from './registry.mjs';
+import { commands, suggestCommand } from './registry.mjs';
+import { commonOptions, options } from './options.mjs';
 
 const usage = (message, details = {}) => new CairnError('usage', message, details);
 
-function options(definitions) {
-  return Object.fromEntries(Object.entries(definitions).map(([name, { type, multiple, short }]) => [name, { type, ...(multiple ? { multiple } : {}), ...(short ? { short } : {}) }]));
+// A bare optional value reads as ''. Keep the leading `--hooks agent install` syntax working.
+function fillOptional(argv, definitions) {
+  const end = argv.indexOf('--');
+  return argv.map((arg, index) => {
+    const name = arg.startsWith('--') && (end === -1 || index < end) ? arg.slice(2) : '';
+    const next = argv[index + 1];
+    const optional = Object.hasOwn(definitions, name) && definitions[name].optionalValue;
+    const beforeInstall = name === 'hooks' && next === 'agent' && argv[index + 2] === 'install';
+    return optional && (beforeInstall || next === undefined || next.startsWith('-')) ? `--${name}=` : arg;
+  });
 }
 
 export function parse(argv) {
   try {
     const all = Object.assign({}, commonOptions, ...commands.map((command) => command.options));
+    argv = fillOptional(argv, all);
     const { positionals, values: initial } = parseArgs({ args: argv, options: options(all), strict: true, allowPositionals: true });
     if (initial.help || positionals[0] === 'help') return {
       command: commands.find((item) => item.name === 'help'),

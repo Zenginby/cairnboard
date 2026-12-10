@@ -14,6 +14,24 @@ import { tempDir } from './support/env.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 before(() => execFileSync(process.execPath, ['scripts/build-cli.mjs'], { cwd: root }));
 
+test('the bundled SessionStart command exits silently when its runtime is unsupported', (t) => {
+  const home = tempDir(t);
+  const env = { ...process.env, HOME: home, USERPROFILE: home, XDG_STATE_HOME: home, LOCALAPPDATA: home,
+    CAIRN_DATA: '', NODE_OPTIONS: '' };
+  const oldNode = 'Object.defineProperty(process.versions, "node", { value: "20.19.0" })';
+  const oldVersion = `--import=data:text/javascript,${encodeURIComponent(oldNode)}`;
+  const cli = (flag, args) => spawnSync(process.execPath, [flag, 'dist/cairn.mjs', ...args],
+    { cwd: root, env, encoding: 'utf8' });
+  for (const flag of ['--no-experimental-sqlite', oldVersion]) {
+    const hook = cli(flag, ['context', '--hook', 'session-start']);
+    assert.deepEqual([hook.status, hook.stdout, hook.stderr], [0, '', '']);
+    const normal = cli(flag, ['context', '--json']);
+    assert.equal(normal.status, 5, normal.stderr);
+    assert.equal(JSON.parse(normal.stdout).error.code, 'runtime_unsupported');
+  }
+  assert.deepEqual(fs.readdirSync(home), []);
+});
+
 test('bundle is standalone, matches source schema and runs from quoted Unicode paths', async (t) => {
   const home = tempDir(t), env = { ...process.env, HOME: home, USERPROFILE: home, CAIRN_ACTOR: '', CAIRN_DATA: '' };
   const source = await runCli(['schema', '--json'], { home });

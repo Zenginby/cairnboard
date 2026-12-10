@@ -12,6 +12,9 @@
 - The New card dialog has a closed "Add details" section for the Now line, details and acceptance items, so a card
   can be written in one go.
 - Home and Board guide new users through adding their first project, installing the agent skill and handing off a card.
+- `cairn agent install --hooks` adds the Claude Code SessionStart hook alongside the wiki write hook, giving agents
+  a read-only board summary of up to 9,000 characters at session start. Select either hook with `--hooks write` or
+  `--hooks session`.
 
 ### Fixed
 

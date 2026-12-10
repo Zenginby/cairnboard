@@ -271,13 +271,17 @@ export function checkAgents({ home = process.env.HOME ?? process.env.USERPROFILE
   });
 }
 
-// Claude Code's PreToolUse write hook (wiki spec §10) lives in the user's settings.json, which belongs to the user:
-// only the one cairnboard entry is added or replaced, the old file is backed up first, and anything unexpected is refused.
-const HOOK_MATCHER = 'Write|Edit';
-const HOOK_SUFFIX = ' wiki hook';
+// Claude Code's PreToolUse write hook (wiki spec §10) and SessionStart context hook live in the user's settings.json,
+// which belongs to the user: only the cairnboard entries are added or replaced, the old file is backed up first, and
+// anything unexpected is refused.
+export const HOOKS = {
+  write: { target: 'claude-hook', event: 'PreToolUse', matcher: 'Write|Edit', suffix: ' wiki hook' },
+  session: { target: 'claude-session-hook', event: 'SessionStart', matcher: 'startup|clear|compact',
+    suffix: ' context --hook session-start' },
+};
 const plain = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const safeLine = (line) => oneLine(stripHidden(line).text);
-const ours = (hook) => plain(hook) && typeof hook.command === 'string' && hook.command.startsWith('node "') && hook.command.endsWith(HOOK_SUFFIX);
+const manualSessionHint = 'A manual or customized Claude Code session hook was found. Review it in Claude settings.';
 
 // `CLAUDE_CONFIG_DIR` wins; otherwise `~/.claude`, which may be a symlink to a directory the user owns (as for skills).
 function settingsPath(home, env = {}) {
@@ -301,17 +305,18 @@ function settingsPath(home, env = {}) {
   return path;
 }
 
-function readSettings(path) {
+// Only the events of the requested hooks are validated, so an odd entry elsewhere does not block the other hook.
+function readSettings(path, kinds) {
   const text = readSkill(path);
   if (text === null) return { text: null, settings: {} };
   let settings;
   try { settings = JSON.parse(text.replace(/^﻿/u, '')); } catch { settings = undefined; }
   if (!plain(settings)) throw new CairnError('validation', 'Claude settings.json is not a valid JSON object; fix it first.');
   const { hooks } = settings;
-  if (hooks !== undefined && (!plain(hooks) || (hooks.PreToolUse !== undefined && !Array.isArray(hooks.PreToolUse)))) {
-    throw new CairnError('validation', 'Claude settings.json has an unexpected hooks section; fix it first.');
-  }
-  if (hooks?.PreToolUse?.some((group) => !plain(group) || (group.hooks !== undefined && !Array.isArray(group.hooks)))) {
+  const events = kinds.map((kind) => HOOKS[kind].event);
+  const invalid = (groups) => groups !== undefined && (!Array.isArray(groups)
+    || groups.some((group) => !plain(group) || (group.hooks !== undefined && !Array.isArray(group.hooks))));
+  if (hooks !== undefined && (!plain(hooks) || events.some((event) => invalid(hooks[event])))) {
     throw new CairnError('validation', 'Claude settings.json has an unexpected hooks section; fix it first.');
   }
   return { text, settings };
@@ -319,28 +324,70 @@ function readSettings(path) {
 
 const groupHooks = (group) => group.hooks ?? [];
 
-export function hookStatus({ home = process.env.HOME ?? process.env.USERPROFILE, invocation = cliInvocation(repoRoot), env = process.env } = {}) {
-  const { settings } = readSettings(settingsPath(home, env));
-  const found = (settings.hooks?.PreToolUse ?? []).flatMap((group) => groupHooks(group).filter(ours).map((hook) => ({ group, hook })));
-  const command = `${invocation}${HOOK_SUFFIX}`;
-  return { installed: found.length > 0,
-    current: found.length === 1 && found[0].hook.command === command && found[0].group.matcher === HOOK_MATCHER };
+function inspectHooks(groups, spec, command) {
+  const session = spec.event === 'SessionStart';
+  let manual = false;
+  const found = [];
+  for (const group of groups) {
+    for (const hook of groupHooks(group)) {
+      if (!plain(hook) || typeof hook.command !== 'string') continue;
+      if (!session) {
+        if (hook.command.startsWith('node "') && hook.command.endsWith(spec.suffix)) found.push({ group, hook });
+      } else if (hook.type === 'command' && hook.command === command && hook.args === undefined) {
+        // Only the exact installer command proves ownership. Other invocations may be user wrappers.
+        found.push({ group, hook });
+      } else if (hook.type === 'command') {
+        const args = Array.isArray(hook.args) ? hook.args.filter((arg) => typeof arg === 'string') : [];
+        const line = [hook.command, ...args].join(' ');
+        if (/(?:^|[\s"'])context(?:[\s"']|$)/u.test(line)
+          && /(?:^|[\s"'])--hook(?:=|["']?\s+)["']?session-start(?:[\s"']|$)/u.test(line)) {
+          manual = true;
+        }
+      }
+    }
+  }
+  const matches = ({ group, hook }) => hook.type === 'command' && hook.command === command
+    && group.matcher === spec.matcher;
+  const primary = found.find(matches) ?? found[0];
+  const current = !manual && found.length === 1 && matches(primary);
+  return { found, primary, current, manual };
 }
 
-function withHook(settings, command) {
-  const next = structuredClone(settings);
-  const groups = next.hooks?.PreToolUse ?? [];
-  let at = -1;
-  const rest = [];
-  for (const [index, group] of groups.entries()) {
-    const kept = groupHooks(group).filter((hook) => !ours(hook));
-    if (kept.length === groupHooks(group).length) { rest.push(group); continue; }
-    if (at === -1) at = rest.length;
-    if (kept.length) rest.push({ ...group, hooks: kept });
-  }
-  rest.splice(at === -1 ? rest.length : at, 0, { matcher: HOOK_MATCHER, hooks: [{ type: 'command', command }] });
-  next.hooks = { ...next.hooks, PreToolUse: rest };
-  return next;
+export function hookStatus({ home = process.env.HOME ?? process.env.USERPROFILE, invocation = cliInvocation(repoRoot),
+  env = process.env, kind = 'write' } = {}) {
+  const spec = HOOKS[kind];
+  const { settings } = readSettings(settingsPath(home, env), [kind]);
+  const { found, current, manual } = inspectHooks(settings.hooks?.[spec.event] ?? [], spec, invocation + spec.suffix);
+  return { installed: found.length > 0 || manual, current, ...(manual ? { hint: manualSessionHint } : {}) };
+}
+
+function withHook(settings, invocation, kind) {
+  const spec = HOOKS[kind];
+  const { event, matcher, suffix } = spec;
+  const groups = settings.hooks?.[event] ?? [];
+  const command = invocation + suffix;
+  const { found, primary, current, manual } = inspectHooks(groups, spec, command);
+  if (manual) return { settings, status: 'manual', hint: manualSessionHint };
+  if (current) return { settings, status: 'unchanged' };
+
+  const owned = new Set(found.map(({ hook }) => hook));
+  const replacement = { ...primary?.hook, type: 'command', command };
+  const groupForHook = { matcher, hooks: [replacement] };
+  const next = groups.flatMap((group) => {
+    const previous = groupHooks(group);
+    if (!previous.some((hook) => owned.has(hook))) return [group];
+    const hooks = previous.flatMap((hook) => {
+      if (!owned.has(hook)) return [hook];
+      return hook === primary.hook && group.matcher === matcher ? [replacement] : [];
+    });
+    if (group === primary.group && group.matcher !== matcher) {
+      return hooks.length ? [groupForHook, { ...group, hooks }] : [{ ...group, ...groupForHook }];
+    }
+    return hooks.length ? [{ ...group, hooks }] : [];
+  });
+  if (!primary) next.push(groupForHook);
+  return { settings: { ...settings, hooks: { ...settings.hooks, [event]: next } },
+    status: primary ? 'changed' : 'new' };
 }
 
 // Reserve each backup exclusively: even two installs with the same clock must preserve the original bytes.
@@ -366,20 +413,27 @@ function backupSettings(path, stamp, text) {
 }
 
 /**
- * @param {{ home: string, invocation: string, dryRun?: boolean,
+ * @param {{ home: string, invocation: string, dryRun?: boolean, kinds?: string[],
  *   io?: { env?: NodeJS.ProcessEnv, stderr?: { write: (text: string) => unknown },
  *     clock?: { now: () => Date } } }} options
  */
-export function prepareHook({ home, invocation, io = {}, dryRun = false }) {
+export function prepareHook({ home, invocation, io = {}, dryRun = false, kinds = ['write'] }) {
   const env = io.env ?? {};
   const path = settingsPath(home, env);
-  const { text: before, settings } = readSettings(path);
-  const text = `${JSON.stringify(withHook(settings, `${invocation}${HOOK_SUFFIX}`), null, 2)}\n`;
-  let unchanged = false;
-  try { unchanged = before !== null && JSON.stringify(JSON.parse(before.replace(/^﻿/u, ''))) === JSON.stringify(JSON.parse(text)); } catch {}
-  const status = before === null ? 'new' : unchanged ? 'unchanged' : 'changed';
+  const { text: before, settings } = readSettings(path, kinds);
+  // Each hook reports its own status; both share the one settings file, written once.
+  let next = settings;
+  const data = kinds.map((kind) => {
+    const { settings: updated, ...result } = withHook(next, invocation, kind);
+    next = updated;
+    return { target: HOOKS[kind].target, path, ...result };
+  });
+  const status = next === settings ? 'unchanged' : before === null ? 'new' : 'changed';
+  const text = `${JSON.stringify(next, null, 2)}\n`;
   const diff = status === 'unchanged' ? '' : diffLines(before ?? '', text, safeLine);
-  io.stderr?.write(`claude-hook: ${safeLine(path)} (${status})\n${diff}`);
+  const preview = data.map(({ target, status, hint }) =>
+    `${target}: ${safeLine(path)} (${status})\n${hint ? `${hint}\n` : ''}`).join('');
+  io.stderr?.write(preview + diff);
   const apply = () => {
     if (status === 'unchanged' || dryRun) return;
     const recheck = () => {
@@ -396,7 +450,7 @@ export function prepareHook({ home, invocation, io = {}, dryRun = false }) {
       if (readSkill(path) !== before) throw new CairnError('conflict', 'Claude settings changed during installation.');
     });
   };
-  return { path, diff, status, data: { target: 'claude-hook', path, status }, apply };
+  return { path, diff, status, data, apply };
 }
 
 export function installHook(options) {

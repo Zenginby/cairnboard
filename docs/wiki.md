@@ -101,7 +101,7 @@ node dist/cairn.mjs mentions @notes/acme --data "./cairn-data" --json
 node dist/cairn.mjs mentions @notes/acme --link notes/board.md:12 --actor owner --data "./cairn-data"
 ```
 
-To add the optional Claude Code Write/Edit hook, run these yourself from a terminal:
+To add the optional Claude Code Write/Edit and SessionStart hooks, run these yourself from a terminal:
 
 ```sh
 node dist/cairn.mjs agent install --target claude --hooks --dry-run --json
@@ -117,3 +117,11 @@ needs an explicit invocation with `--data` and `--preset`. It checks proposed pa
 configured rules, blocks errors and passes warnings as context. Missing data, ambiguous edits and
 unexpected input fail open, so explicit draft checks remain useful. It covers Claude Code Write/Edit;
 shell writes and other agents are outside its scope. See the [Claude Code hook protocol](https://code.claude.com/docs/en/hooks).
+
+The SessionStart hook runs `cairn context --hook session-start` on `startup`, `clear` and `compact`. It uses the
+same data discovery and includes warnings in the context text. The hook runs read-only without an actor and leaves
+cursors untouched. For `my_cards`, run `cairn context --actor <name>`.
+
+Use `--hooks write` or `--hooks session` to install a single hook. Installation keeps manual and customized session
+commands in place. `agent check` (`claude-session-hook`) and `doctor` (`session_hook`) ask you to review those commands
+and treat a missing session hook as optional.

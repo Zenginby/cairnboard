@@ -1,4 +1,4 @@
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync } from './sqlite.mjs';
 import { randomBytes, createHash } from 'node:crypto';
 import { basename, dirname, join, resolve } from 'node:path';
 import * as fs from './fsx.mjs';
@@ -7,13 +7,10 @@ import { parseFile } from './frontmatter.mjs';
 import { classify, fingerprint, isRawPath, unknownKind } from './schema.mjs';
 import { firstSentence, foldTr, pathKey, ftsTerm, hasTerm } from './text.mjs';
 import { revision } from './store.mjs';
-import { checkRuntime } from './runtime.mjs';
 import { CairnError } from './errors.mjs';
 import { extract } from './extract.mjs';
 import { entityRef, normalizeId } from './ids.mjs';
 import { linkTarget, parseLinks, parseJournal } from './links.mjs';
-
-await checkRuntime();
 
 const SCHEMA_VERSION = 10;
 const UNREADABLE_FS = new Set(['EACCES', 'EPERM', 'EISDIR', 'ELOOP', 'ENOTDIR', 'EBUSY', 'ERR_FS_FILE_TOO_LARGE']);
@@ -21,6 +18,7 @@ const MAX_SIZE = 5 * 1024 * 1024;
 export const SKIPPED_DIRS = new Set(['.cairn', '.git', 'node_modules']);
 const fresh = new WeakMap();
 const readCache = new WeakMap();
+const readOnlySnapshots = new WeakMap();
 const handles = new Map();
 const nameKey = (name) => pathKey(name).replace(/\.md$/u, '');
 const fileName = (path) => nameKey(path).split('/').at(-1);
@@ -669,6 +667,7 @@ export function reuseFresh(ctx, source) {
 }
 
 export function ensureFresh(ctx) {
+  if (readOnlySnapshots.has(ctx)) return true;
   let index;
   try {
     index = openIndex(ctx);
@@ -717,6 +716,14 @@ function snapshot(ctx, { raw = false } = {}) {
   return result;
 }
 
+// Share one filesystem scan across the context pack's queries without opening the on-disk index.
+/** @template T @param {*} ctx @param {() => T} fn @returns {T} */
+export function withReadOnlySnapshot(ctx, fn) {
+  if (readOnlySnapshots.has(ctx)) return fn();
+  readOnlySnapshots.set(ctx, snapshot(ctx));
+  try { return fn(); } finally { readOnlySnapshots.delete(ctx); }
+}
+
 function openFreshIndex(ctx) {
   let index;
   try {
@@ -741,6 +748,8 @@ function openFreshIndex(ctx) {
 }
 
 function query(ctx, indexed, fallback, snapshotOptions) {
+  const readOnly = readOnlySnapshots.get(ctx);
+  if (readOnly) return fallback(snapshotOptions?.raw ? snapshot(ctx, snapshotOptions) : readOnly);
   let index;
   try {
     index = openFreshIndex(ctx);

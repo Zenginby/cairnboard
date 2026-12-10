@@ -2,7 +2,7 @@ import { platform } from 'node:os';
 import { resolve } from 'node:path';
 import { oneLine } from '../../core/text.mjs';
 import {
-  checkAgents, cliInvocation, hookStatus, prepareHook, prepareInstall, packageVersion,
+  HOOKS, checkAgents, cliInvocation, hookStatus, prepareHook, prepareInstall, packageVersion,
   renderAgentsMd, repoRoot, requireStableAgentRoot,
 } from '../../core/agent.mjs';
 import { archiveAgentCards } from '../../core/agent-archive.mjs';
@@ -12,29 +12,36 @@ import { readConfiguredFeatures } from './config.mjs';
 
 export function agentCommands(commands) {
   const home = (io) => io.env.HOME ?? io.env.USERPROFILE;
-  // The write hook is optional: absent is fine, present but pointing elsewhere or unreadable is not.
-  const hookEntry = (io) => {
+  // Each hook is optional: absent is fine, present but pointing elsewhere or unreadable is not.
+  const hookEntry = (io, kind) => {
     const invocation = cliInvocation(resolve(repoRoot));
+    const { target } = HOOKS[kind];
     try {
-      const status = hookStatus({ home: home(io), invocation, env: io.env });
-      return { target: 'claude-hook', ...status, ok: !status.installed || status.current };
+      const status = hookStatus({ home: home(io), invocation, env: io.env, kind });
+      return { target, ...status, ok: !status.installed || status.current };
     } catch {
-      return { target: 'claude-hook', installed: false, current: false, ok: false };
+      return { target, installed: false, current: false, ok: false };
     }
   };
   return [
     { name: 'agent install', summary: 'Install agent skills with confirmation.', args: [],
       options: { target: { type: 'string', multiple: true, summary: 'Select claude, agents or antigravity-cli; repeat as needed.' },
-        hooks: { type: 'boolean', summary: 'Also add the Claude Code wiki write hook to its user settings.' } },
+        hooks: { type: 'string', optionalValue: true,
+          summary: 'Add both Claude Code hooks. Use write for the wiki check or session for the board context.' } },
       mode: 'write', actor: false, needsData: false, dangerous: true,
       prepare: (args, opts, io) => {
+        // A bare --hooks reads as an empty value and selects every hook.
+        const kinds = opts.hooks === undefined ? [] : opts.hooks === '' ? Object.keys(HOOKS) : [opts.hooks];
+        if (kinds.some((kind) => !Object.hasOwn(HOOKS, kind))) {
+          throw new CairnError('usage', 'Unknown hook. Use --hooks, --hooks write or --hooks session.');
+        }
         const plan = prepareInstall({
           home: home(io), commands, targets: opts.target, stderr: io.stderr,
           features: readConfiguredFeatures(opts, io),
         });
-        if (!opts.hooks) return plan;
-        const hook = prepareHook({ home: home(io), invocation: cliInvocation(resolve(repoRoot)), io });
-        return { data: [...plan.data, hook.data], apply: () => { plan.apply(); hook.apply(); } };
+        if (!kinds.length) return plan;
+        const hook = prepareHook({ home: home(io), invocation: cliInvocation(resolve(repoRoot)), io, kinds });
+        return { data: [...plan.data, ...hook.data], apply: () => { plan.apply(); hook.apply(); } };
       },
       run: (ctx, args, opts, io, plan) => {
         if (!opts['dry-run']) plan.apply();
@@ -44,7 +51,7 @@ export function agentCommands(commands) {
       mode: 'read', needsData: false, dangerous: false,
       run: (ctx, args, opts, io) => {
         requireStableAgentRoot();
-        return { data: [...checkAgents({ home: home(io) }), hookEntry(io)] };
+        return { data: [...checkAgents({ home: home(io) }), hookEntry(io, 'write'), hookEntry(io, 'session')] };
       } },
     { name: 'agent print', summary: 'Print a short AGENTS.md fragment.', args: [], options: {},
       mode: 'read', needsData: false, dangerous: false,
