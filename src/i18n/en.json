@@ -330,6 +330,7 @@
   "card.acceptance": "Acceptance items",
   "card.acceptancePlaceholder": "One item per line",
   "card.acceptanceHint": "Each line becomes an unchecked item.",
+  "card.invalidAcceptanceBody": "A code block in the details is open, so items cannot be added. Close it.",
   "card.invalidAcceptance": "Acceptance items must be one per line, at most 50, each at most 500 characters.",
   "card.dialogClose": "Close",
   "card.dialogLoading": "Loading the card…",

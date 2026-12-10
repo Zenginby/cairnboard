@@ -65,15 +65,18 @@ const project = ready && requestedProject && view.projects.some((item) => (item.
             <textarea id="card-now" class="card-status-input" name="now" rows="1" maxlength="500"
               placeholder={t('card.nowPlaceholder')}></textarea>
           </label>
-          <label class="card-field" for="card-body">{t('card.body')}
-            <textarea id="card-body" name="body" rows="5" placeholder={t('card.bodyPlaceholder')}></textarea>
-            <span class="card-field-hint">{t('card.bodyHint')}</span>
-          </label>
-          <label class="card-field" for="card-acceptance">{t('card.acceptance')}
-            <textarea id="card-acceptance" name="acceptance" rows="3"
-              placeholder={t('card.acceptancePlaceholder')}></textarea>
-            <span class="card-field-hint">{t('card.acceptanceHint')}</span>
-          </label>
+          <div class="card-field">
+            <label for="card-body">{t('card.body')}</label>
+            <textarea id="card-body" name="body" rows="5" placeholder={t('card.bodyPlaceholder')}
+              aria-describedby="card-body-hint"></textarea>
+            <span class="card-field-hint" id="card-body-hint">{t('card.bodyHint')}</span>
+          </div>
+          <div class="card-field">
+            <label for="card-acceptance">{t('card.acceptance')}</label>
+            <textarea id="card-acceptance" name="acceptance" rows="3" placeholder={t('card.acceptancePlaceholder')}
+              aria-describedby="card-acceptance-hint"></textarea>
+            <span class="card-field-hint" id="card-acceptance-hint">{t('card.acceptanceHint')}</span>
+          </div>
         </div>
       </details>
       <div class="card-actions card-panel-actions">

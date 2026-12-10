@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { addCard, listCards, moveCard, checkCard, commentCard, releaseCard, archiveColumn } from '../core/card.mjs';
 import { endedClaim } from '../core/claim.mjs';
 import * as entity from '../core/entity.mjs';
-import { acceptanceItems } from '../core/frontmatter.mjs';
+import { acceptanceItems, appendToSection } from '../core/frontmatter.mjs';
 import * as project from '../core/project.mjs';
 import { CairnError } from '../core/errors.mjs';
 import { stripHidden } from '../core/text.mjs';
@@ -42,25 +42,66 @@ const statusInvalid = (raw) => {
 const bodyInvalid = (raw) => Buffer.byteLength(lines(raw)) > MAX_BODY;
 // A URL-encoded form spends three bytes on most non-ASCII bytes and six on a line break.
 const BODY_LIMIT = 4 * MAX_BODY + 4096;
-/** The new-card form's acceptance field: one item per line, saved as an unchecked `## Acceptance` list. */
-const acceptanceList = (raw) => lines(raw).split('\n').map((line) => line.trim()).filter(Boolean);
-const acceptanceInvalid = (raw) => {
-  const items = acceptanceList(raw);
-  return items.length > MAX_ACCEPTANCE_ITEMS || items.some((item) => item.length > 500
-    || stripHidden(item).removed > 0 || /[\t\u0085]/u.test(item));
-};
+const MAX_ITEM = 500;
+// The raw acceptance field is bounded before it is scanned: 50 items of 500 four-byte characters plus a break.
+const MAX_ACCEPTANCE_RAW = MAX_ACCEPTANCE_ITEMS * (MAX_ITEM * 4 + 2);
+// The new-card request: the details field after CRLF is folded (a line break costs six encoded bytes), the acceptance
+// field the same way, and room for the other short fields and the token.
+const NEW_BODY_LIMIT = 6 * (MAX_BODY + MAX_ACCEPTANCE_RAW) + 64 * 1024;
+/**
+ * The new-card form's acceptance field: one item per line. Returns the items, or null when the field is invalid. One
+ * pass; it stops at the first item over the limits and never keeps blank lines.
+ */
+function acceptanceList(raw) {
+  if (raw.length > MAX_ACCEPTANCE_RAW) return null;
+  const items = [];
+  for (let start = 0; start <= raw.length;) {
+    let end = raw.indexOf('\n', start);
+    if (end === -1) end = raw.length;
+    const item = raw.slice(start, end).trim();
+    start = end + 1;
+    if (!item) continue;
+    if (items.length === MAX_ACCEPTANCE_ITEMS || item.length > MAX_ITEM || stripHidden(item).removed > 0
+      || /[\t\u0085]/u.test(item)) return null;
+    items.push(item);
+  }
+  return items;
+}
+// Text before frontmatter-less Markdown is parsed as a file; this prefix keeps a body that opens with `---` a body.
+const EMPTY_FILE = '---\n---\n';
+/**
+ * The card text the new-card form writes: the details, then the items appended to the `## Acceptance` section the card
+ * reader counts (a new section when there is none). `null` when the reader would not count every item, as when the
+ * details leave a code fence open and swallow the list.
+ */
+function newBody(details, items) {
+  let from = 0;
+  while (details[from] === '\n') from += 1;
+  const text = details.slice(from).trimEnd();
+  const body = text ? `${text}\n` : '';
+  if (!items.length) return body;
+  const added = items.map((item) => `- [ ] ${item}`);
+  const out = appendToSection(EMPTY_FILE + body, 'Acceptance', added).slice(EMPTY_FILE.length);
+  return acceptanceItems(out).length === acceptanceItems(body).length + items.length ? out : null;
+}
 
 /** `openWrite` supplies the web:owner actor, just as the CLI supplies its write context. */
 export function createCards({ key, port, open, openWrite }) {
   const NEW_FIELDS = ['title', 'column', 'position', 'project', 'priority', 'now', 'body', 'acceptance'];
-  const routes = [{ path: '/cards', form: 'card', back: { href: '/board', label: 'card.back' }, bodyLimit: BODY_LIMIT,
+  const routes = [{ path: '/cards', form: 'card', back: { href: '/board', label: 'card.back' },
+    bodyLimit: NEW_BODY_LIMIT,
     run({ values }) {
       if (Object.keys(values).some((name) => !NEW_FIELDS.includes(name))) return bad('card.invalidFields');
       const title = values.title?.trim();
       if (values.title === undefined || titleInvalid(values.title)) return bad('card.invalidTitle');
       if (values.now !== undefined && statusInvalid(values.now)) return bad('card.invalidStatusLine');
       if (values.body !== undefined && bodyInvalid(values.body)) return bad('card.invalidBody');
-      if (values.acceptance !== undefined && acceptanceInvalid(values.acceptance)) return bad('card.invalidAcceptance');
+      const items = acceptanceList(lines(values.acceptance ?? ''));
+      if (!items) return bad('card.invalidAcceptance');
+      // The saved text must stay within what the edit form accepts, so it is checked before anything is opened.
+      const content = newBody(lines(values.body ?? ''), items);
+      if (content === null) return bad('card.invalidAcceptanceBody');
+      if (Buffer.byteLength(content) > MAX_BODY) return bad('card.invalidBody');
       if (!PRIORITIES.includes(values.priority ?? '')) return bad('card.invalidPriority');
       const position = values.position ?? 'end';
       if (!POSITIONS.includes(position)) return bad('card.invalidPosition');
@@ -85,14 +126,9 @@ export function createCards({ key, port, open, openWrite }) {
       if (values.priority) fields.priority = values.priority;
       const now = statusLine(values.now ?? '');
       if (now) fields.now = now;
-      // The details field and the acceptance list make the card's text; an empty form leaves it empty as before.
-      const items = acceptanceList(values.acceptance ?? '');
-      const text = lines(values.body ?? '').replace(/^\n+|\s+$/gu, '');
-      const list = items.length ? `## Acceptance\n\n${items.map((item) => `- [ ] ${item}`).join('\n')}` : '';
-      const content = [text, list].filter(Boolean).join('\n\n');
       const first = position === 'top' ? listCards(ctx, { column: values.column, includeDone: true })[0] : undefined;
       const place = first ? { before: first.ref } : {};
-      const changed = addCard(openWrite(), fields, content ? `${content}\n` : '', {}, place);
+      const changed = addCard(openWrite(), fields, content, {}, place);
       return `/board?added=${changed.entity.id}#card-${changed.entity.id}`;
     } }];
   const ID = 'c-[0-9a-hjkmnp-tv-z]{6}';
