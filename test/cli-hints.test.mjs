@@ -24,18 +24,26 @@ test('uninitialized data error hints cairn init and cairnboard in human output a
   assert.equal(withFlag.stdout, '');
   assert.match(withFlag.stderr,
     new RegExp(`^validation: Initialization is required\\.\\nhint: .*cairn init --data .*cairnboard`, 'u'));
-  assert.ok(withFlag.stderr.includes(`\`cairn init --data ${missing}\``), withFlag.stderr);
+  assert.ok(withFlag.stderr.includes(`\`cairn init --data ${missing} --actor owner\``), withFlag.stderr);
+
+  // A path with a space stays one shell word in the copied command.
+  const spaced = join(f.data, "my o'cairn");
+  const spacedFlag = await f.run(['status', '--data', spaced]);
+  assert.equal(spacedFlag.code, 5);
+  assert.ok(spacedFlag.stderr.includes(`\`cairn init --data '${join(f.data, "my o'\\''cairn")}' --actor owner\``),
+    spacedFlag.stderr);
 
   const withoutFlag = await f.run(['status'], { data: missing });
   assert.equal(withoutFlag.code, 5);
-  assert.ok(withoutFlag.stderr.includes('`cairn init`'), withoutFlag.stderr);
+  assert.ok(withoutFlag.stderr.includes('`cairn init --actor owner`'), withoutFlag.stderr);
   assert.ok(!withoutFlag.stderr.includes('--data'), withoutFlag.stderr);
 
   const dirty = join(f.data, 'miss\x1b[31m\u009b\u202e\u200bing');
   const dirtyFlag = await f.run(['status', '--data', dirty, '--raw']);
   assert.equal(dirtyFlag.code, 5);
   for (const ch of ['\x1b', '\u009b', '\u202e', '\u200b']) assert.ok(!dirtyFlag.stderr.includes(ch));
-  assert.ok(dirtyFlag.stderr.includes(`\`cairn init --data ${join(f.data, 'miss[31ming')}\``), dirtyFlag.stderr);
+  assert.ok(dirtyFlag.stderr.includes(`\`cairn init --data '${join(f.data, 'miss[31ming')}' --actor owner\``),
+    dirtyFlag.stderr);
 
   const json = await f.run(['status', '--data', missing, '--json']);
   assert.equal(json.code, 5);

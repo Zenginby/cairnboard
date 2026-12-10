@@ -141,6 +141,12 @@ test('project doc refuses paths outside the sources, other files and missing sou
     assert.ok(human.stderr.includes(`hint: Could not find "${expected}".`), human.stderr);
   }
 
+  // Stray spaces do not let a link's query or fragment through.
+  const spaced = await run(['project', 'doc', 'Orbit', '  https://example.com/a.md?token=secret123#sec ']);
+  assert.equal(spaced.code, 3);
+  assert.ok(!spaced.stderr.includes('secret123'), spaced.stderr);
+  assert.ok(!spaced.stderr.includes('#sec'), spaced.stderr);
+
   const missingPath = await run(['project', 'doc', 'Orbit', 'repo-nope/README.md']);
   assert.equal(missingPath.code, 3);
   assert.ok(missingPath.stderr.includes('hint: Could not find "repo-nope/README.md".'), missingPath.stderr);

@@ -80,10 +80,14 @@ function runTree(ctx, [ref], opts) {
   return { data: text.join('\n'), warnings };
 }
 
+// A hint may repeat a plain document path, but never a link's credentials, query or fragment: anything that
+// could be a link (even with stray spaces around it) is reduced to its scheme, host and path, or left out when it
+// cannot be parsed.
 function hintRef(target) {
-  if (!LINK.test(target)) return target;
+  const trimmed = target.trim();
+  if (!LINK.test(trimmed) && !/[?#@]/u.test(trimmed)) return target;
   try {
-    const url = new URL(target);
+    const url = new URL(trimmed);
     url.username = '';
     url.password = '';
     url.search = '';

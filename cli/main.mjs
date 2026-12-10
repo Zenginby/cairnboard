@@ -103,7 +103,9 @@ function errorHint(error, opts) {
   }
   if (error.code === 'validation' && error.message === 'Initialization is required.') {
     const data = typeof opts?.data === 'string' ? text(opts.data) : '';
-    const cmd = data ? `cairn init --data ${data}` : 'cairn init';
+    // The hint is meant to be copied, so the path is one shell word and the write names an actor.
+    const word = /^[\w@%+=:,./-]+$/u.test(data) ? data : `'${data.replaceAll("'", "'\\''")}'`;
+    const cmd = `cairn init${data ? ` --data ${word}` : ''} --actor owner`;
     return `Run \`${cmd}\` to initialize a data folder, or \`cairnboard\` to start with ~/Cairn.`;
   }
   if (error.code === 'validation' && error.message === 'Title is required.') {
