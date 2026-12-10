@@ -203,10 +203,13 @@ function* markdownLines(text, start = 0) {
 function findSection(text, heading, bodyStart = 0) {
   let start = null;
   for (const line of markdownLines(text, bodyStart)) {
-    const match = line.content.match(/^##[\t ]+(.*?)[\t ]*$/);
-    if (!match) continue;
+    // No lazy capture: a long run of spaces inside the heading would make the match quadratic.
+    const prefix = line.content.match(/^##[\t ]+/);
+    if (!prefix) continue;
     if (start !== null) return [start, line.start];
-    if (match[1] === heading) start = line.start;
+    let end = line.content.length;
+    while (end > prefix[0].length && (line.content[end - 1] === ' ' || line.content[end - 1] === '\t')) end -= 1;
+    if (line.content.slice(prefix[0].length, end) === heading) start = line.start;
   }
   return start === null ? null : [start, text.length];
 }

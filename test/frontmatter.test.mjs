@@ -204,3 +204,16 @@ test('aliases that expand exponentially are rejected quickly', () => {
   assert.equal(parseFile(many).error, null);
   assert.deepEqual(parseFile('---\na: &y [1, 2]\nb: [*y, *y]\n---\n').data, { a: [1, 2], b: [[1, 2], [1, 2]] });
 });
+
+test('a heading with a very long run of spaces is scanned in linear time and still matches', () => {
+  const gap = ' '.repeat(200000);
+  const text = `---\n---\n## Acceptance${gap}\n\n- [ ] One\n\n## Other${gap}x\n\n## Acceptance ${gap}\n`;
+  const started = performance.now();
+  assert.deepEqual(acceptanceItems(text).map((item) => item.text), ['One']);
+  const appended = appendToSection(text, 'Acceptance', ['- [ ] Two']);
+  assert.equal(acceptanceItems(appended).length, 2);
+  assert.ok(performance.now() - started < 500);
+  // Trailing tabs and spaces still end the heading text; other whitespace does not.
+  assert.equal(sectionRange('---\n---\n## Acceptance \t \n', 'Acceptance')?.[0], 8);
+  assert.equal(sectionRange('---\n---\n## Acceptance \n', 'Acceptance'), null);
+});

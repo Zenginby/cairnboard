@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { addCard, listCards, moveCard, checkCard, commentCard, releaseCard, archiveColumn } from '../core/card.mjs';
 import { endedClaim } from '../core/claim.mjs';
 import * as entity from '../core/entity.mjs';
-import { acceptanceItems } from '../core/frontmatter.mjs';
+import { acceptanceItems, appendToSection } from '../core/frontmatter.mjs';
 import * as project from '../core/project.mjs';
 import { CairnError } from '../core/errors.mjs';
 import { stripHidden } from '../core/text.mjs';
@@ -17,23 +17,96 @@ const statusLine = (value) => value.replace(/[\r\n\u0085]+/gu, ' ').trim();
 const stored = (value) => (value === undefined || value === null ? '' : String(value));
 /** Names an Acceptance item by its text, so a check request can say which item the owner clicked. */
 const mark = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16);
+const MAX_BODY = 5 * 1024 * 1024;
+const MAX_ACCEPTANCE_ITEMS = 50;
+// Browsers submit every line break as CRLF; the file keeps the line endings it already has.
+const lines = (text) => text.replace(/\r\n/gu, '\n');
 const bad = (message) => ({ status: 400, title: 'write.badRequestTitle', message });
 const NOT_READY = Object.freeze({ status: 409, title: 'state.notReadyTitle', message: 'card.notReady' });
 /** The data folder is missing, not initialised or newer than this version: nothing a form field can fix. */
 const notReady = (error) => error instanceof CairnError
   && ['validation', 'not_found', 'format_too_new'].includes(error.code);
 
+// The checks the new-card and edit forms share, so both refuse the same values.
+// One visible line: no line breaks or tabs, and none of the invisible characters the core strips elsewhere.
+const titleInvalid = (raw) => {
+  const title = raw.trim();
+  return !title || title.length > 200 || /[\t\r\n\u0085]/u.test(raw) || stripHidden(raw).removed > 0;
+};
+// The status lines are one line each, as the core requires: line breaks typed into the wrapping field are saved as
+// spaces. An empty value removes the line.
+const statusInvalid = (raw) => {
+  const line = statusLine(raw);
+  return line.length > 500 || stripHidden(line).removed > 0;
+};
+const bodyInvalid = (raw) => Buffer.byteLength(lines(raw)) > MAX_BODY;
+// A URL-encoded form spends three bytes on most non-ASCII bytes and six on a line break.
+// Both write routes: a line break typed in a browser is CRLF, six encoded bytes for the one byte that is saved.
+const BODY_LIMIT = 6 * MAX_BODY + 64 * 1024;
+const MAX_ITEM = 500;
+// The raw acceptance field is bounded before it is scanned: 50 items of 500 four-byte characters plus a break.
+const MAX_ACCEPTANCE_RAW = MAX_ACCEPTANCE_ITEMS * (MAX_ITEM * 4 + 2);
+// The new-card request: the details field after CRLF is folded (a line break costs six encoded bytes), the acceptance
+// field the same way, and room for the other short fields and the token.
+const NEW_BODY_LIMIT = 6 * (MAX_BODY + MAX_ACCEPTANCE_RAW) + 64 * 1024;
+/**
+ * The new-card form's acceptance field: one item per line. Returns the items, or null when the field is invalid. One
+ * pass; it stops at the first item over the limits and never keeps blank lines.
+ */
+function acceptanceList(raw) {
+  if (raw.length > MAX_ACCEPTANCE_RAW) return null;
+  const items = [];
+  for (let start = 0; start <= raw.length;) {
+    let end = raw.indexOf('\n', start);
+    if (end === -1) end = raw.length;
+    const item = raw.slice(start, end).trim();
+    start = end + 1;
+    if (!item) continue;
+    if (items.length === MAX_ACCEPTANCE_ITEMS || item.length > MAX_ITEM || stripHidden(item).removed > 0
+      || /[\t\u0085]/u.test(item)) return null;
+    items.push(item);
+  }
+  return items;
+}
+// Text before frontmatter-less Markdown is parsed as a file; this prefix keeps a body that opens with `---` a body.
+const EMPTY_FILE = '---\n---\n';
+/**
+ * The card text the new-card form writes: the details, then the items appended to the `## Acceptance` section the card
+ * reader counts (a new section when there is none). `null` when the reader would not count every item, as when the
+ * details leave a code fence open and swallow the list.
+ */
+function newBody(details, items) {
+  let from = 0;
+  while (details[from] === '\n') from += 1;
+  const text = details.slice(from).trimEnd();
+  const body = text ? `${text}\n` : '';
+  if (!items.length) return body;
+  const added = items.map((item) => `- [ ] ${item}`);
+  const out = appendToSection(EMPTY_FILE + body, 'Acceptance', added).slice(EMPTY_FILE.length);
+  return acceptanceItems(out).length === acceptanceItems(body).length + items.length ? out : null;
+}
+
 /** `openWrite` supplies the web:owner actor, just as the CLI supplies its write context. */
 export function createCards({ key, port, open, openWrite }) {
+  const NEW_FIELDS = ['title', 'column', 'position', 'project', 'priority', 'now', 'body', 'acceptance'];
   const routes = [{ path: '/cards', form: 'card', back: { href: '/board', label: 'card.back' },
+    bodyLimit: NEW_BODY_LIMIT,
     run({ values }) {
-      if (Object.keys(values).some((name) => !['title', 'column', 'position', 'project', 'priority'].includes(name))) {
-        return bad('card.invalidFields');
-      }
-      // One visible line: no line breaks or tabs, and none of the invisible characters the core strips elsewhere.
+      if (Object.keys(values).some((name) => !NEW_FIELDS.includes(name))) return bad('card.invalidFields');
       const title = values.title?.trim();
-      if (!title || title.length > 200 || /[\t\r\n\u0085]/u.test(values.title)
-        || stripHidden(values.title).removed > 0) return bad('card.invalidTitle');
+      if (values.title === undefined || titleInvalid(values.title)) return bad('card.invalidTitle');
+      if (values.now !== undefined && statusInvalid(values.now)) return bad('card.invalidStatusLine');
+      if (values.body !== undefined && bodyInvalid(values.body)) return bad('card.invalidBody');
+      const items = acceptanceList(lines(values.acceptance ?? ''));
+      if (!items) return bad('card.invalidAcceptance');
+      // The saved text must stay within what the edit form accepts, so it is checked before anything is opened.
+      const content = newBody(lines(values.body ?? ''), items);
+      if (content === null) return bad('card.invalidAcceptanceBody');
+      // The index skips a file over MAX_BODY, front matter included, so its progress would vanish from the board. The
+      // front matter is bounded by its fixed keys plus the escaped text fields.
+      const front = 1024 + 6 * [values.title, values.now ?? '', values.project ?? '', values.priority ?? '']
+        .reduce((sum, text) => sum + text.length, 0);
+      if (Buffer.byteLength(content) + front > MAX_BODY) return bad('card.invalidBody');
       if (!PRIORITIES.includes(values.priority ?? '')) return bad('card.invalidPriority');
       const position = values.position ?? 'end';
       if (!POSITIONS.includes(position)) return bad('card.invalidPosition');
@@ -56,8 +129,11 @@ export function createCards({ key, port, open, openWrite }) {
         }
       }
       if (values.priority) fields.priority = values.priority;
+      const now = statusLine(values.now ?? '');
+      if (now) fields.now = now;
       const first = position === 'top' ? listCards(ctx, { column: values.column, includeDone: true })[0] : undefined;
-      const changed = addCard(openWrite(), fields, '', {}, first ? { before: first.ref } : {});
+      const place = first ? { before: first.ref } : {};
+      const changed = addCard(openWrite(), fields, content, {}, place);
       return `/board?added=${changed.entity.id}#card-${changed.entity.id}`;
     } }];
   const ID = 'c-[0-9a-hjkmnp-tv-z]{6}';
@@ -70,26 +146,17 @@ export function createCards({ key, port, open, openWrite }) {
       : ['duplicate_id', 'unsupported_frontmatter'].includes(error.code)
         ? { status: 409, title: 'card.blockedTitle', message: 'card.blocked' }
         : error.code === 'validation' ? bad('card.invalidWrite') : undefined;
-  // Browsers submit every line break as CRLF; the file keeps the line endings it already has.
-  const lines = (text) => text.replace(/\r\n/gu, '\n');
-  const MAX_BODY = 5 * 1024 * 1024;
 
   // Each action checks its fields, then plans against the card as it is now: `plan` returns a refusal page,
   // nothing when the card is already as asked, or the write to run with a write context.
   const actions = [
     { suffix: '', fields: ['title', 'priority', 'project', 'now', 'next', 'needs', 'body', 'revision'],
-      // A URL-encoded form spends three bytes on most non-ASCII bytes and six on a line break.
-      bodyLimit: 4 * MAX_BODY + 4096,
+      bodyLimit: BODY_LIMIT,
       validate(values) {
-        const title = values.title.trim();
-        if (!title || title.length > 200 || /[\t\r\n\u0085]/u.test(values.title)
-          || stripHidden(values.title).removed > 0) return bad('card.invalidTitle');
+        if (titleInvalid(values.title)) return bad('card.invalidTitle');
         if (!/^[0-9a-f]{16}$/iu.test(values.revision)) return bad('card.invalidRevision');
-        // The status lines are one line each, as the core requires: line breaks typed into the wrapping field are
-        // saved as spaces. An empty value removes the line.
-        if (STATUS_LINES.some((name) => statusLine(values[name]).length > 500
-          || stripHidden(statusLine(values[name])).removed > 0)) return bad('card.invalidStatusLine');
-        if (Buffer.byteLength(lines(values.body)) > MAX_BODY) return bad('card.invalidBody');
+        if (STATUS_LINES.some((name) => statusInvalid(values[name]))) return bad('card.invalidStatusLine');
+        if (bodyInvalid(values.body)) return bad('card.invalidBody');
       },
       // Only what the owner changed is written: an untouched title stays in the heading or file name it came
       // from, and an untouched project or priority keeps the value the file has, valid or not.

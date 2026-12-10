@@ -56,6 +56,29 @@ const project = ready && requestedProject && view.projects.some((item) => (item.
           </select>
         </label>
       </div>
+      {/* Closed by default, so the quick add stays one line; <summary> opens with Enter or Space. */}
+      <details class="card-details">
+        <summary>{t('card.addDetails')}</summary>
+        <div class="card-details-fields">
+          <label class="card-field card-status-field status-now" for="card-now">
+            <span>{t('card.now')}</span>
+            <textarea id="card-now" class="card-status-input" name="now" rows="1" maxlength="500"
+              placeholder={t('card.nowPlaceholder')}></textarea>
+          </label>
+          <div class="card-field">
+            <label for="card-body">{t('card.body')}</label>
+            <textarea id="card-body" name="body" rows="5" placeholder={t('card.bodyPlaceholder')}
+              aria-describedby="card-body-hint"></textarea>
+            <span class="card-field-hint" id="card-body-hint">{t('card.bodyHint')}</span>
+          </div>
+          <div class="card-field">
+            <label for="card-acceptance">{t('card.acceptance')}</label>
+            <textarea id="card-acceptance" name="acceptance" rows="3" placeholder={t('card.acceptancePlaceholder')}
+              aria-describedby="card-acceptance-hint"></textarea>
+            <span class="card-field-hint" id="card-acceptance-hint">{t('card.acceptanceHint')}</span>
+          </div>
+        </div>
+      </details>
       <div class="card-actions card-panel-actions">
         <button class="action-link action-primary" type="submit">{t('card.add')}</button>
         <a class="action-link" href="/board" data-card-panel-cancel>{t('card.cancel')}</a>

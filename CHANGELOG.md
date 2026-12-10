@@ -9,6 +9,8 @@
   while keeping exit codes and `--json` error envelopes unchanged.
 - New cards on the board let you choose End of the column or Top, show a confirmation toast with an Open link,
   and scroll and highlight the added card in its column.
+- The New card dialog has a closed "Add details" section for the Now line, details and acceptance items, so a card
+  can be written in one go.
 
 ### Fixed
 
