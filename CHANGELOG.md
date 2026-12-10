@@ -20,6 +20,8 @@
 
 ### Fixed
 
+- `cairn agent install --hooks session` refreshes a session hook installed from an earlier clone path instead of
+  reporting it as manual, and `cairn agent --hooks install` works again.
 - The first-steps command keeps its copy feedback through live updates and explains how to copy when access is denied.
 - `cairn context` without `--json` folds multiple outdated agent skill warnings into one stderr line listing all
   affected targets and a single `cairn agent install` command.

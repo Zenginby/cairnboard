@@ -5,14 +5,16 @@ import { commonOptions, options } from './options.mjs';
 
 const usage = (message, details = {}) => new CairnError('usage', message, details);
 
-// A bare optional value reads as ''. Keep the leading `--hooks agent install` syntax working.
+// A bare optional value reads as ''. Keep `--hooks agent install` and `agent --hooks install` working, as they
+// did when --hooks took no value.
 function fillOptional(argv, definitions) {
   const end = argv.indexOf('--');
   return argv.map((arg, index) => {
     const name = arg.startsWith('--') && (end === -1 || index < end) ? arg.slice(2) : '';
     const next = argv[index + 1];
     const optional = Object.hasOwn(definitions, name) && definitions[name].optionalValue;
-    const beforeInstall = name === 'hooks' && next === 'agent' && argv[index + 2] === 'install';
+    const beforeInstall = name === 'hooks' && ((next === 'agent' && argv[index + 2] === 'install')
+      || (argv[index - 1] === 'agent' && next === 'install'));
     return optional && (beforeInstall || next === undefined || next.startsWith('-')) ? `--${name}=` : arg;
   });
 }
