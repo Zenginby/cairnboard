@@ -41,7 +41,8 @@ const statusInvalid = (raw) => {
 };
 const bodyInvalid = (raw) => Buffer.byteLength(lines(raw)) > MAX_BODY;
 // A URL-encoded form spends three bytes on most non-ASCII bytes and six on a line break.
-const BODY_LIMIT = 4 * MAX_BODY + 4096;
+// Both write routes: a line break typed in a browser is CRLF, six encoded bytes for the one byte that is saved.
+const BODY_LIMIT = 6 * MAX_BODY + 64 * 1024;
 const MAX_ITEM = 500;
 // The raw acceptance field is bounded before it is scanned: 50 items of 500 four-byte characters plus a break.
 const MAX_ACCEPTANCE_RAW = MAX_ACCEPTANCE_ITEMS * (MAX_ITEM * 4 + 2);
@@ -101,7 +102,11 @@ export function createCards({ key, port, open, openWrite }) {
       // The saved text must stay within what the edit form accepts, so it is checked before anything is opened.
       const content = newBody(lines(values.body ?? ''), items);
       if (content === null) return bad('card.invalidAcceptanceBody');
-      if (Buffer.byteLength(content) > MAX_BODY) return bad('card.invalidBody');
+      // The index skips a file over MAX_BODY, front matter included, so its progress would vanish from the board. The
+      // front matter is bounded by its fixed keys plus the escaped text fields.
+      const front = 1024 + 6 * [values.title, values.now ?? '', values.project ?? '', values.priority ?? '']
+        .reduce((sum, text) => sum + text.length, 0);
+      if (Buffer.byteLength(content) + front > MAX_BODY) return bad('card.invalidBody');
       if (!PRIORITIES.includes(values.priority ?? '')) return bad('card.invalidPriority');
       const position = values.position ?? 'end';
       if (!POSITIONS.includes(position)) return bad('card.invalidPosition');

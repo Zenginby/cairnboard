@@ -264,7 +264,17 @@ test('the saved text of a new card stays within the size the edit form accepts',
   assert.equal(f.writeCalls(), 0);
   assert.deepEqual(f.stored(), before);
   assert.deepEqual(readEvents(f.open()), events);
-  assert.equal((await f.post({ title: 'Exactly fits', body: full.slice(1) + '\n' })).status, 303);
+  // The file the index reads counts its front matter too: a body at the limit leaves no room for it.
+  const events2 = readEvents(f.open()), writes = f.writeCalls();
+  const nearly = await f.post({ title: 'Front matter overflow', body: full.slice(100) });
+  assert.equal(nearly.status, 400);
+  assert.match(nearly.body, /5 MiB/u);
+  assert.equal(f.writeCalls(), writes);
+  assert.deepEqual(readEvents(f.open()), events2);
+  const fits = await f.post({ title: 'Fits with front matter', body: full.slice(20000) });
+  assert.equal(fits.status, 303);
+  const saved = readFileSync(join(f.dataDir, resolve(f.open(), 'card', addedId(fits)).path));
+  assert.ok(saved.length <= 5 * 1024 * 1024);
 });
 
 test('a request over the new-card budget answers 413 without a write; CRLF-heavy details within it are accepted',
@@ -299,6 +309,14 @@ test('empty values from a closed details section behave as before; acceptance ed
   assert.deepEqual(f.stored(), before);
   const blanks = await f.post({ title: 'Blank lines', acceptance: `${'\n'.repeat(40000)}One${'\n'.repeat(40000)}` });
   assert.equal(blanks.status, 303);
+});
+
+test('editing accepts the same CRLF-heavy card that creating accepts', async (t) => {
+  const f = actionFixture(t);
+  const body = '\r\n'.repeat(4 * 1024 * 1024);
+  assert.equal((await f.send('', { ...f.edit(), title: 'Retitled', body })).status, 303);
+  // Saving only a new title sends the whole saved body back, as the edit form does.
+  assert.equal((await f.send('', { ...f.edit(), title: 'Retitled again' })).status, 303);
 });
 
 test('a settings token or another session token cannot create a card', async (t) => {
