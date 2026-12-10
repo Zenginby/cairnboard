@@ -1,6 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import {
+  lstatSync as realLstatSync, openSync as realOpenSync, unlinkSync as realUnlinkSync, utimesSync,
+} from 'node:fs';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { hostname } from 'node:os';
 import * as fs from '../core/fsx.mjs';
 import { openContext } from '../core/context.mjs';
 import { refresh } from '../core/index.mjs';
@@ -96,4 +101,83 @@ test('doctor reports a symlink index as checks instead of throwing', (t) => {
   const checks = f.check();
   assert.ok(checks.some((check) => check.name === 'index_check' && !check.ok));
   assert.equal(fs.readFileSync(target, 'utf8'), 'Keep');
+});
+
+test('doctor treats .stale- leftovers as ok and fails on dead-pid .lock files', async (t) => {
+  const f = fixture(t);
+  const child = spawnSync(process.execPath, ['-e', ''], { encoding: 'utf8' });
+  assert.equal(child.status, 0);
+  const stalePath = join(f.dataDir, '.cairn/locks/d-cards.stale-0123456789abcdef');
+  fs.mkdirSync(join(f.dataDir, '.cairn/locks'), { recursive: true });
+  fs.writeFileSync(stalePath, JSON.stringify({
+    host: hostname(), pid: child.pid, instance: 'old', ts: '2026-10-01T00:00:00Z',
+  }));
+  const before = snapshot(f.dataDir);
+  const leftoverOnly = f.check().find((check) => check.name === 'locks');
+  assert.equal(leftoverOnly.ok, true);
+  assert.match(leftoverOnly.hint,
+    /d-cards\.stale-0123456789abcdef.*\(leftover from a reclaimed lock; safe to delete\)/u);
+  const cliOk = await runCli(['doctor', '--json'], { home: f.home, data: f.dataDir, clock: f.clock });
+  assert.equal(cliOk.code, 0, cliOk.stdout);
+  assert.deepEqual(snapshot(f.dataDir), before);
+
+  fs.writeFileSync(join(f.dataDir, '.cairn/locks/d-cards.lock'), JSON.stringify({
+    host: hostname(), pid: child.pid, instance: 'dead', ts: f.clock.now().toISOString(),
+  }));
+  const deadLock = f.check().find((check) => check.name === 'locks');
+  assert.equal(deadLock.ok, false);
+  assert.match(deadLock.hint, /d-cards\.lock:.*\(old or stale\)/u);
+});
+
+test('doctor fails on dead-pid locks whose name only contains .stale-', (t) => {
+  const f = fixture(t);
+  const child = spawnSync(process.execPath, ['-e', ''], { encoding: 'utf8' });
+  assert.equal(child.status, 0);
+  fs.mkdirSync(join(f.dataDir, '.cairn/locks'), { recursive: true });
+  fs.writeFileSync(join(f.dataDir, '.cairn/locks/x.stale-1.lock'), JSON.stringify({
+    host: hostname(), pid: child.pid, instance: 'dead', ts: f.clock.now().toISOString(),
+  }));
+  const check = f.check().find((entry) => entry.name === 'locks');
+  assert.equal(check.ok, false);
+  assert.match(check.hint, /x\.stale-1\.lock:.*\(old or stale\)/u);
+});
+
+test('doctor skips lock files removed between inventory, lstat and read', (t) => {
+  const f = fixture(t);
+  const locksDir = join(f.dataDir, '.cairn/locks');
+  const goneBeforeLstat = join(locksDir, 'gone-before-lstat.lock');
+  const goneBeforeRead = join(locksDir, 'gone-before-read.lock');
+  fs.mkdirSync(locksDir, { recursive: true });
+  const payload = JSON.stringify({
+    host: hostname(), pid: process.pid, instance: 'live', ts: f.clock.now().toISOString(),
+  });
+  fs.writeFileSync(goneBeforeLstat, payload);
+  fs.writeFileSync(goneBeforeRead, payload);
+  const old = new Date('2026-10-01T00:00:00Z');
+  utimesSync(goneBeforeRead, old, old);
+
+  let unlinkedAtLstat = false;
+  let unlinkedAtOpen = false;
+  t.after(() => fs.__setFsHooks({}));
+  fs.__setFsHooks({
+    lstatSync(path, ...rest) {
+      if (String(path).endsWith('gone-before-lstat.lock') && !unlinkedAtLstat) {
+        unlinkedAtLstat = true;
+        realUnlinkSync(path);
+      }
+      return realLstatSync(path, ...rest);
+    },
+    openSync(path, ...rest) {
+      if (String(path).endsWith('gone-before-read.lock') && !unlinkedAtOpen) {
+        unlinkedAtOpen = true;
+        realUnlinkSync(path);
+      }
+      return realOpenSync(path, ...rest);
+    },
+  });
+
+  const check = f.check().find((entry) => entry.name === 'locks');
+  assert.equal(unlinkedAtLstat, true);
+  assert.equal(unlinkedAtOpen, true);
+  assert.deepEqual(check, { name: 'locks', ok: true, hint: 'No locks.' });
 });

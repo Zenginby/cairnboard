@@ -27,21 +27,27 @@ function inventory(root) {
 
 function locks(ctx, files) {
   let failed = false;
-  const descriptions = files.filter((path) => path.startsWith('.cairn/locks/')).map((path) => {
-    const stat = fs.lstatSync(checkedPath(ctx.root, path));
+  const descriptions = files.filter((path) => path.startsWith('.cairn/locks/')).flatMap((path) => {
+    const stat = fs.lstatSync(checkedPath(ctx.root, path), { throwIfNoEntry: false });
+    if (!stat) return [];
+    const text = readChecked(ctx.root, path, 'utf8');
+    if (text === null) return [];
     let owner;
-    try { owner = JSON.parse(readChecked(ctx.root, path, 'utf8')); } catch {}
+    try { owner = JSON.parse(text); } catch {}
+    const leftover = /\.stale-[0-9a-f]{16}$/u.test(path);
     const valid = owner && typeof owner.host === 'string' && Number.isInteger(owner.pid)
       && owner.pid > 0 && owner.pid <= 2 ** 31 - 1 && typeof owner.instance === 'string'
       && typeof owner.ts === 'string' && Number.isFinite(Date.parse(owner.ts));
     const age = ctx.clock.now().getTime() - (valid ? Date.parse(owner.ts) : stat.mtimeMs);
-    let stale = age > (valid ? 7 : 2) * 60 * 1000 || path.includes('.stale-');
-    if (valid && owner.host === ctx.host) {
+    let stale = !leftover && age > (valid ? 7 : 2) * 60 * 1000;
+    if (!leftover && valid && owner.host === ctx.host) {
       try { process.kill(owner.pid, 0); }
       catch (error) { if (error.code === 'ESRCH') stale = true; else if (error.code !== 'EPERM') throw error; }
     }
     failed ||= stale;
-    return `${path}: ${owner?.host ?? 'unknown'} pid=${owner?.pid ?? 'unknown'} since=${owner?.ts ?? stat.mtimeMs} (${stale ? 'old or stale' : 'active'})`;
+    const status = leftover ? 'leftover from a reclaimed lock; safe to delete' : stale ? 'old or stale' : 'active';
+    const who = `${owner?.host ?? 'unknown'} pid=${owner?.pid ?? 'unknown'} since=${owner?.ts ?? stat.mtimeMs}`;
+    return [`${path}: ${who} (${status})`];
   });
   return { ok: !failed, hint: descriptions.join('; ') || 'No locks.' };
 }

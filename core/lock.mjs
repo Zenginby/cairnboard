@@ -16,6 +16,7 @@ import { pathKey } from './text.mjs';
  * @property {number} pid
  * @property {string} instance Random identifier for this process.
  * @property {(point: FaultPoint) => void} [faults]
+ * @property {string[]} [warnings]
  */
 
 export function lockName(rel) {
@@ -120,6 +121,14 @@ function acquire(ctx, rel) {
         } catch (error) {
           if (error.code === 'ENOENT') continue;
           throw error;
+        }
+        try {
+          fs.unlinkSync(checkedPath(ctx.root, moved));
+        } catch (error) {
+          if (error.code !== 'ENOENT') {
+            ctx.warnings ??= [];
+            if (!ctx.warnings.includes('stale_lock_cleanup_failed')) ctx.warnings.push('stale_lock_cleanup_failed');
+          }
         }
       }
       acquired = create(ctx, rel);

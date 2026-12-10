@@ -54,8 +54,14 @@ export function afterCheck(path) {
 export function openSync(...args) {
   return (hooks.openSync ?? fs.openSync)(...args);
 }
+export function lstatSync(...args) {
+  return (hooks.lstatSync ?? fs.lstatSync)(...args);
+}
 export function readFileSync(...args) {
   return (hooks.readFileSync ?? fs.readFileSync)(...args);
+}
+export function unlinkSync(...args) {
+  return (hooks.unlinkSync ?? fs.unlinkSync)(...args);
 }
 export const realpathSync = fs.realpathSync;
 
