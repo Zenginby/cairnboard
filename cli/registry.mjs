@@ -83,13 +83,16 @@ function projectFilter(ctx, items, project) {
 /** @type {Command[]} */
 export const commands = [];
 
-export function suggestCommand(words) {
+export function suggestCommand(words, { under } = {}) {
   if (!Array.isArray(words) || !words.length) return null;
   const input = words.map((word) => String(word).toLowerCase());
+  const prefix = typeof under === 'string' && under ? `${under.toLowerCase()} ` : '';
   let best = null;
   let bestDist = Infinity;
+  let bestWords = 0;
   for (const command of commands) {
     if (command.hidden) continue;
+    if (prefix && !command.name.startsWith(prefix)) continue;
     const parts = command.name.split(' ');
     if (input.length < parts.length) continue;
     let total = 0;
@@ -99,8 +102,9 @@ export function suggestCommand(words) {
       if (dist > (parts[i].length <= 5 ? 1 : 2)) { ok = false; break; }
       total += dist;
     }
-    if (ok && total <= 2 && total < bestDist) {
+    if (ok && total <= 2 && (total < bestDist || (total === bestDist && parts.length > bestWords))) {
       bestDist = total;
+      bestWords = parts.length;
       best = command.name;
     }
   }

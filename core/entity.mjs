@@ -254,8 +254,8 @@ export function update(ctx, type, ref, patch, opts = {}) {
   if (body !== undefined && typeof body !== 'string') throw invalid('Body must be text.');
   let warnings = [];
   const result = write(ctx, { ...options, path: entity.path, target: entity.ref, op: `${type}.update`, apply: (text) => {
-    if (text === null) throw missing();
-    const current = fromText(ctx, type, entity.path, text);
+    if (text === null) throw missing(ref);
+    const current = fromText(ctx, type, entity.path, text, ref);
     writable(ctx, current);
     if (type === 'card') requireCardOwner(ctx, current.data);
     const file = parseFile(text);
@@ -282,8 +282,8 @@ export function remove(ctx, type, ref, opts = {}) {
   const entity = resolve(ctx, type, ref);
   writable(ctx, entity);
   return write(ctx, { ...opts, path: entity.path, target: entity.ref, op: `${type}.delete`, apply: (text) => {
-    if (text === null) throw missing();
-    const current = fromText(ctx, type, entity.path, text);
+    if (text === null) throw missing(ref);
+    const current = fromText(ctx, type, entity.path, text, ref);
     writable(ctx, current);
     if (type === 'card') requireCardOwner(ctx, current.data);
     physicalPatch(ctx.schema, parseFile(text).data, {});

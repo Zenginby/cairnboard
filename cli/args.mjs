@@ -27,11 +27,15 @@ export function parse(argv) {
     const args = positionals.slice(command.name.split(' ').length);
     const required = command.args.filter((arg) => !arg.startsWith('[')).length;
     if (args.length < required || args.length > command.args.length) {
+      const suggestion = args.length > command.args.length
+        ? suggestCommand(positionals, { under: command.name })
+        : null;
       const hasPositionalTitle = command.options.title && values.title === undefined
         && command.args.length === 0 && args.length > 0;
-      const details = hasPositionalTitle
-        ? { hint: `Pass the title with --title <value>; ${command.name} does not accept positional arguments.` }
-        : {};
+      const details = suggestion ? { suggestion }
+        : hasPositionalTitle
+          ? { hint: `Pass the title with --title <value>; ${command.name} does not accept positional arguments.` }
+          : {};
       throw usage(`Invalid arguments for ${command.name}.`, details);
     }
     const maxBytes = values['max-bytes'] ?? '65536';

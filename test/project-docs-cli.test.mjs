@@ -122,6 +122,28 @@ test('project doc refuses paths outside the sources, other files and missing sou
   }
   const unknown = await run(['project', 'docs', 'Nobody', '--json']);
   assert.equal(unknown.code, 3);
+
+  for (const [url, expected] of [
+    ['https://example.com/docs/missing.md?X-Amz-Signature=secret123#L10',
+      'https://example.com/docs/missing.md'],
+    ['https://github.com/acme-labs/orbit/blob/main/missing.md?token=secret123#sec',
+      'https://github.com/acme-labs/orbit/blob/main/missing.md'],
+    ['obsidian://open?vault=Gone&file=orbit&token=secret123#sec',
+      'obsidian://open'],
+  ]) {
+    const human = await run(['project', 'doc', 'Orbit', url]);
+    assert.equal(human.code, 3);
+    assert.equal(human.stdout, '');
+    assert.ok(!human.stderr.includes('top-secret-pw'), human.stderr);
+    assert.ok(!human.stderr.includes('secret123'), human.stderr);
+    assert.ok(!human.stderr.includes('?'), human.stderr);
+    assert.ok(!human.stderr.includes('#'), human.stderr);
+    assert.ok(human.stderr.includes(`hint: Could not find "${expected}".`), human.stderr);
+  }
+
+  const missingPath = await run(['project', 'doc', 'Orbit', 'repo-nope/README.md']);
+  assert.equal(missingPath.code, 3);
+  assert.ok(missingPath.stderr.includes('hint: Could not find "repo-nope/README.md".'), missingPath.stderr);
 });
 
 test('project doc refuses a symlinked document', async (t) => {

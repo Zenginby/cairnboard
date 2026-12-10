@@ -93,19 +93,25 @@ export async function main(argv, io) {
 
 function errorHint(error, opts) {
   if (!(error instanceof CairnError)) return null;
-  const text = (value) => oneLine(clean(value, opts));
-  if (typeof error.details?.hint === 'string' && error.details.hint) return text(error.details.hint);
+  const text = (value) => oneLine(clean(value));
+  if (typeof error.details?.hint === 'string' && error.details.hint) {
+    const hint = text(error.details.hint);
+    if (hint) return hint;
+  }
   if (error.code === 'actor_required') {
     return 'Pass `--actor <name>` or set `CAIRN_ACTOR` (for example: `CAIRN_ACTOR=owner`).';
   }
   if (error.code === 'validation' && error.message === 'Initialization is required.') {
-    return 'Run `cairn init` to initialize a data folder, or `cairnboard` to start with ~/Cairn.';
+    const data = typeof opts?.data === 'string' ? text(opts.data) : '';
+    const cmd = data ? `cairn init --data ${data}` : 'cairn init';
+    return `Run \`${cmd}\` to initialize a data folder, or \`cairnboard\` to start with ~/Cairn.`;
   }
   if (error.code === 'validation' && error.message === 'Title is required.') {
     return 'Pass `--title <value>`.';
   }
   if (error.code === 'usage' && typeof error.details?.suggestion === 'string' && error.details.suggestion) {
-    return `did you mean \`${text(error.details.suggestion)}\`?`;
+    const suggestion = text(error.details.suggestion);
+    if (suggestion) return `did you mean \`${suggestion}\`?`;
   }
   if (error.code === 'not_found' && typeof error.details?.ref === 'string' && error.details.ref) {
     const ref = text(error.details.ref);
