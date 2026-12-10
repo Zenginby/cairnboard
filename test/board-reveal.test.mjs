@@ -107,7 +107,8 @@ test('board-reveal handles ?added=<id> on load, strips query param via replaceSt
   assert.equal(card.classList.contains('board-card-added'), true);
   assert.deepEqual(card.scrolled, [{ block: 'nearest', inline: 'nearest', behavior: 'smooth' }]);
   assert.deepEqual(card.focused, [{ preventScroll: true }]);
-  assert.deepEqual(JSON.parse(JSON.stringify(f.toasts)), [{ text: 'Card added: Fix lock', link: { href: '/cards/c-abcdef', label: 'Open' } }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(f.toasts)),
+    [{ text: 'Card added: Fix lock', link: { href: '/cards/c-abcdef', label: 'Open' } }]);
 
   f.advance(1999);
   assert.equal(card.classList.contains('board-card-added'), true);

@@ -20,6 +20,7 @@ if (dialog) {
   let writing = false;
   let changed = false;
   let added = null;
+  let addedTitle = '';
   let current = null;
 
   const say = (text) => { status.textContent = text; status.hidden = !text; };
@@ -198,12 +199,8 @@ if (dialog) {
     // A new card closes the dialog; an edit, a checked item or a comment shows the card as it is now.
     const back = panelKind === 'new' ? null : readUrl();
     if (back) { void load(back); return; }
-    const addedId = added;
+    addedTitle = title;
     dialog.close();
-    if (addedId && document.querySelector('[data-live-status]')) {
-      announceAdded(addedId, title);
-      revealCard(addedId);
-    }
   });
 
   dialog.querySelector('[data-card-dialog-close]').addEventListener('click', close);
@@ -235,5 +232,11 @@ if (dialog) {
     }
     if (opener?.isConnected) opener.focus();
     else document.getElementById(opener?.closest('li')?.id ?? '')?.querySelector('a')?.focus();
+    // The close event runs after the dialog has closed: reveal the new card only now, so its focus wins over
+    // the opener's.
+    if (addedId) {
+      announceAdded(addedId, addedTitle);
+      revealCard(addedId);
+    }
   });
 }
