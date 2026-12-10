@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { join, dirname } from 'node:path';
 import * as fs from '../core/fsx.mjs';
 import { parseDocument } from 'yaml';
-import { TARGETS, cliInvocation, renderSkill, renderAgentsMd, prepareInstall, installAgent, checkAgents, packageVersion } from '../core/agent.mjs';
+import {
+  TARGETS, cliInvocation, renderSkill, renderAgentsMd, prepareInstall, installAgent, checkAgents, packageVersion,
+  _diffLines,
+} from '../core/agent.mjs';
 import { commands } from '../cli/registry.mjs';
 import { checkData } from '../core/doctor.mjs';
 import { initDataDir } from '../core/roots.mjs';
@@ -271,4 +274,36 @@ test('feature:mentions template markers are stripped with mentions both on and o
       assert.ok(skill.includes(`${invocation} mentions <note-id> --json`));
     }
   }
+});
+
+test('diffLines uses LCS to emit only inserted, removed and replaced lines in document order', (t) => {
+  const identity = (line) => line;
+  assert.equal(_diffLines('a\nb\nc\nd', 'a\nX\nb\nc\nd', identity), '+X\n');
+  assert.equal(_diffLines('a\nX\nb\nc\nd', 'a\nb\nc\nd', identity), '-X\n');
+  assert.equal(_diffLines('a\nb\nc', 'a\nB\nc', identity), '-b\n+B\n');
+  assert.equal(_diffLines('a\nb1\nb2\nc', 'a\nB1\nB2\nc', identity), '-b1\n-b2\n+B1\n+B2\n');
+  assert.equal(_diffLines('a\nb\nc\nd\ne', 'a\nX\nb\nc\nD\ne', identity), '+X\n-d\n+D\n');
+  assert.equal(_diffLines('a\nb\nc', 'a\nB\nc', (line) => `[${line}]`), '-[b]\n+[B]\n');
+
+  const f = fixture(t);
+  const [{ path }] = installAgent({ ...f, targets: ['claude'] });
+  const skill = fs.readFileSync(path, 'utf8');
+  const lines = skill.split('\n');
+  const targetIndex = lines.findIndex((line) => line.startsWith('<!-- cairnboard-skill '));
+  assert.ok(targetIndex > 0);
+  const previewDiff = (beforeText) => {
+    fs.writeFileSync(path, beforeText);
+    let stderr = '';
+    prepareInstall({ ...f, targets: ['claude'], stderr: { write: (text) => { stderr += text; } } });
+    return stderr.slice(stderr.indexOf('\n') + 1);
+  };
+  const removed = [...lines];
+  const [dropped] = removed.splice(targetIndex, 1);
+  assert.equal(previewDiff(removed.join('\n')), `+${dropped}\n`);
+  const inserted = [...lines];
+  inserted.splice(targetIndex, 0, 'EXTRA_LINE');
+  assert.equal(previewDiff(inserted.join('\n')), '-EXTRA_LINE\n');
+  const changed = [...lines];
+  changed[targetIndex] = 'CHANGED_LINE';
+  assert.equal(previewDiff(changed.join('\n')), `-CHANGED_LINE\n+${lines[targetIndex]}\n`);
 });

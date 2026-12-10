@@ -148,13 +148,31 @@ function readSkill(path) {
 }
 
 function diffLines(before, text, safe) {
-  const old = before.split('\n'), next = text.split('\n'), out = [];
-  for (let i = 0; i < Math.max(old.length, next.length); i++) if (old[i] !== next[i]) {
-    if (old[i] !== undefined) out.push(`-${safe(old[i])}\n`);
-    if (next[i] !== undefined) out.push(`+${safe(next[i])}\n`);
+  if (before === text) return '';
+  const old = before.split('\n'), next = text.split('\n');
+  let start = 0, endOld = old.length, endNext = next.length;
+  while (start < endOld && start < endNext && old[start] === next[start]) start++;
+  while (endOld > start && endNext > start && old[endOld - 1] === next[endNext - 1]) { endOld--; endNext--; }
+  const a = old.slice(start, endOld), b = next.slice(start, endNext), out = [];
+  if (!a.length) return b.map((line) => `+${safe(line)}\n`).join('');
+  if (!b.length) return a.map((line) => `-${safe(line)}\n`).join('');
+  const width = b.length + 1, lcs = new Uint32Array((a.length + 1) * width);
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) {
+      lcs[i * width + j] = a[i] === b[j] ? 1 + lcs[(i + 1) * width + j + 1]
+        : Math.max(lcs[(i + 1) * width + j], lcs[i * width + j + 1]);
+    }
+  }
+  for (let i = 0, j = 0; i < a.length || j < b.length;) {
+    if (i < a.length && j < b.length && a[i] === b[j]) { i++; j++; }
+    else if (i < a.length && (j === b.length || lcs[(i + 1) * width + j] >= lcs[i * width + j + 1])) {
+      out.push(`-${safe(a[i++])}\n`);
+    } else out.push(`+${safe(b[j++])}\n`);
   }
   return out.join('');
 }
+
+export { diffLines as _diffLines };
 
 function writeDiff(stderr, before, text, safe) {
   stderr?.write(diffLines(before, text, safe));
