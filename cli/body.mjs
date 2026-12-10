@@ -30,7 +30,7 @@ export function readFileBytes(io, file, max, what = 'Input') {
     return bytes;
   } catch (error) {
     if (error instanceof CairnError) throw error;
-    if (error.code === 'ENOENT') throw new CairnError('not_found', `${what} file was not found.`);
+    if (error.code === 'ENOENT') throw new CairnError('not_found', `${what} file was not found.`, { ref: file });
     if (['EACCES', 'EPERM', 'EISDIR', 'ENOTDIR', 'ENAMETOOLONG', 'ELOOP', 'ENXIO'].includes(error.code)) {
       throw new CairnError('validation', `${what} file cannot be read.`);
     }

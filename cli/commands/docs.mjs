@@ -84,14 +84,20 @@ function runTree(ctx, [ref], opts) {
 function locate(roots, target) {
   if (LINK.test(target)) {
     const place = locateLink(target, roots, { repoHome: true });
-    if (!place) throw new CairnError('not_found', 'The link does not point into a configured document source.');
-    if (!place.root.path) throw new CairnError('not_found', 'The document source is not on this machine.');
+    if (!place) {
+      throw new CairnError('not_found', 'The link does not point into a configured document source.', { ref: target });
+    }
+    if (!place.root.path) {
+      throw new CairnError('not_found', 'The document source is not on this machine.', { ref: target });
+    }
     return { root: place.root, rel: place.rel, folder: place.folder };
   }
   const [key, ...parts] = target.replaceAll('\\', '/').split('/');
   const root = roots.find((item) => item.key === key);
-  if (!root) throw new CairnError('not_found', 'Unknown document source; run project docs for the paths.');
-  if (!root.path) throw new CairnError('not_found', 'The document source is not on this machine.');
+  if (!root) {
+    throw new CairnError('not_found', 'Unknown document source; run project docs for the paths.', { ref: target });
+  }
+  if (!root.path) throw new CairnError('not_found', 'The document source is not on this machine.', { ref: target });
   return { root, rel: parts.join('/') };
 }
 
@@ -99,10 +105,16 @@ function runDoc(ctx, [ref, target], opts) {
   const { id } = project(ctx, ref);
   const roots = documentRoots(ctx);
   const { root, rel, folder } = locate(roots, target);
-  const doc = readDoc(id, root, rel);
+  let doc;
+  try {
+    doc = readDoc(id, root, rel);
+  } catch (error) {
+    if (error instanceof CairnError && error.code === 'not_found') error.details = { ...error.details, ref: target };
+    throw error;
+  }
   // A link says whether it names a file (blob) or a folder (tree); the project tree refuses a mismatch, so do we.
   if (folder !== undefined && folder !== (doc.kind === 'folder')) {
-    throw new CairnError('not_found', 'Document not found.');
+    throw new CairnError('not_found', 'Document not found.', { ref: target });
   }
   const source = { kind: root.kind, name: root.name, key: root.key };
   const warnings = [];

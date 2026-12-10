@@ -144,7 +144,12 @@ export function addEntry(ctx, { date = localDate(ctx), title, label, entries, pr
 
 export function show(ctx, date = localDate(ctx)) {
   validateDate(date);
-  return resolve(ctx, 'journal', `@${destination(ctx.schema, 'journal', null, date).slice(0, -3)}`);
+  try {
+    return resolve(ctx, 'journal', `@${destination(ctx.schema, 'journal', null, date).slice(0, -3)}`);
+  } catch (error) {
+    if (error instanceof CairnError && error.code === 'not_found') error.details = { ...error.details, ref: date };
+    throw error;
+  }
 }
 
 /** @param {*} ctx @param {{ month?: string }} [filters] */

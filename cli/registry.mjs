@@ -83,6 +83,50 @@ function projectFilter(ctx, items, project) {
 /** @type {Command[]} */
 export const commands = [];
 
+export function suggestCommand(words) {
+  if (!Array.isArray(words) || !words.length) return null;
+  const input = words.map((word) => String(word).toLowerCase());
+  let best = null;
+  let bestDist = Infinity;
+  for (const command of commands) {
+    if (command.hidden) continue;
+    const parts = command.name.split(' ');
+    if (input.length < parts.length) continue;
+    let total = 0;
+    let ok = true;
+    for (let i = 0; i < parts.length; i++) {
+      const dist = editDistance(input[i], parts[i]);
+      if (dist > (parts[i].length <= 5 ? 1 : 2)) { ok = false; break; }
+      total += dist;
+    }
+    if (ok && total <= 2 && total < bestDist) {
+      bestDist = total;
+      best = command.name;
+    }
+  }
+  return best;
+}
+
+function editDistance(a, b) {
+  if (a === b) return 0;
+  const m = a.length, n = b.length;
+  if (!m) return n;
+  if (!n) return m;
+  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = 0; i <= m; i++) dp[i][0] = i;
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        dp[i][j] = Math.min(dp[i][j], dp[i - 2][j - 2] + 1);
+      }
+    }
+  }
+  return dp[m][n];
+}
+
 function read(name, summary, args, options, run, needsData = true) {
   commands.push({ name, summary, args, options: { ...readOptions, ...options }, mode: 'read', needsData, dangerous: false, run });
 }
@@ -91,7 +135,10 @@ read('help', 'List commands or show command options.', ['[command...]'], {}, (ct
   // The longest command whose words start the arguments, so `cairn card update c-000001 --help` helps `card update`.
   const command = args.length ? [...commands].sort((a, b) => b.name.split(' ').length - a.name.split(' ').length)
     .find((item) => item.name.split(' ').every((word, index) => args[index] === word)) : null;
-  if (args.length && !command) throw new CairnError('usage', 'Unknown or missing command. Run `cairn help`');
+  if (args.length && !command) {
+    const suggestion = suggestCommand(args);
+    throw new CairnError('usage', 'Unknown or missing command. Run `cairn help`', suggestion ? { suggestion } : {});
+  }
   const enabled = readConfiguredFeatures(opts, io);
   const describe = ({ name, summary, args, options }) => ({
     name,
@@ -182,7 +229,7 @@ read('wiki check', 'Check a page or stdin draft against the write rules.', ['<pa
     if (opts.path !== undefined) throw new CairnError('usage', '--path is only for a stdin draft.');
     path = safeRelative(target).replace(/\\/gu, '/');
     const file = readFile(ctx, path);
-    if (!file) throw new CairnError('not_found', 'Page was not found.');
+    if (!file) throw new CairnError('not_found', 'Page was not found.', { ref: path });
     text = file.text;
   }
   const { errors, warnings } = checkPage(ctx, { path, text });

@@ -64,7 +64,7 @@ export function restore(ctx, trashId, opts = {}) {
   const payload = payloadPath(trashId);
   const metadata = readChecked(ctx.root, `${payload}.json`, 'utf8');
   const bytes = readChecked(ctx.root, payload);
-  if (metadata === null || bytes === null) throw new CairnError('not_found', 'Trash item not found.');
+  if (metadata === null || bytes === null) throw new CairnError('not_found', 'Trash item not found.', { ref: trashId });
   let path;
   try {
     ({ path } = JSON.parse(metadata));

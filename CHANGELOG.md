@@ -4,6 +4,9 @@
 
 ### Added
 
+- Human CLI errors include a `hint:` line for initialization, missing actor (`--actor` or `CAIRN_ACTOR`),
+  missing refs (`not_found`), mistyped commands (`did you mean ...?`), and positional titles (`--title`),
+  while keeping exit codes and `--json` error envelopes unchanged.
 - New cards on the board let you choose End of the column or Top, show a confirmation toast with an Open link,
   and scroll and highlight the added card in its column.
 

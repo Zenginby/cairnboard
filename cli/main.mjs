@@ -83,10 +83,35 @@ export async function main(argv, io) {
       const last = envelope.error.current?.last;
       const label = (value) => oneLine(clean(typeof value === 'string' ? value : 'unknown'));
       if (last) io.stderr.write(`Changed by ${label(last.actor)} at ${label(last.ts)} (${label(last.op)}).\n`);
+      const hint = errorHint(error, opts);
+      if (hint) io.stderr.write(`hint: ${hint}\n`);
     }
     if (!known && io.env.CAIRN_DEBUG === '1') io.stderr.write(`${error?.stack ?? error}\n`);
     return ERRORS[code];
   }
+}
+
+function errorHint(error, opts) {
+  if (!(error instanceof CairnError)) return null;
+  const text = (value) => oneLine(clean(value, opts));
+  if (typeof error.details?.hint === 'string' && error.details.hint) return text(error.details.hint);
+  if (error.code === 'actor_required') {
+    return 'Pass `--actor <name>` or set `CAIRN_ACTOR` (for example: `CAIRN_ACTOR=owner`).';
+  }
+  if (error.code === 'validation' && error.message === 'Initialization is required.') {
+    return 'Run `cairn init` to initialize a data folder, or `cairnboard` to start with ~/Cairn.';
+  }
+  if (error.code === 'validation' && error.message === 'Title is required.') {
+    return 'Pass `--title <value>`.';
+  }
+  if (error.code === 'usage' && typeof error.details?.suggestion === 'string' && error.details.suggestion) {
+    return `did you mean \`${text(error.details.suggestion)}\`?`;
+  }
+  if (error.code === 'not_found' && typeof error.details?.ref === 'string' && error.details.ref) {
+    const ref = text(error.details.ref);
+    if (ref) return `Could not find "${ref}".`;
+  }
+  return null;
 }
 
 // The prompt names what will change and where, so a human can tell what an agent asked for.
