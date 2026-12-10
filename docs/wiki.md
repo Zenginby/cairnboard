@@ -119,6 +119,9 @@ unexpected input fail open, so explicit draft checks remain useful. It covers Cl
 shell writes and other agents are outside its scope. See the [Claude Code hook protocol](https://code.claude.com/docs/en/hooks).
 
 The SessionStart hook runs `cairn context --hook session-start` on `startup`, `clear` and `compact`. It uses the
-same data discovery, includes warnings in the context text and exits silently if the data folder cannot be read.
-Use `--hooks write` or `--hooks session` to install a single hook. `agent check` (`claude-session-hook`) and `doctor`
-(`session_hook`) treat a missing session hook as optional and flag an entry that points elsewhere.
+same data discovery and includes warnings in the context text. The hook runs read-only without an actor and leaves
+cursors untouched. For `my_cards`, run `cairn context --actor <name>`.
+
+Use `--hooks write` or `--hooks session` to install a single hook. Installation keeps manual and customized session
+commands in place. `agent check` (`claude-session-hook`) and `doctor` (`session_hook`) ask you to review those commands
+and treat a missing session hook as optional.

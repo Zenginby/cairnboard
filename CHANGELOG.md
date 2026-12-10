@@ -13,7 +13,8 @@
   can be written in one go.
 - Home and Board guide new users through adding their first project, installing the agent skill and handing off a card.
 - `cairn agent install --hooks` adds the Claude Code SessionStart hook alongside the wiki write hook, giving agents
-  the board summary at session start. Select either hook with `--hooks write` or `--hooks session`.
+  a read-only board summary of up to 9,000 characters at session start. Select either hook with `--hooks write` or
+  `--hooks session`.
 
 ### Fixed
 

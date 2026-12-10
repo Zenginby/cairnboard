@@ -138,8 +138,10 @@ targets with `target`, `installed` (null for an unknown version), and `current` 
 
 `cairn context --hook session-start` prints Claude Code SessionStart JSON with the context and warnings in
 `hookSpecificOutput.additionalContext`. The flag selects the hook's JSON format even when `--json` is also supplied.
-When the data folder is missing or unreadable, the command exits 0 with no output. `cairn agent install --hooks`
-installs both hooks. Use `--hooks write` or `--hooks session` to install a single hook.
+The context is limited to 9,000 characters. When the data folder is missing or unreadable, or the CLI runtime is
+unsupported, the command exits 0 with no output. The hook runs without an actor and leaves cursors untouched.
+For `my_cards`, run `cairn context --actor <name>`. `cairn agent install --hooks` installs both hooks. Use
+`--hooks write` or `--hooks session` to install a single hook.
 
 Run this from a separate project's Git repository. Replace `<project-id>` with the ID returned by
 `project add` and set `CAIRN_DATA` to the data folder if needed:

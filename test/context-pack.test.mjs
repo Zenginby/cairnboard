@@ -1,14 +1,15 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync,
+  chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { openContext } from '../core/context.mjs';
 import { buildContext, formatContext } from '../core/context-pack.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
-import { runCli } from './support/cli.mjs';
+import { runCli, spawnCli } from './support/cli.mjs';
+import { stateDir } from '../core/roots.mjs';
 import { reconcileExternal } from '../core/changes.mjs';
 import { appendEvent, readEvents } from '../core/events.mjs';
 import { withLock } from '../core/lock.mjs';
@@ -156,17 +157,81 @@ test('context --hook session-start prints Claude Code SessionStart JSON with war
 });
 
 test('context --hook session-start fails open with no output; an unknown hook is a usage error', async (t) => {
-  const home = tempDir(t);
-  const missing = { home, data: join(home, 'missing'), clock: clock() };
+  const home = tempDir(t), state = tempDir(t), parent = tempDir(t);
+  const env = { XDG_STATE_HOME: state, LOCALAPPDATA: state };
+  const missing = { home, data: join(parent, 'missing'), env, clock: clock() };
   for (const extra of [[], ['--json']]) {
     const response = await runCli(['context', '--hook', 'session-start', ...extra], missing);
     assert.deepEqual([response.code, response.stdout, response.stderr], [0, '', '']);
   }
+  const defaultMissing = await runCli(['context', '--hook', 'session-start'], { home, env });
+  assert.deepEqual([defaultMissing.code, defaultMissing.stdout, defaultMissing.stderr], [0, '', '']);
+  for (const path of [home, state, parent]) assert.deepEqual(readdirSync(path), []);
   const normal = await runCli(['context', '--json'], missing);
   assert.equal(normal.json.error.code, 'validation');
   const unknown = await runCli(['context', '--hook', 'pre-tool-use', '--json'], missing);
   assert.equal(unknown.code, 2);
   assert.equal(unknown.json.error.code, 'usage');
+});
+
+test('session hook fails open when SQLite is unavailable at startup', async (t) => {
+  const home = tempDir(t);
+  const opts = { home, env: { NODE_OPTIONS: '--no-experimental-sqlite' } };
+  for (const args of [
+    ['context', '--hook', 'session-start'],
+    ['--data', 'context', '--hook=session-start', 'context', '--json'],
+  ]) {
+    const result = await spawnCli(args, opts);
+    assert.deepEqual([result.code, result.stdout, result.stderr], [0, '', '']);
+  }
+  const normal = await spawnCli(['context', '--json'], opts);
+  assert.equal(normal.code, 5);
+  assert.equal(normal.json.error.code, 'runtime_unsupported');
+});
+
+test('session hook keeps urgent and stale cards with a long wakeup and cleans --raw output', async (t) => {
+  const { data, run, opts } = await full(t);
+  mkdirSync(join(data, 'wiki'), { recursive: true });
+  const path = 'wiki/over\u202Eview.md';
+  writeFileSync(join(data, path), overview(`Wake\u001Bup ${'x'.repeat(12_000)}`));
+  const urgent = await run(['card', 'add', '--title', 'Review \u202Epolicy\u001B',
+    '--priority', 'urgent', '--actor', 'agent']);
+  const stale = await run(['card', 'add', '--title', 'Stale card', '--actor', 'agent']);
+  await run(['card', 'claim', stale.id, '--actor', 'agent']);
+  const later = { ...opts, clock: fixedClock('2026-11-20T12:00:00Z') };
+  const plain = await runCli(['context', '--raw'], later);
+  assert.match(plain.stdout, /over\u202Eview/u);
+  const hook = await runCli(['context', '--hook', 'session-start', '--raw'], later);
+  assert.equal(hook.code, 0, hook.stderr);
+  const { additionalContext } = hook.json.hookSpecificOutput;
+  assert.ok(additionalContext.length <= 9_000);
+  assert.doesNotMatch(additionalContext, /[\u202E\u001B]/u);
+  assert.match(additionalContext, /# urgent_cards\n- .*Review policy/u);
+  assert.match(additionalContext, /# stale_cards\n- .*Stale card/u);
+  assert.match(additionalContext, /warning: section_cut:wakeup/u);
+  assert.match(additionalContext, new RegExp(urgent.id, 'u'));
+});
+
+test('the session hook discovers the default folder and leaves data, state and agent cursors untouched', async (t) => {
+  const home = tempDir(t), data = join(home, 'Cairn');
+  const state = tempDir(t), env = { XDG_STATE_HOME: state, LOCALAPPDATA: state, CAIRN_ACTOR: 'agent' };
+  seedDataDir(data, { home, register: false });
+  mkdirSync(join(data, 'cards'), { recursive: true });
+  writeFileSync(join(data, 'cards/card.md'), [
+    '---', 'id: c-000001', 'title: Default folder card', 'column: doing', 'priority: urgent',
+    'assignee: agent', 'lease: 2026-11-30T00:00:00Z', '---', '',
+  ].join('\n'));
+  const before = readdirSync(data, { recursive: true }).sort();
+  const opts = { home, env, clock: clock() };
+  const args = ['context', '--hook', 'session-start'];
+  const result = await runCli(args, opts);
+  assert.equal(result.code, 0, result.stderr);
+  const { additionalContext } = result.json.hookSpecificOutput;
+  assert.match(additionalContext, /Default folder card/u);
+  assert.doesNotMatch(additionalContext, /# my_cards/u);
+  assert.equal((await runCli([...args, '--actor', 'agent'], opts)).stdout, result.stdout);
+  assert.deepEqual(readdirSync(data, { recursive: true }).sort(), before);
+  assert.equal(existsSync(stateDir({ env, home })), false);
 });
 
 test('context --hook session-start stays silent when data permissions deny access', {

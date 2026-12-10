@@ -111,6 +111,9 @@ gelirse izin verir; bu yüzden taslak denetimini de kullanın. Kapsam Claude Cod
 kabukla yazma ve diğer ajanlar kapsam dışındadır. Ayrıntı: [Claude Code kanca protokolü](https://code.claude.com/docs/en/hooks).
 
 SessionStart kancası `startup`, `clear` ve `compact` olaylarında `cairn context --hook session-start` komutunu
-çalıştırır. Aynı veri keşfini kullanır, uyarıları bağlam metnine ekler ve veri klasörü okunamazsa sessizce çıkar.
-Tek kanca kurmak için `--hooks write` veya `--hooks session` kullanın. `agent check` (`claude-session-hook`) ve
-`doctor` (`session_hook`) kanca eksikse bilgi verir, başka bir yere işaret ediyorsa uyarır.
+çalıştırır. Aynı veri keşfini kullanır ve uyarıları bağlam metnine ekler. Kanca salt okunur ve aktörsüz çalışır,
+imleçleri güncellemez. `my_cards` için `cairn context --actor <ad>` çalıştırın.
+
+Tek kanca kurmak için `--hooks write` veya `--hooks session` kullanın. Kurulum elle eklenen veya özelleştirilen
+oturum komutlarını korur. `agent check` (`claude-session-hook`) ve `doctor` (`session_hook`) bu komutları gözden
+geçirmenizi ister. Kanca eksikse bilgi verir.

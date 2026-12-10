@@ -5,6 +5,7 @@ import { CairnError, ERRORS } from '../core/errors.mjs';
 import { findDataDir, findProjectLink } from '../core/roots.mjs';
 import { oneLine } from '../core/text.mjs';
 import { confirm } from './confirm.mjs';
+import { isSessionHookInvocation } from './options.mjs';
 import { actorPattern, clean, human, okEnvelope, errorEnvelope } from './output.mjs';
 
 export async function main(argv, io) {
@@ -13,9 +14,10 @@ export async function main(argv, io) {
     const entrypoint = basename(io.entrypoint ?? '');
     argv = [/^cairnboard(?:\.cmd|\.mjs)?$/iu.test(entrypoint) ? 'start' : 'help'];
   }
-  let json = argv.includes('--json'), ctx = null, opts = {}, failOpen = false;
+  let json = argv.includes('--json'), ctx = null, opts = {}, failOpen = isSessionHookInvocation(argv);
   try {
     await checkRuntime();
+    failOpen = false;
     if (argv.length === 1 && argv[0] === '--version') {
       const { packageVersion } = await import('../core/agent.mjs');
       io.stdout.write(`${packageVersion}\n`);
@@ -27,8 +29,9 @@ export async function main(argv, io) {
     const { command, args } = parsed;
     opts = parsed.opts;
     json = opts.json === true;
-    failOpen = command.failOpen?.(opts) === true;
-    const actor = opts.actor ?? io.env.CAIRN_ACTOR;
+    const sessionHook = command.name === 'context' && opts.hook === 'session-start';
+    failOpen = sessionHook;
+    const actor = sessionHook ? null : opts.actor ?? io.env.CAIRN_ACTOR;
     const mode = command.writeOption && opts[command.writeOption] !== undefined ? 'write' : command.mode;
     if ((mode === 'write' && command.actor !== false) || opts.assignee === 'me') {
       if (!actor) throw new CairnError('actor_required', 'An actor is required.');
@@ -57,7 +60,8 @@ export async function main(argv, io) {
           if (mode !== 'write') ctx.warnings.push('invalid_project_link');
         }
       }
-      if (!opts['dry-run'] && !ctx.ephemeral && (mode === 'write' || ['changes', 'context'].includes(command.name))) {
+      if (!sessionHook && !opts['dry-run'] && !ctx.ephemeral
+        && (mode === 'write' || ['changes', 'context'].includes(command.name))) {
         const { reconcileBeforeRun } = await import('../core/changes.mjs');
         ctx.warnings.push(...reconcileBeforeRun(ctx));
       }

@@ -104,7 +104,7 @@ function writeState(ctx, state) {
   fs.writeFileAtomic(checkedPath(ctx.root, statePath), JSON.stringify(state) + '\n');
 }
 
-function readState(ctx) {
+function readState(ctx, persist = true) {
   const text = readChecked(ctx.root, statePath, 'utf8');
   if (text !== null) {
     try {
@@ -139,7 +139,7 @@ function readState(ctx) {
     lastChange: lastChange(lastFeature), trailPending: Boolean(disabled), gapPending: null,
     trailOffSince: last?.features?.changeTrail === false ? disabled?.ts ?? null : null,
     lastGap: gap ? { tx: gap.tx, from: gap.from, to: gap.to, actor: gap.actor } : null };
-  writeState(ctx, state);
+  if (persist) writeState(ctx, state);
   return state;
 }
 
@@ -284,11 +284,22 @@ export function checkConfigDrift(ctx) {
   return locked(ctx, (write, disk, state) => drift(write, disk, state));
 }
 
+function featureHistory(state) {
+  const last = state.lastChange;
+  return { trailOffSince: state.features.changeTrail ? null : state.trailOffSince ?? null,
+    lastChange: last ? { ts: last.ts, actor: last.actor,
+      feature: last.feature ?? last.changed, after: last.after } : null };
+}
+
+/** Uses the loaded config and recorded history without auditing or persisting changes. */
+export function readFeatureSettings(ctx) {
+  return { features: features(ctx.config), ...featureHistory(readState(ctx, false)) };
+}
+
 /** @param {*} ctx @param {{ stats?: boolean }} [options] `stats: false` skips the shadow lock and manifest read. */
 export function readSettings(ctx, { stats = true } = {}) {
   return locked(ctx, (write, disk, state) => {
     drift(write, disk, state, { ignoreTrailError: true, skipSync: !stats });
-    const last = state.lastChange;
     return { features: features(disk.config), language: disk.config.language,
       leaseMinutes: disk.config.leaseMinutes,
       agentsProject: normalizeId(storedProject(disk.config, 'agents', 'project')),
@@ -300,9 +311,7 @@ export function readSettings(ctx, { stats = true } = {}) {
         .map(({ key, label, role, hidden }) => ({ key, label, role, hidden: hidden === true })),
       revision: disk.rev,
       shadow: stats ? withLock(write, '_shadow', () => shadowStats(write)) : null,
-      trailOffSince: state.features.changeTrail ? null : state.trailOffSince ?? null,
-      lastChange: last ? { ts: last.ts, actor: last.actor,
-        feature: last.feature ?? last.changed, after: last.after } : null };
+      ...featureHistory(state) };
   });
 }
 

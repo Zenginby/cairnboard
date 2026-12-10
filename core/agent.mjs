@@ -281,9 +281,7 @@ export const HOOKS = {
 };
 const plain = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const safeLine = (line) => oneLine(stripHidden(line).text);
-const ours = (hook, { suffix, event }) => plain(hook) && typeof hook.command === 'string'
-  && ((hook.command.startsWith('node "') && hook.command.endsWith(suffix))
-    || (event === 'SessionStart' && hook.command === `cairn${suffix}`));
+const manualSessionHint = 'A manual or customized Claude Code session hook was found. Review it in Claude settings.';
 
 // `CLAUDE_CONFIG_DIR` wins; otherwise `~/.claude`, which may be a symlink to a directory the user owns (as for skills).
 function settingsPath(home, env = {}) {
@@ -326,34 +324,70 @@ function readSettings(path, kinds) {
 
 const groupHooks = (group) => group.hooks ?? [];
 
+function inspectHooks(groups, spec, command) {
+  const session = spec.event === 'SessionStart';
+  let manual = false;
+  const found = [];
+  for (const group of groups) {
+    for (const hook of groupHooks(group)) {
+      if (!plain(hook) || typeof hook.command !== 'string') continue;
+      if (!session) {
+        if (hook.command.startsWith('node "') && hook.command.endsWith(spec.suffix)) found.push({ group, hook });
+      } else if (hook.type === 'command' && hook.command === command && hook.args === undefined) {
+        // Only the exact installer command proves ownership. Other invocations may be user wrappers.
+        found.push({ group, hook });
+      } else if (hook.type === 'command') {
+        const args = Array.isArray(hook.args) ? hook.args.filter((arg) => typeof arg === 'string') : [];
+        const line = [hook.command, ...args].join(' ');
+        if (/(?:^|[\s"'])context(?:[\s"']|$)/u.test(line)
+          && /(?:^|[\s"'])--hook(?:=|["']?\s+)["']?session-start(?:[\s"']|$)/u.test(line)) {
+          manual = true;
+        }
+      }
+    }
+  }
+  const matches = ({ group, hook }) => hook.type === 'command' && hook.command === command
+    && group.matcher === spec.matcher;
+  const primary = found.find(matches) ?? found[0];
+  const current = !manual && found.length === 1 && matches(primary);
+  return { found, primary, current, manual };
+}
+
 export function hookStatus({ home = process.env.HOME ?? process.env.USERPROFILE, invocation = cliInvocation(repoRoot),
   env = process.env, kind = 'write' } = {}) {
   const spec = HOOKS[kind];
-  const { event, matcher, suffix } = spec;
   const { settings } = readSettings(settingsPath(home, env), [kind]);
-  const found = (settings.hooks?.[event] ?? []).flatMap((group) => groupHooks(group)
-    .filter((hook) => ours(hook, spec)).map((hook) => ({ group, hook })));
-  const command = `${invocation}${suffix}`;
-  return { installed: found.length > 0,
-    current: found.length === 1 && found[0].hook.type === 'command' && found[0].hook.command === command
-      && found[0].group.matcher === matcher };
+  const { found, current, manual } = inspectHooks(settings.hooks?.[spec.event] ?? [], spec, invocation + spec.suffix);
+  return { installed: found.length > 0 || manual, current, ...(manual ? { hint: manualSessionHint } : {}) };
 }
 
 function withHook(settings, invocation, kind) {
   const spec = HOOKS[kind];
   const { event, matcher, suffix } = spec;
   const groups = settings.hooks?.[event] ?? [];
-  let at = -1;
-  const rest = [];
-  for (const group of groups) {
-    const kept = groupHooks(group).filter((hook) => !ours(hook, spec));
-    if (kept.length === groupHooks(group).length) { rest.push(group); continue; }
-    if (at === -1) at = rest.length;
-    if (kept.length) rest.push({ ...group, hooks: kept });
-  }
-  const hook = { type: 'command', command: `${invocation}${suffix}` };
-  rest.splice(at === -1 ? rest.length : at, 0, { matcher, hooks: [hook] });
-  return { ...settings, hooks: { ...settings.hooks, [event]: rest } };
+  const command = invocation + suffix;
+  const { found, primary, current, manual } = inspectHooks(groups, spec, command);
+  if (manual) return { settings, status: 'manual', hint: manualSessionHint };
+  if (current) return { settings, status: 'unchanged' };
+
+  const owned = new Set(found.map(({ hook }) => hook));
+  const replacement = { ...primary?.hook, type: 'command', command };
+  const groupForHook = { matcher, hooks: [replacement] };
+  const next = groups.flatMap((group) => {
+    const previous = groupHooks(group);
+    if (!previous.some((hook) => owned.has(hook))) return [group];
+    const hooks = previous.flatMap((hook) => {
+      if (!owned.has(hook)) return [hook];
+      return hook === primary.hook && group.matcher === matcher ? [replacement] : [];
+    });
+    if (group === primary.group && group.matcher !== matcher) {
+      return hooks.length ? [groupForHook, { ...group, hooks }] : [{ ...group, ...groupForHook }];
+    }
+    return hooks.length ? [{ ...group, hooks }] : [];
+  });
+  if (!primary) next.push(groupForHook);
+  return { settings: { ...settings, hooks: { ...settings.hooks, [event]: next } },
+    status: primary ? 'changed' : 'new' };
 }
 
 // Reserve each backup exclusively: even two installs with the same clock must preserve the original bytes.
@@ -390,15 +424,16 @@ export function prepareHook({ home, invocation, io = {}, dryRun = false, kinds =
   // Each hook reports its own status; both share the one settings file, written once.
   let next = settings;
   const data = kinds.map((kind) => {
-    const { event, target } = HOOKS[kind];
-    next = withHook(next, invocation, kind);
-    const unchanged = JSON.stringify(settings.hooks?.[event]) === JSON.stringify(next.hooks[event]);
-    return { target, path, status: before === null ? 'new' : unchanged ? 'unchanged' : 'changed' };
+    const { settings: updated, ...result } = withHook(next, invocation, kind);
+    next = updated;
+    return { target: HOOKS[kind].target, path, ...result };
   });
-  const status = before === null ? 'new' : data.every((item) => item.status === 'unchanged') ? 'unchanged' : 'changed';
+  const status = next === settings ? 'unchanged' : before === null ? 'new' : 'changed';
   const text = `${JSON.stringify(next, null, 2)}\n`;
   const diff = status === 'unchanged' ? '' : diffLines(before ?? '', text, safeLine);
-  io.stderr?.write(`${data.map((item) => `${item.target}: ${safeLine(path)} (${item.status})\n`).join('')}${diff}`);
+  const preview = data.map(({ target, status, hint }) =>
+    `${target}: ${safeLine(path)} (${status})\n${hint ? `${hint}\n` : ''}`).join('');
+  io.stderr?.write(preview + diff);
   const apply = () => {
     if (status === 'unchanged' || dryRun) return;
     const recheck = () => {

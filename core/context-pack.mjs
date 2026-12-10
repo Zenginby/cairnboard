@@ -14,11 +14,13 @@ import { readEvents } from './events.mjs';
 import { listChanges } from './changes.mjs';
 import { withLock } from './lock.mjs';
 import { ensureDataIgnore } from './roots.mjs';
-import { readSettings, staleDays } from './settings.mjs';
+import { readFeatureSettings, readSettings, staleDays } from './settings.mjs';
 import { installedAgentSkills } from './agent.mjs';
 
 const DAY = 86_400_000;
 const SECTION_MAX_BYTES = 16 * 1024;
+const SESSION_CONTEXT_LIMIT = 9_000;
+const SESSION_WAKEUP_LIMIT = 3_000;
 const LIMIT = 10;
 const LINE_MAX = 200;
 const OPEN_PRIORITIES = ['urgent', 'important'];
@@ -120,11 +122,11 @@ function staleCards(ctx, cards, cardLine) {
   return stalled.length > LIMIT ? `${shown}\nand ${stalled.length - LIMIT} more` : shown;
 }
 
-function settingsSummary(ctx, warnings) {
+function settingsSummary(ctx, warnings, session) {
   if (ctx.ephemeral) return '';
   let settings;
   try {
-    settings = readSettings(ctx, { stats: false });
+    settings = session ? readFeatureSettings(ctx) : readSettings(ctx, { stats: false });
   } catch {
     warnings.push('settings_read_failed');
     return '';
@@ -152,8 +154,11 @@ function settingsSummary(ctx, warnings) {
  * The session-start context pack (wiki spec §11): sections in priority order, each `{ name, source, content: { text },
  * truncated }`, plus warnings. Reads the cache through the ordinary readers (no strict index), never writes pages.
  */
-/** @param {*} ctx @param {{ budget?: number, project?: string, advanceCursor?: boolean, home?: string }} [options] */
-export function buildContext(ctx, { budget = 1200, project, advanceCursor = true, home } = {}) {
+/**
+ * @param {*} ctx
+ * @param {{ budget?: number, project?: string, advanceCursor?: boolean, home?: string, session?: boolean }} [options]
+ */
+export function buildContext(ctx, { budget = 1200, project, advanceCursor = true, home, session = false } = {}) {
   if (!Number.isSafeInteger(budget) || budget < 0) throw new CairnError('validation', 'Invalid budget.');
   const warnings = [];
   const outdatedSkills = installedAgentSkills(home).filter(({ installed, current }) => installed !== current);
@@ -167,7 +172,7 @@ export function buildContext(ctx, { budget = 1200, project, advanceCursor = true
 
   const first = wakeup(ctx, warnings);
   if (first) add('wakeup', first.text, first.source);
-  add('settings', settingsSummary(ctx, warnings));
+  add('settings', settingsSummary(ctx, warnings, session));
 
   const projects = selected ? [selected] : entity.list(ctx, 'project').filter((item) => (item.data.status ?? 'active') === 'active');
   add('projects', bullets(projects.map((item) => `${line(item.title)} (${item.data.status ?? 'active'}) ${item.id ?? item.path}`)));
@@ -205,15 +210,18 @@ export function buildContext(ctx, { budget = 1200, project, advanceCursor = true
 
   // Page text is cleaned of hidden characters; the 16 KB safety cut applies to every section, wakeup included.
   const sections = raw.map(({ name, source, text }) => {
-    let clean = stripHidden(text).text;
-    const cut = byteCut(clean, SECTION_MAX_BYTES);
+    const clean = stripHidden(text).text;
+    // A long wakeup still leaves room for cards and board health in the hook output.
+    const capped = session && name === 'wakeup' ? fit(clean, SESSION_WAKEUP_LIMIT) : clean;
+    const cut = byteCut(capped, SECTION_MAX_BYTES);
     if (cut !== clean) warnings.push(`section_cut:${name}`);
     return { name, source, content: { text: cut }, truncated: cut !== clean };
   });
 
-  // Over budget: trim from the last section backwards; wakeup is never trimmed for budget.
-  const limit = budget * 4;
-  const used = () => sections.reduce((sum, section) => sum + section.content.text.length, 0);
+  // Trim from the last section backwards. The hook budgets board sections separately from wakeup.
+  const limit = session ? Math.min(budget * 4, SESSION_CONTEXT_LIMIT - SESSION_WAKEUP_LIMIT) : budget * 4;
+  const used = () => sections.reduce((sum, section) =>
+    sum + (session && section.name === 'wakeup' ? 0 : section.content.text.length), 0);
   if (used() > limit) {
     for (let i = sections.length - 1; i >= 0 && used() > limit; i--) {
       if (sections[i].name === 'wakeup') continue;
@@ -232,4 +240,13 @@ export function buildContext(ctx, { budget = 1200, project, advanceCursor = true
 export function formatContext({ sections }) {
   return sections.map((section) => `# ${section.name}${section.source ? ` (${section.source.path})` : ''}\n${section.content.text}`)
     .join('\n\n') + (sections.length ? '\n' : '');
+}
+
+export function formatSessionContext(pack, notices) {
+  const context = formatContext(pack);
+  if (context.length + notices.length <= SESSION_CONTEXT_LIMIT) return context + notices;
+  const warning = '\nwarning: context_truncated\n';
+  const room = SESSION_CONTEXT_LIMIT - warning.length;
+  const suffix = fit(notices, room);
+  return fit(context, room - suffix.length) + warning + suffix;
 }

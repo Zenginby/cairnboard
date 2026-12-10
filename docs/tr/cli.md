@@ -135,8 +135,10 @@ sürümünden farklıysa ya da damgası eksik veya geçersizse stderr'deki uyar�
 
 `cairn context --hook session-start` Claude Code SessionStart JSON'u basar. Bağlam ve uyarılar
 `hookSpecificOutput.additionalContext` alanında yer alır. `--json` da verilirse kancanın JSON biçimi kullanılır.
-Veri klasörü yoksa ya da okunamıyorsa komut çıktı vermeden 0 ile çıkar. `cairn agent install --hooks` iki kancayı da
-kurar. Tek kanca kurmak için `--hooks write` veya `--hooks session` kullanın.
+Bağlam 9.000 karakterle sınırlıdır. Veri klasörü yoksa, okunamıyorsa veya çalışma ortamı desteklenmiyorsa komut çıktı
+vermeden 0 ile çıkar. Kanca aktörsüz çalışır ve imleçleri güncellemez. `my_cards` için `cairn context --actor <ad>`
+çalıştırın. `cairn agent install --hooks` iki kancayı da kurar. Tek kanca için `--hooks write` veya `--hooks session`
+kullanın.
 
 Ayrı bir projenin Git deposunda aşağıdakini çalıştırın.
 `<project-id>` yerine `project add` sonucundaki kimliği yazın; gerekirse `CAIRN_DATA` değişkenini
