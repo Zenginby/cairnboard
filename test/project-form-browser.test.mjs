@@ -92,6 +92,31 @@ test('project add and edit pages: 200, axe clean, console clean, saving works wi
     assert.deepEqual(filterAllowed(found, APP_ALLOWLIST), [], `${path}: no axe findings`);
   };
 
+  await page.goto(`${origin}/board`);
+  const guide = page.getByRole('region', { name: 'İlk adımlar' });
+  const copy = guide.getByRole('button', { name: 'Komutu kopyala' });
+  await page.evaluate(() => {
+    let denied = true;
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      async writeText(text) {
+        if (denied) {
+          denied = false;
+          throw new DOMException('Clipboard permission denied', 'NotAllowedError');
+        }
+        if (text !== 'cairn agent install') throw new Error('Unexpected command');
+      },
+    } });
+  });
+  await copy.press('Enter');
+  const command = guide.getByRole('textbox');
+  await page.waitForFunction(() => document.activeElement?.id === 'first-steps-command');
+  assert.equal(await command.evaluate((input) => input.value.slice(input.selectionStart, input.selectionEnd)),
+    'cairn agent install');
+  await copy.press('Enter');
+  await guide.getByText('Komut kopyalandı').waitFor();
+  await guide.getByRole('link', { name: 'İlk projeni ekle' }).press('Enter');
+  await page.waitForURL(`${origin}/projects/new`);
+
   await audit('/projects/new');
   await page.getByLabel('Proje adı').fill('Garden plan');
   await page.getByLabel(/Açıklama/u).fill('About the garden.');

@@ -195,6 +195,28 @@ a, button { -webkit-tap-highlight-color: transparent; }
   font-size: var(--font-small-size);
 }
 .projects-empty { grid-column: 1 / -1; }
+.first-steps { grid-column: 1 / -1; width: fit-content; max-width: 100%; margin-inline: auto; }
+.screen-heading + .first-steps { margin-block: var(--space-lg); }
+.first-steps ol {
+  display: grid; gap: var(--space-md); margin-block: var(--space-md) 0; padding-inline-start: var(--space-lg);
+}
+.first-steps h3 { font-size: var(--font-ui-size); font-weight: var(--font-title-weight); }
+.first-steps p { color: var(--color-text-2); }
+.first-steps-command {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); margin-top: var(--space-xs);
+}
+.first-steps-command input {
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--space-sm) var(--space-md);
+  border: var(--space-hairline) solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-inset);
+  color: var(--color-text);
+  font-family: var(--font-code-family);
+  font-size: var(--font-code-size);
+}
+.first-steps-command [role="status"] { color: var(--color-text-2); font-size: var(--font-small-size); }
 .project-box { display: flex; flex-direction: column; gap: var(--space-md); }
 .project-box h2 {
   font-family: var(--font-project-title-family);

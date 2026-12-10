@@ -11,6 +11,7 @@
   and scroll and highlight the added card in its column.
 - The New card dialog has a closed "Add details" section for the Now line, details and acceptance items, so a card
   can be written in one go.
+- Home and Board guide new users through adding their first project, installing the agent skill and handing off a card.
 
 ### Fixed
 

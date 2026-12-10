@@ -1,0 +1,47 @@
+---
+import { t } from '../i18n/index.mjs';
+---
+<section class="panel first-steps" aria-labelledby="first-steps-title">
+  <h2 id="first-steps-title">{t('firstSteps.title')}</h2>
+  <ol>
+    <li>
+      <h3><a class="action-link" href="/projects/new">{t('firstSteps.addProject')}</a></h3>
+    </li>
+    <li>
+      <h3>{t('firstSteps.installSkill')}</h3>
+      <div class="first-steps-command">
+        <input id="first-steps-command" aria-label={t('firstSteps.command')} type="text"
+          value="cairn agent install" readonly />
+        <button id="first-steps-copy" class="action-link" type="button" data-copied={t('firstSteps.copied')}>
+          {t('firstSteps.copy')}
+        </button>
+        <span id="first-steps-status" role="status"></span>
+      </div>
+    </li>
+    <li>
+      <h3>{t('firstSteps.giveCard')}</h3>
+      <p>{t('firstSteps.giveCardHint')}</p>
+    </li>
+  </ol>
+</section>
+<script>
+  let copiedTimer;
+  // Delegate so the button also works when live updates replace the page content.
+  document.addEventListener('click', async (event) => {
+    const button = event.target;
+    if (!(button instanceof HTMLButtonElement) || button.id !== 'first-steps-copy') return;
+    const command = document.getElementById('first-steps-command');
+    const status = document.getElementById('first-steps-status');
+    if (!(command instanceof HTMLInputElement) || !status) return;
+    try {
+      await navigator.clipboard.writeText(command.value);
+      clearTimeout(copiedTimer);
+      status.textContent = button.dataset.copied;
+      copiedTimer = setTimeout(() => { status.textContent = ''; }, 3000);
+    } catch {
+      status.textContent = '';
+      command.focus();
+      command.select();
+    }
+  });
+</script>

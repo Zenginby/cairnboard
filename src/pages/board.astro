@@ -3,6 +3,7 @@ import AppShell from '../layouts/AppShell.astro';
 import PageState from '../components/PageState.astro';
 import ReadWarnings from '../components/ReadWarnings.astro';
 import BoardColumns from '../components/BoardColumns.astro';
+import FirstSteps from '../components/FirstSteps.astro';
 import { laneColumns } from '../components/board-lanes.mjs';
 import { t } from '../i18n/index.mjs';
 import '../styles/research.css';
@@ -74,6 +75,12 @@ const projects = boardProject ? []
   : [...projectEntries.values()].sort((a, b) => collator.compare(a.title, b.title));
 const priorities = PRIORITY_ORDER.filter((priority) => presentPriorities.has(priority));
 const totalCards = columns.reduce((sum, column) => sum + column.total, 0);
+// The filter lists only projects with visible cards. My Projects and the agent board cover the rest.
+const projectList = result && !archive && !boardProject && !projectEntries.size
+  ? await Astro.locals.cairn.projects?.().catch(() => null) : null;
+const agentBoard = projectList?.data.projects.length === 0
+  ? await Astro.locals.cairn.board({ scope: 'agents' }).catch(() => null) : null;
+const showFirstSteps = agentBoard?.data.agentProject === null;
 ---
 <AppShell live="card project board" title={t(archive ? 'board.archiveTitle' : 'shell.board')} current="/board" surface
   cardDialog>
@@ -94,6 +101,7 @@ const totalCards = columns.reduce((sum, column) => sum + column.total, 0);
       </div>
       <a class="action-link" href="/board">{t('board.all')}</a>
     </header> : <header class="screen-heading"><h1>{t('shell.board')}</h1></header>}
+    {showFirstSteps && <FirstSteps />}
     <div class="board-toolbar" role="search" aria-label={t('board.filterLabel')} data-board-toolbar>
       <div class="board-controls">
         <div class="board-search">
