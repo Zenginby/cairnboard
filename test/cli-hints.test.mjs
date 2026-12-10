@@ -24,7 +24,9 @@ test('uninitialized data error hints cairn init and cairnboard in human output a
   assert.equal(withFlag.stdout, '');
   assert.match(withFlag.stderr,
     new RegExp(`^validation: Initialization is required\\.\\nhint: .*cairn init --data .*cairnboard`, 'u'));
-  assert.ok(withFlag.stderr.includes(`\`cairn init --data ${missing} --actor owner\``), withFlag.stderr);
+  // Windows temp paths hold `\` and `~`, so they are quoted like any other unsafe word.
+  const missingWord = /^[\w@%+=:,./-]+$/u.test(missing) ? missing : `'${missing}'`;
+  assert.ok(withFlag.stderr.includes(`\`cairn init --data ${missingWord} --actor owner\``), withFlag.stderr);
 
   // A path with a space stays one shell word in the copied command.
   const spaced = join(f.data, "my o'cairn");
