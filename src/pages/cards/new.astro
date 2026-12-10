@@ -83,6 +83,7 @@ const project = ready && requestedProject && view.projects.some((item) => (item.
         <button class="action-link action-primary" type="submit">{t('card.add')}</button>
         <a class="action-link" href="/board" data-card-panel-cancel>{t('card.cancel')}</a>
       </div>
+      <p class="card-field-hint" data-card-again-hint hidden>{t('card.againHint')}</p>
     </form>
   </div></> : view ? <PageState title="state.notReadyTitle" message="state.notReadyBody" init />
     : <PageState title="card.errorTitle" message="card.errorBody" />}

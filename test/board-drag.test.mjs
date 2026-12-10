@@ -219,6 +219,24 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
   assert.ok(listCards(open(), { column: 'todo' }).some((item) => item.title === 'Pack the lantern'));
   assert.equal(new URL(page.url()).pathname, '/board');
 
+  // Shift+Enter saves and keeps the dialog open: the title is empty and focused, the column stays, the status
+  // line announces the card; Enter closes as before.
+  await page.locator('[data-move-column="todo"] a.column-add').click();
+  await dialog.locator('#card-title').fill('Row one');
+  await dialog.locator('#card-title').press('Shift+Enter');
+  await page.waitForFunction(() => document.querySelector('[data-card-dialog-status]')?.textContent
+    .includes('Row one'));
+  assert.equal(await page.evaluate(() => document.querySelector('[data-card-dialog]').open), true);
+  assert.equal(await dialog.locator('#card-title').inputValue(), '');
+  assert.equal(await dialog.locator('#card-column').inputValue(), 'todo');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'card-title');
+  assert.equal(await dialog.locator('[data-card-dialog-status]').getAttribute('aria-live'), 'polite');
+  await dialog.locator('#card-title').fill('Row two');
+  await dialog.locator('#card-title').press('Enter');
+  await page.waitForFunction(() => !document.querySelector('[data-card-dialog]').open);
+  const titles = listCards(open(), { column: 'todo' }).map((item) => item.title);
+  assert.ok(titles.includes('Row one') && titles.includes('Row two'));
+
   await page.goto(`${origin}/board?archive`);
   assert.equal(await page.locator('[data-board-draggable]').count(), 0);
   await page.goto(`${origin}/agents`);

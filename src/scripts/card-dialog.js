@@ -22,6 +22,7 @@ if (dialog) {
   let added = null;
   let addedTitle = '';
   let current = null;
+  let again = false;
 
   const say = (text) => { status.textContent = text; status.hidden = !text; };
   // A card link opens the card's reading view (or its edit form for an /edit link); "Add card" the new-card form.
@@ -75,6 +76,8 @@ if (dialog) {
       say('');
       dirty = false;
       for (const field of imported.querySelectorAll('.card-status-input')) fit(field);
+      // The shortcut only exists with this script, so its hint is shown here.
+      for (const hint of imported.querySelectorAll('[data-card-again-hint]')) hint.hidden = false;
       const field = imported.querySelector('.card-title-input');
       if (field) {
         field.focus();
@@ -125,6 +128,19 @@ if (dialog) {
     }
   });
   content.addEventListener('keydown', (event) => {
+    // Shift+Enter in the new-card form saves the card and keeps the dialog open for the next one.
+    if (event.key === 'Enter' && event.shiftKey && !event.isComposing && kind() === 'new'
+      && event.target instanceof Element && event.target.matches('input, select')) {
+      const form = event.target.closest('form');
+      if (form && !writing) {
+        event.preventDefault();
+        again = true;
+        form.requestSubmit();
+        // A refused form (empty title) never reaches the submit handler.
+        again = false;
+      }
+      return;
+    }
     if (event.key === 'Enter' && event.target instanceof Element && event.target.matches('.card-status-input')) {
       event.preventDefault();
     }
@@ -154,6 +170,8 @@ if (dialog) {
     event.preventDefault();
     if (writing) return;
     writing = true;
+    const another = again;
+    again = false;
     const panelKind = kind();
     const title = form.querySelector('input[name="title"]')?.value.trim() || '';
     const buttons = [...form.querySelectorAll('button[type="submit"]')];
@@ -163,11 +181,12 @@ if (dialog) {
     let done = false;
     try {
       if (panelKind === 'new') {
-        const response = await fetchPage(form.action, { method: 'POST', body: new URLSearchParams(new FormData(form)),
-          redirect: 'follow' });
+        const data = new URLSearchParams(new FormData(form));
+        if (another) data.set('again', '1');
+        const response = await fetchPage(form.action, { method: 'POST', body: data, redirect: 'follow' });
         const target = response.url ? new URL(response.url, location.origin) : null;
         const addedId = response.redirected && target && target.origin === location.origin
-          && target.pathname === '/board' ? target.searchParams.get('added') : null;
+          && target.pathname === (another ? '/cards/new' : '/board') ? target.searchParams.get('added') : null;
         if (addedId && CARD_ID.test(addedId)) {
           done = true;
           changed = true;
@@ -196,6 +215,22 @@ if (dialog) {
       for (const button of buttons) button.disabled = false;
     }
     if (!done) return;
+    if (another && panelKind === 'new') {
+      // Column, position, project and priority stay; the title and the details start empty again.
+      for (const field of form.querySelectorAll('input[name="title"], textarea')) {
+        field.value = '';
+        if (field.matches('.card-status-input')) fit(field);
+      }
+      form.querySelector('input[name="title"]')?.focus();
+      const text = status.dataset.addedAgain || 'Added: {title}';
+      status.textContent = '';
+      status.hidden = false;
+      // The region is shown first and filled a moment later, so screen readers announce the change.
+      setTimeout(() => {
+        say(text.includes('{title}') ? text.replace('{title}', () => title) : `${text} ${title}`);
+      }, 50);
+      return;
+    }
     // A new card closes the dialog; an edit, a checked item or a comment shows the card as it is now.
     const back = panelKind === 'new' ? null : readUrl();
     if (back) { void load(back); return; }
