@@ -228,7 +228,8 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
         <p class="card-dialog-status" role="status" aria-live="polite" data-card-dialog-status
           data-loading={t('card.dialogLoading')} data-error={t('card.dialogError')}
           data-save-error={t('card.dialogSaveError')} data-discard={t('card.dialogDiscard')}
-          data-added={t('card.dialogAdded')} data-open={t('card.dialogOpen')}></p>
+          data-added={t('card.dialogAdded')}
+          data-added-again={t('card.dialogAddedAgain')} data-open={t('card.dialogOpen')}></p>
         <div data-card-dialog-content></div>
       </div>
     </dialog>}

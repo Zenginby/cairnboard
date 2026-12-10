@@ -350,6 +350,8 @@
   "card.dialogSaveError": "Could not save.",
   "card.dialogAdded": "Card added: {title}",
   "card.dialogOpen": "Open",
+  "card.againHint": "Shift+Enter adds the card and keeps this window open for the next one.",
+  "card.dialogAddedAgain": "Added: {title}. Ready for the next card.",
   "card.invalidComment": "Write a comment of 1–2000 characters.",
   "card.invalidWrite": "The card did not accept this change. Check the fields and try again.",
   "card.conflictTitle": "The card changed",

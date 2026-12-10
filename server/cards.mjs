@@ -88,7 +88,7 @@ function newBody(details, items) {
 
 /** `openWrite` supplies the web:owner actor, just as the CLI supplies its write context. */
 export function createCards({ key, port, open, openWrite }) {
-  const NEW_FIELDS = ['title', 'column', 'position', 'project', 'priority', 'now', 'body', 'acceptance'];
+  const NEW_FIELDS = ['title', 'column', 'position', 'project', 'priority', 'now', 'body', 'acceptance', 'again'];
   const routes = [{ path: '/cards', form: 'card', back: { href: '/board', label: 'card.back' },
     bodyLimit: NEW_BODY_LIMIT,
     run({ values }) {
@@ -107,6 +107,7 @@ export function createCards({ key, port, open, openWrite }) {
       const front = 1024 + 6 * [values.title, values.now ?? '', values.project ?? '', values.priority ?? '']
         .reduce((sum, text) => sum + text.length, 0);
       if (Buffer.byteLength(content) + front > MAX_BODY) return bad('card.invalidBody');
+      if (values.again !== undefined && values.again !== '1') return bad('card.invalidFields');
       if (!PRIORITIES.includes(values.priority ?? '')) return bad('card.invalidPriority');
       const position = values.position ?? 'end';
       if (!POSITIONS.includes(position)) return bad('card.invalidPosition');
@@ -134,6 +135,13 @@ export function createCards({ key, port, open, openWrite }) {
       const first = position === 'top' ? listCards(ctx, { column: values.column, includeDone: true })[0] : undefined;
       const place = first ? { before: first.ref } : {};
       const changed = addCard(openWrite(), fields, content, {}, place);
+      // "Add another" (Shift+Enter in the dialog) comes back to the new-card form in the same column and project.
+      if (values.again === '1') {
+        const next = new URLSearchParams({ column: values.column });
+        if (fields.project) next.set('project', fields.project);
+        next.set('added', changed.entity.id);
+        return `/cards/new?${next}`;
+      }
       return `/board?added=${changed.entity.id}#card-${changed.entity.id}`;
     } }];
   const ID = 'c-[0-9a-hjkmnp-tv-z]{6}';

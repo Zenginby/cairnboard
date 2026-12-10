@@ -15,6 +15,8 @@
 - `cairn agent install --hooks` adds the Claude Code SessionStart hook alongside the wiki write hook, giving agents
   a read-only board summary of up to 9,000 characters at session start. Select either hook with `--hooks write` or
   `--hooks session`.
+- In the New card dialog, Shift+Enter saves the card and keeps the dialog open with the column and project kept, so
+  several cards can be added in a row.
 
 ### Fixed
 

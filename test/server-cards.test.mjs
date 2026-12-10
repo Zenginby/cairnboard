@@ -192,6 +192,23 @@ test('a new card takes the Now line, details and acceptance items; without them 
   assert.equal(only.status, 303);
 });
 
+test('add another reopens the new-card form in the same column and project; a plain post is unchanged', async (t) => {
+  const f = fixture(t);
+  const selected = project.create(f.openWrite(), { title: 'Reading garden' });
+  const again = await f.post({ title: 'One', project: selected.entity.id, again: '1' });
+  assert.equal(again.status, 303);
+  const [one] = listCards(f.open(), { column: f.column, includeDone: true });
+  assert.equal(again.headers.location, `/cards/new?column=${f.column}&project=${selected.entity.id}&added=${one.id}`);
+  assert.equal(one.data.project, selected.entity.id);
+  const noProject = await f.post({ title: 'Two', again: '1' });
+  assert.match(noProject.headers.location, new RegExp(`^/cards/new\\?column=${f.column}&added=c-`, 'u'));
+  const plain = await f.post({ title: 'Three', project: selected.entity.id });
+  assert.match(plain.headers.location, /^\/board\?added=c-[0-9a-z]{6}#card-c-/u);
+  const before = f.stored();
+  assert.equal((await f.post({ title: 'Four', again: 'yes' })).status, 400);
+  assert.deepEqual(f.stored(), before);
+});
+
 test('new card details are refused like the edit form refuses them', async (t) => {
   const f = fixture(t);
   const before = f.stored(), events = readEvents(f.open());
