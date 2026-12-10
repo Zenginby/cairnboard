@@ -223,6 +223,8 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
   // line announces the card; Enter closes as before.
   await page.locator('[data-move-column="todo"] a.column-add').click();
   await dialog.locator('#card-title').fill('Row one');
+  await dialog.locator('.card-details summary').click();
+  await dialog.locator('#card-body').fill('First row details');
   await dialog.locator('#card-title').press('Shift+Enter');
   await page.waitForFunction(() => document.querySelector('[data-card-dialog-status]')?.textContent
     .includes('Row one'));
@@ -231,11 +233,16 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
   assert.equal(await dialog.locator('#card-column').inputValue(), 'todo');
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'card-title');
   assert.equal(await dialog.locator('[data-card-dialog-status]').getAttribute('aria-live'), 'polite');
+  // The details start closed and empty again for the next card.
+  assert.equal(await dialog.locator('#card-body').inputValue(), '');
+  assert.equal(await dialog.locator('.card-details').evaluate((details) => details.open), false);
   await dialog.locator('#card-title').fill('Row two');
   await dialog.locator('#card-title').press('Enter');
   await page.waitForFunction(() => !document.querySelector('[data-card-dialog]').open);
   const titles = listCards(open(), { column: 'todo' }).map((item) => item.title);
-  assert.ok(titles.includes('Row one') && titles.includes('Row two'));
+  // Exactly one card each: a save is never sent twice.
+  assert.equal(titles.filter((title) => title === 'Row one').length, 1);
+  assert.equal(titles.filter((title) => title === 'Row two').length, 1);
 
   await page.goto(`${origin}/board?archive`);
   assert.equal(await page.locator('[data-board-draggable]').count(), 0);

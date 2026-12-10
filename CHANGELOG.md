@@ -22,6 +22,8 @@
 
 - `cairn agent install --hooks session` refreshes a session hook installed from an earlier clone path instead of
   reporting it as manual, and `cairn agent --hooks install` works again.
+- Adding cards in a row with Shift+Enter keeps text typed while a save is on its way, ignores a held key and an
+  IME confirmation, closes "Add details" again and names the right card when the dialog closes.
 - The first-steps command keeps its copy feedback through live updates and explains how to copy when access is denied.
 - `cairn context` without `--json` folds multiple outdated agent skill warnings into one stderr line listing all
   affected targets and a single `cairn agent install` command.
