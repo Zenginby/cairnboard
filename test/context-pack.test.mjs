@@ -6,7 +6,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { openContext } from '../core/context.mjs';
-import { buildContext, formatContext } from '../core/context-pack.mjs';
+import { buildContext, formatContext, formatSessionContext } from '../core/context-pack.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
 import { runCli, spawnCli } from './support/cli.mjs';
 import { stateDir } from '../core/roots.mjs';
@@ -516,4 +516,15 @@ test('settings read failure warns without failing buildContext', (t) => {
     assert.equal(names(pack).includes('settings'), false);
     assert.ok(pack.warnings.includes('settings_read_failed'));
   });
+});
+
+test('the session summary stays within 9,000 characters and says when it was cut', () => {
+  const section = (name, size) => ({ name, source: { path: `wiki/${name}.md` }, content: { text: 'x'.repeat(size) } });
+  const notices = 'warning: skill_outdated\n';
+  const small = formatSessionContext({ sections: [section('board', 100)] }, notices);
+  assert.ok(small.endsWith(notices) && !small.includes('context_truncated'));
+  const large = formatSessionContext({ sections: [section('board', 6000), section('wakeup', 3000)] }, notices);
+  assert.ok(large.length <= 9000, String(large.length));
+  assert.match(large, /\nwarning: context_truncated\n/u);
+  assert.ok(large.endsWith(notices), 'the notices are kept after the cut');
 });

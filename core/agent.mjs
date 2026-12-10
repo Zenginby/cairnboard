@@ -281,6 +281,8 @@ export const HOOKS = {
 };
 const plain = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const safeLine = (line) => oneLine(stripHidden(line).text);
+// The command `cliInvocation` writes for the session hook, from any clone path (quotes and backslashes escaped).
+const INSTALLED_SESSION_HOOK = /^node "(?:[^"\\]|\\.)*[\\/]dist[\\/]cairn\.mjs" context --hook session-start$/u;
 const manualSessionHint = 'A manual or customized Claude Code session hook was found. Review it in Claude settings.';
 
 // `CLAUDE_CONFIG_DIR` wins; otherwise `~/.claude`, which may be a symlink to a directory the user owns (as for skills).
@@ -333,8 +335,10 @@ function inspectHooks(groups, spec, command) {
       if (!plain(hook) || typeof hook.command !== 'string') continue;
       if (!session) {
         if (hook.command.startsWith('node "') && hook.command.endsWith(spec.suffix)) found.push({ group, hook });
-      } else if (hook.type === 'command' && hook.command === command && hook.args === undefined) {
-        // Only the exact installer command proves ownership. Other invocations may be user wrappers.
+      } else if (hook.type === 'command' && hook.args === undefined
+        && (hook.command === command || INSTALLED_SESSION_HOOK.test(hook.command))) {
+        // Only the installer's own form proves ownership: `node "<clone>/dist/cairn.mjs" context --hook
+        // session-start`, from this clone or an earlier path. Other invocations may be user wrappers.
         found.push({ group, hook });
       } else if (hook.type === 'command') {
         const args = Array.isArray(hook.args) ? hook.args.filter((arg) => typeof arg === 'string') : [];

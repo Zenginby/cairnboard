@@ -194,6 +194,9 @@ test('agent install --hooks selects write, session or both; an unknown value is 
   const leading = await runCli(['--hooks', ...install, '--dry-run'], opts);
   assert.equal(leading.code, 0, leading.stdout + leading.stderr);
   assert.deepEqual(leading.json.data.map(({ target }) => target), ['claude', 'claude-hook', 'claude-session-hook']);
+  const between = await runCli(['agent', '--hooks', 'install', '--target', 'claude', '--json', '--dry-run'], opts);
+  assert.equal(between.code, 0, between.stdout + between.stderr);
+  assert.deepEqual(between.json.data.map(({ target }) => target), ['claude', 'claude-hook', 'claude-session-hook']);
   for (const [flags, targets] of [
     [['--hooks', 'write'], ['claude-hook']],
     [['--hooks=session'], ['claude-session-hook']],
@@ -254,7 +257,7 @@ test('manual SessionStart commands are reported and kept without adding a second
     `${command} --data board --budget 200`,
     'cairn context --hook=session-start',
     'cairn context --hook "session-start"',
-    'node "old/dist/cairn.mjs" context --hook session-start',
+    'node "old/dist/cairn.mjs" context --hook session-start --budget 200',
   ]) {
     const group = { matcher: 'startup', hooks: [{ type: 'command', command: manual }] };
     const { home } = setup(t, { hooks: { SessionStart: [group] } });
@@ -276,6 +279,24 @@ test('manual SessionStart commands are reported and kept without adding a second
     assert.equal(doctor.code, 5);
     assert.equal(doctor.json.data.checks.find(({ name }) => name === 'session_hook').hint, hook.hint);
   }
+});
+
+test('a session hook installed from an earlier clone path is refreshed in place, keeping its timeout', async (t) => {
+  const data = tempDir(t);
+  const old = 'node "/old clone/dist/cairn.mjs" context --hook session-start';
+  const group = { matcher: 'startup|resume|clear|compact', hooks: [{ type: 'command', command: old, timeout: 20 }] };
+  const { home } = setup(t, { hooks: { SessionStart: [group] } });
+  initDataDir(data, { home, env: {}, clock });
+  const opts = { home, data, clock };
+  const before = await runCli(['agent', 'check', '--json'], opts);
+  assert.deepEqual(before.json.data.find(({ target }) => target === 'claude-session-hook'),
+    { target: 'claude-session-hook', installed: true, current: false, ok: false });
+  const result = await runCli(['agent', 'install', '--target', 'claude', '--hooks', 'session', '--json'],
+    { ...opts, isTTY: true, stdin: 'yes\n' });
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  const hooks = read(home).hooks.SessionStart.flatMap((item) => item.hooks);
+  const command = `${cliInvocation(resolve(repoRoot))} context --hook session-start`;
+  assert.deepEqual(hooks, [{ type: 'command', command, timeout: 20 }]);
 });
 
 test('a combined install reports the current hook and adds the missing hook in one file update', async (t) => {
