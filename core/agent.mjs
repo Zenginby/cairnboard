@@ -102,10 +102,22 @@ export function renderAgentsMd({ version, invocation, commands }) {
   return fill(agentsTemplate, { version, invocation });
 }
 
-function selected(targets) {
-  const names = targets ?? ['claude', 'agents'];
-  if (names.some((name) => !Object.hasOwn(TARGETS, name))) throw new CairnError('usage', 'Unknown agent target.');
-  return [...new Set(names)];
+const DEFAULT_TARGETS = ['claude', 'agents'];
+
+// Without --target: the default targets plus any other target that already has a skill file, so a plain install
+// also refreshes an Antigravity CLI copy that doctor would otherwise keep reporting as stale (#120).
+function selected(targets, home) {
+  if (targets === undefined) {
+    const extra = Object.keys(TARGETS).filter((target) => !DEFAULT_TARGETS.includes(target) && installed(home, target));
+    return [...DEFAULT_TARGETS, ...extra];
+  }
+  if (targets.some((name) => !Object.hasOwn(TARGETS, name))) throw new CairnError('usage', 'Unknown agent target.');
+  return [...new Set(targets)];
+}
+
+function installed(home, target) {
+  try { return fs.statSync(targetPath(home, target), { throwIfNoEntry: false })?.isFile() === true; }
+  catch (error) { if (error?.code === 'unsafe_path') return false; throw error; }
 }
 
 // Resolve the trusted HOME once. The agent's own root (`~/.claude`) may be a symlink, as dotfile managers
@@ -150,7 +162,7 @@ function writeDiff(stderr, before, text, safe) {
 
 export function prepareInstall({ home, repoRoot: root = repoRoot, targets, commands, stderr, features = undefined }) {
   requireStableAgentRoot(root);
-  const names = selected(targets);
+  const names = selected(targets, home);
   if (!fs.statSync(join(root, 'dist/cairn.mjs'), { throwIfNoEntry: false })?.isFile()) {
     throw new CairnError('validation', 'Build the CLI first: npm run build:cli');
   }

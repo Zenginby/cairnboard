@@ -113,7 +113,8 @@ cairn agent print
 
 `agent install` hedefleri ve değişiklikleri gösterir, ardından TTY'de `yes` yazılmasını ister.
 `--target` verilmezse `~/.claude/skills/cairnboard/SKILL.md` ve
-`~/.agents/skills/cairnboard/SKILL.md` dosyalarına yazar. `--target claude` yalnız ilkini,
+`~/.agents/skills/cairnboard/SKILL.md` dosyalarına yazar; yetenek dosyası zaten kurulu olan öbür hedefleri
+(örneğin Antigravity CLI kopyasını) da günceller. `--target claude` yalnız ilkini,
 `--target agents` ikincisini seçer (Codex, Gemini CLI, Cursor ve Antigravity masaüstü).
 `--target antigravity-cli`, Antigravity CLI'nin makine geneli yetenek klasörü `~/.gemini/config/skills/`
 altında `cairnboard/SKILL.md` yazar.

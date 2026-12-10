@@ -87,6 +87,18 @@ test('install previews, writes only selected skill folders and reports unchanged
   assert.equal(checkAgents(f).find(({ target }) => target === 'antigravity-cli').ok, true);
 });
 
+test('install without --target also refreshes an already installed extra target', (t) => {
+  const f = fixture(t);
+  assert.deepEqual(installAgent({ ...f, dryRun: true }).map(({ target }) => target), ['claude', 'agents']);
+  const [antigravity] = installAgent({ ...f, targets: ['antigravity-cli'] });
+  fs.writeFileSync(antigravity.path, 'Old\n');
+  assert.equal(checkAgents(f).find(({ target }) => target === 'antigravity-cli').ok, false);
+  const results = installAgent(f);
+  assert.deepEqual(results.map(({ target, status }) => [target, status]),
+    [['claude', 'new'], ['agents', 'new'], ['antigravity-cli', 'changed']]);
+  assert.ok(checkAgents(f).every(({ ok }) => ok));
+});
+
 test('check detects old versions and moved bundles without writing', (t) => {
   const f = fixture(t);
   assert.ok(checkAgents(f).every(({ installed, ok }) => installed === null && !ok));

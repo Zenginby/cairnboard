@@ -83,7 +83,8 @@ Without `--target` it installs the skill for Claude Code (`~/.claude/skills`) an
   against your rules before Claude Code saves them ([details](docs/wiki.md)).
 - **Codex, Gemini CLI and others:** the skill. `cairn agent print` prints a short fragment to paste into a project's
   `AGENTS.md`, so agents working in that project know about the board.
-- **Antigravity CLI:** `cairn agent install --target antigravity-cli`.
+- **Antigravity CLI:** `cairn agent install --target antigravity-cli` the first time; later plain installs keep it
+  current.
 
 Writes need an actor name. Agents pass `--actor agent`; in your own terminal set it once instead of typing it each
 time:
