@@ -33,6 +33,7 @@
   "firstSteps.command": "Agent skill install command",
   "firstSteps.copy": "Copy command",
   "firstSteps.copied": "Command copied",
+  "firstSteps.copyFallback": "Command selected. Press Ctrl+C or Cmd+C to copy.",
   "firstSteps.giveCard": "Give your agent a card",
   "firstSteps.giveCardHint": "Add a card to your project and ask your agent to pick it up.",
   "priority.urgent": "Urgent",

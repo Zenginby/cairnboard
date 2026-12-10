@@ -147,7 +147,7 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
         <span class="quick-note-label">{t('noteForm.fab')}</span>
       </a>
     </div>}
-    <p class="app-toast" role="status" aria-live="polite" data-app-toast hidden></p>
+    <p class="app-toast" role="status" aria-live="polite" data-app-toast></p>
     {liveUpdates && <p class="live-status" role="status" aria-live="polite" data-live-status
       data-updated={t('live.updated')} data-paused={t('live.paused')}></p>}
     {/* The ⌘K search dialog: drawn here with every text, search-dialog.js only adds behaviour. */}

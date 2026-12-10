@@ -33,6 +33,7 @@
   "firstSteps.command": "Ajan yeteneği kurulum komutu",
   "firstSteps.copy": "Komutu kopyala",
   "firstSteps.copied": "Komut kopyalandı",
+  "firstSteps.copyFallback": "Komut seçildi. Kopyalamak için Ctrl+C veya Cmd+C tuşlarına bas.",
   "firstSteps.giveCard": "Ajana bir kart ver",
   "firstSteps.giveCardHint": "Projeye bir kart ekle ve ajanından kartı üstlenmesini iste.",
   "priority.urgent": "Acil",

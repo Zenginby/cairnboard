@@ -207,6 +207,7 @@ a, button { -webkit-tap-highlight-color: transparent; }
 }
 .first-steps-command input {
   min-width: 0;
+  width: calc(20ch + 2 * (var(--space-md) + var(--space-hairline)));
   max-width: 100%;
   padding: var(--space-sm) var(--space-md);
   border: var(--space-hairline) solid var(--color-line);
@@ -216,7 +217,6 @@ a, button { -webkit-tap-highlight-color: transparent; }
   font-family: var(--font-code-family);
   font-size: var(--font-code-size);
 }
-.first-steps-command [role="status"] { color: var(--color-text-2); font-size: var(--font-small-size); }
 .project-box { display: flex; flex-direction: column; gap: var(--space-md); }
 .project-box h2 {
   font-family: var(--font-project-title-family);
@@ -2015,7 +2015,7 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
   font-size: var(--font-ui-size);
   font-weight: var(--font-ui-weight);
 }
-.app-toast[hidden] { display: none; }
+.app-toast:empty { padding: 0; box-shadow: none; }
 .app-toast a { color: inherit; text-decoration: underline; text-underline-offset: var(--space-2xs); }
 
 /* Notes page: a search field, groups side by side, and pin/delete on each row. */

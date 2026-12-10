@@ -27,8 +27,8 @@ process.env.CAIRN_LANGUAGE = 'tr';
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const key = Buffer.alloc(32, 10), instance = 'run-eeeeeeeeeeeeeeee';
 
-// The add and edit pages in a real headless Chromium: 200, axe clean, console clean, and a form post through the page.
-test('project add and edit pages: 200, axe clean, console clean, saving works without scripts', async (t) => {
+// The first-steps guide and the add and edit pages get an axe and console check in headless Chromium.
+test('first steps and project forms: clipboard feedback, axe clean and project saving', async (t) => {
   const cleanup = liveCleanup(t);
   if (!existsSync(join(repo, 'dist/app/server/entry.mjs'))) {
     return liveUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
@@ -92,8 +92,13 @@ test('project add and edit pages: 200, axe clean, console clean, saving works wi
     assert.deepEqual(filterAllowed(found, APP_ALLOWLIST), [], `${path}: no axe findings`);
   };
 
-  await page.goto(`${origin}/board`);
   const guide = page.getByRole('region', { name: 'İlk adımlar' });
+  await audit('/');
+  await guide.waitFor();
+  await audit('/board');
+  await guide.waitFor();
+  const toast = page.locator('[data-app-toast][role="status"]');
+  assert.equal(await toast.evaluate((node) => Boolean(node.closest('[data-live]'))), false);
   const copy = guide.getByRole('button', { name: 'Komutu kopyala' });
   await page.evaluate(() => {
     let denied = true;
@@ -112,8 +117,17 @@ test('project add and edit pages: 200, axe clean, console clean, saving works wi
   await page.waitForFunction(() => document.activeElement?.id === 'first-steps-command');
   assert.equal(await command.evaluate((input) => input.value.slice(input.selectionStart, input.selectionEnd)),
     'cairn agent install');
+  await toast.filter({ hasText: 'Komut seçildi. Kopyalamak için Ctrl+C veya Cmd+C tuşlarına bas.' }).waitFor();
   await copy.press('Enter');
-  await guide.getByText('Komut kopyalandı').waitFor();
+  await toast.filter({ hasText: 'Komut kopyalandı' }).waitFor();
+  await toast.evaluate((node) => {
+    const observer = new MutationObserver(() => {
+      if (!node.textContent) node.dataset.copyCleared = 'true';
+    });
+    observer.observe(node, { childList: true });
+    document.getElementById('first-steps-copy').click();
+  });
+  await page.locator('[data-app-toast][data-copy-cleared="true"]').filter({ hasText: 'Komut kopyalandı' }).waitFor();
   await guide.getByRole('link', { name: 'İlk projeni ekle' }).press('Enter');
   await page.waitForURL(`${origin}/projects/new`);
 

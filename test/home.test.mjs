@@ -133,7 +133,7 @@ test('Home and Board guide a workspace with no projects and hide the guide after
   mkdirSync(join(dataDir, 'projects'), { recursive: true });
   const projectPath = join(dataDir, 'projects/field.md');
   const project = '---\nid: p-000001\ntitle: Field guide\n';
-  for (const status of ['active', 'archived']) {
+  for (const status of ['active', 'paused', 'archived']) {
     writeFileSync(projectPath, `${project}status: ${status}\n---\n`);
     for (const path of paths) {
       const response = await render(cairn, path);
@@ -142,10 +142,20 @@ test('Home and Board guide a workspace with no projects and hide the guide after
     }
   }
 
+  rmSync(projectPath);
   const configPath = join(dataDir, '.cairn/config.json');
   const config = JSON.parse(readFileSync(configPath, 'utf8'));
-  config.agents = { project: 'p-000001' };
+  const agentsId = 'p-000002';
+  config.agents = { project: agentsId };
   writeFileSync(configPath, JSON.stringify(config));
+  for (const path of paths) {
+    const { status, body } = await render(cairn, path);
+    assert.equal(status, 200, path);
+    assert.match(body, /id="first-steps-title"/u, `${path} with a missing configured agents project`);
+  }
+
+  writeFileSync(join(dataDir, 'projects/agents.md'), `---\nid: ${agentsId}\ntitle: Agent work\n---\n`);
+  assert.deepEqual((await cairn.projects()).data.projects, []);
   for (const path of paths) {
     const { status, body } = await render(cairn, path);
     assert.equal(status, 200, path);
