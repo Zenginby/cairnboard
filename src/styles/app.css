@@ -604,6 +604,15 @@ a, button { -webkit-tap-highlight-color: transparent; }
 }
 .card-status-field textarea.card-status-input:hover { border-color: transparent; background: var(--color-surface); }
 .card-status-field textarea.card-status-input:focus-visible { border-color: var(--color-focus); }
+.card-details > summary { cursor: pointer; color: var(--color-text-2); width: fit-content; }
+.card-details > summary:focus-visible {
+  outline: var(--space-hairline) solid var(--color-focus);
+  outline-offset: var(--space-xs);
+}
+.card-details[open] > summary { margin-bottom: var(--space-md); }
+.card-details-fields { display: grid; gap: var(--space-md); }
+.card-details-fields .card-status-field { border: var(--space-hairline) solid var(--color-line);
+  border-radius: var(--radius-md); background: var(--color-surface-inset); }
 .card-field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-xl) * 6), 1fr));
   gap: var(--space-md); }
 .card-field-hint { color: var(--color-text-3); font-size: var(--font-caption-size); }

@@ -171,6 +171,46 @@ test('invalid card fields return 400 without opening a write context or changing
   assert.deepEqual(readEvents(f.open()), events);
 });
 
+test('a new card takes the Now line, details and acceptance items; without them it is saved as before', async (t) => {
+  const f = fixture(t);
+  const plain = await f.post({ title: 'Plain card' });
+  assert.equal(plain.status, 303);
+  const bare = resolve(f.open(), 'card', plain.headers.location.match(/added=(c-[^#]+)/u)[1]);
+  assert.equal(bare.data.now, undefined);
+  assert.equal(bare.body.trim(), '');
+  assert.deepEqual(acceptanceItems(bare.body), []);
+
+  const response = await f.post({ title: 'Detailed card', now: '  Drafting\r\nthe list ', body: 'Notes\r\nmore notes',
+    acceptance: 'First item\r\n\r\n  Second item  \n' });
+  assert.equal(response.status, 303);
+  const card = resolve(f.open(), 'card', response.headers.location.match(/added=(c-[^#]+)/u)[1]);
+  assert.equal(card.data.now, 'Drafting the list');
+  assert.match(card.body, /Notes\nmore notes/u);
+  assert.deepEqual(acceptanceItems(card.body).map(({ text, checked }) => [text, checked]),
+    [['First item', false], ['Second item', false]]);
+  const only = await f.post({ title: 'Items only', acceptance: 'One' });
+  assert.equal(only.status, 303);
+});
+
+test('new card details are refused like the edit form refuses them', async (t) => {
+  const f = fixture(t);
+  const before = f.stored(), events = readEvents(f.open());
+  const cases = [
+    { now: 'x'.repeat(501) }, { now: 'Hid\u200Bden' }, { body: 'x'.repeat(5 * 1024 * 1024 + 1) },
+    { acceptance: 'Hid\u200Bden' }, { acceptance: 'x'.repeat(501) },
+    { acceptance: Array.from({ length: 51 }, (_, index) => `Item ${index}`).join('\n') }, { unknown: 'x' },
+  ];
+  for (const fields of cases) {
+    const response = await f.post(fields);
+    assert.equal(response.status, 400, JSON.stringify(Object.keys(fields)));
+  }
+  assert.equal(f.writeCalls(), 0);
+  assert.deepEqual(f.stored(), before);
+  assert.deepEqual(readEvents(f.open()), events);
+  const edit = await f.post({ title: 'Edit-form twin', now: 'x'.repeat(500) });
+  assert.equal(edit.status, 303);
+});
+
 test('a settings token or another session token cannot create a card', async (t) => {
   const f = fixture(t);
   const before = f.stored();
@@ -251,6 +291,14 @@ test('the built card form has its session token, selected column and active proj
     assert.match(page.body, /<meta name="referrer" content="same-origin"/u);
     assert.match(page.body, /<form class="card-form card-edit-form" method="post" action="\/cards"/u);
     assert.match(page.body, /name="title"[^>]*required[^>]*maxlength="200"/u);
+    // The quick add stays one line: the details sit in a closed <details> with labelled fields.
+    assert.match(page.body, /<details class="card-details">\s*<summary>[^<]+<\/summary>/u);
+    assert.ok(!/<details[^>]* open/u.test(page.body));
+    for (const name of ['now', 'body', 'acceptance']) {
+      const field = new RegExp(`<label[^>]*for="card-${name}"[\\s\\S]*?<textarea id="card-${name}"`
+        + `[^>]*name="${name}"`, 'u');
+      assert.match(page.body, field);
+    }
     const token = page.body.match(/name="csrf" value="([^"]+)"/u)?.[1];
     assert.ok(verifyCsrf(key, port, cookie, token, 'card'));
     assert.equal(verifyCsrf(key, port, cookie, token, 'settings'), false);
