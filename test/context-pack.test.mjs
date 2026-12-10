@@ -1,6 +1,8 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { openContext } from '../core/context.mjs';
@@ -126,6 +128,58 @@ test('context has no skill warnings for missing files or matching versions, incl
   writeSkill(home, 'claude', stamp(packageVersion));
   writeSkill(home, 'agents', `\uFEFF${stamp(packageVersion)}`);
   await assertNoWarning();
+});
+
+test('context --hook session-start prints Claude Code SessionStart JSON with warnings inside the text', async (t) => {
+  const { data, home, opts } = await full(t);
+  const plain = await runCli(['context'], opts);
+  const args = ['context', '--hook', 'session-start'];
+  const hook = await runCli(args, { ...opts, data: undefined });
+  assert.equal(hook.code, 0, hook.stderr);
+  assert.equal(hook.stderr, '');
+  assert.ok(hook.stdout.endsWith('}\n'));
+  assert.deepEqual(hook.json, {
+    hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: plain.stdout },
+  });
+  assert.ok(Buffer.byteLength(hook.stdout) < 8 * 1024);
+  const json = await runCli([...args, '--json'], opts);
+  assert.deepEqual(json.json, hook.json);
+  writeSkill(home, 'agents', stamp(`${packageVersion}-old`));
+  writeFileSync(join(data, '.cairn/pending/fixture.json'), '{}');
+  const warned = await runCli([...args, '--dry-run'], opts);
+  assert.equal(warned.code, 0, warned.stderr);
+  assert.equal(warned.stderr, '');
+  const { additionalContext } = warned.json.hookSpecificOutput;
+  assert.match(additionalContext, /\nwarning: pending_recovery\n/u);
+  assert.match(additionalContext,
+    /\nwarning: Agent skill for agents is .*-old, Cairnboard is .*; run cairn agent install --target agents\.\n$/u);
+});
+
+test('context --hook session-start fails open with no output; an unknown hook is a usage error', async (t) => {
+  const home = tempDir(t);
+  const missing = { home, data: join(home, 'missing'), clock: clock() };
+  for (const extra of [[], ['--json']]) {
+    const response = await runCli(['context', '--hook', 'session-start', ...extra], missing);
+    assert.deepEqual([response.code, response.stdout, response.stderr], [0, '', '']);
+  }
+  const normal = await runCli(['context', '--json'], missing);
+  assert.equal(normal.json.error.code, 'validation');
+  const unknown = await runCli(['context', '--hook', 'pre-tool-use', '--json'], missing);
+  assert.equal(unknown.code, 2);
+  assert.equal(unknown.json.error.code, 'usage');
+});
+
+test('context --hook session-start stays silent when data permissions deny access', {
+  skip: process.platform === 'win32' || process.getuid?.() === 0,
+}, async (t) => {
+  const { data, opts } = await full(t);
+  chmodSync(data, 0o000);
+  try {
+    const response = await runCli(['context', '--hook', 'session-start'], opts);
+    assert.deepEqual([response.code, response.stdout, response.stderr], [0, '', '']);
+  } finally {
+    chmodSync(data, 0o700);
+  }
 });
 
 test('sections come in priority order with sources and a cleaned, bounded shape', async (t) => {

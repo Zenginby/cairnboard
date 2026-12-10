@@ -136,6 +136,11 @@ from the package version or its stamp is missing or invalid, stderr recommends `
 for that skill. With `--json`, `warnings` contains `agent_skill_outdated` and `data.outdatedSkills` lists the affected
 targets with `target`, `installed` (null for an unknown version), and `current` (the package version).
 
+`cairn context --hook session-start` prints Claude Code SessionStart JSON with the context and warnings in
+`hookSpecificOutput.additionalContext`. The flag selects the hook's JSON format even when `--json` is also supplied.
+When the data folder is missing or unreadable, the command exits 0 with no output. `cairn agent install --hooks`
+installs both hooks. Use `--hooks write` or `--hooks session` to install a single hook.
+
 Run this from a separate project's Git repository. Replace `<project-id>` with the ID returned by
 `project add` and set `CAIRN_DATA` to the data folder if needed:
 

@@ -133,6 +133,11 @@ sürümünden farklıysa ya da damgası eksik veya geçersizse stderr'deki uyar�
 `warnings` dizisine `agent_skill_outdated` eklenir. `data.outdatedSkills` etkilenen hedefleri `target`,
 `installed` (sürüm bilinmiyorsa `null`) ve `current` (paket sürümü) alanlarıyla listeler.
 
+`cairn context --hook session-start` Claude Code SessionStart JSON'u basar. Bağlam ve uyarılar
+`hookSpecificOutput.additionalContext` alanında yer alır. `--json` da verilirse kancanın JSON biçimi kullanılır.
+Veri klasörü yoksa ya da okunamıyorsa komut çıktı vermeden 0 ile çıkar. `cairn agent install --hooks` iki kancayı da
+kurar. Tek kanca kurmak için `--hooks write` veya `--hooks session` kullanın.
+
 Ayrı bir projenin Git deposunda aşağıdakini çalıştırın.
 `<project-id>` yerine `project add` sonucundaki kimliği yazın; gerekirse `CAIRN_DATA` değişkenini
 veri klasörüne ayarlayın:

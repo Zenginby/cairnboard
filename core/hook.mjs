@@ -118,3 +118,8 @@ export function hookOutput({ decision, reason, warnings }) {
   if (warnings.length) output.additionalContext = `Cairnboard wiki check:\n${warnings.join('\n')}`;
   return decision === 'deny' || warnings.length ? `${JSON.stringify({ hookSpecificOutput: output })}\n` : '';
 }
+
+/** The JSON Claude Code reads on stdout from a SessionStart hook: `text` is added to the session's context. */
+export function sessionHookOutput(text) {
+  return `${JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } })}\n`;
+}

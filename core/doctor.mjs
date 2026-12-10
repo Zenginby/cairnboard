@@ -125,7 +125,16 @@ function inspectData(options, board) {
       invocation: cliInvocation(resolve(repoRoot)), env: options.env ?? {} });
     const ok = !status.installed || status.current;
     return { ok, hint: !status.installed ? 'The Claude Code write hook is optional and not installed.'
-      : ok ? 'The Claude Code write hook is installed and current.' : 'npm run build:cli && cairn agent install --hooks' };
+      : ok ? 'The Claude Code write hook is installed and current.'
+        : 'npm run build:cli && cairn agent install --hooks write' };
+  });
+  check('session_hook', () => {
+    const status = hookStatus({ home: options.home ?? options.env?.HOME ?? options.env?.USERPROFILE,
+      invocation: cliInvocation(resolve(repoRoot)), env: options.env ?? {}, kind: 'session' });
+    const ok = !status.installed || status.current;
+    return { ok, hint: !status.installed ? 'The Claude Code session hook is optional and not installed.'
+      : ok ? 'The Claude Code session hook is installed and current.'
+        : 'The Claude Code session hook differs from this installation. Run cairn agent install --hooks session.' };
   });
   if (board) {
     try { findings = boardHealth(ctx); }

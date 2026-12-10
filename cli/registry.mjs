@@ -22,7 +22,7 @@ import { buildContext, formatContext } from '../core/context-pack.mjs';
 import { readFile } from '../core/store.mjs';
 import { safeRelative } from '../core/paths.mjs';
 import { readStdin, readStdinBytes } from './body.mjs';
-import { evaluateHook, hookOutput } from '../core/hook.mjs';
+import { evaluateHook, hookOutput, sessionHookOutput } from '../core/hook.mjs';
 import { mentions, linkMention } from '../core/mentions.mjs';
 import { prepareChanges, runChanges } from './commands/changes.mjs';
 import { configCommands, readConfiguredFeatures } from './commands/config.mjs';
@@ -31,10 +31,10 @@ import { runStart, serverHome } from './commands/start.mjs';
 
 /** @typedef {{ data: unknown, warnings?: string[], exit?: number, stdout?: string }} Result */
 /** @typedef {{ name: string, summary: string, args: string[], options: Record<string,
- * { type: 'string'|'boolean', multiple?: boolean, short?: string, summary: string }>, mode: 'read'|'write',
- * actor?: boolean, agentVisible?: boolean, writeOption?: string,
+ * { type: 'string'|'boolean', multiple?: boolean, short?: string, optionalValue?: boolean, summary: string }>,
+ * mode: 'read'|'write', actor?: boolean, agentVisible?: boolean, writeOption?: string,
  * prepare?: (args: string[], opts: object, io: object) => unknown, needsData: boolean,
- * dangerous: boolean|{ option: string },
+ * dangerous: boolean|{ option: string }, failOpen?: (opts: object) => boolean,
  * run: (ctx: object|null, args: string[], opts: object, io: object, prepared?: unknown) => Result|Promise<Result>
  * }} Command */
 
@@ -158,8 +158,10 @@ read('help', 'List commands or show command options.', ['[command...]'], {}, (ct
   };
   return { data: command ? [
     `Usage: cairn ${command.name} ${command.args.join(' ')}`.trimEnd(), data.summary, '', 'Options:',
-    ...table(Object.entries(data.options).map(([name, option]) =>
-      [`--${name}${option.short ? `, -${option.short}` : ''}${option.type === 'string' ? ' <value>' : ''}`, option.summary])),
+    ...table(Object.entries(data.options).map(([name, option]) => {
+      const value = option.optionalValue ? ' [value]' : option.type === 'string' ? ' <value>' : '';
+      return [`--${name}${option.short ? `, -${option.short}` : ''}${value}`, option.summary];
+    })),
   ].join('\n') : ['Usage: cairn <command> [options]', '', 'Commands:',
     ...table(data.commands.map((item) => [item.name, item.summary])), '',
     'Run `cairn help <command>` for command options.'].join('\n') };
@@ -270,13 +272,15 @@ commands.at(-1).hidden = true;
 
 read('context', 'Print the session-start context pack.', [], {
   budget: string('Token budget, characters / 4 (default: 1200).'),
+  hook: string('Use session-start for Claude Code hook JSON. Missing or unreadable data produces no output.'),
 }, (ctx, args, opts, io) => {
   if (opts.budget !== undefined && !/^\d+$/u.test(opts.budget)) throw new CairnError('validation', 'Invalid budget.');
   const { warnings, ...pack } = buildContext(ctx, { budget: opts.budget === undefined ? undefined : Number(opts.budget),
     project: opts.project, advanceCursor: !opts['dry-run'], home: io.env.HOME ?? io.env.USERPROFILE });
   const data = clean(pack, opts);
-  if (opts.json) return { data, warnings };
+  if (opts.json && opts.hook === undefined) return { data, warnings };
   const outdated = pack.outdatedSkills ?? [];
+  let notice = '';
   if (outdated.length) {
     const version = (installed) => installed ?? 'unknown version';
     const command = `cairn agent install ${outdated.map(({ target }) => `--target ${target}`).join(' ')}`;
@@ -284,9 +288,27 @@ read('context', 'Print the session-start context pack.', [], {
     const summary = outdated.length === 1
       ? `Agent skill for ${outdated[0].target} is ${version(outdated[0].installed)}`
       : `${outdated.length} agent skills are out of date (${list})`;
-    io.stderr.write(`warning: ${summary}, Cairnboard is ${outdated[0].current}; run ${command}.\n`);
+    notice = `warning: ${summary}, Cairnboard is ${outdated[0].current}; run ${command}.\n`;
   }
-  return { data: formatContext(data), warnings: warnings.filter((warning) => warning !== 'agent_skill_outdated') };
+  const rest = warnings.filter((warning) => warning !== 'agent_skill_outdated');
+  if (opts.hook !== undefined) {
+    // The hook owns stdout and must not write to stderr: warnings travel inside the context text.
+    const all = [...new Set([...ctx.warnings, ...rest])];
+    const warning = all.length ? `warning: ${all.map((item) => oneLine(item)).join(', ')}\n` : '';
+    const text = `${formatContext(data)}${warning}${notice}`;
+    return { data: null, stdout: sessionHookOutput(text), exit: 0 };
+  }
+  if (notice) io.stderr.write(notice);
+  return { data: formatContext(data), warnings: rest };
+});
+Object.assign(commands.at(-1), {
+  prepare: (args, opts) => {
+    if (opts.hook !== undefined && opts.hook !== 'session-start') {
+      throw new CairnError('usage', 'Unknown hook. Use --hook session-start.');
+    }
+  },
+  // A session hook exits silently if the context pack cannot be built.
+  failOpen: (opts) => opts.hook === 'session-start',
 });
 
 read('changes', 'List recorded changes and optional line diffs.', [], {

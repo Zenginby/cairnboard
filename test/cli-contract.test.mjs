@@ -121,6 +121,10 @@ test('schema needs no data and matches the public snapshot', async (t) => {
   // Additive: `search --type doc` and project documents in search results.
   expected.commands.find((item) => item.name === 'search').options.type.summary =
     'Filter by type; raw searches raw sources instead of pages, doc only project documents.';
+  expected.commands.find(({ name }) => name === 'context').options.hook = { type: 'string',
+    summary: 'Use session-start for Claude Code hook JSON. Missing or unreadable data produces no output.' };
+  expected.commands.find(({ name }) => name === 'agent install').options.hooks = { type: 'string', optionalValue: true,
+    summary: 'Add both Claude Code hooks. Use write for the wiki check or session for the board context.' };
   assert.deepEqual(response.json.data, expected);
   assert.deepEqual(response.json.data.errors, Object.entries(ERRORS).map(([code, exit]) => ({ code, exit })));
   const commands = response.json.data.commands;

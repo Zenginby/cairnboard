@@ -137,3 +137,103 @@ test('agent install --hooks: refuses without a terminal, previews with --dry-run
   assert.equal(absent.json.data.find((item) => item.target === 'claude-hook').installed, false);
   assert.equal(absent.json.data.find((item) => item.target === 'claude-hook').ok, true);
 });
+
+const session = `${invocation} context --hook session-start`;
+const sessionEntries = (settings) => (settings.hooks.SessionStart ?? [])
+  .flatMap((group) => group.hooks.map((hook) => [group.matcher, hook.command]))
+  .filter(([, c]) => c.endsWith(' context --hook session-start'));
+
+test('install adds the SessionStart hook beside the write hook, keeps other hooks and stays single on repeat', (t) => {
+  const other = { matcher: 'startup', hooks: [{ type: 'command', command: 'echo hi' }] };
+  const keep = { type: 'command', command: 'echo ready' };
+  const old = { type: 'command', command: 'cairn context --hook session-start' };
+  const stale = { matcher: 'startup', hooks: [keep, old] };
+  const stop = [{ hooks: [{ type: 'command', command: 'say done' }] }];
+  const f = setup(t, { hooks: { SessionStart: [other, stale], Stop: stop } });
+  const status = () => hookStatus({ home: f.home, invocation, env: {}, kind: 'session' });
+  assert.deepEqual(status(), { installed: true, current: false });
+  const result = installHook({ home: f.home, invocation, io: f.io, kinds: ['write', 'session'] });
+  assert.match(result.diff, /^-.*"cairn context --hook session-start"/mu);
+  assert.match(f.err(), /^claude-hook: .* \(changed\)\nclaude-session-hook: .* \(changed\)\n/u);
+  const after = read(f.home);
+  assert.deepEqual(after.hooks.SessionStart[0], other);
+  assert.deepEqual(after.hooks.SessionStart.at(-1), { ...stale, hooks: [keep] });
+  assert.deepEqual(after.hooks.Stop, stop);
+  assert.deepEqual(sessionEntries(after), [['startup|clear|compact', session]]);
+  assert.deepEqual(entries(after), [['Write|Edit', command]]);
+  const second = installHook({ home: f.home, invocation, io: f.io, kinds: ['write', 'session'] });
+  assert.equal(second.diff, '');
+  assert.deepEqual(read(f.home), after);
+  assert.equal(fs.readdirSync(join(f.home, '.claude')).filter((name) => name.endsWith('.bak')).length, 1);
+  assert.deepEqual(status(), { installed: true, current: true });
+  assert.deepEqual(hookStatus({ home: f.home, invocation, env: {} }), { installed: true, current: true });
+});
+
+test('a write-only install neither adds nor validates SessionStart; a session install leaves PreToolUse alone', (t) => {
+  const f = setup(t, { hooks: { SessionStart: {} } });
+  installHook({ home: f.home, invocation, io: f.io });
+  assert.deepEqual(read(f.home).hooks.SessionStart, {});
+  assert.throws(() => installHook({ home: f.home, invocation, io: f.io, kinds: ['session'] }),
+    { code: 'validation' });
+  const preToolUse = [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'echo hi' }] }];
+  const g = setup(t, { hooks: { PreToolUse: preToolUse } });
+  installHook({ home: g.home, invocation, io: g.io, kinds: ['session'] });
+  assert.deepEqual(read(g.home).hooks.PreToolUse, preToolUse);
+  assert.deepEqual(sessionEntries(read(g.home)), [['startup|clear|compact', session]]);
+  assert.deepEqual(hookStatus({ home: g.home, invocation, env: {} }), { installed: false, current: false });
+});
+
+test('agent install --hooks selects write, session or both; an unknown value is a usage error', async (t) => {
+  const home = tempDir(t), data = tempDir(t);
+  initDataDir(data, { home, env: {}, clock });
+  const opts = { home, data, clock, cwd: home };
+  const install = ['agent', 'install', '--target', 'claude', '--json'];
+  const help = await runCli(['agent', 'install', '--help'], opts);
+  assert.match(help.stdout, /--hooks \[value\]/u);
+  for (const [flags, targets] of [
+    [['--hooks', 'write'], ['claude-hook']],
+    [['--hooks=session'], ['claude-session-hook']],
+    [['--hooks'], ['claude-hook', 'claude-session-hook']],
+  ]) {
+    const dry = await runCli([...install, ...flags, '--dry-run'], opts);
+    assert.equal(dry.code, 0, dry.stdout + dry.stderr);
+    assert.deepEqual(dry.json.data.map((item) => item.target), ['claude', ...targets]);
+    assert.equal(fs.existsSync(join(home, '.claude')), false);
+    const selectedHome = tempDir(t);
+    const done = await runCli([...install, ...flags], { ...opts, home: selectedHome, isTTY: true, stdin: 'yes\n' });
+    assert.equal(done.code, 0, done.stdout + done.stderr);
+    const settings = read(selectedHome);
+    assert.equal(settings.hooks.PreToolUse?.length ?? 0, Number(targets.includes('claude-hook')));
+    assert.equal(sessionEntries(settings).length, Number(targets.includes('claude-session-hook')));
+  }
+  const unknown = await runCli(['agent', 'install', '--hooks', 'stop', '--dry-run', '--json'], opts);
+  assert.equal(unknown.code, 2);
+  assert.equal(unknown.json.error.code, 'usage');
+  assert.match(unknown.json.error.message, /--hooks write.*--hooks session/u);
+});
+
+test('agent check and doctor report absent, stale and current session hooks', async (t) => {
+  const home = tempDir(t), data = tempDir(t);
+  initDataDir(data, { home, env: {}, clock });
+  const opts = { home, data, clock, cwd: home };
+  const report = async () => (await runCli(['agent', 'check', '--json'], opts))
+    .json.data.find((item) => item.target === 'claude-session-hook');
+  const doctor = async (exit) => {
+    const result = await runCli(['doctor', '--json'], opts);
+    assert.equal(result.code, exit, result.stdout + result.stderr);
+    return result.json.data.checks.find((item) => item.name === 'session_hook');
+  };
+  assert.deepEqual(await report(), { target: 'claude-session-hook', installed: false, current: false, ok: true });
+  assert.deepEqual(await doctor(0), { name: 'session_hook', ok: true,
+    hint: 'The Claude Code session hook is optional and not installed.' });
+  installHook({ home, invocation: 'node "old/dist/cairn.mjs"', io: { env: {}, clock }, kinds: ['session'] });
+  assert.deepEqual(await report(), { target: 'claude-session-hook', installed: true, current: false, ok: false });
+  const stale = await doctor(5);
+  assert.equal(stale.ok, false);
+  assert.match(stale.hint, /cairn agent install --hooks session/u);
+  const done = await runCli(['agent', 'install', '--target', 'claude', '--hooks', 'session', '--json'],
+    { ...opts, isTTY: true, stdin: 'yes\n' });
+  assert.equal(done.code, 0, done.stdout + done.stderr);
+  assert.deepEqual(await report(), { target: 'claude-session-hook', installed: true, current: true, ok: true });
+  assert.equal((await doctor(0)).ok, true);
+});

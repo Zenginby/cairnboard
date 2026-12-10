@@ -79,8 +79,9 @@ cairn agent install
 Without `--target` it installs the skill for Claude Code (`~/.claude/skills`) and for agents that read
 `~/.agents/skills` (Codex, Gemini CLI, Cursor, Antigravity desktop). Per agent:
 
-- **Claude Code:** the skill. Add `--target claude --hooks` for the optional write hook, which checks wiki pages
-  against your rules before Claude Code saves them ([details](docs/wiki.md)).
+- **Claude Code:** the skill. Add `--target claude --hooks` to check wiki pages before Claude Code saves them and to
+  load the `cairn context` board summary (open cards, stale claims and board health) at session start. Use
+  `--hooks write` or `--hooks session` to select a single hook. [Hook details](docs/wiki.md)
 - **Codex, Gemini CLI and others:** the skill. `cairn agent print` prints a short fragment to paste into a project's
   `AGENTS.md`, so agents working in that project know about the board.
 - **Antigravity CLI:** `cairn agent install --target antigravity-cli` the first time; later plain installs keep it

@@ -13,7 +13,7 @@ export async function main(argv, io) {
     const entrypoint = basename(io.entrypoint ?? '');
     argv = [/^cairnboard(?:\.cmd|\.mjs)?$/iu.test(entrypoint) ? 'start' : 'help'];
   }
-  let json = argv.includes('--json'), ctx = null, opts = {};
+  let json = argv.includes('--json'), ctx = null, opts = {}, failOpen = false;
   try {
     await checkRuntime();
     if (argv.length === 1 && argv[0] === '--version') {
@@ -27,6 +27,7 @@ export async function main(argv, io) {
     const { command, args } = parsed;
     opts = parsed.opts;
     json = opts.json === true;
+    failOpen = command.failOpen?.(opts) === true;
     const actor = opts.actor ?? io.env.CAIRN_ACTOR;
     const mode = command.writeOption && opts[command.writeOption] !== undefined ? 'write' : command.mode;
     if ((mode === 'write' && command.actor !== false) || opts.assignee === 'me') {
@@ -74,6 +75,7 @@ export async function main(argv, io) {
     io.stdout.write(output + (!json && typeof envelope.data === 'string' && output.endsWith('\n') ? '' : '\n'));
     return result.exit ?? 0;
   } catch (error) {
+    if (failOpen) return 0;
     const known = error instanceof CairnError;
     const envelope = errorEnvelope(error, ctx?.warnings ?? [], opts);
     const { code, message } = envelope.error;

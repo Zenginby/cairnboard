@@ -93,7 +93,7 @@ node dist/cairn.mjs mentions @notes/acme --data "./cairn-data" --json
 node dist/cairn.mjs mentions @notes/acme --link notes/board.md:12 --actor owner --data "./cairn-data"
 ```
 
-İsteğe bağlı Claude Code Write/Edit kancasını kendiniz bir terminalden kurabilirsiniz:
+İsteğe bağlı Claude Code Write/Edit ve SessionStart kancalarını kendiniz bir terminalden kurabilirsiniz:
 
 ```sh
 node dist/cairn.mjs agent install --target claude --hooks --dry-run --json
@@ -109,3 +109,8 @@ veri keşfini (`CAIRN_DATA` ya da kayıtlı varsayılan) kullanır; başlatılma
 uyarıları ajanın bağlamına verir. Veri bulunamazsa, düzenleme belirsizse ya da beklenmedik girdi
 gelirse izin verir; bu yüzden taslak denetimini de kullanın. Kapsam Claude Code Write/Edit'tir;
 kabukla yazma ve diğer ajanlar kapsam dışındadır. Ayrıntı: [Claude Code kanca protokolü](https://code.claude.com/docs/en/hooks).
+
+SessionStart kancası `startup`, `clear` ve `compact` olaylarında `cairn context --hook session-start` komutunu
+çalıştırır. Aynı veri keşfini kullanır, uyarıları bağlam metnine ekler ve veri klasörü okunamazsa sessizce çıkar.
+Tek kanca kurmak için `--hooks write` veya `--hooks session` kullanın. `agent check` (`claude-session-hook`) ve
+`doctor` (`session_hook`) kanca eksikse bilgi verir, başka bir yere işaret ediyorsa uyarır.
