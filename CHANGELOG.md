@@ -11,9 +11,11 @@
   and scroll and highlight the added card in its column.
 - The New card dialog has a closed "Add details" section for the Now line, details and acceptance items, so a card
   can be written in one go.
+- Home and Board guide new users through adding their first project, installing the agent skill and handing off a card.
 
 ### Fixed
 
+- The first-steps command keeps its copy feedback through live updates and explains how to copy when access is denied.
 - `cairn context` without `--json` folds multiple outdated agent skill warnings into one stderr line listing all
   affected targets and a single `cairn agent install` command.
 

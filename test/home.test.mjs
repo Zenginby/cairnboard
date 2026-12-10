@@ -17,10 +17,10 @@ process.env.CAIRN_LANGUAGE = 'tr';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
-async function render(cairn) {
+async function render(cairn, path = '/') {
   const { handler } = await import('../dist/app/server/entry.mjs');
   const req = new IncomingMessage(new Socket());
-  Object.assign(req, { url: '/', method: 'GET', headers: { host: '127.0.0.1:4321' } });
+  Object.assign(req, { url: path, method: 'GET', headers: { host: '127.0.0.1:4321' } });
   let output = '';
   const res = new ServerResponse(req);
   res.useChunkedEncodingByDefault = false;
@@ -105,8 +105,62 @@ test('Home handles empty journal and project selection without browser storage',
   assert.equal(status, 200);
   assert.match(body, /0 günde kayıt var/u);
   assert.match(body, /Ana sayfada gösterilecek proje seçmedin/u);
-  assert.doesNotMatch(body, /has-entry|is-latest|class="project-box|Son kayıt|home-day-jobs/u);
+  assert.doesNotMatch(body, /has-entry|is-latest|class="project-box|Son kayıt|home-day-jobs|first-steps-title/u);
   assert.match(body, /Henüz kayıtlı gün yok/u);
+});
+
+test('Home and Board guide a workspace with no projects and hide the guide after its first project', async (t) => {
+  const dataDir = tempDir(t), home = tempDir(t), clock = fixedClock('2026-12-10T12:00:00Z');
+  seedDataDir(dataDir, { home, env: {}, clock });
+  const cairn = createRead({
+    open: () => openContext({ mode: 'read', dataDir, home, env: {}, clock }),
+    render: () => ({ html: '' }),
+  });
+  const paths = ['/', '/board'];
+  for (const path of paths) {
+    const { status, body } = await render(cairn, path);
+    assert.equal(status, 200, path);
+    const guide = body.match(/<section class="panel first-steps"[\s\S]*?<\/section>/u)?.[0];
+    assert.ok(guide, path);
+    assert.match(guide, /<h2 id="first-steps-title">İlk adımlar<\/h2>/u);
+    assert.equal((guide.match(/<li>/gu) ?? []).length, 3);
+    assert.match(guide, /href="\/projects\/new">İlk projeni ekle<\/a>/u);
+    assert.match(guide, /value="cairn agent install" readonly/u);
+    assert.match(guide, /Komutu kopyala/u);
+    assert.match(guide, /Ajana bir kart ver/u);
+  }
+
+  mkdirSync(join(dataDir, 'projects'), { recursive: true });
+  const projectPath = join(dataDir, 'projects/field.md');
+  const project = '---\nid: p-000001\ntitle: Field guide\n';
+  for (const status of ['active', 'paused', 'archived']) {
+    writeFileSync(projectPath, `${project}status: ${status}\n---\n`);
+    for (const path of paths) {
+      const response = await render(cairn, path);
+      assert.equal(response.status, 200, path);
+      assert.doesNotMatch(response.body, /id="first-steps-title"/u, `${path} with a project that is ${status}`);
+    }
+  }
+
+  rmSync(projectPath);
+  const configPath = join(dataDir, '.cairn/config.json');
+  const config = JSON.parse(readFileSync(configPath, 'utf8'));
+  const agentsId = 'p-000002';
+  config.agents = { project: agentsId };
+  writeFileSync(configPath, JSON.stringify(config));
+  for (const path of paths) {
+    const { status, body } = await render(cairn, path);
+    assert.equal(status, 200, path);
+    assert.match(body, /id="first-steps-title"/u, `${path} with a missing configured agents project`);
+  }
+
+  writeFileSync(join(dataDir, 'projects/agents.md'), `---\nid: ${agentsId}\ntitle: Agent work\n---\n`);
+  assert.deepEqual((await cairn.projects()).data.projects, []);
+  for (const path of paths) {
+    const { status, body } = await render(cairn, path);
+    assert.equal(status, 200, path);
+    assert.doesNotMatch(body, /id="first-steps-title"/u, `${path} with an agents project`);
+  }
 });
 
 test('Home keeps safe unavailable and failure states', async (t) => {

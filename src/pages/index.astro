@@ -6,6 +6,7 @@ import HomeOverview from '../components/HomeOverview.astro';
 import AgentsBox from '../components/AgentsBox.astro';
 import ResearchBox from '../components/ResearchBox.astro';
 import PageState from '../components/PageState.astro';
+import FirstSteps from '../components/FirstSteps.astro';
 import { homeSpans } from '../components/bento-pack.mjs';
 import { t, warningText, uiLanguage } from '../i18n/index.mjs';
 const language = uiLanguage();
@@ -53,6 +54,9 @@ const noneChosen = (data?.hiddenProjects?.length ?? 0) > 0 && !data.projects.len
 const warnings = [...new Set((result?.warnings ?? []).map(warningText))];
 const isFeatured = (project) => project.id !== null && project.id === data.featuredProject;
 const projects = data ? [...data.projects].sort((a, b) => Number(isFeatured(b)) - Number(isFeatured(a))) : [];
+// Home only lists active projects. Check the project list for paused or archived ones before showing the guide.
+const showFirstSteps = data && !projects.length && !data.projectChoices?.length && !data.agents
+  && (await Astro.locals.cairn.projects?.().catch(() => null))?.data.projects.length === 0;
 // Spans that close the holes auto-placement would leave for the boxes that render (wide screens only).
 const spans = data ? homeSpans({ calendar: Boolean(calendar),
   projects: projects.map((project) => ({ featured: isFeatured(project) })),
@@ -115,7 +119,7 @@ const spans = data ? homeSpans({ calendar: Boolean(calendar),
       {projects.length ? projects.map((project, index) =>
         <ProjectBox project={project} index={index} featured={isFeatured(project)}
           stats={data.projectCards?.[project.path]} span={spans[`project-${index}`]} />)
-        : <section class="panel projects-empty">
+        : showFirstSteps ? <FirstSteps /> : <section class="panel projects-empty">
           <h2>{t('home.projects')}</h2>
           <p class="empty-copy">{t(noneChosen ? 'home.noneChosen' : 'home.projectsEmpty')}</p>
         </section>}

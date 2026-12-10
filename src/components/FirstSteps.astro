@@ -1,0 +1,48 @@
+---
+import { t } from '../i18n/index.mjs';
+---
+<section class="panel first-steps" aria-labelledby="first-steps-title">
+  <h2 id="first-steps-title">{t('firstSteps.title')}</h2>
+  <ol>
+    <li>
+      <h3><a class="action-link" href="/projects/new">{t('firstSteps.addProject')}</a></h3>
+    </li>
+    <li>
+      <h3>{t('firstSteps.installSkill')}</h3>
+      <div class="first-steps-command">
+        <input id="first-steps-command" aria-label={t('firstSteps.command')} type="text"
+          value="cairn agent install" readonly />
+        <button id="first-steps-copy" class="action-link" type="button" data-copied={t('firstSteps.copied')}
+          data-copy-fallback={t('firstSteps.copyFallback')}>
+          {t('firstSteps.copy')}
+        </button>
+      </div>
+    </li>
+    <li>
+      <h3>{t('firstSteps.giveCard')}</h3>
+      <p>{t('firstSteps.giveCardHint')}</p>
+    </li>
+  </ol>
+</section>
+<script>
+  import { toast } from '../scripts/toast.js';
+
+  // Delegate so the button also works when live updates replace the page content.
+  document.addEventListener('click', async (event) => {
+    const button = event.target;
+    if (!(button instanceof HTMLButtonElement) || button.id !== 'first-steps-copy') return;
+    const command = document.getElementById('first-steps-command');
+    if (!(command instanceof HTMLInputElement)) return;
+    try {
+      await navigator.clipboard.writeText(command.value);
+    } catch {
+      const currentCommand = document.getElementById(command.id);
+      if (!(currentCommand instanceof HTMLInputElement)) return;
+      currentCommand.focus();
+      currentCommand.select();
+      toast(button.dataset.copyFallback, { duration: 3000 });
+      return;
+    }
+    toast(button.dataset.copied, { duration: 3000 });
+  });
+</script>
