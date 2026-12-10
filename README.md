@@ -76,6 +76,22 @@ Install the Cairnboard skill for your agents (run it yourself; it asks for confi
 cairn agent install
 ```
 
+Without `--target` it installs the skill for Claude Code (`~/.claude/skills`) and for agents that read
+`~/.agents/skills` (Codex, Gemini CLI, Cursor, Antigravity desktop). Per agent:
+
+- **Claude Code:** the skill. Add `--target claude --hooks` for the optional write hook, which checks wiki pages
+  against your rules before Claude Code saves them ([details](docs/wiki.md)).
+- **Codex, Gemini CLI and others:** the skill. `cairn agent print` prints a short fragment to paste into a project's
+  `AGENTS.md`, so agents working in that project know about the board.
+- **Antigravity CLI:** `cairn agent install --target antigravity-cli`.
+
+Writes need an actor name. Agents pass `--actor agent`; in your own terminal set it once instead of typing it each
+time:
+
+```sh
+export CAIRN_ACTOR=owner
+```
+
 The skill teaches the agent the workflow (it calls the CLI by its full path):
 
 ```sh
@@ -114,7 +130,8 @@ cairn doctor
 
 `cairn doctor` checks the data folder (writable, configuration, locks, search index, duplicate ids, unknown columns)
 and the agent setup: each skill's version against Cairnboard's and the CLI path it calls. `cairn agent check` shows
-the agent part alone. A warning for stale skills and a board health report are planned; see the [Roadmap](ROADMAP.md).
+the agent part alone. Commands warn when an installed skill is older than Cairnboard, and `cairn doctor --board`
+reports card problems on the board.
 
 ## Screenshots
 

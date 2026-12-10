@@ -78,6 +78,22 @@ Cairnboard yeteneğini ajanlarınıza kurun (kendiniz çalıştırın; onay iste
 cairn agent install
 ```
 
+`--target` verilmezse yetenek Claude Code'a (`~/.claude/skills`) ve `~/.agents/skills` klasörünü okuyan ajanlara
+(Codex, Gemini CLI, Cursor, Antigravity masaüstü) kurulur. Ajana göre:
+
+- **Claude Code:** yetenek. İsteğe bağlı yazma kancası için `--target claude --hooks` ekleyin; kanca, Claude Code bir
+  wiki sayfasını kaydetmeden önce sayfayı kurallarınıza göre denetler ([ayrıntı](docs/tr/wiki.md)).
+- **Codex, Gemini CLI ve diğerleri:** yetenek. `cairn agent print`, bir projenin `AGENTS.md` dosyasına
+  yapıştıracağınız kısa bir parça basar; o projede çalışan ajanlar panoyu böylece bilir.
+- **Antigravity CLI:** `cairn agent install --target antigravity-cli`.
+
+Yazma komutları bir aktör adı ister. Ajanlar `--actor agent` verir; kendi terminalinizde her seferinde yazmak yerine
+bir kez ayarlayın:
+
+```sh
+export CAIRN_ACTOR=owner
+```
+
 Yetenek ajana iş akışını öğretir (komut satırı aracını tam yoluyla çağırır):
 
 ```sh
@@ -116,8 +132,8 @@ cairn doctor
 
 `cairn doctor` veri klasörünü (yazılabilirlik, yapılandırma, kilitler, arama dizini, yinelenen kimlikler, bilinmeyen
 sütunlar) ve ajan kurulumunu denetler: her yeteneğin sürümünü Cairnboard'unkiyle ve çağırdığı CLI yolunu.
-`cairn agent check` yalnız ajan kısmını gösterir. Eski yetenek uyarısı ve pano sağlık raporu planlanıyor; bkz.
-[Yol haritası](ROADMAP.md).
+`cairn agent check` yalnız ajan kısmını gösterir. Kurulu yetenek Cairnboard'dan eskiyse komutlar uyarır;
+`cairn doctor --board` panodaki kart sorunlarını bildirir.
 
 ## Ekran görüntüleri
 
