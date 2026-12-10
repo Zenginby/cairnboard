@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-10
+
+### Changed
+
+- The README's agent section lists the setup for each agent: the Claude Code write hook, `cairn agent print` for a
+  project's `AGENTS.md`, the Antigravity CLI target and `CAIRN_ACTOR`.
+
 ### Fixed
 
 - Reclaiming a stale lock removes its `.stale-` temporary file once moved, and `cairn doctor` treats any remaining
