@@ -267,7 +267,10 @@ test('errors use stable exit codes and separate stdout from diagnostics', async 
     const human = await f.run(args);
     assert.equal(human.code, code);
     assert.equal(human.stdout, '');
-    assert.equal(human.stderr.trim().split('\n').length, 1);
+    const lines = human.stderr.trim().split('\n');
+    assert.equal(lines.length, ['not_found', 'actor_required'].includes(error) ? 2 : 1);
+    assert.ok(lines[0].startsWith(`${error}: `));
+    if (lines.length === 2) assert.ok(lines[1].startsWith('hint: '));
   }
 });
 

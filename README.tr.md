@@ -92,6 +92,7 @@ bir kez ayarlayın:
 
 ```sh
 export CAIRN_ACTOR=owner
+cairn card add --title "Sonraki adım"
 ```
 
 Yetenek ajana iş akışını öğretir (komut satırı aracını tam yoluyla çağırır):

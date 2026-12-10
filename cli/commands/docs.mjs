@@ -80,18 +80,48 @@ function runTree(ctx, [ref], opts) {
   return { data: text.join('\n'), warnings };
 }
 
+// A hint may repeat a plain document path, but never a link's credentials, query or fragment: anything that
+// could be a link (even with stray spaces around it) is reduced to its scheme, host and path, or left out when it
+// cannot be parsed.
+function hintRef(target) {
+  const trimmed = target.trim();
+  if (!LINK.test(trimmed) && !/[?#@]/u.test(trimmed)) return target;
+  try {
+    const url = new URL(trimmed);
+    url.username = '';
+    url.password = '';
+    url.search = '';
+    url.hash = '';
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+function refDetails(target) {
+  const ref = hintRef(target);
+  return ref ? { ref } : {};
+}
+
 // `target` is a document address from `project docs`, or one of the project's own links (GitHub or obsidian://).
 function locate(roots, target) {
   if (LINK.test(target)) {
     const place = locateLink(target, roots, { repoHome: true });
-    if (!place) throw new CairnError('not_found', 'The link does not point into a configured document source.');
-    if (!place.root.path) throw new CairnError('not_found', 'The document source is not on this machine.');
+    if (!place) {
+      throw new CairnError('not_found', 'The link does not point into a configured document source.',
+        refDetails(target));
+    }
+    if (!place.root.path) {
+      throw new CairnError('not_found', 'The document source is not on this machine.', refDetails(target));
+    }
     return { root: place.root, rel: place.rel, folder: place.folder };
   }
   const [key, ...parts] = target.replaceAll('\\', '/').split('/');
   const root = roots.find((item) => item.key === key);
-  if (!root) throw new CairnError('not_found', 'Unknown document source; run project docs for the paths.');
-  if (!root.path) throw new CairnError('not_found', 'The document source is not on this machine.');
+  if (!root) {
+    throw new CairnError('not_found', 'Unknown document source; run project docs for the paths.', refDetails(target));
+  }
+  if (!root.path) throw new CairnError('not_found', 'The document source is not on this machine.', refDetails(target));
   return { root, rel: parts.join('/') };
 }
 
@@ -99,10 +129,18 @@ function runDoc(ctx, [ref, target], opts) {
   const { id } = project(ctx, ref);
   const roots = documentRoots(ctx);
   const { root, rel, folder } = locate(roots, target);
-  const doc = readDoc(id, root, rel);
+  let doc;
+  try {
+    doc = readDoc(id, root, rel);
+  } catch (error) {
+    if (error instanceof CairnError && error.code === 'not_found') {
+      error.details = { ...error.details, ...refDetails(target) };
+    }
+    throw error;
+  }
   // A link says whether it names a file (blob) or a folder (tree); the project tree refuses a mismatch, so do we.
   if (folder !== undefined && folder !== (doc.kind === 'folder')) {
-    throw new CairnError('not_found', 'Document not found.');
+    throw new CairnError('not_found', 'Document not found.', refDetails(target));
   }
   const source = { kind: root.kind, name: root.name, key: root.key };
   const warnings = [];

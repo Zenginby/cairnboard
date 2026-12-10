@@ -24,7 +24,8 @@ import { assertRules, checkPage, ruleWarnings } from './check.mjs';
 const prefixes = { project: 'p', note: 'n', research: 'r', card: 'c' };
 export { dayOf, localDate, validateDate };
 const invalid = (message) => new CairnError('validation', message);
-const missing = () => new CairnError('not_found', 'Entity was not found.');
+const missing = (ref) => new CairnError('not_found', 'Entity was not found.',
+  typeof ref === 'string' && ref ? { ref } : {});
 
 // Only a valid, unexpired lease protects a claim (5 minutes of clock tolerance, see claim.mjs). A finished card or a
 // hand-typed `assignee:` without a lease protects nothing, so it can never lock other actors out for good.
@@ -99,15 +100,16 @@ function summary(ctx, item, rev, duplicated = duplicate(ctx, item.id)) {
   };
 }
 
-function fromText(ctx, type, path, text) {
+function fromText(ctx, type, path, text, ref) {
   const item = extract(ctx.schema, path, text);
-  if (!item || item.type !== type) throw missing();
+  if (!item || item.type !== type) throw missing(ref);
   return { ...summary(ctx, item, revision(text)), body: item.body };
 }
 
 export function resolve(ctx, type, ref) {
+  const refDetails = typeof ref === 'string' && ref ? { ref } : {};
   const notFound = () => type === 'project'
-    ? new CairnError('not_found', 'Project was not found. Enter a project id or name.') : missing();
+    ? new CairnError('not_found', 'Project was not found. Enter a project id or name.', refDetails) : missing(ref);
   if (typeof ref !== 'string') throw notFound();
   ensureFresh(ctx);
   let path, file;
@@ -135,7 +137,7 @@ export function resolve(ctx, type, ref) {
   if (!path) throw notFound();
   file ??= readFile(ctx, path);
   if (!file) throw notFound();
-  return fromText(ctx, type, path, file.text);
+  return fromText(ctx, type, path, file.text, ref);
 }
 
 // Omitting type returns all entity summaries from one index snapshot.
@@ -252,8 +254,8 @@ export function update(ctx, type, ref, patch, opts = {}) {
   if (body !== undefined && typeof body !== 'string') throw invalid('Body must be text.');
   let warnings = [];
   const result = write(ctx, { ...options, path: entity.path, target: entity.ref, op: `${type}.update`, apply: (text) => {
-    if (text === null) throw missing();
-    const current = fromText(ctx, type, entity.path, text);
+    if (text === null) throw missing(ref);
+    const current = fromText(ctx, type, entity.path, text, ref);
     writable(ctx, current);
     if (type === 'card') requireCardOwner(ctx, current.data);
     const file = parseFile(text);
@@ -280,8 +282,8 @@ export function remove(ctx, type, ref, opts = {}) {
   const entity = resolve(ctx, type, ref);
   writable(ctx, entity);
   return write(ctx, { ...opts, path: entity.path, target: entity.ref, op: `${type}.delete`, apply: (text) => {
-    if (text === null) throw missing();
-    const current = fromText(ctx, type, entity.path, text);
+    if (text === null) throw missing(ref);
+    const current = fromText(ctx, type, entity.path, text, ref);
     writable(ctx, current);
     if (type === 'card') requireCardOwner(ctx, current.data);
     physicalPatch(ctx.schema, parseFile(text).data, {});

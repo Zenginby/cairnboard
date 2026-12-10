@@ -91,6 +91,7 @@ time:
 
 ```sh
 export CAIRN_ACTOR=owner
+cairn card add --title "Next step"
 ```
 
 The skill teaches the agent the workflow (it calls the CLI by its full path):

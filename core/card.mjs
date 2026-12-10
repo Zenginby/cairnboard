@@ -123,9 +123,11 @@ function writable(ctx, card) {
   }
 }
 
-function summary(ctx, path, text) {
+function summary(ctx, path, text, ref) {
   const item = extract(ctx.schema, path, text);
-  if (!item || item.type !== 'card') throw new CairnError('not_found', 'Card was not found.');
+  if (!item || item.type !== 'card') {
+    throw new CairnError('not_found', 'Card was not found.', typeof ref === 'string' && ref ? { ref } : {});
+  }
   const { body, error, ...card } = item;
   return { ...card, revision: revision(text), warnings: effectiveColumn(ctx.config, card).warnings };
 }
@@ -140,8 +142,10 @@ function mutate(ctx, ref, op, change, opts, retryClaim = false, owned = false) {
     const extra = {};
     const result = write(ctx, { ...opts, path: initial.path, target: initial.ref, op, extra, apply: (text) => {
       state.entered = true;
-      if (text === null) throw new CairnError('not_found', 'Card was not found.');
-      const current = summary(ctx, initial.path, text);
+      if (text === null) {
+        throw new CairnError('not_found', 'Card was not found.', typeof ref === 'string' && ref ? { ref } : {});
+      }
+      const current = summary(ctx, initial.path, text, ref);
       writable(ctx, current);
       if (owned) requireOwner(ctx, current);
       const decision = change(text, current);
