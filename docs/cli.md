@@ -111,7 +111,8 @@ cairn agent print
 ```
 
 `agent install` shows its destinations and changes, then requires typing `yes` in a TTY. Without
-`--target` it writes `~/.claude/skills/cairnboard/SKILL.md` and `~/.agents/skills/cairnboard/SKILL.md`.
+`--target` it writes `~/.claude/skills/cairnboard/SKILL.md` and `~/.agents/skills/cairnboard/SKILL.md`, and
+refreshes any other target whose skill file already exists (such as the Antigravity CLI copy).
 `--target claude` selects only the first; `--target agents` selects the second (Codex, Gemini CLI,
 Cursor and Antigravity desktop). `--target antigravity-cli` selects `~/.gemini/config/skills/`, the Antigravity
 CLI's machine-wide skills folder, writing `cairnboard/SKILL.md` there. Repeat `--target` to select several.

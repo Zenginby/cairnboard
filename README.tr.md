@@ -85,7 +85,7 @@ cairn agent install
   wiki sayfasını kaydetmeden önce sayfayı kurallarınıza göre denetler ([ayrıntı](docs/tr/wiki.md)).
 - **Codex, Gemini CLI ve diğerleri:** yetenek. `cairn agent print`, bir projenin `AGENTS.md` dosyasına
   yapıştıracağınız kısa bir parça basar; o projede çalışan ajanlar panoyu böylece bilir.
-- **Antigravity CLI:** `cairn agent install --target antigravity-cli`.
+- **Antigravity CLI:** ilk kez `cairn agent install --target antigravity-cli`; sonraki düz kurulumlar onu da günceller.
 
 Yazma komutları bir aktör adı ister. Ajanlar `--actor agent` verir; kendi terminalinizde her seferinde yazmak yerine
 bir kez ayarlayın:
