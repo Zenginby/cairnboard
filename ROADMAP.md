@@ -4,14 +4,12 @@ What we plan to work on, in rough order. This is a direction, not a promise: pla
 Items under **Now** and **Next** link to an issue; add a 👍 there to show interest, or open a [feature request] for
 something that is missing. Shipped work is listed in the [CHANGELOG](CHANGELOG.md).
 
-Last reviewed: 0.7.1.
+Last reviewed: 0.8.0.
 
 ## Now
 
 - **Configurable settings** ([#41]). Board columns, the claim lease, the agents and featured Home projects and the
   agent archive days are set from the Settings page since 0.5.0; wiki check options come next.
-- **Pomodoro timer** ([#33]), the first item under Settings → Extensions, off by default. Focus and break timer
-  linked to a card, with an optional comment on the card and a desktop notification when a phase ends.
 
 ## Next
 
@@ -40,7 +38,6 @@ Last reviewed: 0.7.1.
 - Desktop app.
 
 [feature request]: https://github.com/Zenginby/cairnboard/issues/new?template=feature_request.yml
-[#33]: https://github.com/Zenginby/cairnboard/issues/33
 [#41]: https://github.com/Zenginby/cairnboard/issues/41
 [#43]: https://github.com/Zenginby/cairnboard/issues/43
 [#44]: https://github.com/Zenginby/cairnboard/issues/44
