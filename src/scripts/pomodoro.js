@@ -34,9 +34,16 @@ if (root) {
   const clockFormat = new Intl.DateTimeFormat(texts.lang || undefined, { hour: '2-digit', minute: '2-digit' });
 
   // The stored state is the truth; this tab keeps a copy for drawing and, if the browser refuses storage, as the only
-  // copy, so the timer still runs and finishes.
+  // copy, so the timer still runs and finishes. A copy that storage refused to take is newer than what is stored and
+  // wins until a save goes through. `announced` holds the phase ends this page already told the owner about.
   let memory = parseState(null);
+  let unsaved = false;
+  const announced = new Set();
+  function saveCopy() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(memory)); unsaved = false; } catch { unsaved = true; }
+  }
   function readStored() {
+    if (unsaved) { saveCopy(); return memory; }
     let raw;
     try { raw = localStorage.getItem(STORAGE_KEY); } catch { return memory; }
     memory = parseState(raw);
@@ -44,7 +51,7 @@ if (root) {
   }
   function writeStored(next) {
     memory = next;
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* The copy above carries the timer. */ }
+    saveCopy();
   }
   let state = readStored();
   // The Own choice is a screen choice; a stored length that matches no preset shows as Own on its own.
@@ -63,7 +70,7 @@ if (root) {
   function settle(current) {
     const { state: next, ended } = advance(current, Date.now());
     if (!ended) return { state: current, ended: null };
-    if (current.handled === ended.id) return { state: next, ended: null };
+    if (current.handled === ended.id || announced.has(ended.id)) return { state: next, ended: null };
     return { state: markHandled(next, ended.id), ended };
   }
 
@@ -77,7 +84,11 @@ if (root) {
       if (next !== fresh) writeStored(next);
       state = next;
       render();
-      if (settled.ended) announce(settled.ended, next);
+      if (settled.ended) {
+        announced.add(settled.ended.id);
+        // The alerts follow the timer as it was when the phase ended, not the change that happened to find it.
+        announce(settled.ended, settled.state);
+      }
     });
   }
 
@@ -161,7 +172,7 @@ if (root) {
     const linked = state.card;
     const listed = groups.some((group) => group.cards.some((card) => card.id === linked?.id));
     const signature = JSON.stringify([groups, linked]);
-    if (signature !== cardsDrawn && document.activeElement !== cardSelect) {
+    if (signature !== cardsDrawn) {
       cardsDrawn = signature;
       const none = cardSelect.options[0];
       cardSelect.replaceChildren(none);
@@ -179,6 +190,16 @@ if (root) {
     commentBox.disabled = linked === null;
     const commenting = linked !== null && state.comment;
     if (commentBox.checked !== commenting) commentBox.checked = commenting;
+  }
+
+  // On a phone an open panel rides above the toast; the panel's CSS reads the toast's real height from here.
+  const toastNode = document.querySelector('[data-app-toast]');
+  if (toastNode && typeof ResizeObserver === 'function') {
+    new ResizeObserver(() => {
+      const height = toastNode.getBoundingClientRect().height;
+      const gap = parseFloat(getComputedStyle(root).getPropertyValue('--space-sm')) || 0;
+      root.style.setProperty('--pomodoro-lift', height > 0 ? `${height + gap}px` : '0px');
+    }).observe(toastNode);
   }
 
   let loading = false;
@@ -288,7 +309,7 @@ if (root) {
   function announce(ended, current) {
     const text = ended.phase === 'focus' ? texts.focusDoneToast : texts.breakDone;
     if (current.sound) tone();
-    notifyDesktop(text);
+    if (current.notify) notifyDesktop(text);
     const comment = ended.phase === 'focus' && current.card && current.comment && navigator.locks?.request;
     if (!comment) { toast(text); return; }
     postComment(current.card, ended.minutes).then((added) => toast(added ? texts.commentAdded : texts.commentFailed));
@@ -347,7 +368,12 @@ if (root) {
     const card = cardSelect.value ? { id: cardSelect.value, title: option.textContent.trim() } : null;
     edit((s) => ({ ...s, card }));
   });
-  commentBox.addEventListener('change', () => edit((s) => ({ ...s, comment: commentBox.checked })));
+  // A control's value is taken when it is clicked: the change may wait for the lock, and a redraw before then must not
+  // put the old value back.
+  commentBox.addEventListener('change', () => {
+    const comment = commentBox.checked;
+    edit((s) => ({ ...s, comment }));
+  });
   notifyBox.addEventListener('change', async () => {
     if (!notifyBox.checked) { refused = false; edit((s) => ({ ...s, notify: false })); return; }
     let answer = Notification.permission;
@@ -359,8 +385,9 @@ if (root) {
     edit((s) => ({ ...s, notify: true }));
   });
   soundBox.addEventListener('change', () => {
-    if (soundBox.checked) prepareAudio();
-    edit((s) => ({ ...s, sound: soundBox.checked }));
+    const sound = soundBox.checked;
+    if (sound) prepareAudio();
+    edit((s) => ({ ...s, sound }));
   });
 
   addEventListener('storage', (event) => {

@@ -2234,7 +2234,8 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
 .app-toast:empty { padding: 0; box-shadow: none; }
 .app-toast a { color: inherit; text-decoration: underline; text-underline-offset: var(--space-2xs); }
 /* On a phone the toast is as wide as the screen, so it rides above the floating buttons instead of over them: one row
-   for Quick add, two with the Pomodoro timer. While it shows, an open timer panel moves up out of its way. */
+   for Quick add, two with the Pomodoro timer. While it shows, an open timer panel moves up by the toast's real height
+   (pomodoro.js measures it into --pomodoro-lift). */
 @media (width < 40rem) {
   body:has(> .quick-fabs, > .quick-fabs-stack) > .app-toast {
     bottom: calc((var(--space-xl) + var(--space-md)) * 2 + var(--space-md) + env(safe-area-inset-bottom, 0px));
@@ -2242,9 +2243,10 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
   body:has(> .quick-fabs-stack) > .app-toast {
     bottom: calc((var(--space-xl) + var(--space-md)) * 3 + var(--space-md) + env(safe-area-inset-bottom, 0px));
   }
-  body:has(> .app-toast:not(:empty)) .pomodoro-panel {
-    bottom: calc(100% + var(--space-sm) + var(--space-xl) * 2);
-    max-height: calc(var(--pomodoro-room) - var(--space-xl) * 2);
+  .pomodoro-panel {
+    bottom: calc(100% + var(--space-sm) + var(--pomodoro-lift, 0px));
+    max-height: max(min(var(--pomodoro-room), var(--space-xl) * 3),
+      calc(var(--pomodoro-room) - var(--pomodoro-lift, 0px)));
   }
 }
 
