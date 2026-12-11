@@ -67,10 +67,11 @@ Notifications (#44) were set aside: they matter once agents are run from Cairnbo
 - `config.json` gets an optional `extensions` object: `{ "pomodoro": true|false }`. Absent or missing key means off.
   Unknown keys are a validation error, as with `features`: a parallel `extensions(config)` validator in
   `core/config.mjs`, called from `validate()`.
-- The change is written as a `config.change` event with an `extension` field (name) and `after` (boolean). It does
-  **not** go into the settings state's `features`, `lastChange` or drift digests (`FIELD_NAMES`): the change trail and
-  "last change" stay about Features only, existing state files stay valid, and a hand edit of `extensions` is simply
-  read on the next request. `validChange` and `readState` must keep accepting old state files unchanged.
+- The change goes through the existing generic `setConfig` path in `core/settings.mjs`, as a new field
+  `extensions` (in `FIELDS`, `FIELD_NAMES` and `digests`), like `language` or `leaseMinutes`: one `config.change`
+  event naming the changed field, a revision check, and hand edits seen by the existing drift check. It does **not**
+  touch `features` or `lastChange`; existing state files stay valid because a missing digest is baselined (as the
+  code already does for fields added later).
 - Pages read it through a new `Astro.locals.settings.extensions()`; when `settings` is missing or the read fails,
   every extension counts as **off** (the opposite of `liveUpdates`, on purpose).
 - Settings page: a new section `extensions` after `features` (`src/components/settings-sections.mjs`), heading
