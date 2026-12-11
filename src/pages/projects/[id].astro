@@ -22,8 +22,10 @@ try {
 const item = result?.data;
 const tone = Number.isInteger(item?.tone) && item.tone >= 1 && item.tone <= 8 ? item.tone : 1;
 const boardHref = item?.id ? `/board?${new URLSearchParams({ project: item.id })}` : null;
+const newCardHref = item?.id ? `/cards/new?${new URLSearchParams({ project: item.id })}` : null;
 ---
-<AppShell live="project card note board" title={item?.content.title || t('type.project')} surface>
+<AppShell live="project card note board" title={item?.content.title || t('type.project')} surface
+  newCardProject={item?.id ?? ''}>
   {state ? <PageState title={state === 'notReady' ? 'state.notReadyTitle' : `error.${state}Title`}
     message={state === 'notReady' ? 'state.notReadyBody' : `error.${state}Body`} init={state === 'notReady'}
     status={Astro.response.status} /> : <>
@@ -55,7 +57,7 @@ const boardHref = item?.id ? `/board?${new URLSearchParams({ project: item.id })
       <div class="project-columns">
         <div class="project-stack">
           <ProjectOpen openCards={item.openCards} doneCount={item.doneCount}
-            summaryTotal={item.summary?.total} boardHref={boardHref} />
+            summaryTotal={item.summary?.total} boardHref={boardHref} newCardHref={newCardHref} />
           <ProjectJobs jobs={item.jobs ?? []} total={item.jobsTotal ?? 0} />
         </div>
         <div class="project-stack">

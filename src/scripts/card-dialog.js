@@ -1,11 +1,17 @@
-// Board cards and "Add card" open in a dialog instead of a new page. The card page, its edit page and the new-card
-// page stay the no-script fallback: the dialog fetches one, imports its `[data-card-panel]` and posts forms with fetch.
-// A card opens in its reading view; Edit swaps in the edit form, and Save or Cancel return to the reading view.
-// The board refreshes through live updates after a write (or a reload when those are off).
+// Board cards and "Add card" open in a dialog instead of a new page, and so do the floating "New card" button, the
+// `C` key and a project page's "Add card" link, on every page that has the dialog. The card page, its edit page and
+// the new-card page stay the no-script fallback: the dialog fetches one, imports its `[data-card-panel]` and posts
+// forms with fetch. A card opens in its reading view; Edit swaps in the edit form, and Save or Cancel return to the
+// reading view. The board refreshes through live updates after a write (or a reload when those are off); another page
+// shows a toast for the added card, after a reload of its own when live updates are off.
 import { announceAdded, revealCard } from './board-reveal.js';
+import { clearTitleError, refuseEmptyTitle } from './card-title.js';
+import { typing } from './typing.js';
 
 const dialog = document.querySelector('[data-card-dialog]');
 const CARD_ID = /^c-[0-9a-hjkmnp-tv-z]{6}$/u;
+// Carries "a card was added" over the reload of a page that has no live updates.
+const ADDED_KEY = 'cairn:card-added';
 const CARD = /^\/cards\/(c-[0-9a-hjkmnp-tv-z]{6})(\/edit)?$/u;
 
 if (dialog) {
@@ -24,6 +30,17 @@ if (dialog) {
   let current = null;
   let again = false;
   let announce = 0;
+  // The board reveals the added card itself; any other page only says so.
+  const onBoard = dialog.hasAttribute('data-card-board');
+
+  try {
+    const raw = sessionStorage.getItem(ADDED_KEY);
+    if (raw) {
+      sessionStorage.removeItem(ADDED_KEY);
+      const remembered = JSON.parse(raw);
+      if (!onBoard && CARD_ID.test(remembered?.id)) announceAdded(remembered.id, String(remembered.title ?? ''));
+    }
+  } catch { /* storage is off: the card is added all the same */ }
 
   const say = (text) => { status.textContent = text; status.hidden = !text; };
   // A card link opens the card's reading view (or its edit form for an /edit link); "Add card" the new-card form.
@@ -79,6 +96,12 @@ if (dialog) {
       for (const field of imported.querySelectorAll('.card-status-input')) fit(field);
       // The shortcut only exists with this script, so its hint is shown here.
       for (const hint of imported.querySelectorAll('[data-card-again-hint]')) hint.hidden = false;
+      if (imported.dataset.cardPanelKind === 'new') {
+        // The dialog's header closes it: the form's own Cancel link is only for the page. Our empty-title message
+        // replaces the browser's bubble, so the native check is off here.
+        imported.querySelector('[data-card-panel-cancel]')?.remove();
+        for (const form of imported.querySelectorAll('form')) form.noValidate = true;
+      }
       const field = imported.querySelector('.card-title-input');
       if (field) {
         field.focus();
@@ -101,16 +124,9 @@ if (dialog) {
     return match ? `/cards/${match[1]}` : null;
   };
 
-  document.addEventListener('click', (event) => {
-    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey
-      || event.altKey) return;
-    const link = event.target instanceof Element ? event.target.closest('a.board-card, a.column-add') : null;
-    if (!link || !link.closest('.board')) return;
-    const url = urlOf(link.href);
-    if (!url) return;
-    event.preventDefault();
-    if (dialog.open) return;
-    opener = link;
+  // Shows the dialog on `url` (a card, or the new-card form), for the control that was used.
+  const show = (control, url) => {
+    opener = control;
     changed = false;
     added = null;
     content.replaceChildren();
@@ -118,10 +134,40 @@ if (dialog) {
     projectLink.hidden = true;
     dialog.showModal();
     void load(url);
+  };
+
+  document.addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey
+      || event.altKey) return;
+    const link = event.target instanceof Element
+      ? event.target.closest('a.board-card, a.column-add, a[data-new-card-fab], a[data-card-new]') : null;
+    if (!link) return;
+    // Card links and a column's "Add card" belong to the board; the other openers work on any page.
+    if (link.matches('a.board-card, a.column-add') && !link.closest('.board')) return;
+    const url = urlOf(link.href);
+    if (!url) return;
+    event.preventDefault();
+    if (dialog.open) return;
+    show(link, url);
+  });
+
+  // `C` opens the new-card form (the floating button's link, so a project page keeps its project).
+  document.addEventListener('keydown', (event) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key.toLowerCase() !== 'c') return;
+    if (typing(event.target) || document.querySelector('dialog[open]')) return;
+    const fab = document.querySelector('a[data-new-card-fab]');
+    const url = fab && urlOf(fab.href);
+    if (!url) return;
+    event.preventDefault();
+    show(fab, url);
   });
 
   content.addEventListener('input', (event) => {
     dirty = true;
+    if (event.target instanceof HTMLInputElement && event.target.name === 'title' && event.target.form) {
+      clearTitleError(event.target.form);
+    }
     if (event.target instanceof HTMLTextAreaElement && event.target.matches('.card-status-input')) {
       const field = event.target;
       if (/[\r\n]/u.test(field.value)) field.value = field.value.replace(/[\r\n]+/gu, ' ');
@@ -139,8 +185,9 @@ if (dialog) {
       // A held key repeats: only the first press saves, so a refused save is not sent again and again.
       if (!writing && !event.repeat) {
         again = true;
+        // The submit handler runs inside requestSubmit and reads `again` first. An empty title is refused there too:
+        // the native check is off in this form, so the flag is only cleared after the handler has seen it.
         form.requestSubmit();
-        // A refused form (empty title) never reaches the submit handler.
         again = false;
       }
       return;
@@ -154,7 +201,7 @@ if (dialog) {
     const cancel = event.target.closest('[data-card-panel-cancel]');
     if (cancel) {
       event.preventDefault();
-      // Cancel on an edit form goes back to reading the card; on the new-card form it closes the dialog.
+      // Cancel on an edit form goes back to reading the card (the dialog's new-card form has no Cancel link).
       const back = kind() === 'edit' ? readUrl() : null;
       if (!back) close();
       else if (discardOk()) void load(back);
@@ -173,10 +220,11 @@ if (dialog) {
     if (!(form instanceof HTMLFormElement)) return;
     event.preventDefault();
     if (writing) return;
-    writing = true;
     const another = again;
     again = false;
     const panelKind = kind();
+    if (panelKind === 'new' && refuseEmptyTitle(form)) return;
+    writing = true;
     const title = form.querySelector('input[name="title"]')?.value.trim() || '';
     // What was sent, so a field typed into while the save was on its way is not cleared afterwards.
     const fields = [...form.querySelectorAll('input[name="title"], textarea')];
@@ -264,27 +312,38 @@ if (dialog) {
     current = null;
     content.replaceChildren();
     say('');
-    // Without live updates the board would not show what changed.
     const addedId = added;
     added = null;
+    // Without live updates the page would not show what changed.
     if (changed && !document.querySelector('[data-live-status]')) {
-      if (addedId) {
-        const next = new URL(location.href);
-        next.searchParams.set('added', addedId);
-        next.hash = `card-${addedId}`;
-        location.assign(next.href);
-      } else {
-        location.reload();
+      if (onBoard) {
+        if (addedId) {
+          const next = new URL(location.href);
+          next.searchParams.set('added', addedId);
+          next.hash = `card-${addedId}`;
+          location.assign(next.href);
+        } else {
+          location.reload();
+        }
+        return;
       }
-      return;
+      // Another page that lists cards (a project's open cards, Home) reloads, and says so once it is back.
+      if (addedId && dialog.hasAttribute('data-card-live')) {
+        try { sessionStorage.setItem(ADDED_KEY, JSON.stringify({ id: addedId, title: addedTitle })); } catch { /* */ }
+        location.reload();
+        return;
+      }
     }
-    if (opener?.isConnected) opener.focus();
+    // The page may have been redrawn by live updates: its "Add card" link is then a new element.
+    const back = opener?.isConnected ? opener
+      : opener?.matches('a[data-card-new]') ? document.querySelector('a[data-card-new]') : null;
+    if (back) back.focus();
     else document.getElementById(opener?.closest('li')?.id ?? '')?.querySelector('a')?.focus();
     // The close event runs after the dialog has closed: reveal the new card only now, so its focus wins over
     // the opener's.
     if (addedId) {
       announceAdded(addedId, addedTitle);
-      revealCard(addedId);
+      if (onBoard) revealCard(addedId);
     }
   });
 }

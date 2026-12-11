@@ -53,6 +53,12 @@ that have it, its use count and description. The format, version 1:
 is required per tool; links must start with `https://`, `http://` or `obsidian://`. A file over 1 MB, with another
 version or a broken shape is skipped with a warning. Snapshots are not records: no change trail, search or backup.
 
+**New card from any page.** Press `C` or click the floating New card button beside the Quick note one (when not typing
+in a field or another dialog) to open the New card dialog; on a project page it preselects that project, as does the
+project's Add card link. Only the dialog's Close button (or Esc) closes it, an empty title shows a message under the
+field, and the card is announced in a toast (a page with live updates off reloads first). Without scripts the button is
+a link to `/cards/new`.
+
 **Quick notes and pinned rail.** Press `N` or click the floating Quick note button on any page (when not typing in a
 field or another dialog) to open the quick-note dialog and save a Markdown note (`kind: note`), optionally linked to a
 project or pinned (`Pin note`), or open `/notes/new` directly without scripts. Saving from the dialog keeps the current

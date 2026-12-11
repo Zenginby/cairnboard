@@ -440,6 +440,7 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .project-stack { display: grid; gap: var(--space-lg); min-width: 0; }
 .project-open-header { flex-wrap: wrap; gap: var(--space-xs) var(--space-md); }
 .project-open-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-xs); }
+.project-open-header .project-add-card { margin-inline-start: auto; }
 .project-board-link {
   color: var(--color-link);
   text-decoration-thickness: var(--space-hairline);
@@ -634,6 +635,13 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .card-field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-xl) * 6), 1fr));
   gap: var(--space-md); }
 .card-field-hint { color: var(--color-text-3); font-size: var(--font-caption-size); }
+/* The empty-title message sits under the title field; card-title.js shows it and marks the field invalid. */
+.card-title-error {
+  margin: calc(var(--space-sm) * -1) 0 0;
+  color: var(--color-danger);
+  font-size: var(--font-small-size);
+}
+.card-title-input[aria-invalid="true"] { border-color: var(--color-danger); }
 .card-panel-actions {
   justify-content: flex-end;
   padding-top: var(--space-md);
@@ -1538,12 +1546,18 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
 [data-motion="less"] .board-drag-ghost,
 [data-motion="less"] .board-card { transition: none; }
 
-/* Quick-note floating action button: clear of bottom notices and the open pinned rail, round icon on phones. */
-.quick-note-fab {
+/* Floating buttons (New card, Quick note): one group, clear of bottom notices and the open pinned rail, round icons
+   on phones. */
+.quick-fabs {
   position: fixed;
   right: calc(var(--space-md) + env(safe-area-inset-right, 0px));
   bottom: calc(var(--space-xl) + var(--space-md) + env(safe-area-inset-bottom, 0px));
   z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.quick-fab {
   display: inline-flex;
   align-items: center;
   gap: var(--space-sm);
@@ -1562,7 +1576,7 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
     transform var(--motion-duration-press) var(--motion-ease-out),
     box-shadow var(--motion-duration-fast) var(--motion-ease-default);
 }
-.quick-note-fab svg {
+.quick-fab svg {
   width: var(--space-lg);
   height: var(--space-lg);
   flex: none;
@@ -1572,17 +1586,17 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.quick-note-fab:active { transform: scale(var(--motion-scale-press)); }
+.quick-fab:active { transform: scale(var(--motion-scale-press)); }
 @media (hover: hover) and (pointer: fine) {
-  .quick-note-fab:hover { transform: translateY(calc(-1 * var(--motion-distance-micro))); }
+  .quick-fab:hover { transform: translateY(calc(-1 * var(--motion-distance-micro))); }
 }
 @media (width < 40rem) {
-  .quick-note-fab {
+  .quick-fab {
     width: calc(var(--space-xl) + var(--space-md));
     padding: 0;
     justify-content: center;
   }
-  .quick-note-label {
+  .quick-fab-label {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1591,9 +1605,9 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .quick-note-fab { transform: none !important; transition: none; }
+  .quick-fab { transform: none !important; transition: none; }
 }
-[data-motion="less"] .quick-note-fab { transform: none !important; transition: none; }
+[data-motion="less"] .quick-fab { transform: none !important; transition: none; }
 .quick-pin {
   display: inline-flex;
   align-items: center;
@@ -1668,7 +1682,7 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
     width: calc(var(--rail-space) - var(--space-12));
     max-width: 100%;
   }
-  :root:not([data-pinned-rail="closed"]) body:has(> .pinned-rail) .quick-note-fab,
+  :root:not([data-pinned-rail="closed"]) body:has(> .pinned-rail) > .quick-fabs,
   :root:not([data-pinned-rail="closed"]) body:has(> .pinned-rail) > .live-status {
     right: calc(var(--pinned-rail-width) + var(--space-md) * 2 + env(safe-area-inset-right, 0px));
   }
@@ -1998,7 +2012,7 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) { .note-view-tool { transition: none; } }
 [data-motion="less"] .note-view-tool { transition: none; }
 
-/* A short confirmation at the bottom of the screen, above the quick-note button. */
+/* A short confirmation at the bottom of the screen, above the floating buttons. */
 .app-toast {
   position: fixed;
   left: 50%;

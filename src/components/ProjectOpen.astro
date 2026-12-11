@@ -2,7 +2,7 @@
 import CardStatus from './CardStatus.astro';
 import { t } from '../i18n/index.mjs';
 
-const { openCards = [], doneCount = 0, summaryTotal, boardHref = null } = Astro.props;
+const { openCards = [], doneCount = 0, summaryTotal, boardHref = null, newCardHref = null } = Astro.props;
 const lowCount = openCards.filter((card) => card.meta?.priority === 'low').length;
 const visibleCards = openCards.filter((card) => card.meta?.priority !== 'low');
 const total = summaryTotal ?? (openCards.length + doneCount);
@@ -23,6 +23,8 @@ const showGroupHeading = !(groups.length === 1 && groups[0].key === 'other');
       {boardHref && <><span aria-hidden="true">·</span><a class="project-board-link" href={boardHref}>
         {t('project.seeOnBoard')}</a></>}
     </span>
+    {/* With scripts card-dialog.js opens the new-card form in a dialog; the link is the no-script way. */}
+    {newCardHref && <a class="action-link project-add-card" href={newCardHref} data-card-new>{t('card.add')}</a>}
   </header>
   {groups.length ? groups.map((group) => {
     const list = <ul class="summary-list">{group.cards.map((card) => {
