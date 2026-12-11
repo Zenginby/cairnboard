@@ -19,13 +19,20 @@ default to on when omitted from `.cairn/config.json`:
   stay intact.
 
 On `/settings` the cards follow a fixed order: Appearance, Language, Board, Agents project, Home project, Features,
-Change trail store and Dangerous actions. Choose a section from the vertical tabs or from **Settings section** on a
-small screen. Links such as `/settings#settings-board` open that section, and saving a change opens the relevant
-section with its confirmation. Without JavaScript, the server-rendered cards stay stacked with links to each section.
+Extensions, Change trail store and Dangerous actions. Choose a section from the vertical tabs or from **Settings
+section** on a small screen. Links such as `/settings#settings-board` open that section, and saving a change opens
+the relevant section with its confirmation. Without JavaScript, the server-rendered cards stay stacked with links to
+each section.
 The Settings dialog in the top bar shows the same sections and tabs; picking a tab there keeps the current page address.
 
 The `/settings` header shows the Cairnboard version and marks each installed agent skill as current or outdated.
 A skill with a different or unknown version shows `cairn agent install --target <target>` to run in your terminal.
+
+## Extensions
+
+Extensions are off by default. The **Pomodoro timer** switch in Settings stores `extensions.pomodoro` in the data
+folder's `.cairn/config.json`. Switch changes log `config.change` with `extensions` in `fields`. Hand edits log
+`config.external` through the same settings audit.
 
 ## Language
 

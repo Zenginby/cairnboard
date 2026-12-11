@@ -4,6 +4,7 @@
 
 ### Added
 
+- Settings has an Extensions section with a Pomodoro timer switch that defaults to off.
 - Human CLI errors include a `hint:` line for initialization, missing actor (`--actor` or `CAIRN_ACTOR`),
   missing refs (`not_found`), mistyped commands (`did you mean ...?`), and positional titles (`--title`),
   while keeping exit codes and `--json` error envelopes unchanged.

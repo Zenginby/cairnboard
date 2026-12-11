@@ -114,7 +114,7 @@ test('Settings sections follow the documented order, with the section list outsi
     const { status, body } = await f.page();
     assert.equal(status, 200);
     const order = ['settings-language', 'settings-board', 'settings-agents', 'settings-home', 'settings-features',
-      'settings-shadow', 'settings-danger'];
+      'settings-extensions', 'settings-shadow', 'settings-danger'];
     const positions = order.map((id) => body.indexOf(`<section id="${id}"`));
     assert.ok(positions.every((position, index) => position > 0 && (index === 0 || position > positions[index - 1])),
       order.join(' < '));
@@ -145,6 +145,22 @@ test('Settings sections follow the documented order, with the section list outsi
     assert.doesNotMatch(body, /<style\b|\sstyle=/u, 'no inline styles: the CSP stays as it is');
     assert.doesNotMatch(body, /<script(?![^>]*src=)/u, 'no inline script: the CSP stays as it is');
   });
+
+test('Settings lists Extensions after Features with Pomodoro off', { skip }, async (t) => {
+  const f = await fixture(t, 'tr');
+  const { status, body } = await f.page();
+  assert.equal(status, 200);
+  assert.match(body, /href="#settings-features"[^]*?<\/li>\s*<li>\s*<a[^>]*href="#settings-extensions"/u);
+  assert.match(body, /<h2 id="settings-extensions-title">Eklentiler<\/h2>/u);
+  const markup = form(body, '/settings/extension');
+  assert.match(markup, /<h3>Pomodoro sayacı<\/h3>/u);
+  assert.match(markup, /data-state="off">Kapalı<\/p>/u);
+  assert.match(markup, /role="switch" aria-checked="false"/u);
+  assert.match(markup, /name="name" value="pomodoro"/u);
+  assert.match(markup, /name="value" value="on"/u);
+  const saved = await f.page('/settings?saved=extension-pomodoro');
+  assert.match(saved.body, /data-settings-saved-for="settings-extensions">Kaydedildi: Pomodoro sayacı/u);
+});
 
 test('The Agents and Home cards post one project choice each, with the stored one selected', { skip }, async (t) => {
   const f = await fixture(t);

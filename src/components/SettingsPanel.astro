@@ -1,11 +1,19 @@
 ---
 import { t } from '../i18n/index.mjs';
+import { extensionNames } from '../../core/config.mjs';
 
 const { view, requested } = Astro.props;
 const names = ['changeTrail', 'changeContent', 'liveUpdates', 'mentions'];
 const languages = ['en', 'tr'];
-const saved = [...names, 'shadow', 'language', 'board', 'agents', 'home'].includes(requested) ? requested : null;
-const savedSection = names.includes(saved) ? 'features' : saved === 'shadow' ? 'danger' : saved;
+const savedExtension = extensionNames.find((name) => requested === `extension-${name}`);
+const saved = savedExtension ?? ([...names, 'shadow', 'language', 'board', 'agents', 'home'].includes(requested)
+  ? requested : null);
+const savedSection = savedExtension ? 'extensions'
+  : names.includes(saved) ? 'features' : saved === 'shadow' ? 'danger' : saved;
+const switchSections = [
+  { section: 'features', route: '/settings/feature', names, values: view.features },
+  { section: 'extensions', route: '/settings/extension', names: extensionNames, values: view.extensions },
+];
 const label = (name) => t(`settings.${name}`);
 const board = (name) => t(`settings.board.${name}`);
 // A stored featured project that is not offered (a hand edit can make it the agents project) stays selected, so
@@ -212,16 +220,17 @@ const lastState = lastAfter.every(Boolean) ? t('settings.on') : t('settings.off'
         </li>
       </ul>
     </section>
-    <section id="settings-features" class="panel settings-features" aria-labelledby="settings-features-title">
-      <h2 id="settings-features-title">{t('settings.features')}</h2>
-      <p class="panel-subtitle">{t('settings.features.about')}</p>
+    {switchSections.map(({ section, route, names, values }) => <section id={`settings-${section}`}
+      class={`panel settings-${section}`} aria-labelledby={`settings-${section}-title`}>
+      <h2 id={`settings-${section}-title`}>{label(section)}</h2>
+      <p class="panel-subtitle">{t(`settings.${section}.about`)}</p>
       <ul class="settings-list">
         {names.map((name) => {
-          const on = view.features[name];
+          const on = values[name];
           const passive = name === 'changeContent' && !view.features.changeTrail;
           const action = on ? t('settings.turnOff') : t('settings.turnOn');
           return <li class="settings-row">
-            <form method="post" action="/settings/feature">
+            <form method="post" action={route}>
               <input type="hidden" name="csrf" value={view.csrf} />
               <input type="hidden" name="name" value={name} />
               <input type="hidden" name="value" value={on ? 'off' : 'on'} />
@@ -242,7 +251,7 @@ const lastState = lastAfter.every(Boolean) ? t('settings.on') : t('settings.off'
           </li>;
         })}
       </ul>
-    </section>
+    </section>)}
     <section id="settings-shadow" class="panel settings-shadow" aria-labelledby="settings-shadow-title">
       <h2 id="settings-shadow-title">{t('settings.shadowTitle')}</h2>
       <p class="panel-subtitle">{t('settings.shadowStoreAbout')}</p>

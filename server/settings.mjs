@@ -2,10 +2,9 @@
 // body size, CSRF token) live in writes.mjs; a route here checks only its own fields.
 import { CairnError } from '../core/errors.mjs';
 import { installedAgentSkills, packageVersion } from '../core/agent.mjs';
-import { features } from '../core/config.mjs';
+import { extensionNames, extensions as readExtensions, features, HOME_PROJECTS_MAX } from '../core/config.mjs';
 import { clearShadow, LANGUAGES, previewConfig, readSettings, setConfig, setFeature, setHomeProjects,
   setLanguage } from '../core/settings.mjs';
-import { HOME_PROJECTS_MAX } from '../core/config.mjs';
 import { normalizeId } from '../core/ids.mjs';
 import * as entity from '../core/entity.mjs';
 import { cookieName, csrfToken, readCookie } from './session.mjs';
@@ -179,6 +178,14 @@ export function createSettings({ key, port, open, openWrite, home, now = Date.no
           expectedRevision: values.revision, actor: 'web:owner' });
         return `/settings?saved=${values.name}`;
       } },
+    { path: '/settings/extension', form: 'settings', back: settingsBack('extensions'), failure,
+      run({ values }) {
+        if (!exactly(values, ['name', 'value', 'revision']) || !extensionNames.includes(values.name)
+          || !['on', 'off'].includes(values.value) || !REVISION.test(values.revision)) return BAD;
+        setConfig(openWrite(), { changes: { extensions: { [values.name]: values.value === 'on' } },
+          expectedRevision: values.revision, actor: 'web:owner' });
+        return `/settings?saved=extension-${values.name}`;
+      } },
     { path: '/settings/language', form: 'settings', back: settingsBack('language'), failure,
       run({ values }) {
         if (!only(values, ['language', 'revision']) || Object.keys(values).length !== 2
@@ -320,6 +327,10 @@ export function createSettings({ key, port, open, openWrite, home, now = Date.no
     try { return features(open().config).liveUpdates; } catch { return true; }
   }
 
+  function extensions() {
+    try { return readExtensions(open().config); } catch { return readExtensions({}); }
+  }
+
   const versions = () => ({
     appVersion: packageVersion,
     agentSkills: installedAgentSkills(home).map(({ target, installed, current }) => ({
@@ -327,5 +338,5 @@ export function createSettings({ key, port, open, openWrite, home, now = Date.no
     })),
   });
 
-  return { handle, routes, view, versions, homeForm, liveUpdates };
+  return { handle, routes, view, versions, homeForm, liveUpdates, extensions };
 }

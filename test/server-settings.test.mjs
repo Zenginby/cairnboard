@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../server/app.mjs';
 import { createApi } from '../server/api.mjs';
+import { createCards } from '../server/cards.mjs';
 import { createGuard, guard } from '../server/guard.mjs';
 import { createSettings } from '../server/settings.mjs';
 import { createWrites } from '../server/writes.mjs';
@@ -120,6 +121,46 @@ test('a valid settings write redirects, stores the value and records the web own
       ['config.change', 'liveUpdates', false, 'web:owner']);
     assert.equal(features(loadConfig(f.dataDir)).mentions, true);
   });
+});
+
+test('extension route switches pomodoro on and off', async (t) => {
+  const f = fixture(t);
+  const path = '/settings/extension';
+  for (const value of ['on', 'off']) {
+    const response = await f.post({ name: 'pomodoro', value }, { path });
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.location, '/settings?saved=extension-pomodoro');
+    assert.deepEqual(loadConfig(f.dataDir).extensions, { pomodoro: value === 'on' });
+    assert.deepEqual(f.settings.extensions(), { pomodoro: value === 'on' });
+  }
+  assert.deepEqual(readEvents(f.open()).map(({ op, fields, actor }) => [op, fields, actor]),
+    Array.from({ length: 2 }, () => ['config.change', ['extensions'], 'web:owner']));
+});
+
+test('extension route refuses unknown names, extra fields and stale revisions', async (t) => {
+  const f = fixture(t);
+  const path = '/settings/extension';
+  const stale = f.revision();
+  await f.post({ name: 'pomodoro', value: 'on' }, { path });
+  const before = f.stored();
+  for (const [fields, status] of [[{ name: 'foo' }, 400], [{ extra: 'yes' }, 400], [{ revision: stale }, 409]]) {
+    assert.equal((await f.post({ name: 'pomodoro', ...fields }, { path })).status, status);
+    assert.equal(f.stored(), before);
+  }
+});
+
+test('extensions() is off when the folder cannot be read', () => {
+  const open = () => { throw new Error('unreadable'); };
+  const settings = createSettings({ key, port, open, openWrite: open });
+  assert.deepEqual(settings.extensions(), { pomodoro: false });
+});
+
+test('cards.token supplies the card form token without reading the folder', () => {
+  const open = () => assert.fail('Reading a token opened the data folder');
+  const cards = createCards({ key, port, open, openWrite: open });
+  const session = mintCookie(key, port);
+  assert.equal(cards.token(`${cookieName(port)}=${session}`), csrfToken(key, port, session, 'card'));
+  assert.equal(cards.token(''), '');
 });
 
 test('writes without a real same-origin request are refused and change nothing', async (t) => {
@@ -309,7 +350,7 @@ test('the built Settings page shows the forms, reflects the state and drops the 
   assert.equal([...page.body.matchAll(/<form method="post" action="\/settings\/feature"/gu)].length, 4);
   assert.match(page.body, /<div class="settings" data-settings-panel>/u);
   const sections = ['settings-look', 'settings-language', 'settings-board', 'settings-agents', 'settings-home',
-    'settings-features', 'settings-shadow', 'settings-danger'];
+    'settings-features', 'settings-extensions', 'settings-shadow', 'settings-danger'];
   for (const id of sections) {
     assert.equal([...page.body.matchAll(new RegExp(`id="${id}"`, 'gu'))].length, 1, 'unique section id');
   }
@@ -348,7 +389,7 @@ test('the built Settings page shows the forms, reflects the state and drops the 
   assert.match(page.body, /<h2 id="settings-features-title">Özellikler<\/h2>/u);
   assert.match(page.body, /<h2 id="settings-shadow-title">Değişiklik izi deposu<\/h2>/u);
   assert.match(page.body, /<h2 id="settings-danger-title">Tehlikeli işlemler<\/h2>/u);
-  assert.equal([...page.body.matchAll(/<li class="settings-row">/gu)].length, 4);
+  assert.equal([...page.body.matchAll(/<li class="settings-row">/gu)].length, 5);
   assert.equal([...page.body.matchAll(/role="switch" aria-checked="true"/gu)].length, 4);
   assert.doesNotMatch(page.body, /class="panel settings-row"/u);
   assert.match(home.body, /<dialog class="settings-dialog" data-settings-dialog/u);
@@ -377,7 +418,7 @@ test('the built Settings page shows the forms, reflects the state and drops the 
   const content = off.body.match(/<button[^>]*aria-label="Ne değişti: Kapat"[^>]*>/u)[0];
   assert.match(content, /\bdisabled\b/u);
   assert.match(off.body, /data-state="off"/u);
-  assert.equal([...off.body.matchAll(/role="switch" aria-checked="false"/gu)].length, 2);
+  assert.equal([...off.body.matchAll(/role="switch" aria-checked="false"/gu)].length, 3);
   assert.doesNotMatch(off.body, /live-updates|data-live-status|data-live=/u);
   const homeOff = await call(f.app, { path: '/', headers });
   assert.equal(homeOff.status, 200);
