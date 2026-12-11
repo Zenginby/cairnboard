@@ -85,7 +85,7 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   await gear.click();
   await dialog.locator('[data-settings-panel]').waitFor();
   assert.equal(page.url(), `${origin}/`, 'opening Settings keeps Home in the address bar');
-  assert.equal(await dialog.locator('.settings-row').count(), 4);
+  assert.equal(await dialog.locator('.settings-row').count(), 5, 'four Features rows and one Extensions row');
   assert.equal(await page.locator('main .settings-nav').count(), 0, 'Home has no section list of its own');
   // The window shows the page's sections as vertical tabs, Appearance first.
   const dialogTabs = dialog.getByRole('tablist', { name: 'Ayar bölümleri' });
