@@ -181,7 +181,8 @@ Reset from any state ──▶ idle
   through a new `locals` hook (like `Astro.locals.notes.token`) and render it on the timer only when the extension is
   on. The post follows the same fetch pattern as `src/scripts/card-dialog.js`: success is a same-origin redirect to
   `/cards/<id>#comments`; anything else is a failure. No new route, no JSON response.
-- Success: the toast says "Focus done · comment added". Failure (card gone, server down; an archived card still takes the comment): the toast says the
+- Success: the toast says "Focus done · comment added". Failure (card gone, server down; an archived card still
+  takes the comment): the toast says the
   comment could not be added; the timer still moves on. No retry queue.
 
 ### Alerts
