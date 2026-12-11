@@ -1,6 +1,6 @@
 ---
 // The Pomodoro timer (Settings > Extensions): a button above Quick note that opens a small panel. Every text is drawn
-// here; pomodoro.js only adds the countdown. `cardToken` is filled in with the linked-card comment.
+// here; pomodoro.js only adds the countdown. `cardToken` is the card form token for the comment on a linked card.
 import { t, uiLanguage } from '../i18n/index.mjs';
 
 const { cardToken = '' } = Astro.props;
@@ -11,7 +11,9 @@ const id = 'pomodoro-panel';
   data-name={t('pomodoro.name')} data-focus={t('pomodoro.focus')} data-break={t('pomodoro.break')}
   data-paused={t('pomodoro.paused')} data-focus-done={t('pomodoro.focusDone')} data-break-done={t('pomodoro.breakDone')}
   data-focus-done-toast={t('pomodoro.focusDoneToast')} data-start={t('pomodoro.start')}
-  data-start-break={t('pomodoro.startBreak')} data-minutes-left={t('pomodoro.minutesLeft')}>
+  data-start-break={t('pomodoro.startBreak')} data-minutes-left={t('pomodoro.minutesLeft')}
+  data-comment-text={t('pomodoro.commentText')} data-comment-added={t('pomodoro.commentAdded')}
+  data-comment-failed={t('pomodoro.commentFailed')}>
   <button type="button" class="pomodoro-toggle" data-pomodoro-toggle data-state="idle" aria-expanded="false"
     aria-controls={id}>
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -78,6 +80,13 @@ const id = 'pomodoro-panel';
       <input type="checkbox" data-pomodoro-sound />
       <span>{t('pomodoro.sound')}</span>
     </label>
+    <label class="pomodoro-check" data-pomodoro-notify-row>
+      <input type="checkbox" data-pomodoro-notify aria-describedby="pomodoro-notify-hint" />
+      <span>{t('pomodoro.notify')}</span>
+    </label>
+    <p class="pomodoro-invalid" id="pomodoro-notify-hint" data-pomodoro-notify-hint hidden>
+      {t('pomodoro.notifyBlocked')}
+    </p>
     <div class="pomodoro-actions">
       <button type="button" class="pomodoro-button pomodoro-primary" data-pomodoro-start>{t('pomodoro.start')}</button>
       <button type="button" class="pomodoro-button pomodoro-primary" data-pomodoro-pause hidden>

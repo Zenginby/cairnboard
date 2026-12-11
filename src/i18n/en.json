@@ -712,5 +712,10 @@
   "pomodoro.minutesLeft": "{n} min left",
   "pomodoro.focusLength": "Focus length (min)",
   "pomodoro.breakLength": "Break length (min)",
-  "pomodoro.lengthInvalid": "Focus 1–180 min, break 1–60 min."
+  "pomodoro.lengthInvalid": "Focus 1–180 min, break 1–60 min.",
+  "pomodoro.commentText": "Pomodoro: {n} min focus",
+  "pomodoro.commentAdded": "Focus done · comment added",
+  "pomodoro.commentFailed": "Focus done, but the comment could not be added.",
+  "pomodoro.notify": "Send a desktop notification when a phase ends",
+  "pomodoro.notifyBlocked": "Notifications are blocked in this browser."
 }

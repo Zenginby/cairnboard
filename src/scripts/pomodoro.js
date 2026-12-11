@@ -25,6 +25,12 @@ if (root) {
   const breakInput = root.querySelector('[data-pomodoro-break-min]');
   const invalid = root.querySelector('[data-pomodoro-invalid]');
   const soundBox = root.querySelector('[data-pomodoro-sound]');
+  const cardSelect = root.querySelector('[data-pomodoro-card]');
+  const commentBox = root.querySelector('[data-pomodoro-comment]');
+  const notifyRow = root.querySelector('[data-pomodoro-notify-row]');
+  const notifyBox = root.querySelector('[data-pomodoro-notify]');
+  const notifyHint = root.querySelector('[data-pomodoro-notify-hint]');
+  const canNotify = 'Notification' in window;
   const clockFormat = new Intl.DateTimeFormat(texts.lang || undefined, { hour: '2-digit', minute: '2-digit' });
 
   // The stored state is the truth; this tab keeps a copy for drawing and, if the browser refuses storage, as the only
@@ -71,7 +77,7 @@ if (root) {
       if (next !== fresh) writeStored(next);
       state = next;
       render();
-      if (settled.ended) announce(settled.ended);
+      if (settled.ended) announce(settled.ended, next);
     });
   }
 
@@ -123,6 +129,8 @@ if (root) {
     startButton.disabled = ownError;
     syncLengths(active);
     if (soundBox.checked !== state.sound) soundBox.checked = state.sound;
+    syncCard();
+    syncNotify();
     syncPanel();
   }
 
@@ -146,11 +154,70 @@ if (root) {
     invalid.hidden = !(ownError && own);
   }
 
+  // To do and Doing cards from the board, as the groups of their columns. Loaded each time the panel opens.
+  let groups = [];
+  let cardsDrawn = '';
+  function syncCard() {
+    const linked = state.card;
+    const listed = groups.some((group) => group.cards.some((card) => card.id === linked?.id));
+    const signature = JSON.stringify([groups, linked]);
+    if (signature !== cardsDrawn && document.activeElement !== cardSelect) {
+      cardsDrawn = signature;
+      const none = cardSelect.options[0];
+      cardSelect.replaceChildren(none);
+      for (const group of groups) {
+        const optgroup = document.createElement('optgroup');
+        optgroup.label = group.label;
+        for (const card of group.cards) optgroup.append(new Option(card.title, card.id));
+        if (group.cards.length) cardSelect.append(optgroup);
+      }
+      // A card that has since left those columns stays selected, by the title it was linked with.
+      if (linked && !listed) cardSelect.append(new Option(linked.title, linked.id));
+    }
+    const wanted = linked?.id ?? '';
+    if (cardSelect.value !== wanted) cardSelect.value = wanted;
+    commentBox.disabled = linked === null;
+    const commenting = linked !== null && state.comment;
+    if (commentBox.checked !== commenting) commentBox.checked = commenting;
+  }
+
+  let loading = false;
+  async function loadCards() {
+    if (loading) return;
+    loading = true;
+    try {
+      const response = await fetch('/api/board',
+        { credentials: 'same-origin', headers: { accept: 'application/json' } });
+      const body = response.ok ? await response.json() : null;
+      if (body?.ok && Array.isArray(body.data?.columns)) {
+        groups = body.data.columns
+          .filter((column) => (column.role === 'todo' || column.role === 'doing') && column.hidden !== true)
+          .map((column) => ({ label: column.label,
+            cards: (column.cards ?? []).map((card) => ({ id: card.id, title: card.content?.title || card.id })) }));
+      }
+    } catch { /* The list stays as it was; "No card" and a linked card keep working. */ }
+    loading = false;
+    syncCard();
+  }
+
+  // The desktop notification option: asked for when ticked, off for good while the browser blocks it.
+  let refused = false;
+  function syncNotify() {
+    notifyRow.hidden = !canNotify;
+    notifyHint.hidden = !canNotify || !(refused || Notification.permission === 'denied');
+    if (!canNotify) return;
+    const denied = Notification.permission === 'denied';
+    notifyBox.disabled = denied;
+    const on = state.notify && !denied;
+    if (notifyBox.checked !== on) notifyBox.checked = on;
+  }
+
   let shownOpen = null;
   function syncPanel() {
     if (shownOpen === state.open) return;
     const first = shownOpen === null;
     shownOpen = state.open;
+    if (state.open) loadCards();
     // The page loads with the stored choice already in place, not animated into it.
     if (first) panel.dataset.instant = '';
     panel.dataset.open = String(state.open);
@@ -189,11 +256,42 @@ if (root) {
     } catch { /* A blocked or missing audio device only means no sound. */ }
   }
 
+  function notifyDesktop(title) {
+    if (!canNotify || Notification.permission !== 'granted') return;
+    try {
+      const note = new Notification(title, { body: texts.name, tag: 'cairn-pomodoro' });
+      note.onclick = () => { window.focus(); note.close(); };
+    } catch { /* A browser that refuses the constructor simply shows nothing. */ }
+  }
+
+  // The comment on the linked card when focus ends: success is a redirect to the card on this site.
+  async function postComment(card, minutes) {
+    if (!texts.cardToken) return false;
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), 10_000);
+    try {
+      const response = await fetch(`/cards/${encodeURIComponent(card.id)}/comment`, {
+        method: 'POST',
+        body: new URLSearchParams({ csrf: texts.cardToken, text: texts.commentText.replace('{n}', String(minutes)) }),
+        credentials: 'same-origin',
+        referrerPolicy: 'same-origin',
+        signal: abort.signal,
+      });
+      const target = response.url ? new URL(response.url, location.origin) : null;
+      return response.redirected && target !== null && target.origin === location.origin
+        && target.pathname === `/cards/${encodeURIComponent(card.id)}`;
+    } catch { return false; } finally { clearTimeout(timer); }
+  }
+
   // The alerts of one finished phase; only the tab that handled it gets here. The others see the change through the
-  // storage event.
-  function announce(ended) {
-    toast(ended.phase === 'focus' ? texts.focusDoneToast : texts.breakDone);
-    if (state.sound) tone();
+  // storage event. Without locks no tab can be sure it is the only one, so nothing is written to a card.
+  function announce(ended, current) {
+    const text = ended.phase === 'focus' ? texts.focusDoneToast : texts.breakDone;
+    if (current.sound) tone();
+    notifyDesktop(text);
+    const comment = ended.phase === 'focus' && current.card && current.comment && navigator.locks?.request;
+    if (!comment) { toast(text); return; }
+    postComment(current.card, ended.minutes).then((added) => toast(added ? texts.commentAdded : texts.commentFailed));
   }
 
   // Reads what is stored, so a copy gone stale in a background tab is replaced before anything is drawn.
@@ -244,6 +342,22 @@ if (root) {
     });
   }
   for (const input of [focusInput, breakInput]) input.addEventListener('input', commitLengths);
+  cardSelect.addEventListener('change', () => {
+    const option = cardSelect.selectedOptions[0];
+    const card = cardSelect.value ? { id: cardSelect.value, title: option.textContent.trim() } : null;
+    edit((s) => ({ ...s, card }));
+  });
+  commentBox.addEventListener('change', () => edit((s) => ({ ...s, comment: commentBox.checked })));
+  notifyBox.addEventListener('change', async () => {
+    if (!notifyBox.checked) { refused = false; edit((s) => ({ ...s, notify: false })); return; }
+    let answer = Notification.permission;
+    if (answer === 'default') {
+      try { answer = await Notification.requestPermission(); } catch { answer = 'denied'; }
+    }
+    refused = answer !== 'granted';
+    if (refused) { notifyBox.checked = false; render(); return; }
+    edit((s) => ({ ...s, notify: true }));
+  });
   soundBox.addEventListener('change', () => {
     if (soundBox.checked) prepareAudio();
     edit((s) => ({ ...s, sound: soundBox.checked }));

@@ -1,7 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../server/app.mjs';
@@ -15,6 +15,7 @@ import { loginUrl, siteHost } from '../server/session.mjs';
 import { openContext } from '../core/context.mjs';
 import { renderMarkdown } from '../core/render.mjs';
 import { addCard } from '../core/card.mjs';
+import * as cardApi from '../core/card.mjs';
 import { useLanguage } from '../src/i18n/index.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
 import { launchLiveChromium } from './support/live-browser.mjs';
@@ -52,6 +53,11 @@ async function boot(t, language = 'tr', { pomodoro = true, width = 1280, height 
   const dir = tempDir(t, 'cairn-pomodoro-');
   const home = tempDir(t, 'cairn-pomodoro-home-');
   seedDataDir(dir, { register: false, language });
+  // An archive column the board hides, for the card list to leave out.
+  const configPath = join(dir, '.cairn/config.json');
+  const config = JSON.parse(readFileSync(configPath, 'utf8'));
+  config.columns.push({ key: 'archive', label: 'Archive', role: 'todo', hidden: true });
+  writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
   const open = () => openContext({ dataDir: dir, home, env: {}, clock, mode: 'read' });
   const openWrite = () => openContext({ dataDir: dir, home, env: {}, clock, mode: 'write', actor: 'web:owner' });
   const card = addCard(openWrite(), { title: 'Mend the fence', column: open().config.columns[0].key }).entity;
@@ -88,7 +94,7 @@ async function boot(t, language = 'tr', { pomodoro = true, width = 1280, height 
   const origin = `http://${siteHost(key)}:${port}`;
   await page.goto(loginUrl(port, key, instance));
   await page.waitForURL(`${origin}/`, { timeout: 10_000 });
-  return { page, origin, extension, card, errors, context };
+  return { page, origin, extension, card, errors, context, dir, open, openWrite };
 }
 
 // A fake clock that stands still until the test moves it, set after the login so the session is unaffected.
@@ -112,6 +118,7 @@ const settled = (page) => page.evaluate(async () => {
 });
 const click = async (locator) => { await locator.click(); await settled(locator.page()); };
 const check = async (locator) => { await locator.check(); await settled(locator.page()); };
+const uncheck = async (locator) => { await locator.uncheck(); await settled(locator.page()); };
 const fill = async (locator, value) => { await locator.fill(value); await settled(locator.page()); };
 const press = async (page, key) => { await page.keyboard.press(key); await settled(page); };
 
@@ -142,7 +149,7 @@ test('timer sits on pages with the floating buttons and loads its script', async
   assert.equal(await page.locator('[data-pomodoro]').count(), 1);
   assert.equal(await page.locator('.quick-fabs [data-pomodoro]').count(), 0, 'not inside the Quick add region');
   assert.equal(await page.locator('[data-pomodoro]').getAttribute('aria-label'), 'Pomodoro sayacı');
-  assert.equal(await page.locator('[data-pomodoro]').getAttribute('data-card-token'), '');
+  assert.notEqual(await page.locator('[data-pomodoro]').getAttribute('data-card-token'), '', 'a token for comments');
   assert.ok(requests.some((url) => /pomodoro/iu.test(url)), 'the timer script is requested');
   // The note form hides the floating buttons, and the timer with them.
   await page.goto(`${origin}/notes/new`);
@@ -560,5 +567,274 @@ test('reduced motion opens the panel without a transition', async (t) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.evaluate(() => { document.documentElement.dataset.motion = 'less'; });
   assert.ok((await durations()).split(', ').every((value) => value === '0s'), 'Motion: less');
+  assert.deepEqual(env.errors, []);
+});
+
+// ---- Linked card, comment, notification ----
+
+const commentsOn = (env, text) => {
+  const files = readdirSync(env.dir, { recursive: true }).filter((name) => String(name).endsWith('.md'));
+  const holder = files.map((name) => readFileSync(join(env.dir, String(name)), 'utf8'))
+    .find((body) => body.includes(`id: ${env.card.id}`));
+  return (holder?.match(new RegExp(text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'), 'gu')) ?? []).length;
+};
+const waitDone = (page) => page.waitForFunction(
+  () => document.querySelector('[data-pomodoro-toggle]').dataset.state === 'done');
+const toastIs = (page, want) => page.waitForFunction(
+  (expected) => document.querySelector('[data-app-toast]').textContent === expected, want);
+const link = async (page, id) => {
+  await page.locator('[data-pomodoro-card]').selectOption(id);
+  await settled(page);
+};
+const COMMENT = 'Pomodoro: 25 dk odak';
+
+test('card list shows To do and Doing cards only', async (t) => {
+  const env = await boot(t);
+  if (!env) return;
+  const { page, origin } = env;
+  const column = (key) => ({ column: key });
+  cardApi.addCard(env.openWrite(), { title: 'Oil the hinges', ...column('doing') });
+  cardApi.addCard(env.openWrite(), { title: 'Check the gate', ...column('review') });
+  cardApi.addCard(env.openWrite(), { title: 'Paint the shed', ...column('done') });
+  cardApi.addCard(env.openWrite(), { title: 'Old plans', ...column('archive') });
+  await page.goto(`${origin}/board`);
+  await click(toggle(page));
+  const select = page.locator('[data-pomodoro-card]');
+  await page.waitForFunction(() => document.querySelectorAll('[data-pomodoro-card] optgroup').length > 0);
+  const options = await select.locator('option').allTextContents();
+  assert.deepEqual(options.map((title) => title.trim()).sort(),
+    ['Check the gate', 'Kart yok', 'Mend the fence', 'Oil the hinges']);
+  assert.equal((await select.locator('option').first().textContent()).trim(), 'Kart yok');
+  const labels = await select.locator('optgroup').evaluateAll((nodes) => nodes.map((node) => node.label));
+  const config = env.open().config.columns;
+  assert.deepEqual(labels, ['backlog', 'doing', 'review'].map((key) => config.find((c) => c.key === key).label));
+  assert.deepEqual(env.errors, []);
+});
+
+test('a linked card that left the list stays selected by title', async (t) => {
+  const env = await boot(t);
+  if (!env) return;
+  const { page, origin, card } = env;
+  await page.goto(`${origin}/board`);
+  await click(toggle(page));
+  await page.waitForFunction(() => document.querySelectorAll('[data-pomodoro-card] optgroup').length > 0);
+  await link(page, card.id);
+  cardApi.addCard(env.openWrite(), { title: 'Oil the hinges', column: 'doing' });
+  cardApi.moveCard(env.openWrite(), card.id, { column: 'done' });
+  await page.reload();
+  const select = page.locator('[data-pomodoro-card]');
+  await page.waitForFunction(() => document.querySelectorAll('[data-pomodoro-card] optgroup').length > 0);
+  assert.equal(await select.inputValue(), card.id);
+  assert.equal((await select.locator('option:checked').textContent()).trim(), 'Mend the fence');
+  assert.equal(await page.locator('[data-pomodoro-comment]').isDisabled(), false);
+  await link(page, '');
+  assert.equal(await page.locator('[data-pomodoro-comment]').isDisabled(), true, 'no card, nothing to comment on');
+  assert.deepEqual(env.errors, []);
+});
+
+test('focus end comments on the linked card', async (t) => {
+  const env = await boot(t);
+  if (!env) return;
+  const { page, origin, card } = env;
+  await freeze(page, '2026-12-11T14:32:00');
+  await page.goto(`${origin}/board`);
+  assert.notEqual(await page.locator('[data-pomodoro]').getAttribute('data-card-token'), '');
+  await click(toggle(page));
+  await page.waitForFunction(() => document.querySelectorAll('[data-pomodoro-card] optgroup').length > 0);
+  await link(page, card.id);
+  await click(page.locator('[data-pomodoro-start]'));
+  await page.clock.runFor(25 * MINUTE + 1000);
+  await toastIs(page, 'Odak bitti · yorum eklendi');
+  assert.equal(commentsOn(env, COMMENT), 1);
+  assert.deepEqual(env.errors, []);
+});
+
+test('two tabs write one comment', async (t) => {
+  const env = await boot(t);
+  if (!env) return;
+  const { page, origin, card, context } = env;
+  const other = await context.newPage();
+  await freeze(page, '2026-12-11T14:32:00');
+  await page.goto(`${origin}/board`);
+  await click(toggle(page));
+  await page.waitForFunction(() => document.querySelectorAll('[data-pomodoro-card] optgroup').length > 0);
+  await link(page, card.id);
+  await click(page.locator('[data-pomodoro-start]'));
+  await other.goto(`${origin}/notes`);
+  assert.match(await text(toggle(other)), /Odak 25:00/u);
+  // The clock belongs to the browser context, so both tabs reach the end together.
+  await page.clock.runFor(25 * MINUTE + 1000);
+  await waitDone(page);
+  await waitDone(other);
+  await settled(page);
+  const shown = await Promise.all([page, other].map((tab) => tab.locator('[data-app-toast]').textContent()));
+  assert.equal(shown.filter(Boolean).length <= 1, true, 'one tab alerts');
+  assert.equal(commentsOn(env, COMMENT), 1);
+  assert.deepEqual(env.errors, []);
+});
+
+test('comment once after reopening', async (t) => {
+  const env = await boot(t);
+  if (!env) return;
+  const { page, origin, card, context } = env;
+  await freeze(page, '2026-12-11T14:32:00');
+  await page.goto(`${origin}/board`);
+  await click(toggle(page));
+  await page.waitForFunction(() => document.querySelectorAll('[data-pomodoro-card] optgroup').length > 0);
+  await link(page, card.id);
+  await click(page.locator('[data-pomodoro-start]'));
+  await page.close();
+  assert.equal(context.pages().length, 0, 'every page is closed');
+  const back = await context.newPage();
+  await back.clock.setSystemTime(new Date('2026-12-11T15:05:00'));
+  await back.goto(`${origin}/board`);
+  await waitDone(back);
+  await toastIs(back, 'Odak bitti · yorum eklendi');
+  assert.equal(commentsOn(env, COMMENT), 1);
+  await back.reload();
+  await waitDone(back);
+  await settled(back);
+  assert.equal(commentsOn(env, COMMENT), 1, 'a reload does not comment again');
+  assert.deepEqual(env.errors, []);
+});
+
+test('comment failure keeps the timer going', async (t) => {
+  const env = await boot(t);
+  if (!env) return;
+  const { page, origin, card } = env;
+  await freeze(page, '2026-12-11T14:32:00');
+  await page.goto(`${origin}/board`);
+  await click(toggle(page));
+  await page.waitForFunction(() => document.querySelectorAll('[data-pomodoro-card] optgroup').length > 0);
+  await link(page, card.id);
+  await click(page.locator('[data-pomodoro-start]'));
+  // The card is archived and then gone before the end.
+  cardApi.moveCard(env.openWrite(), card.id, { column: 'archive' });
+  rmSync(join(env.dir, readdirSync(env.dir, { recursive: true })
+    .map(String).find((name) => name.endsWith('.md')
+      && readFileSync(join(env.dir, name), 'utf8').includes(`id: ${card.id}`))));
+  await page.clock.runFor(25 * MINUTE + 1000);
+  await toastIs(page, 'Odak bitti ama yorum eklenemedi.');
+  await waitDone(page);
+  assert.equal(await toggle(page).getAttribute('data-state'), 'done');
+  assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem('cairn:pomodoro')))).phase, 'focusDone');
+  assert.deepEqual(env.errors.filter((message) => !/40\d|50\d/u.test(message)), []);
+});
+
+test('no comment when the option is off or no card is linked', async (t) => {
+  const env = await boot(t);
+  if (!env) return;
+  const { page, origin, card } = env;
+  const posts = [];
+  page.on('request', (request) => { if (request.method() === 'POST') posts.push(request.url()); });
+  await freeze(page, '2026-12-11T14:32:00');
+  await page.goto(`${origin}/board`);
+  await click(toggle(page));
+  await page.waitForFunction(() => document.querySelectorAll('[data-pomodoro-card] optgroup').length > 0);
+  // No card linked.
+  await click(page.locator('[data-pomodoro-start]'));
+  await page.clock.runFor(25 * MINUTE + 1000);
+  await toastIs(page, 'Odak bitti. Mola zamanı.');
+  // A card linked, but the option off.
+  await click(page.locator('[data-pomodoro-reset]'));
+  await link(page, card.id);
+  await uncheck(page.locator('[data-pomodoro-comment]'));
+  await click(page.locator('[data-pomodoro-start]'));
+  await page.clock.runFor(25 * MINUTE + 1000);
+  await waitDone(page);
+  await settled(page);
+  assert.deepEqual(posts, []);
+  assert.equal(commentsOn(env, COMMENT), 0);
+  assert.equal(await page.locator('[data-pomodoro-comment]').isChecked(), false);
+  assert.deepEqual(env.errors, []);
+});
+
+// A Notification stand-in. The permission belongs to the site, so every tab shares it through storage.
+const stubNotification = ({ permission, answer = permission }) => {
+  window.__notes = [];
+  window.__asked = 0;
+  window.Notification = class {
+    static get permission() { return localStorage.getItem('__permission') ?? permission; }
+    static requestPermission() {
+      window.__asked += 1;
+      localStorage.setItem('__permission', answer);
+      return Promise.resolve(answer);
+    }
+    constructor(title, options) { window.__notes.push({ title, options }); }
+    close() {}
+  };
+};
+
+test('desktop notification once per phase end', async (t) => {
+  const env = await boot(t);
+  if (!env) return;
+  const { page, origin, context } = env;
+  await context.grantPermissions(['notifications'], { origin });
+  await context.addInitScript(stubNotification, { permission: 'default', answer: 'granted' });
+  const other = await context.newPage();
+  await freeze(page, '2026-12-11T14:32:00');
+  await page.goto(`${origin}/board`);
+  await click(toggle(page));
+  await check(page.locator('[data-pomodoro-notify]'));
+  assert.equal(await page.evaluate(() => window.__asked), 1, 'the permission is asked when the box is ticked');
+  assert.equal(await page.locator('[data-pomodoro-notify]').isChecked(), true);
+  await click(page.locator('[data-pomodoro-start]'));
+  await other.goto(`${origin}/notes`);
+  await page.clock.runFor(25 * MINUTE + 1000);
+  await waitDone(page);
+  await waitDone(other);
+  await settled(page);
+  const calls = (await Promise.all([page, other].map((tab) => tab.evaluate(() => window.__notes)))).flat();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].title, 'Odak bitti. Mola zamanı.');
+  assert.equal(calls[0].options.tag, 'cairn-pomodoro');
+  assert.deepEqual(env.errors, []);
+});
+
+test('blocked notifications untick the option', async (t) => {
+  const env = await boot(t);
+  if (!env) return;
+  const { page, origin, context } = env;
+  await context.addInitScript(stubNotification, { permission: 'denied' });
+  await freeze(page, '2026-12-11T14:32:00');
+  await page.goto(`${origin}/board`);
+  await click(toggle(page));
+  const box = page.locator('[data-pomodoro-notify]');
+  assert.equal(await box.isDisabled(), true);
+  assert.equal(await box.isChecked(), false);
+  const hint = page.locator('[data-pomodoro-notify-hint]');
+  assert.equal(await hint.isVisible(), true);
+  assert.equal(await text(hint), 'Bu tarayıcıda bildirimler engelli.');
+  await click(page.locator('[data-pomodoro-start]'));
+  await page.clock.runFor(25 * MINUTE + 1000);
+  await waitDone(page);
+  assert.deepEqual(await page.evaluate(() => window.__notes), []);
+  assert.deepEqual(env.errors, []);
+});
+
+test('refusing the permission prompt unticks the option', async (t) => {
+  const env = await boot(t);
+  if (!env) return;
+  const { page, origin, context } = env;
+  await context.addInitScript(stubNotification, { permission: 'default', answer: 'denied' });
+  await page.goto(`${origin}/board`);
+  await click(toggle(page));
+  const box = page.locator('[data-pomodoro-notify]');
+  assert.equal(await page.locator('[data-pomodoro-notify-hint]').isVisible(), false);
+  await check(box).catch(() => {});
+  await page.waitForFunction(() => !document.querySelector('[data-pomodoro-notify-hint]').hidden);
+  assert.equal(await box.isChecked(), false);
+  assert.equal(await box.isDisabled(), true);
+  assert.deepEqual(env.errors, []);
+});
+
+test('without the Notification API the option is hidden', async (t) => {
+  const env = await boot(t);
+  if (!env) return;
+  const { page, origin, context } = env;
+  await context.addInitScript(() => { delete window.Notification; });
+  await page.goto(`${origin}/board`);
+  await click(toggle(page));
+  assert.equal(await page.locator('[data-pomodoro-notify]').isVisible(), false);
   assert.deepEqual(env.errors, []);
 });

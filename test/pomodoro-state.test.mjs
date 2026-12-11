@@ -91,3 +91,13 @@ test('formatClock pads and rounds up partial seconds', () => {
   assert.equal(formatClock(60_001), '01:01');
   assert.equal(formatClock(120 * 60_000), '120:00');
 });
+
+test('parseState keeps old states without notify', () => {
+  const { notify, ...old } = { ...start(initialState(), 0), sound: true };
+  assert.equal(notify, false, 'a new state starts with notifications off');
+  const parsed = parseState(JSON.stringify(old));
+  assert.equal(parsed.notify, false);
+  assert.deepEqual(parsed, { ...old, notify: false });
+  assert.equal(parseState(JSON.stringify({ ...old, notify: true })).notify, true);
+  assert.deepEqual(parseState(JSON.stringify({ ...old, notify: 'yes' })), initialState());
+});

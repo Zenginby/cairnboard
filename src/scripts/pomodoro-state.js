@@ -17,6 +17,7 @@ const MINUTE_MS = 60_000;
  * @property {{ id: string, title: string } | null} card
  * @property {boolean} comment
  * @property {boolean} sound
+ * @property {boolean} notify
  * @property {boolean} open
  * @property {string | null} handled
  */
@@ -34,7 +35,7 @@ const validTime = (value) => Number.isFinite(value) && value >= 0;
 export function initialState() {
   const [focusMin, breakMin] = PRESETS[0];
   return { v: 1, phase: 'idle', endsAt: null, remainingMs: null, focusMin, breakMin, card: null,
-    comment: true, sound: false, open: false, handled: null };
+    comment: true, sound: false, notify: false, open: false, handled: null };
 }
 
 /** @param {string | null} raw @returns {State} */
@@ -44,14 +45,16 @@ export function parseState(raw) {
   try { state = JSON.parse(raw); } catch { return initialState(); }
   if (state?.v !== 1) return initialState();
   const { phase, endsAt, remainingMs, focusMin, breakMin, card, comment, sound, open, handled } = state;
+  // A state saved before desktop notifications existed has no `notify`: it reads as off.
+  const notify = state.notify ?? false;
   if (!['idle', 'focus', 'break', 'focusDone', 'breakDone'].includes(phase) || !validLengths(focusMin, breakMin)
     || (card !== null && (typeof card?.id !== 'string' || typeof card.title !== 'string'))
-    || [comment, sound, open].some((value) => typeof value !== 'boolean')
+    || [comment, sound, notify, open].some((value) => typeof value !== 'boolean')
     || (handled !== null && typeof handled !== 'string')) return initialState();
   const running = validTime(endsAt) && remainingMs === null;
   const paused = endsAt === null && validTime(remainingMs);
   if (active(phase) ? !running && !paused : endsAt !== null || remainingMs !== null) return initialState();
-  return state;
+  return { ...state, notify };
 }
 
 /** @param {State} s @param {number} now @returns {State} */

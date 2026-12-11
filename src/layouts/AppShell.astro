@@ -23,9 +23,16 @@ const { title = t('shell.home'), current, surface = false, live = '', searchPage
 const showNewCard = quickNoteFab && newCardFab;
 // Settings > Extensions > Pomodoro: off unless the setting reads on; without the timer the page has no trace of it.
 let showPomodoro = false;
+let pomodoroToken = '';
 if (quickNoteFab) {
   try {
     showPomodoro = (await Astro.locals.settings?.extensions?.())?.pomodoro === true;
+    // Only the timer carries the card form token, for the comment on its linked card.
+    if (showPomodoro) {
+      try {
+        pomodoroToken = Astro.locals.cards?.token?.(Astro.request.headers.get('cookie') ?? '') ?? '';
+      } catch { /* Without a token the timer simply writes no comments. */ }
+    }
   } catch { showPomodoro = false; }
 }
 // With the timer, one fixed stack holds it above the Quick add region; without it the region stands alone.
@@ -155,7 +162,7 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
     </main>
     {pinned !== null && <PinnedRail items={pinned} csrf={noteCsrf} live={liveUpdates} />}
     {quickNoteFab && <Fabs {...fabsProps}>
-      {showPomodoro && <PomodoroTimer />}
+      {showPomodoro && <PomodoroTimer cardToken={pomodoroToken} />}
       <div class="quick-fabs" role="region" aria-label={t('shell.quickAdd')}>
         {showNewCard && <a class="quick-fab" href={newCardHref} data-new-card-fab aria-keyshortcuts="C">
           <svg viewBox="0 0 24 24" aria-hidden="true">
