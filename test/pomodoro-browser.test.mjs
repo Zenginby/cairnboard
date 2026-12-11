@@ -64,7 +64,12 @@ async function boot(t, language = 'tr', { pomodoro = true, width = 1280, height 
   const cards = createCards({ key, port, open, openWrite });
   // The real settings reads for the Settings page; only the extension switch is the test's own.
   const settings = { ...createSettings({ key, port, open, openWrite, now: () => Date.now(), switchLanguage() {} }),
-    liveUpdates: () => false, extensions: () => ({ pomodoro: extension.pomodoro }) };
+    liveUpdates: () => false,
+    extensions() {
+      if (extension.fail === 'throw') throw new Error('settings unreadable');
+      if (extension.fail === 'reject') return Promise.reject(new Error('settings unreadable'));
+      return { pomodoro: extension.pomodoro };
+    } };
   const writes = createWrites({ key, port, routes: cards.routes, limit: 100 });
   server.on('request', createApp({
     root: repo,
@@ -97,6 +102,18 @@ const toggle = (page) => page.locator('[data-pomodoro-toggle]');
 const panel = (page) => page.locator('[data-pomodoro-panel]');
 const expanded = (page) => toggle(page).getAttribute('aria-expanded');
 const text = async (locator) => (await locator.textContent()).replace(/\s+/gu, ' ').trim();
+
+// Every change the timer makes runs under a lock, a moment after the click; wait until none is pending or held.
+const settled = (page) => page.evaluate(async () => {
+  for (;;) {
+    const { held, pending } = await navigator.locks.query();
+    if (![...held, ...pending].some((lock) => lock.name === 'cairn-pomodoro')) return;
+  }
+});
+const click = async (locator) => { await locator.click(); await settled(locator.page()); };
+const check = async (locator) => { await locator.check(); await settled(locator.page()); };
+const fill = async (locator, value) => { await locator.fill(value); await settled(locator.page()); };
+const press = async (page, key) => { await page.keyboard.press(key); await settled(page); };
 
 test('timer is absent while the extension is off', async (t) => {
   const env = await boot(t, 'tr', { pomodoro: false });
@@ -154,28 +171,28 @@ test('start, minimize and reload keep the countdown', async (t) => {
   const { page, origin } = env;
   await freeze(page, '2026-12-11T14:32:00');
   await page.goto(`${origin}/board`);
-  await toggle(page).click();
+  await click(toggle(page));
   assert.equal(await expanded(page), 'true');
-  await page.locator('[data-pomodoro-start]').click();
+  await click(page.locator('[data-pomodoro-start]'));
   assert.match(await text(toggle(page)), /Odak 25:00/u);
   await page.clock.runFor(61_000);
   assert.match(await text(toggle(page)), /Odak 23:59/u);
-  await page.locator('[data-pomodoro-minimize]').click();
+  await click(page.locator('[data-pomodoro-minimize]'));
   assert.equal(await expanded(page), 'false');
   assert.match(await toggle(page).getAttribute('aria-label'), /odak, 23 dk kaldı/u);
   await page.reload();
   assert.match(await text(toggle(page)), /Odak 23:59/u);
   assert.equal(await expanded(page), 'false');
   // The open state is remembered too.
-  await toggle(page).click();
+  await click(toggle(page));
   await page.reload();
   assert.equal(await expanded(page), 'true');
   // Pause keeps the remaining time; resume continues from it.
-  await page.locator('[data-pomodoro-pause]').click();
+  await click(page.locator('[data-pomodoro-pause]'));
   await page.clock.runFor(5 * MINUTE);
   assert.match(await text(toggle(page)), /Odak 23:59/u);
   assert.equal(await toggle(page).getAttribute('data-state'), 'paused');
-  await page.locator('[data-pomodoro-resume]').click();
+  await click(page.locator('[data-pomodoro-resume]'));
   await page.clock.runFor(1000);
   assert.match(await text(toggle(page)), /Odak 23:58/u);
   assert.deepEqual(env.errors, []);
@@ -187,9 +204,9 @@ test('phase end shows done without opening the panel', async (t) => {
   const { page, origin } = env;
   await freeze(page, '2026-12-11T14:32:00');
   await page.goto(`${origin}/board`);
-  await toggle(page).click();
-  await page.locator('[data-pomodoro-start]').click();
-  await page.locator('[data-pomodoro-minimize]').click();
+  await click(toggle(page));
+  await click(page.locator('[data-pomodoro-start]'));
+  await click(page.locator('[data-pomodoro-minimize]'));
   await page.clock.runFor(25 * MINUTE + 1000);
   assert.equal(await toggle(page).getAttribute('data-state'), 'done');
   assert.match(await text(toggle(page)), /Odak bitti/u);
@@ -197,9 +214,9 @@ test('phase end shows done without opening the panel', async (t) => {
   assert.equal(await expanded(page), 'false');
   assert.equal(await panel(page).evaluate((node) => node.inert), true, 'the panel stays collapsed');
   // The next step is a break, and it never starts by itself.
-  await toggle(page).click();
+  await click(toggle(page));
   assert.equal(await text(page.locator('[data-pomodoro-start]')), 'Molayı başlat');
-  await page.locator('[data-pomodoro-start]').click();
+  await click(page.locator('[data-pomodoro-start]'));
   assert.match(await text(toggle(page)), /Mola 05:00/u);
   assert.deepEqual(env.errors, []);
 });
@@ -209,26 +226,26 @@ test('Esc and minimize return focus to the button', async (t) => {
   if (!env) return;
   const { page, origin } = env;
   await page.goto(`${origin}/board`);
-  await toggle(page).click();
+  await click(toggle(page));
   assert.equal(await expanded(page), 'true');
   assert.equal(await panel(page).evaluate((node) => node.inert), false);
   await page.locator('[data-pomodoro-start]').focus();
-  await page.keyboard.press('Escape');
+  await press(page, 'Escape');
   assert.equal(await expanded(page), 'false');
   assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-pomodoro-toggle')), true);
   assert.equal(await panel(page).evaluate((node) => node.inert), true);
   // Keyboard only: Enter opens, the minimize button closes.
-  await page.keyboard.press('Enter');
+  await press(page, 'Enter');
   assert.equal(await expanded(page), 'true');
   await page.locator('[data-pomodoro-minimize]').focus();
-  await page.keyboard.press('Enter');
+  await press(page, 'Enter');
   assert.equal(await expanded(page), 'false');
   assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-pomodoro-toggle')), true);
   // The panel is not modal: the page behind it stays reachable and Esc outside it does nothing to it.
-  await toggle(page).click();
+  await click(toggle(page));
   assert.equal(await page.locator('[data-pomodoro-panel]').getAttribute('aria-modal'), null);
   await page.locator('[data-quick-note-fab]').focus();
-  await page.keyboard.press('Escape');
+  await press(page, 'Escape');
   assert.equal(await expanded(page), 'true');
   assert.deepEqual(env.errors, []);
 });
@@ -239,31 +256,31 @@ test('own lengths are limited and a preset sets the countdown', async (t) => {
   const { page, origin } = env;
   await freeze(page, '2026-12-11T14:32:00');
   await page.goto(`${origin}/board`);
-  await toggle(page).click();
+  await click(toggle(page));
   const own = page.locator('[data-pomodoro-length="own"]');
   const focusMin = page.locator('[data-pomodoro-focus-min]');
   const start = page.locator('[data-pomodoro-start]');
   assert.equal(await focusMin.isDisabled(), true, 'own fields wait for the Own choice');
-  await own.check();
+  await check(own);
   assert.equal(await focusMin.isDisabled(), false);
-  await focusMin.fill('181');
+  await fill(focusMin, '181');
   assert.equal(await start.isDisabled(), true);
   assert.equal(await focusMin.getAttribute('aria-invalid'), 'true');
-  await focusMin.fill('0');
+  await fill(focusMin, '0');
   assert.equal(await start.isDisabled(), true);
-  await page.locator('[data-pomodoro-break-min]').fill('61');
-  await focusMin.fill('30');
+  await fill(page.locator('[data-pomodoro-break-min]'), '61');
+  await fill(focusMin, '30');
   assert.equal(await start.isDisabled(), true, 'the break length is checked too');
-  await page.locator('[data-pomodoro-break-min]').fill('7');
+  await fill(page.locator('[data-pomodoro-break-min]'), '7');
   assert.equal(await start.isDisabled(), false);
   assert.equal(await focusMin.getAttribute('aria-invalid'), null);
-  await start.click();
+  await click(start);
   assert.match(await text(toggle(page)), /Odak 30:00/u);
   assert.equal(await focusMin.isDisabled(), true, 'lengths are fixed while a timer runs');
   assert.equal(await page.locator('[data-pomodoro-length="50-10"]').isDisabled(), true);
-  await page.locator('[data-pomodoro-reset]').click();
-  await page.locator('[data-pomodoro-length="50-10"]').check();
-  await start.click();
+  await click(page.locator('[data-pomodoro-reset]'));
+  await check(page.locator('[data-pomodoro-length="50-10"]'));
+  await click(start);
   assert.match(await text(toggle(page)), /Odak 50:00/u);
   assert.deepEqual(env.errors, []);
 });
@@ -274,23 +291,166 @@ test('turning the extension off removes the timer', async (t) => {
   const { page, origin, extension, context } = env;
   const other = await context.newPage();
   await freeze(page, '2026-12-11T14:32:00');
+  await freeze(other, '2026-12-11T14:32:00');
   await page.goto(`${origin}/board`);
-  await toggle(page).click();
-  await page.locator('[data-pomodoro-start]').click();
+  await click(toggle(page));
+  await click(page.locator('[data-pomodoro-start]'));
   await other.goto(`${origin}/notes`);
   assert.equal(await other.locator('[data-pomodoro-toggle]').count(), 1);
+  assert.match(await text(toggle(other)), /Odak 25:00/u, 'the other tab shows the running timer');
   // The owner switches the extension off while the timer runs in another tab.
   extension.pomodoro = false;
   const posts = [];
   context.on('request', (request) => { if (request.method() === 'POST') posts.push(request.url()); });
-  await page.clock.runFor(30 * MINUTE);
   await page.reload();
-  assert.equal(await page.locator('[data-pomodoro]').count(), 0);
-  assert.equal(await page.locator('[data-pomodoro-toggle]').count(), 0);
   await other.reload();
-  assert.equal(await other.locator('[data-pomodoro]').count(), 0);
-  assert.equal(await page.locator('[data-app-toast]').textContent(), '', 'no toast without the timer');
+  for (const tab of [page, other]) {
+    await tab.clock.runFor(30 * MINUTE);
+    assert.equal(await tab.locator('[data-pomodoro]').count(), 0);
+    assert.equal(await tab.locator('[data-pomodoro-toggle]').count(), 0);
+    assert.equal(await tab.locator('[data-app-toast]').textContent(), '', 'no toast without the timer');
+  }
   assert.deepEqual(posts, []);
+  assert.deepEqual(env.errors, []);
+});
+
+test('an extension setting that cannot be read counts as off', async (t) => {
+  const env = await boot(t);
+  if (!env) return;
+  const { page, origin, extension } = env;
+  for (const fail of ['throw', 'reject']) {
+    extension.fail = fail;
+    const response = await page.goto(`${origin}/board`);
+    assert.equal(response.status(), 200, fail);
+    assert.equal(await page.locator('[data-pomodoro]').count(), 0, fail);
+    assert.equal(await page.locator('[data-quick-note-fab]').count(), 1, fail);
+  }
+  extension.fail = null;
+  await page.goto(`${origin}/board`);
+  assert.equal(await page.locator('[data-pomodoro]').count(), 1);
+  assert.deepEqual(env.errors, []);
+});
+
+test('pausing a phase that already ended ends it instead', async (t) => {
+  const env = await boot(t);
+  if (!env) return;
+  const { page, origin } = env;
+  await freeze(page, '2026-12-11T14:32:00');
+  await page.goto(`${origin}/board`);
+  await click(toggle(page));
+  await click(page.locator('[data-pomodoro-start]'));
+  await page.waitForFunction(() => document.querySelector('[data-pomodoro-pause]')?.hidden === false);
+  // The clock jumps past the end without a tick, as after a sleeping computer; the button still says Pause.
+  await page.clock.setSystemTime(new Date('2026-12-11T15:00:00'));
+  await click(page.locator('[data-pomodoro-pause]'));
+  await page.waitForFunction(() => document.querySelector('[data-pomodoro-toggle]').dataset.state === 'done');
+  assert.equal(await text(page.locator('[data-app-toast]')), 'Odak bitti. Mola zamanı.');
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('cairn:pomodoro')));
+  assert.equal(stored.phase, 'focusDone');
+  assert.equal(stored.remainingMs, null);
+  assert.match(stored.handled, /^focus:/u);
+  assert.deepEqual(env.errors, []);
+});
+
+test('a tab with an old copy of the timer does not undo another tab\'s completion', async (t) => {
+  const env = await boot(t);
+  if (!env) return;
+  const { page, origin, context } = env;
+  const stale = await context.newPage();
+  await freeze(page, '2026-12-11T14:32:00');
+  await freeze(stale, '2026-12-11T14:32:00');
+  // The second tab never hears about what the first one does next: its storage events are dropped, first of all.
+  // A background tab's timers are throttled to almost nothing; here its once-a-second tick never runs at all.
+  await stale.addInitScript(() => {
+    addEventListener('storage', (event) => event.stopImmediatePropagation());
+    window.setInterval = () => 0;
+  });
+  await page.goto(`${origin}/board`);
+  await click(toggle(page));
+  await click(page.locator('[data-pomodoro-start]'));
+  await stale.goto(`${origin}/notes`);
+  assert.match(await text(toggle(stale)), /Odak 25:00/u);
+  await stale.evaluate(() => {
+    window.__toasts = [];
+    new MutationObserver(() => {
+      const shown = document.querySelector('[data-app-toast]').textContent;
+      if (shown) window.__toasts.push(shown);
+    }).observe(document.querySelector('[data-app-toast]'), { childList: true });
+  });
+  await page.clock.runFor(25 * MINUTE + 1000);
+  await page.waitForFunction(() => document.querySelector('[data-pomodoro-toggle]').dataset.state === 'done');
+  const handled = () => page.evaluate(() => JSON.parse(localStorage.getItem('cairn:pomodoro')).handled);
+  const completion = await handled();
+  assert.match(completion, /^focus:/u);
+  assert.equal(await toggle(stale).getAttribute('data-state'), 'running', 'the old copy still runs');
+  // Its next change starts from what is stored, so the completion stays marked...
+  await click(toggle(stale));
+  await stale.waitForFunction(() => document.querySelector('[data-pomodoro-toggle]').dataset.state === 'done');
+  assert.equal(await handled(), completion);
+  // ...and its own clock reaching the end announces nothing a second time.
+  await stale.clock.runFor(26 * MINUTE);
+  assert.deepEqual(await stale.evaluate(() => window.__toasts), []);
+  assert.equal(await handled(), completion);
+  assert.deepEqual(env.errors, []);
+});
+
+test('the timer finishes when the browser refuses storage', async (t) => {
+  const env = await boot(t);
+  if (!env) return;
+  const { page, origin } = env;
+  await page.addInitScript(() => {
+    const { getItem, setItem } = Storage.prototype;
+    Storage.prototype.getItem = function read(name) {
+      if (name === 'cairn:pomodoro') throw new DOMException('blocked', 'SecurityError');
+      return getItem.call(this, name);
+    };
+    Storage.prototype.setItem = function write(name, value) {
+      if (name === 'cairn:pomodoro') throw new DOMException('blocked', 'QuotaExceededError');
+      return setItem.call(this, name, value);
+    };
+  });
+  await freeze(page, '2026-12-11T14:32:00');
+  await page.goto(`${origin}/board`);
+  await click(toggle(page));
+  await click(page.locator('[data-pomodoro-start]'));
+  await page.waitForFunction(() => document.querySelector('[data-pomodoro-toggle]').dataset.state === 'running');
+  await page.clock.runFor(10 * MINUTE);
+  assert.match(await text(toggle(page)), /Odak 15:0\d/u);
+  await page.clock.runFor(15 * MINUTE + 1000);
+  await page.waitForFunction(() => document.querySelector('[data-pomodoro-toggle]').dataset.state === 'done');
+  assert.equal(await text(page.locator('[data-app-toast]')), 'Odak bitti. Mola zamanı.');
+  assert.deepEqual(env.errors, []);
+});
+
+test('sound uses the audio context made in the click and keeps it', async (t) => {
+  const env = await boot(t);
+  if (!env) return;
+  const { page, origin } = env;
+  await page.addInitScript(() => {
+    const log = { created: 0, resumed: 0, closed: 0, started: 0 };
+    window.__audio = log;
+    window.AudioContext = class {
+      constructor() { log.created += 1; this.state = 'suspended'; this.currentTime = 0; this.destination = {}; }
+      resume() { log.resumed += 1; this.state = 'running'; return Promise.resolve(); }
+      close() { log.closed += 1; return Promise.resolve(); }
+      createGain() {
+        return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect: (node) => node };
+      }
+      createOscillator() {
+        return { frequency: {}, connect: (node) => node, start() { log.started += 1; }, stop() {} };
+      }
+    };
+  });
+  await freeze(page, '2026-12-11T14:32:00');
+  await page.goto(`${origin}/board`);
+  await click(toggle(page));
+  assert.equal(await page.evaluate(() => window.__audio.created), 0, 'nothing is made before the owner asks for sound');
+  await check(page.locator('[data-pomodoro-sound]'));
+  assert.deepEqual(await page.evaluate(() => [window.__audio.created, window.__audio.resumed]), [1, 1]);
+  await click(page.locator('[data-pomodoro-start]'));
+  await page.clock.runFor(25 * MINUTE + 1000);
+  await page.waitForFunction(() => window.__audio.started === 1);
+  assert.deepEqual(await page.evaluate(() => window.__audio), { created: 1, resumed: 1, closed: 0, started: 1 });
   assert.deepEqual(env.errors, []);
 });
 
@@ -311,7 +471,7 @@ test('timer follows the floating buttons', async (t) => {
       const rail = await box('[data-pinned-panel]');
       assert.ok(note.x + note.width <= rail.x, `${label}: clear of the open pinned rail`);
     }
-    await toggle(page).click();
+    await click(toggle(page));
     await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-pomodoro-panel]')).opacity === '1'
       && getComputedStyle(document.querySelector('[data-pomodoro-panel]')).transform === 'none');
     const open = await box('[data-pomodoro-panel]');
@@ -323,8 +483,64 @@ test('timer follows the floating buttons', async (t) => {
     if (width < 640) assert.ok(open.width >= width - 40, `${label}: the panel spans the screen`);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true,
       `${label}: nothing scrolls sideways`);
-    await page.locator('[data-pomodoro-minimize]').click();
+    await click(page.locator('[data-pomodoro-minimize]'));
   }
+  assert.deepEqual(env.errors, []);
+});
+
+const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+test('the toast and the panel keep clear of the floating buttons at 375 px', async (t) => {
+  const env = await boot(t, 'tr', { width: 375, height: 700 });
+  if (!env) return;
+  const { page, origin } = env;
+  const box = (selector) => page.locator(selector).boundingBox();
+  await freeze(page, '2026-12-11T14:32:00');
+  await page.goto(`${origin}/board`);
+  await click(toggle(page));
+  await click(page.locator('[data-pomodoro-start]'));
+  await page.clock.runFor(25 * MINUTE + 1000);
+  await page.waitForFunction(() => document.querySelector('[data-app-toast]').textContent !== '');
+  const buttons = ['[data-pomodoro-toggle]', '[data-new-card-fab]', '[data-quick-note-fab]'];
+  const hit = (selector) => page.evaluate((target) => {
+    const rect = document.querySelector(target).getBoundingClientRect();
+    return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.closest(target) !== null;
+  }, selector);
+  // The toast rides above the buttons; an open panel moves up out of its way.
+  for (const open of [true, false]) {
+    if (((await expanded(page)) === 'true') !== open) await click(toggle(page));
+    await page.waitForFunction((want) => document.querySelector('[data-pomodoro-toggle]')
+      .getAttribute('aria-expanded') === want, String(open));
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const toastBox = await box('[data-app-toast]');
+    assert.ok(toastBox.width > 0, 'the toast is on screen');
+    for (const selector of buttons) {
+      assert.equal(overlap(toastBox, await box(selector)), false, `${selector} (panel ${open ? 'open' : 'closed'})`);
+      assert.equal(await hit(selector), true, `${selector} takes taps (panel ${open ? 'open' : 'closed'})`);
+    }
+    if (open) assert.equal(overlap(toastBox, await box('[data-pomodoro-panel]')), false, 'not over the open panel');
+  }
+  assert.deepEqual(env.errors, []);
+});
+
+test('the panel scrolls inside the room above the buttons on a short screen', async (t) => {
+  const env = await boot(t, 'tr', { width: 375, height: 300 });
+  if (!env) return;
+  const { page, origin } = env;
+  await page.goto(`${origin}/board`);
+  await click(toggle(page));
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-pomodoro-panel]')).opacity === '1');
+  const panelBox = await panel(page).boundingBox();
+  const timerBox = await toggle(page).boundingBox();
+  assert.ok(panelBox.y >= 0 && panelBox.y + panelBox.height <= timerBox.y, 'inside the room above the timer');
+  assert.ok(panelBox.height >= 90, `the panel keeps a usable height (${panelBox.height})`);
+  assert.equal(await panel(page).evaluate((node) => node.scrollHeight > node.clientHeight), true);
+  await panel(page).evaluate((node) => { node.scrollTop = node.scrollHeight; });
+  assert.equal(await page.locator('[data-pomodoro-start]').isVisible(), true);
+  await page.locator('[data-pomodoro-start]').scrollIntoViewIfNeeded();
+  const startBox = await page.locator('[data-pomodoro-start]').boundingBox();
+  assert.ok(startBox.y >= panelBox.y && startBox.y + startBox.height <= panelBox.y + panelBox.height + 1,
+    'Start can be scrolled into view inside the panel');
   assert.deepEqual(env.errors, []);
 });
 
@@ -338,7 +554,7 @@ test('reduced motion opens the panel without a transition', async (t) => {
     'with motion the panel fades and scales');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   assert.ok((await durations()).split(', ').every((value) => value === '0s'));
-  await toggle(page).click();
+  await click(toggle(page));
   assert.equal(await expanded(page), 'true');
   assert.equal(await panel(page).evaluate((node) => node.inert), false);
   await page.emulateMedia({ reducedMotion: 'no-preference' });

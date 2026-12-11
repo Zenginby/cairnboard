@@ -22,7 +22,12 @@ const { title = t('shell.home'), current, surface = false, live = '', searchPage
   cardDialog = false, quickNoteFab = true, newCardFab = true, newCardProject = '' } = Astro.props;
 const showNewCard = quickNoteFab && newCardFab;
 // Settings > Extensions > Pomodoro: off unless the setting reads on; without the timer the page has no trace of it.
-const showPomodoro = quickNoteFab && (await Astro.locals.settings?.extensions?.())?.pomodoro === true;
+let showPomodoro = false;
+if (quickNoteFab) {
+  try {
+    showPomodoro = (await Astro.locals.settings?.extensions?.())?.pomodoro === true;
+  } catch { showPomodoro = false; }
+}
 // With the timer, one fixed stack holds it above the Quick add region; without it the region stands alone.
 const Fabs = showPomodoro ? 'div' : Fragment;
 const fabsProps = showPomodoro ? { class: 'quick-fabs-stack' } : {};

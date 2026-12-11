@@ -1,7 +1,7 @@
 // The Pomodoro timer button and panel (Settings > Extensions). The countdown lives in pomodoro-state.js and in
 // localStorage as an end time, so a reload, a sleeping computer or another tab never changes it.
 import {
-  STORAGE_KEY, PRESETS, advance, formatClock, markHandled, parseState, pause, remainingMs, reset, resume,
+  STORAGE_KEY, PRESETS, LIMITS, advance, formatClock, markHandled, parseState, pause, remainingMs, reset, resume,
   setLengths, start,
 } from './pomodoro-state.js';
 import { toast } from './toast.js';
@@ -27,18 +27,52 @@ if (root) {
   const soundBox = root.querySelector('[data-pomodoro-sound]');
   const clockFormat = new Intl.DateTimeFormat(texts.lang || undefined, { hour: '2-digit', minute: '2-digit' });
 
-  const load = () => {
-    try { return parseState(localStorage.getItem(STORAGE_KEY)); } catch { return parseState(null); }
-  };
-  let state = load();
+  // The stored state is the truth; this tab keeps a copy for drawing and, if the browser refuses storage, as the only
+  // copy, so the timer still runs and finishes.
+  let memory = parseState(null);
+  function readStored() {
+    let raw;
+    try { raw = localStorage.getItem(STORAGE_KEY); } catch { return memory; }
+    memory = parseState(raw);
+    return memory;
+  }
+  function writeStored(next) {
+    memory = next;
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* The copy above carries the timer. */ }
+  }
+  let state = readStored();
   // The Own choice is a screen choice; a stored length that matches no preset shows as Own on its own.
   let ownChosen = false;
   let ownError = false;
 
-  function save(next) {
-    state = next;
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* The timer still runs in this tab. */ }
-    render();
+  // Every change and every phase end runs under one lock: read what is stored now, apply, write. A tab that has not
+  // yet heard about another tab's change therefore never writes its old copy back. Without locks it runs at once.
+  function locked(run) {
+    if (navigator.locks?.request) return navigator.locks.request('cairn-pomodoro', run);
+    run();
+    return Promise.resolve();
+  }
+
+  // A phase whose end has passed becomes "done" exactly once: the tab that finds it unhandled owns the alerts.
+  function settle(current) {
+    const { state: next, ended } = advance(current, Date.now());
+    if (!ended) return { state: current, ended: null };
+    if (current.handled === ended.id) return { state: next, ended: null };
+    return { state: markHandled(next, ended.id), ended };
+  }
+
+  /** @param {((s: object, now: number) => object | null) | null} [change] */
+  function edit(change = null) {
+    return locked(() => {
+      const fresh = readStored();
+      const settled = settle(fresh);
+      const changed = change ? change(settled.state, Date.now()) : null;
+      const next = changed ?? settled.state;
+      if (next !== fresh) writeStored(next);
+      state = next;
+      render();
+      if (settled.ended) announce(settled.ended);
+    });
   }
 
   function setText(node, value) {
@@ -124,77 +158,75 @@ if (root) {
     if (first) { void panel.offsetWidth; delete panel.dataset.instant; }
   }
 
-  function setOpen(open, { focus = false } = {}) {
-    if (state.open === open) return;
-    save({ ...state, open });
-    if (focus) toggle.focus();
+  let audio = null;
+  // Browsers only let a page make sound after the owner has touched it, so the context is made (and woken) in the
+  // click that turns sound on or starts a timer, and reused when a phase ends.
+  function prepareAudio() {
+    try {
+      const Context = window.AudioContext || window.webkitAudioContext;
+      if (!Context) return null;
+      audio ??= new Context();
+      if (audio.state === 'suspended') audio.resume().catch(() => {});
+    } catch { audio = null; }
+    return audio;
   }
 
   function tone() {
     try {
-      const Audio = window.AudioContext || window.webkitAudioContext;
-      if (!Audio) return;
-      const context = new Audio();
-      const oscillator = context.createOscillator();
-      const gain = context.createGain();
-      oscillator.frequency.value = 880;
-      gain.gain.setValueAtTime(0.2, context.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.6);
-      oscillator.connect(gain).connect(context.destination);
-      oscillator.start();
-      oscillator.stop(context.currentTime + 0.6);
-      oscillator.onended = () => context.close();
+      const context = audio ?? prepareAudio();
+      if (!context) return;
+      const play = () => {
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        oscillator.frequency.value = 880;
+        gain.gain.setValueAtTime(0.2, context.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.6);
+        oscillator.connect(gain).connect(context.destination);
+        oscillator.start();
+        oscillator.stop(context.currentTime + 0.6);
+      };
+      if (context.state === 'running') play(); else context.resume().then(play, () => {});
     } catch { /* A blocked or missing audio device only means no sound. */ }
   }
 
-  // One tab moves the timer to "done" and tells the owner; the others see it through the storage event.
+  // The alerts of one finished phase; only the tab that handled it gets here. The others see the change through the
+  // storage event.
   function announce(ended) {
-    const text = ended.phase === 'focus' ? texts.focusDoneToast : texts.breakDone;
-    toast(text);
+    toast(ended.phase === 'focus' ? texts.focusDoneToast : texts.breakDone);
     if (state.sound) tone();
   }
 
-  function handleEnd() {
-    const now = Date.now();
-    const { ended } = advance(state, now);
-    if (!ended) return;
-    const apply = () => {
-      state = load();
-      const result = advance(state, Date.now());
-      if (!result.ended) { render(); return; }
-      if (state.handled === result.ended.id) { save({ ...result.state }); return; }
-      save(markHandled(result.state, result.ended.id));
-      announce(result.ended);
-    };
-    if (navigator.locks?.request) navigator.locks.request('cairn-pomodoro', apply);
-    else apply();
-  }
-
+  // Reads what is stored, so a copy gone stale in a background tab is replaced before anything is drawn.
   function tick() {
-    handleEnd();
-    render();
+    state = readStored();
+    if (advance(state, Date.now()).ended) edit(); else render();
   }
 
   function commitLengths() {
     const focus = Number(focusInput.value);
     const rest = Number(breakInput.value);
+    const within = (value, [min, max]) => Number.isInteger(value) && value >= min && value <= max;
     const blank = focusInput.value.trim() === '' || breakInput.value.trim() === '';
-    const next = blank ? null : setLengths(state, focus, rest);
-    ownError = next === null;
-    if (next) save(next); else render();
+    ownError = blank || !within(focus, LIMITS.focus) || !within(rest, LIMITS.break);
+    if (ownError) render(); else edit((s) => setLengths(s, focus, rest));
   }
 
-  toggle.addEventListener('click', () => setOpen(!state.open));
-  root.querySelector('[data-pomodoro-minimize]').addEventListener('click', () => setOpen(false, { focus: true }));
+  const setOpen = (open) => edit((s) => ({ ...s, open }));
+  toggle.addEventListener('click', () => edit((s) => ({ ...s, open: !s.open })));
+  root.querySelector('[data-pomodoro-minimize]').addEventListener('click', () => {
+    toggle.focus();
+    setOpen(false);
+  });
   panel.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
     event.preventDefault();
-    setOpen(false, { focus: true });
+    toggle.focus();
+    setOpen(false);
   });
-  startButton.addEventListener('click', () => save(start(state, Date.now())));
-  pauseButton.addEventListener('click', () => save(pause(state, Date.now())));
-  resumeButton.addEventListener('click', () => save(resume(state, Date.now())));
-  resetButton.addEventListener('click', () => { ownError = false; save(reset(state)); });
+  startButton.addEventListener('click', () => { prepareAudio(); edit((s, now) => start(s, now)); });
+  pauseButton.addEventListener('click', () => edit((s, now) => pause(s, now)));
+  resumeButton.addEventListener('click', () => { prepareAudio(); edit((s, now) => resume(s, now)); });
+  resetButton.addEventListener('click', () => { ownError = false; edit((s) => reset(s)); });
   for (const radio of lengthRadios) {
     radio.addEventListener('change', () => {
       ownError = false;
@@ -208,16 +240,18 @@ if (root) {
       }
       ownChosen = false;
       const [focus, rest] = radio.dataset.pomodoroLength.split('-').map(Number);
-      const next = setLengths(state, focus, rest);
-      if (next) save(next);
+      edit((s) => setLengths(s, focus, rest));
     });
   }
   for (const input of [focusInput, breakInput]) input.addEventListener('input', commitLengths);
-  soundBox.addEventListener('change', () => save({ ...state, sound: soundBox.checked }));
+  soundBox.addEventListener('change', () => {
+    if (soundBox.checked) prepareAudio();
+    edit((s) => ({ ...s, sound: soundBox.checked }));
+  });
 
   addEventListener('storage', (event) => {
     if (event.key !== null && event.key !== STORAGE_KEY) return;
-    state = load();
+    state = readStored();
     render();
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
