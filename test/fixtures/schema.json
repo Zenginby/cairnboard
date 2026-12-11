@@ -1,5 +1,5 @@
 {
-  "cli": "0.7.1",
+  "cli": "0.8.0",
   "commands": [
     {
       "name": "help",
