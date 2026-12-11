@@ -25,7 +25,8 @@ Notifications (#44) were set aside: they matter once agents are run from Cairnbo
 
 ## Non-goals
 
-- Browser (system) notifications, and anything that runs while no Cairnboard tab is open. (#44)
+- Anything that runs while no Cairnboard tab is open, and system notifications for anything other than the timer's
+  own phase end (#44). The timer's own desktop notification is in scope (see "Alerts").
 - Long breaks every N rounds, break routines, movement reminders, daily goals and history. (#47)
 - Time tracking per card as a data field; a new data type or card field of any kind.
 - A timer on the server, or any server process for it.
@@ -187,6 +188,14 @@ Reset from any state ──▶ idle
 
 - Phase end: the button switches to its highlighted "done" look and the app toast says "Focus done. Time for a break."
   / "Break done." Sound only if turned on. The panel does not open by itself.
+- **Desktop notification** (added 2026-12-11 at the owner's request): a panel option "Send a desktop notification
+  when a phase ends" / "Bir aşama bitince masaüstüne bildirim gönder", off by default and stored in the timer state.
+  Ticking it calls `Notification.requestPermission()`; if the answer is not `granted` the box unticks and a short hint
+  says notifications are blocked in this browser. Already `denied` ⇒ the box is disabled with that hint. On phase end
+  the one tab that handles it (the same lock as the comment) shows `new Notification(title, { body, tag:
+  'cairn-pomodoro' })` with the same text as the toast; clicking it focuses that tab. Works while a Cairnboard tab is
+  open, also in the background; nothing when every tab is closed. The site runs on `*.cairnboard.localhost`, a secure
+  context, so the API is available; without `Notification` in the browser the option is hidden.
 
 ## Files likely touched
 
