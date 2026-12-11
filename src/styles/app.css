@@ -642,6 +642,11 @@ a, button { -webkit-tap-highlight-color: transparent; }
   font-size: var(--font-small-size);
 }
 .card-title-input[aria-invalid="true"] { border-color: var(--color-danger); }
+.card-title-input[aria-invalid="true"]:focus-visible {
+  border-color: var(--color-danger);
+  outline: var(--space-2xs) solid var(--color-focus);
+  outline-offset: var(--space-2xs);
+}
 .card-panel-actions {
   justify-content: flex-end;
   padding-top: var(--space-md);

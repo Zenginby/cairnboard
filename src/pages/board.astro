@@ -83,7 +83,7 @@ const agentBoard = projectList?.data.projects.length === 0
 const showFirstSteps = agentBoard?.data.agentProject === null;
 ---
 <AppShell live="card project board" title={t(archive ? 'board.archiveTitle' : 'shell.board')} current="/board" surface
-  cardDialog>
+  cardDialog newCardProject={addProject ?? ''}>
   {csrf && <meta slot="head" name="referrer" content="same-origin" />}
   {state ? <PageState title={state === 'notReady' ? 'state.notReadyTitle' : 'board.errorTitle'}
     message={state === 'notReady' ? 'state.notReadyBody' : 'error.serverBody'} init={state === 'notReady'} /> : <>

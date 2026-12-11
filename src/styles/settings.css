@@ -301,6 +301,12 @@
   }
   .settings-dialog[open]::backdrop { opacity: 0; }
 }
+/* Opened with a key (card-dialog.js): it appears without animation. */
+.settings-dialog[data-instant], .settings-dialog[data-instant]::backdrop { transition: none; }
+@starting-style {
+  .settings-dialog[open][data-instant] { opacity: 1; transform: none; }
+  .settings-dialog[open][data-instant]::backdrop { opacity: 1; }
+}
 .settings-dialog-header {
   display: flex;
   flex: none;

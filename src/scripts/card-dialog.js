@@ -21,6 +21,7 @@ if (dialog) {
   const status = dialog.querySelector('[data-card-dialog-status]');
   const projectLink = dialog.querySelector('[data-card-dialog-project]');
   let opener = null;
+  let returnTo = null;
   let sequence = 0;
   let dirty = false;
   let writing = false;
@@ -30,6 +31,11 @@ if (dialog) {
   let current = null;
   let again = false;
   let announce = 0;
+  // Set from the moment the dialog is told to close until its close cleanup has run; a request to open waits.
+  let closing = false;
+  let pendingOpen = null;
+  // The heading a card link shows until the card has loaded.
+  const fallbackHeading = heading.textContent;
   // The board reveals the added card itself; any other page only says so.
   const onBoard = dialog.hasAttribute('data-card-board');
 
@@ -61,6 +67,24 @@ if (dialog) {
       .filter(Boolean).slice(0, 2);
     return parts.join(' — ');
   };
+  // The imported panel carries the page's own ids (`card-title`, ...). A page can have the same form (a card's edit
+  // page), so every id in the dialog gets a prefix, and the attributes that point at one follow it.
+  const ID_LISTS = ['for', 'aria-describedby', 'aria-labelledby', 'aria-controls', 'aria-owns', 'aria-details',
+    'aria-activedescendant', 'list', 'form', 'headers'];
+  const namespaceIds = (root) => {
+    const ids = new Set([...root.querySelectorAll('[id]'), ...(root.id ? [root] : [])].map((node) => node.id));
+    if (!ids.size) return;
+    const rename = (value) => value.split(/\s+/u).filter(Boolean)
+      .map((token) => (ids.has(token) ? `dialog-${token}` : token)).join(' ');
+    for (const node of [root, ...root.querySelectorAll('*')]) {
+      if (node.id && ids.has(node.id)) node.id = `dialog-${node.id}`;
+      for (const name of ID_LISTS) {
+        if (node.hasAttribute(name)) node.setAttribute(name, rename(node.getAttribute(name)));
+      }
+      const href = node.getAttribute('href');
+      if (href?.startsWith('#') && ids.has(href.slice(1))) node.setAttribute('href', `#dialog-${href.slice(1)}`);
+    }
+  };
   const kind = () => content.querySelector('[data-card-panel]')?.dataset.cardPanelKind ?? '';
   // The one-line status fields wrap, so long text stays readable; Enter never adds a line break.
   const fit = (field) => {
@@ -84,6 +108,7 @@ if (dialog) {
         return;
       }
       const imported = document.importNode(panel, true);
+      namespaceIds(imported);
       heading.textContent = panel.dataset.cardPanelTitle || heading.textContent;
       // "Go to project" belongs to the reading view of a card that has a project.
       const project = panel.dataset.cardPanelKind === 'read' ? panel.dataset.cardProjectHref : '';
@@ -117,21 +142,35 @@ if (dialog) {
   };
 
   const discardOk = () => !dirty || window.confirm(status.dataset.discard);
-  const close = () => { if (!writing && discardOk()) dialog.close(); };
+  const shut = () => {
+    closing = true;
+    dialog.close();
+  };
+  const close = () => { if (!writing && discardOk()) shut(); };
   // The reading view of the card the dialog shows, for Cancel and after a save.
   const readUrl = () => {
     const match = CARD.exec(new URL(current ?? '/', location.href).pathname);
     return match ? `/cards/${match[1]}` : null;
   };
 
-  // Shows the dialog on `url` (a card, or the new-card form), for the control that was used.
-  const show = (control, url) => {
+  // Shows the dialog on `url` (a card, or the new-card form), for the control that was used. `options.focus` is
+  // where focus goes back to when the dialog closes (the control by default), `options.instant` skips the entrance
+  // animation, as for anything opened with a key.
+  const show = (control, url, options = {}) => {
+    if (closing) { pendingOpen = [control, url, options]; return; }
     opener = control;
+    returnTo = options.focus ?? null;
     changed = false;
     added = null;
     content.replaceChildren();
-    heading.textContent = '';
+    // Named from the start, also while the page is loading or fails: the form by its own title, a card as "Card".
+    heading.textContent = url.startsWith('/cards/new') ? dialog.dataset.newTitle || fallbackHeading : fallbackHeading;
     projectLink.hidden = true;
+    if (options.instant) {
+      dialog.dataset.instant = '';
+      // Only the entrance skips its animation: the flag goes once the first frame is drawn.
+      requestAnimationFrame(() => requestAnimationFrame(() => { delete dialog.dataset.instant; }));
+    }
     dialog.showModal();
     void load(url);
   };
@@ -153,14 +192,18 @@ if (dialog) {
 
   // `C` opens the new-card form (the floating button's link, so a project page keeps its project).
   document.addEventListener('keydown', (event) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     if (event.key.toLowerCase() !== 'c') return;
     if (typing(event.target) || document.querySelector('dialog[open]')) return;
     const fab = document.querySelector('a[data-new-card-fab]');
     const url = fab && urlOf(fab.href);
     if (!url) return;
     event.preventDefault();
-    show(fab, url);
+    // Focus goes back to what had it, not to the button the key never touched.
+    const active = document.activeElement;
+    const focus = active instanceof HTMLElement && active !== document.body && active !== document.documentElement
+      ? active : null;
+    show(fab, url, { focus, instant: true });
   });
 
   content.addEventListener('input', (event) => {
@@ -295,17 +338,21 @@ if (dialog) {
     const back = panelKind === 'new' ? null : readUrl();
     if (back) { void load(back); return; }
     addedTitle = title;
-    dialog.close();
+    shut();
   });
 
   dialog.querySelector('[data-card-dialog-close]').addEventListener('click', close);
-  dialog.addEventListener('cancel', (event) => { if (writing || !discardOk()) event.preventDefault(); });
+  dialog.addEventListener('cancel', (event) => {
+    if (writing || !discardOk()) event.preventDefault();
+    else closing = true;
+  });
   dialog.addEventListener('click', (event) => {
     if (event.target !== dialog) return;
     const { left, right, top, bottom } = dialog.getBoundingClientRect();
     if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) close();
   });
   dialog.addEventListener('close', () => {
+    closing = false;
     sequence += 1;
     clearTimeout(announce);
     dirty = false;
@@ -335,7 +382,7 @@ if (dialog) {
       }
     }
     // The page may have been redrawn by live updates: its "Add card" link is then a new element.
-    const back = opener?.isConnected ? opener
+    const back = returnTo?.isConnected ? returnTo : opener?.isConnected ? opener
       : opener?.matches('a[data-card-new]') ? document.querySelector('a[data-card-new]') : null;
     if (back) back.focus();
     else document.getElementById(opener?.closest('li')?.id ?? '')?.querySelector('a')?.focus();
@@ -345,5 +392,9 @@ if (dialog) {
       announceAdded(addedId, addedTitle);
       if (onBoard) revealCard(addedId);
     }
+    // A request that came in while the dialog was closing opens now, on a clean dialog.
+    const next = pendingOpen;
+    pendingOpen = null;
+    if (next) show(...next);
   });
 }

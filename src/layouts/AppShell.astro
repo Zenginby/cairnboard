@@ -227,7 +227,8 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
       </div>
     </dialog>
     {(cardDialog || showNewCard) && <dialog class="settings-dialog card-dialog" data-card-dialog
-      aria-labelledby="card-dialog-title" data-card-board={cardDialog ? '' : undefined}
+      aria-labelledby="card-dialog-title" data-new-title={t('card.newTitle')}
+      data-card-board={cardDialog ? '' : undefined}
       data-card-live={live.split(/\s+/u).includes('card') ? '' : undefined}>
       <header class="settings-dialog-header">
         <h2 id="card-dialog-title" data-card-dialog-title>{t('type.card')}</h2>

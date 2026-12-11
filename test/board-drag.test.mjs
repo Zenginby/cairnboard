@@ -200,12 +200,12 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
   await link(first).click();
   await dialog.locator('[data-card-panel-edit]').click();
   // The form arrives over fetch; if it does not, the dialog's status line says why.
-  await page.waitForFunction(() => document.querySelector('[data-card-dialog] #card-now')
+  await page.waitForFunction(() => document.querySelector('[data-card-dialog] #dialog-card-now')
     || document.querySelector('[data-card-dialog-status]')?.textContent.trim().length > 0
       && !document.querySelector('[data-card-dialog-body]')?.getAttribute('aria-busy')?.startsWith('t'));
-  assert.equal(await dialog.locator('#card-now').count(), 1,
+  assert.equal(await dialog.locator('#dialog-card-now').count(), 1,
     `${new URL(page.url()).pathname}: ${await dialog.locator('[data-card-dialog-status]').textContent()}`);
-  await dialog.locator('#card-now').fill('Drawing the coast');
+  await dialog.locator('#dialog-card-now').fill('Drawing the coast');
   await dialog.locator('button[type="submit"]').click();
   // Saving returns to the reading view, which shows the new line; Close then shuts the dialog.
   await dialog.locator('[data-card-panel-edit]').waitFor();
@@ -213,7 +213,7 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
   assert.equal(resolve(open(), 'card', first).data.now, 'Drawing the coast');
   await dialog.locator('[data-card-dialog-close]').click();
   await page.locator('[data-move-column="todo"] a.column-add').click();
-  await dialog.locator('#card-title').fill('Pack the lantern');
+  await dialog.locator('#dialog-card-title').fill('Pack the lantern');
   await dialog.locator('button[type="submit"]').click();
   await page.waitForFunction(() => !document.querySelector('[data-card-dialog]').open);
   assert.ok(listCards(open(), { column: 'todo' }).some((item) => item.title === 'Pack the lantern'));
@@ -222,22 +222,22 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
   // Shift+Enter saves and keeps the dialog open: the title is empty and focused, the column stays, the status
   // line announces the card; Enter closes as before.
   await page.locator('[data-move-column="todo"] a.column-add').click();
-  await dialog.locator('#card-title').fill('Row one');
+  await dialog.locator('#dialog-card-title').fill('Row one');
   await dialog.locator('.card-details summary').click();
-  await dialog.locator('#card-body').fill('First row details');
-  await dialog.locator('#card-title').press('Shift+Enter');
+  await dialog.locator('#dialog-card-body').fill('First row details');
+  await dialog.locator('#dialog-card-title').press('Shift+Enter');
   await page.waitForFunction(() => document.querySelector('[data-card-dialog-status]')?.textContent
     .includes('Row one'));
   assert.equal(await page.evaluate(() => document.querySelector('[data-card-dialog]').open), true);
-  assert.equal(await dialog.locator('#card-title').inputValue(), '');
-  assert.equal(await dialog.locator('#card-column').inputValue(), 'todo');
-  assert.equal(await page.evaluate(() => document.activeElement?.id), 'card-title');
+  assert.equal(await dialog.locator('#dialog-card-title').inputValue(), '');
+  assert.equal(await dialog.locator('#dialog-card-column').inputValue(), 'todo');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'dialog-card-title');
   assert.equal(await dialog.locator('[data-card-dialog-status]').getAttribute('aria-live'), 'polite');
   // The details start closed and empty again for the next card.
-  assert.equal(await dialog.locator('#card-body').inputValue(), '');
+  assert.equal(await dialog.locator('#dialog-card-body').inputValue(), '');
   assert.equal(await dialog.locator('.card-details').evaluate((details) => details.open), false);
-  await dialog.locator('#card-title').fill('Row two');
-  await dialog.locator('#card-title').press('Enter');
+  await dialog.locator('#dialog-card-title').fill('Row two');
+  await dialog.locator('#dialog-card-title').press('Enter');
   await page.waitForFunction(() => !document.querySelector('[data-card-dialog]').open);
   const titles = listCards(open(), { column: 'todo' }).map((item) => item.title);
   // Exactly one card each: a save is never sent twice.

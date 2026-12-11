@@ -13,7 +13,7 @@ import { createWrites } from '../server/writes.mjs';
 import { loginUrl, siteHost } from '../server/session.mjs';
 import { openContext } from '../core/context.mjs';
 import { renderMarkdown } from '../core/render.mjs';
-import { listCards } from '../core/card.mjs';
+import { addCard, listCards } from '../core/card.mjs';
 import * as project from '../core/project.mjs';
 import { useLanguage } from '../src/i18n/index.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
@@ -40,7 +40,7 @@ after(async () => {
   await sharedBrowser?.close();
 });
 
-async function boot(t, language = 'en') {
+async function boot(t, language = 'en', { live = false } = {}) {
   useLanguage(language);
   const cleanup = liveCleanup(t);
   if (!sharedBrowser) {
@@ -65,9 +65,15 @@ async function boot(t, language = 'en') {
     handler,
     guard: createGuard({ port, key, instance, writable: writes.writable }),
     writes: writes.handle,
-    api: createApi({ open, render: renderMarkdown, live: () => false }),
-    // Live updates are off, so a page that lists cards has to reload itself after a card is added.
-    locals: { cairn: createRead({ open, render: renderMarkdown }), cards, settings: { liveUpdates: () => false } },
+    api: createApi({ open, render: renderMarkdown, live: live ? undefined : () => false,
+      // An event stream that stays quiet: the page is live, but no update ever arrives.
+      events: live ? { handle(_req, res) {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        res.write('retry: 2000\n\n');
+        return true;
+      } } : undefined }),
+    // With live updates off, a page that lists cards has to reload itself after a card is added.
+    locals: { cairn: createRead({ open, render: renderMarkdown }), cards, settings: { liveUpdates: () => live } },
   }));
   const context = await sharedBrowser.newContext({ viewport: { width: 1280, height: 800 } });
   cleanup(() => context.close());
@@ -78,7 +84,7 @@ async function boot(t, language = 'en') {
   const origin = `http://${siteHost(key)}:${port}`;
   await page.goto(loginUrl(port, key, instance));
   await page.waitForURL(`${origin}/`, { timeout: 10_000 });
-  return { page, origin, open, garden, errors, context };
+  return { page, origin, open, openWrite, garden, errors, context };
 }
 
 const titles = (env) => listCards(env.open(), { includeDone: true }).map((card) => card.title);
@@ -94,18 +100,18 @@ test('C opens the new-card dialog on a page other than the board, and not while 
   assert.equal(await fab.getAttribute('href'), '/cards/new');
   assert.equal(await page.locator('[data-quick-note-fab]').count(), 1);
 
-  for (const combo of ['Control+c', 'Alt+c', 'Meta+c']) {
+  for (const combo of ['Control+c', 'Alt+c', 'Meta+c', 'Shift+c']) {
     await page.keyboard.press(combo);
     assert.equal(await dialog.evaluate((el) => el.open), false, `${combo} must not open the dialog`);
   }
   await page.keyboard.press('c');
-  await page.locator('[data-card-dialog] #card-title').waitFor({ state: 'visible' });
-  assert.equal(await page.evaluate(() => document.activeElement?.id), 'card-title');
+  await page.locator('[data-card-dialog] #dialog-card-title').waitFor({ state: 'visible' });
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'dialog-card-title');
   assert.equal(await dialog.locator('[data-card-panel-cancel]').count(), 0, 'the dialog form has no Cancel link');
   assert.equal(await dialog.locator('[data-card-dialog-close]').isVisible(), true);
   // The title field is not a shortcut: typing a c there stays text.
   await page.keyboard.type('c');
-  assert.equal(await page.locator('#card-title').inputValue(), 'c');
+  assert.equal(await page.locator('[data-card-dialog] #dialog-card-title').inputValue(), 'c');
   // Typed text asks before it is thrown away.
   page.once('dialog', (confirm) => confirm.accept());
   await page.keyboard.press('Escape');
@@ -129,7 +135,7 @@ test('C opens the new-card dialog on a page other than the board, and not while 
 
   // The button opens the same form; the new-card page itself has no such button.
   await fab.click();
-  await page.locator('[data-card-dialog] #card-title').waitFor({ state: 'visible' });
+  await page.locator('[data-card-dialog] #dialog-card-title').waitFor({ state: 'visible' });
   await page.keyboard.press('Escape');
   await page.goto(`${origin}/cards/new`);
   assert.equal(await page.locator('[data-new-card-fab]').count(), 0);
@@ -145,7 +151,7 @@ test('an empty title shows our own message, sends nothing and clears when typing
   await page.goto(`${origin}/notes`);
   const dialog = page.locator('[data-card-dialog]');
   await page.keyboard.press('c');
-  const title = dialog.locator('#card-title');
+  const title = dialog.locator('#dialog-card-title');
   await title.waitFor({ state: 'visible' });
   const error = dialog.locator('[data-card-title-error]');
   assert.equal(await error.isVisible(), false);
@@ -156,8 +162,8 @@ test('an empty title shows our own message, sends nothing and clears when typing
   assert.equal(await error.isVisible(), true);
   assert.equal(await error.innerText(), 'Kartın bir başlığı olmalı');
   assert.equal(await title.getAttribute('aria-invalid'), 'true');
-  assert.equal(await title.getAttribute('aria-describedby'), 'card-title-error');
-  assert.equal(await page.evaluate(() => document.activeElement?.id), 'card-title');
+  assert.equal(await title.getAttribute('aria-describedby'), 'dialog-card-title-error');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'dialog-card-title');
   // No browser bubble: the form is not asked for native validation.
   assert.equal(await dialog.locator('form').evaluate((form) => form.noValidate), true);
   await page.keyboard.type('x');
@@ -207,8 +213,8 @@ test('project page: Add card preselects the project, then the page shows the new
   assert.equal(await link.getAttribute('href'), `/cards/new?project=${garden.id}`);
   const dialog = page.locator('[data-card-dialog]');
   await link.click();
-  await dialog.locator('#card-title').waitFor({ state: 'visible' });
-  assert.equal(await dialog.locator('#card-project').inputValue(), garden.id);
+  await dialog.locator('#dialog-card-title').waitFor({ state: 'visible' });
+  assert.equal(await dialog.locator('#dialog-card-project').inputValue(), garden.id);
   assert.equal(await dialog.locator('[data-card-panel-cancel]').count(), 0);
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('[data-card-dialog]').open);
@@ -216,9 +222,9 @@ test('project page: Add card preselects the project, then the page shows the new
   // The shortcut and the floating button preselect it too.
   assert.equal(await page.locator('[data-new-card-fab]').getAttribute('href'), `/cards/new?project=${garden.id}`);
   await page.keyboard.press('c');
-  await dialog.locator('#card-title').waitFor({ state: 'visible' });
-  assert.equal(await dialog.locator('#card-project').inputValue(), garden.id);
-  await dialog.locator('#card-title').fill('Water the beds');
+  await dialog.locator('#dialog-card-title').waitFor({ state: 'visible' });
+  assert.equal(await dialog.locator('#dialog-card-project').inputValue(), garden.id);
+  await dialog.locator('#dialog-card-title').fill('Water the beds');
   await dialog.locator('button[type="submit"]').click();
   // Live updates are off here: the page reloads and then says what was added.
   await page.waitForFunction(() => document.querySelector('[data-app-toast]')?.textContent.includes('Water the beds'));
@@ -238,4 +244,114 @@ test('project page: Add card preselects the project, then the page shows the new
   assert.equal(new URL(plain.url()).pathname, '/cards/new');
   assert.equal(await plain.locator('#card-project').inputValue(), garden.id);
   assert.equal(await plain.locator('[data-card-panel-cancel]').count(), 1);
+});
+
+const duplicateIds = (page) => page.evaluate(() => {
+  const seen = new Map();
+  for (const node of document.querySelectorAll('[id]')) seen.set(node.id, (seen.get(node.id) ?? 0) + 1);
+  return [...seen].filter(([, count]) => count > 1).map(([id]) => id);
+});
+
+test('the dialog never repeats an id of the page behind it, and C keeps focus, name and timing right', async (t) => {
+  const env = await boot(t);
+  if (!env) return;
+  const { page, origin } = env;
+  const card = addCard(env.openWrite(), { title: 'Mend the fence', column: env.open().config.columns[0].key }).entity;
+  await page.goto(`${origin}/cards/${card.id}/edit`);
+  assert.equal(await page.locator('#card-title').count(), 1);
+  const dialog = page.locator('[data-card-dialog]');
+  // Focus sits on a control of the page: closing the dialog gives it back there, not to the floating button.
+  await page.locator('#card-body').focus();
+  await page.evaluate(() => document.activeElement?.blur?.());
+  await page.locator('a.skip-link').focus();
+  // Record what the dialog's transitions are while it is marked as opened by a key.
+  await page.evaluate(() => {
+    const target = document.querySelector('[data-card-dialog]');
+    window.__instant = [];
+    new MutationObserver(() => {
+      if (target.hasAttribute('data-instant')) window.__instant.push(getComputedStyle(target).transitionDuration);
+    }).observe(target, { attributes: true, attributeFilter: ['data-instant'] });
+  });
+  await page.keyboard.press('c');
+  const field = dialog.locator('input[name="title"]');
+  await field.waitFor({ state: 'visible' });
+  assert.deepEqual(await duplicateIds(page), []);
+  // The label and the error text of the dialog's form point at the dialog's own fields.
+  const forId = await dialog.locator('label[for$="card-title"]').getAttribute('for');
+  assert.equal(forId, await field.getAttribute('id'));
+  assert.equal(await page.evaluate((id) => document.getElementById(id).closest('dialog') !== null, forId), true);
+  assert.equal(await page.evaluate(() => document.querySelector('label[for="card-title"]')?.closest('dialog')
+    ?? null), null, 'the page keeps its own label');
+  await dialog.locator('button[type="submit"]').click();
+  assert.equal(await field.getAttribute('aria-describedby'),
+    await dialog.locator('[data-card-title-error]').getAttribute('id'));
+  assert.deepEqual(await duplicateIds(page), []);
+  // The dialog was opened with a key: no entrance animation was left on it.
+  assert.deepEqual(await page.evaluate(() => window.__instant), ['0s']);
+  await page.waitForFunction(() => !document.querySelector('[data-card-dialog]').hasAttribute('data-instant'));
+  assert.equal(await page.locator('[data-card-dialog] .card-title-input').evaluate((el) => el.name), 'title');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('[data-card-dialog]').open);
+  assert.equal(await page.evaluate(() => document.activeElement?.className), 'skip-link action-link');
+
+  // Escape and C straight after: the second open waits for the first close to finish and the form is there.
+  await page.keyboard.press('c');
+  await field.waitFor({ state: 'visible' });
+  await page.evaluate(() => { document.querySelector('[data-card-dialog] input[name="title"]').dataset.old = ''; });
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('c');
+  // The form of the first opening is gone and a fresh one is shown.
+  await page.waitForFunction(() => {
+    const open = document.querySelector('[data-card-dialog]');
+    const input = open.querySelector('input[name="title"]');
+    return open.open && input && !input.hasAttribute('data-old');
+  });
+  assert.equal(await dialog.evaluate((el) => el.open), true);
+  assert.equal(await dialog.locator('input[name="title"]').count(), 1);
+  await page.keyboard.press('Escape');
+
+  // A slow form still has a name: the heading is set before the page arrives.
+  await page.route('**/cards/new', (route) => new Promise(() => { void route; }));
+  await page.locator('[data-new-card-fab]').click();
+  assert.equal(await page.locator('#card-dialog-title').innerText(), 'New card');
+  await page.keyboard.press('Escape');
+  assert.deepEqual(env.errors, []);
+});
+
+test('the scoped board gives its project to the floating button and C', async (t) => {
+  const env = await boot(t);
+  if (!env) return;
+  const { page, origin, garden } = env;
+  await page.goto(`${origin}/board?project=${garden.id}`);
+  assert.equal(await page.locator('[data-new-card-fab]').getAttribute('href'), `/cards/new?project=${garden.id}`);
+  await page.keyboard.press('c');
+  const dialog = page.locator('[data-card-dialog]');
+  await dialog.locator('input[name="title"]').waitFor({ state: 'visible' });
+  assert.equal(await dialog.locator('select[name="project"]').inputValue(), garden.id);
+  await page.goto(`${origin}/board`);
+  assert.equal(await page.locator('[data-new-card-fab]').getAttribute('href'), '/cards/new');
+});
+
+test('with live updates on, a project page adds a card without reloading and keeps focus on Add card', async (t) => {
+  const env = await boot(t, 'en', { live: true });
+  if (!env) return;
+  const { page, origin, garden } = env;
+  await page.goto(`${origin}/projects/${garden.id}`);
+  assert.equal(await page.locator('[data-live-status]').count(), 1);
+  await page.evaluate(() => { window.__sameDocument = true; });
+  await page.locator('.project-open a[data-card-new]').click();
+  const dialog = page.locator('[data-card-dialog]');
+  await dialog.locator('input[name="title"]').fill('Sow the carrots');
+  // A live update redraws <main> while the dialog is open: the link the dialog was opened from is a new element.
+  await page.evaluate(() => {
+    const link = document.querySelector('.project-open a[data-card-new]');
+    link.replaceWith(link.cloneNode(true));
+  });
+  await dialog.locator('button[type="submit"]').click();
+  await page.waitForFunction(() => document.querySelector('[data-app-toast]')?.textContent.includes('Sow the carrots'));
+  assert.equal(await page.evaluate(() => window.__sameDocument), true, 'the page was not reloaded');
+  assert.match(await page.locator('[data-app-toast]').innerText(), /Sow the carrots/u);
+  assert.equal(await page.evaluate(() => document.activeElement?.matches('.project-open a[data-card-new]')), true);
+  assert.ok(titles(env).includes('Sow the carrots'));
+  assert.deepEqual(env.errors, []);
 });
