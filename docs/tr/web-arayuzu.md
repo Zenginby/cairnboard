@@ -55,6 +55,14 @@ olduğu, kullanım sayısı ve açıklamasıyla listeler. Biçim, sürüm 1:
 yalnız `name` zorunludur; bağlantı `https://`, `http://` ya da `obsidian://` ile başlamalıdır. 1 MB'tan büyük, başka
 sürümde ya da bozuk dosya uyarıyla atlanır. Görüntüler kayıt değildir: değişiklik izi, arama ve yedek dışındadır.
 
+**Pomodoro sayacı.** Varsayılan olarak kapalıdır; Ayarlar → Eklentiler'den açılır. Açıkken Hızlı not düğmesinin
+üstünde bir sayaç düğmesi durur: sayaç kurulu değilken saati, kuruluyken aşamayı ve kalan süreyi gösterir.
+Tıklayınca açılan panel sayfayı kilitlemez; buradan süreleri (25/5, 50/10 ya da özel) seçer, Yapılacak ya da
+Sürüyor sütunundan bir kart bağlar, aşama bitince karta yorum, ses ya da masaüstü bildirimi seçersin. Küçült ya da
+Esc paneli kapatır. Mola kendiliğinden başlamaz. Sayaç tarayıcıda tutulur: sayfa yenilense ya da sekme değişse de
+sürer, bütün sekmeler aynı sayacı gösterir. Bütün Cairnboard sekmeleri kapalıyken hiçbir şey çalışmaz; bu arada
+biten aşama bir sekme açılınca gösterilir ve yorumu bir kez yazılır.
+
 **Hızlı notlar ve sabitlenenler şeridi.** Herhangi bir sayfada (bir yazı alanında ya da başka bir pencerede değilken)
 `N` tuşuna basarak ya da yüzen Hızlı not düğmesine tıklayarak hızlı not penceresini açabilir, isteğe bağlı bir projeye
 bağlayıp sabitleyerek (`Notu sabitle`) Markdown not (`kind: note`) ekleyebilir ya da betiksiz `/notes/new` sayfasını
