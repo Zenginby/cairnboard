@@ -17,6 +17,10 @@
   `--hooks session`.
 - In the New card dialog, Shift+Enter saves the card and keeps the dialog open with the column and project kept, so
   several cards can be added in a row.
+- A floating New card button and the `C` shortcut open the New card dialog on every page that has the Quick note
+  button, and a project page's Open cards panel has an Add card link that preselects the project; the dialog closes
+  with its own Close button only, and an empty title shows a message in the page language instead of the browser's
+  bubble.
 
 ### Fixed
 

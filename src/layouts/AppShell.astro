@@ -15,8 +15,12 @@ const language = uiLanguage();
 
 // `searchPage`: /search marks its body, so the search dialog focuses the page's own field instead of opening.
 // `cardDialog`: the board opens cards and the new-card form in a dialog (card-dialog.js) instead of a new page.
+// `newCardFab`: the floating "New card" button beside the quick-note one (hidden with it), also opening that dialog;
+// `newCardProject`: the project a page belongs to, preselected in that form.
 const { title = t('shell.home'), current, surface = false, live = '', searchPage = false,
-  cardDialog = false, quickNoteFab = true } = Astro.props;
+  cardDialog = false, quickNoteFab = true, newCardFab = true, newCardProject = '' } = Astro.props;
+const showNewCard = quickNoteFab && newCardFab;
+const newCardHref = newCardProject ? `/cards/new?${new URLSearchParams({ project: newCardProject })}` : '/cards/new';
 const tabs = [
   { href: '/', label: 'shell.home' },
   { href: '/projects', label: 'shell.projects' },
@@ -139,12 +143,18 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
       <slot />
     </main>
     {pinned !== null && <PinnedRail items={pinned} csrf={noteCsrf} live={liveUpdates} />}
-    {quickNoteFab && <div role="region" aria-label={t('noteForm.fab')}>
-      <a class="quick-note-fab" href="/notes/new" data-quick-note-fab aria-keyshortcuts="N">
+    {quickNoteFab && <div class="quick-fabs" role="region" aria-label={t('shell.quickAdd')}>
+      {showNewCard && <a class="quick-fab" href={newCardHref} data-new-card-fab aria-keyshortcuts="C">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="4" y="5" width="16" height="14" rx="3"/><path d="M12 9v6m-3-3h6"/>
+        </svg>
+        <span class="quick-fab-label">{t('card.newTitle')}</span>
+      </a>}
+      <a class="quick-fab" href="/notes/new" data-quick-note-fab aria-keyshortcuts="N">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 20h4L19 9l-4-4L4 16v4Zm9.5-13.5 4 4"/>
         </svg>
-        <span class="quick-note-label">{t('noteForm.fab')}</span>
+        <span class="quick-fab-label">{t('noteForm.fab')}</span>
       </a>
     </div>}
     <p class="app-toast" role="status" aria-live="polite" data-app-toast></p>
@@ -216,7 +226,10 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
         <div data-settings-content></div>
       </div>
     </dialog>
-    {cardDialog && <dialog class="settings-dialog card-dialog" data-card-dialog aria-labelledby="card-dialog-title">
+    {(cardDialog || showNewCard) && <dialog class="settings-dialog card-dialog" data-card-dialog
+      aria-labelledby="card-dialog-title" data-new-title={t('card.newTitle')}
+      data-card-board={cardDialog ? '' : undefined}
+      data-card-live={live.split(/\s+/u).includes('card') ? '' : undefined}>
       <header class="settings-dialog-header">
         <h2 id="card-dialog-title" data-card-dialog-title>{t('type.card')}</h2>
         <div class="card-dialog-tools">
@@ -308,6 +321,7 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
     <script src="../scripts/search-dialog.js"></script>
     <script src="../scripts/settings-dialog.js"></script>
     <script src="../scripts/note-dialog.js"></script>
+    <script src="../scripts/card-dialog.js"></script>
     <script src="../scripts/note-view.js"></script>
     <script src="../scripts/pinned-rail.js"></script>
   </body>

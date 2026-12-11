@@ -416,6 +416,12 @@ test('the built card form has its session token, selected column and active proj
     assert.match(page.body, /<meta name="referrer" content="same-origin"/u);
     assert.match(page.body, /<form class="card-form card-edit-form" method="post" action="\/cards"/u);
     assert.match(page.body, /name="title"[^>]*required[^>]*maxlength="200"/u);
+    // The empty-title message is in the markup but hidden; the page has its Cancel link and no New card button.
+    assert.match(page.body,
+      /<p class="card-title-error" id="card-title-error"[^>]*data-card-title-error hidden>\s*Kartın bir başlığı/u);
+    assert.match(page.body, /data-card-panel-cancel>[^<]+<\/a>/u);
+    assert.ok(!page.body.includes('data-new-card-fab'));
+    assert.ok(!page.body.includes('data-card-dialog'));
     // The quick add stays one line: the details sit in a closed <details> with labelled fields.
     assert.match(page.body, /<details class="card-details">\s*<summary>[^<]+<\/summary>/u);
     assert.ok(!/<details[^>]* open/u.test(page.body));
@@ -447,6 +453,22 @@ test('the built card form has its session token, selected column and active proj
     for (const column of f.open().config.columns) {
       assert.ok(board.body.includes(`href="/cards/new?column=${encodeURIComponent(column.key)}"`));
     }
+    // Every page with the quick-note button also has the New card button and the card dialog.
+    assert.match(board.body, /<a class="quick-fab" href="\/cards\/new" data-new-card-fab aria-keyshortcuts="C">/u);
+    assert.ok(board.body.includes('data-quick-note-fab'));
+    assert.match(board.body, /<dialog[^>]*data-card-dialog[^>]*data-card-board/u);
+    const home = await call(f.app, { path: '/', headers });
+    assert.ok(home.body.includes('data-new-card-fab'));
+    assert.match(home.body, /<dialog[^>]*data-card-dialog/u);
+    assert.ok(!/<dialog[^>]*data-card-dialog[^>]*data-card-board/u.test(home.body));
+    const noteNew = await call(f.app, { path: '/notes/new', headers });
+    assert.ok(!noteNew.body.includes('data-new-card-fab'));
+    const projectPage = await call(f.app, { path: `/projects/${active.entity.id}`, headers });
+    assert.equal(projectPage.status, 200);
+    const addHref = `/cards/new?project=${active.entity.id}`;
+    assert.ok(projectPage.body.includes(`<a class="quick-fab" href="${addHref}" data-new-card-fab`));
+    assert.ok(projectPage.body.includes(
+      `class="action-link project-add-card" href="${addHref}" data-card-new>Kartı ekle`));
   });
 
 test('board project values select a project on the new card form; invalid values fall back', async (t) => {

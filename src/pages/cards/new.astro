@@ -19,7 +19,7 @@ const requestedProject = Astro.url.searchParams.get('project');
 const project = ready && requestedProject && view.projects.some((item) => (item.id ?? item.ref) === requestedProject)
   ? requestedProject : '';
 ---
-<AppShell title={t('card.newTitle')} current="/board" surface>
+<AppShell title={t('card.newTitle')} current="/board" surface newCardFab={false}>
   <meta slot="head" name="referrer" content="same-origin" />
   {ready ? <><header class="screen-heading"><h1>{t('card.newTitle')}</h1></header>
   {/* The board's card dialog imports this panel; the page itself is the no-script fallback. */}
@@ -29,6 +29,9 @@ const project = ready && requestedProject && view.projects.some((item) => (item.
       <label class="sr-only" for="card-title">{t('card.title')}</label>
       <input id="card-title" class="card-title-input" name="title" type="text" required maxlength="200"
         placeholder={t('card.title')} autocomplete="off" autofocus />
+      {/* Shown by card-title.js for an empty title, in place of the browser's own bubble. */}
+      <p class="card-title-error" id="card-title-error" role="alert" data-card-title-error hidden>
+        {t('card.titleRequired')}</p>
       <div class="card-field-row">
         <label class="card-field" for="card-column">{t('card.column')}
           <select id="card-column" name="column" required>
@@ -87,4 +90,5 @@ const project = ready && requestedProject && view.projects.some((item) => (item.
     </form>
   </div></> : view ? <PageState title="state.notReadyTitle" message="state.notReadyBody" init />
     : <PageState title="card.errorTitle" message="card.errorBody" />}
+  <script src="../../scripts/new-card-page.js"></script>
 </AppShell>
