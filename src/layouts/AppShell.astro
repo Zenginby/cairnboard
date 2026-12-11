@@ -6,6 +6,7 @@ import '../styles/glass.css';
 import '../styles/settings.css';
 import GlassChoice from '../components/GlassChoice.astro';
 import PinnedRail from '../components/PinnedRail.astro';
+import PomodoroTimer from '../components/PomodoroTimer.astro';
 import favicon from '../assets/favicon.svg?url';
 import themeBoot from '../scripts/theme-boot.js?url';
 import liveScript from '../scripts/live-updates.js?url';
@@ -20,6 +21,11 @@ const language = uiLanguage();
 const { title = t('shell.home'), current, surface = false, live = '', searchPage = false,
   cardDialog = false, quickNoteFab = true, newCardFab = true, newCardProject = '' } = Astro.props;
 const showNewCard = quickNoteFab && newCardFab;
+// Settings > Extensions > Pomodoro: off unless the setting reads on; without the timer the page has no trace of it.
+const showPomodoro = quickNoteFab && (await Astro.locals.settings?.extensions?.())?.pomodoro === true;
+// With the timer, one fixed stack holds it above the Quick add region; without it the region stands alone.
+const Fabs = showPomodoro ? 'div' : Fragment;
+const fabsProps = showPomodoro ? { class: 'quick-fabs-stack' } : {};
 const newCardHref = newCardProject ? `/cards/new?${new URLSearchParams({ project: newCardProject })}` : '/cards/new';
 const tabs = [
   { href: '/', label: 'shell.home' },
@@ -143,20 +149,23 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
       <slot />
     </main>
     {pinned !== null && <PinnedRail items={pinned} csrf={noteCsrf} live={liveUpdates} />}
-    {quickNoteFab && <div class="quick-fabs" role="region" aria-label={t('shell.quickAdd')}>
-      {showNewCard && <a class="quick-fab" href={newCardHref} data-new-card-fab aria-keyshortcuts="C">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="4" y="5" width="16" height="14" rx="3"/><path d="M12 9v6m-3-3h6"/>
-        </svg>
-        <span class="quick-fab-label">{t('card.newTitle')}</span>
-      </a>}
-      <a class="quick-fab" href="/notes/new" data-quick-note-fab aria-keyshortcuts="N">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M4 20h4L19 9l-4-4L4 16v4Zm9.5-13.5 4 4"/>
-        </svg>
-        <span class="quick-fab-label">{t('noteForm.fab')}</span>
-      </a>
-    </div>}
+    {quickNoteFab && <Fabs {...fabsProps}>
+      {showPomodoro && <PomodoroTimer />}
+      <div class="quick-fabs" role="region" aria-label={t('shell.quickAdd')}>
+        {showNewCard && <a class="quick-fab" href={newCardHref} data-new-card-fab aria-keyshortcuts="C">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="4" y="5" width="16" height="14" rx="3"/><path d="M12 9v6m-3-3h6"/>
+          </svg>
+          <span class="quick-fab-label">{t('card.newTitle')}</span>
+        </a>}
+        <a class="quick-fab" href="/notes/new" data-quick-note-fab aria-keyshortcuts="N">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 20h4L19 9l-4-4L4 16v4Zm9.5-13.5 4 4"/>
+          </svg>
+          <span class="quick-fab-label">{t('noteForm.fab')}</span>
+        </a>
+      </div>
+    </Fabs>}
     <p class="app-toast" role="status" aria-live="polite" data-app-toast></p>
     {liveUpdates && <p class="live-status" role="status" aria-live="polite" data-live-status
       data-updated={t('live.updated')} data-paused={t('live.paused')}></p>}

@@ -1,0 +1,93 @@
+---
+// The Pomodoro timer (Settings > Extensions): a button above Quick note that opens a small panel. Every text is drawn
+// here; pomodoro.js only adds the countdown. `cardToken` is filled in with the linked-card comment.
+import { t, uiLanguage } from '../i18n/index.mjs';
+
+const { cardToken = '' } = Astro.props;
+const id = 'pomodoro-panel';
+---
+<section class="pomodoro" data-pomodoro aria-label={t('pomodoro.name')} data-lang={uiLanguage()}
+  data-card-token={cardToken}
+  data-name={t('pomodoro.name')} data-focus={t('pomodoro.focus')} data-break={t('pomodoro.break')}
+  data-paused={t('pomodoro.paused')} data-focus-done={t('pomodoro.focusDone')} data-break-done={t('pomodoro.breakDone')}
+  data-focus-done-toast={t('pomodoro.focusDoneToast')} data-start={t('pomodoro.start')}
+  data-start-break={t('pomodoro.startBreak')} data-minutes-left={t('pomodoro.minutesLeft')}>
+  <button type="button" class="pomodoro-toggle" data-pomodoro-toggle data-state="idle" aria-expanded="false"
+    aria-controls={id}>
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="13.5" r="7"/><path d="M12 10v3.5l2.5 1.5M10 3h4M12 3v3.5"/>
+    </svg>
+    <span class="pomodoro-label" data-pomodoro-label></span>
+    <svg class="pomodoro-pause-mark" viewBox="0 0 24 24" aria-hidden="true" data-pomodoro-pause-mark hidden>
+      <path d="M9 6v12m6-12v12"/>
+    </svg>
+  </button>
+  <div class="pomodoro-panel" id={id} data-pomodoro-panel inert role="group" aria-labelledby="pomodoro-heading">
+    <header class="pomodoro-header">
+      <h2 class="pomodoro-heading" id="pomodoro-heading">{t('pomodoro.name')}</h2>
+      <button type="button" class="pomodoro-minimize" data-pomodoro-minimize aria-label={t('pomodoro.minimize')}
+        title={t('pomodoro.minimize')}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>
+      </button>
+    </header>
+    <p class="pomodoro-status">
+      <span class="pomodoro-phase" data-pomodoro-phase></span>
+      <span class="pomodoro-clock" data-pomodoro-clock></span>
+    </p>
+    <div class="pomodoro-field">
+      <label for="pomodoro-card">{t('pomodoro.card')}</label>
+      <select id="pomodoro-card" data-pomodoro-card>
+        <option value="">{t('pomodoro.noCard')}</option>
+      </select>
+    </div>
+    <fieldset class="pomodoro-lengths" data-pomodoro-lengths>
+      <legend>{t('pomodoro.length')}</legend>
+      <div class="pomodoro-choices">
+        <label>
+          <input type="radio" name="pomodoro-length" value="25-5" data-pomodoro-length="25-5" /><span>25/5</span>
+        </label>
+        <label>
+          <input type="radio" name="pomodoro-length" value="50-10" data-pomodoro-length="50-10" /><span>50/10</span>
+        </label>
+        <label>
+          <input type="radio" name="pomodoro-length" value="own" data-pomodoro-length="own" />
+          <span>{t('pomodoro.own')}</span>
+        </label>
+      </div>
+      <div class="pomodoro-own">
+        <label>
+          <span>{t('pomodoro.focus')}</span>
+          <input type="number" inputmode="numeric" min="1" max="180" step="1" data-pomodoro-focus-min
+            aria-label={t('pomodoro.focusLength')} aria-describedby="pomodoro-invalid" />
+          <span>{t('pomodoro.minutes')}</span>
+        </label>
+        <label>
+          <span>{t('pomodoro.break')}</span>
+          <input type="number" inputmode="numeric" min="1" max="60" step="1" data-pomodoro-break-min
+            aria-label={t('pomodoro.breakLength')} aria-describedby="pomodoro-invalid" />
+          <span>{t('pomodoro.minutes')}</span>
+        </label>
+      </div>
+      <p class="pomodoro-invalid" id="pomodoro-invalid" data-pomodoro-invalid hidden>{t('pomodoro.lengthInvalid')}</p>
+    </fieldset>
+    <label class="pomodoro-check">
+      <input type="checkbox" data-pomodoro-comment disabled />
+      <span>{t('pomodoro.comment')}</span>
+    </label>
+    <label class="pomodoro-check">
+      <input type="checkbox" data-pomodoro-sound />
+      <span>{t('pomodoro.sound')}</span>
+    </label>
+    <div class="pomodoro-actions">
+      <button type="button" class="pomodoro-button pomodoro-primary" data-pomodoro-start>{t('pomodoro.start')}</button>
+      <button type="button" class="pomodoro-button pomodoro-primary" data-pomodoro-pause hidden>
+        {t('pomodoro.pause')}
+      </button>
+      <button type="button" class="pomodoro-button pomodoro-primary" data-pomodoro-resume hidden>
+        {t('pomodoro.resume')}
+      </button>
+      <button type="button" class="pomodoro-button" data-pomodoro-reset hidden>{t('pomodoro.reset')}</button>
+    </div>
+  </div>
+</section>
+<script src="../scripts/pomodoro.js"></script>
