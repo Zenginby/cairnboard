@@ -1,6 +1,6 @@
 {
   "name": "cairnboard",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "description": "Local project board, notes and journal for developers working with coding agents.",
   "type": "module",
   "license": "MIT",
@@ -10,7 +10,13 @@
   },
   "homepage": "https://github.com/Zenginby/cairnboard#readme",
   "bugs": "https://github.com/Zenginby/cairnboard/issues",
-  "keywords": ["project-board", "markdown", "journal", "local-first", "coding-agents"],
+  "keywords": [
+    "project-board",
+    "markdown",
+    "journal",
+    "local-first",
+    "coding-agents"
+  ],
   "engines": {
     "node": ">=22.23.4"
   },

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-12
+
 ### Added
 
 - Pomodoro timer (#33), off by default: turn it on under the new Settings → Extensions section. It sits above the
