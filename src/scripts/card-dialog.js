@@ -23,6 +23,7 @@ if (dialog) {
   let addedTitle = '';
   let current = null;
   let again = false;
+  let announce = 0;
 
   const say = (text) => { status.textContent = text; status.hidden = !text; };
   // A card link opens the card's reading view (or its edit form for an /edit link); "Add card" the new-card form.
@@ -129,11 +130,14 @@ if (dialog) {
   });
   content.addEventListener('keydown', (event) => {
     // Shift+Enter in the new-card form saves the card and keeps the dialog open for the next one.
-    if (event.key === 'Enter' && event.shiftKey && !event.isComposing && kind() === 'new'
+    // Safari can end an IME composition with a keydown that is no longer composing but still has keyCode 229.
+    if (event.key === 'Enter' && event.shiftKey && !event.isComposing && event.keyCode !== 229 && kind() === 'new'
       && event.target instanceof Element && event.target.matches('input, select')) {
       const form = event.target.closest('form');
-      if (form && !writing) {
-        event.preventDefault();
+      if (!form) return;
+      event.preventDefault();
+      // A held key repeats: only the first press saves, so a refused save is not sent again and again.
+      if (!writing && !event.repeat) {
         again = true;
         form.requestSubmit();
         // A refused form (empty title) never reaches the submit handler.
@@ -174,6 +178,9 @@ if (dialog) {
     again = false;
     const panelKind = kind();
     const title = form.querySelector('input[name="title"]')?.value.trim() || '';
+    // What was sent, so a field typed into while the save was on its way is not cleared afterwards.
+    const fields = [...form.querySelectorAll('input[name="title"], textarea')];
+    const sent = new Map(fields.map((field) => [field, field.value]));
     const buttons = [...form.querySelectorAll('button[type="submit"]')];
     for (const button of buttons) button.disabled = true;
     body.setAttribute('aria-busy', 'true');
@@ -217,17 +224,22 @@ if (dialog) {
     if (!done) return;
     if (another && panelKind === 'new') {
       // Column, position, project and priority stay; the title and the details start empty again.
-      for (const field of form.querySelectorAll('input[name="title"], textarea')) {
+      for (const [field, value] of sent) {
+        if (field.value !== value) continue;
         field.value = '';
         if (field.matches('.card-status-input')) fit(field);
       }
+      const details = form.querySelector('details.card-details');
+      if (details && [...details.querySelectorAll('textarea')].every((field) => !field.value)) details.open = false;
       form.querySelector('input[name="title"]')?.focus();
+      addedTitle = title;
       const text = status.dataset.addedAgain || 'Added: {title}';
       status.textContent = '';
       status.hidden = false;
       // The region is shown first and filled a moment later, so screen readers announce the change.
-      setTimeout(() => {
-        say(text.includes('{title}') ? text.replace('{title}', () => title) : `${text} ${title}`);
+      clearTimeout(announce);
+      announce = setTimeout(() => {
+        if (dialog.open) say(text.includes('{title}') ? text.replace('{title}', () => title) : `${text} ${title}`);
       }, 50);
       return;
     }
@@ -247,6 +259,7 @@ if (dialog) {
   });
   dialog.addEventListener('close', () => {
     sequence += 1;
+    clearTimeout(announce);
     dirty = false;
     current = null;
     content.replaceChildren();
