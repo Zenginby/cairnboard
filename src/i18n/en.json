@@ -717,5 +717,6 @@
   "pomodoro.commentAdded": "Focus done · comment added",
   "pomodoro.commentFailed": "Focus done, but the comment could not be added.",
   "pomodoro.notify": "Send a desktop notification when a phase ends",
-  "pomodoro.notifyBlocked": "Notifications are blocked in this browser."
+  "pomodoro.notifyBlocked": "Notifications are blocked in this browser.",
+  "pomodoro.notifyCheckSystem": "No notification? Allow your browser's notifications in your system settings."
 }

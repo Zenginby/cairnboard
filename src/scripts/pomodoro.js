@@ -30,6 +30,7 @@ if (root) {
   const notifyRow = root.querySelector('[data-pomodoro-notify-row]');
   const notifyBox = root.querySelector('[data-pomodoro-notify]');
   const notifyHint = root.querySelector('[data-pomodoro-notify-hint]');
+  const notifyTip = root.querySelector('[data-pomodoro-notify-tip]');
   const canNotify = 'Notification' in window;
   const clockFormat = new Intl.DateTimeFormat(texts.lang || undefined, { hour: '2-digit', minute: '2-digit' });
 
@@ -231,6 +232,8 @@ if (root) {
     notifyBox.disabled = denied;
     const on = state.notify && !denied;
     if (notifyBox.checked !== on) notifyBox.checked = on;
+    // The page cannot see whether the system shows the browser's notifications, so it reminds once allowed.
+    notifyTip.hidden = !(on && Notification.permission === 'granted');
   }
 
   let shownOpen = null;

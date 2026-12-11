@@ -960,6 +960,22 @@ test('blocked notifications untick the option', async (t) => {
   assert.deepEqual(env.errors, []);
 });
 
+test('an allowed notification option reminds to check the system settings', async (t) => {
+  const env = await boot(t);
+  if (!env) return;
+  const { page, origin, context } = env;
+  await context.addInitScript(stubNotification, { permission: 'granted' });
+  await page.goto(`${origin}/board`);
+  await click(toggle(page));
+  const tip = page.locator('[data-pomodoro-notify-tip]');
+  assert.equal(await tip.isVisible(), false, 'no reminder while the option is off');
+  await check(page.locator('[data-pomodoro-notify]'));
+  await page.waitForFunction(() => !document.querySelector('[data-pomodoro-notify-tip]').hidden);
+  assert.equal(await text(tip), 'Bildirim gelmiyorsa sistem ayarlarında tarayıcının bildirim iznini kontrol et.');
+  assert.equal(await page.locator('[data-pomodoro-notify-hint]').isVisible(), false);
+  assert.deepEqual(env.errors, []);
+});
+
 test('refusing the permission prompt unticks the option', async (t) => {
   const env = await boot(t);
   if (!env) return;

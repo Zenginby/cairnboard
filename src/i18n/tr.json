@@ -722,5 +722,6 @@
   "pomodoro.commentAdded": "Odak bitti · yorum eklendi",
   "pomodoro.commentFailed": "Odak bitti ama yorum eklenemedi.",
   "pomodoro.notify": "Bir aşama bitince masaüstüne bildirim gönder",
-  "pomodoro.notifyBlocked": "Bu tarayıcıda bildirimler engelli."
+  "pomodoro.notifyBlocked": "Bu tarayıcıda bildirimler engelli.",
+  "pomodoro.notifyCheckSystem": "Bildirim gelmiyorsa sistem ayarlarında tarayıcının bildirim iznini kontrol et."
 }
