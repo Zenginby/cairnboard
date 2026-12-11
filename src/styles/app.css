@@ -1553,7 +1553,7 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
 
 /* Floating buttons (New card, Quick note): one group, clear of bottom notices and the open pinned rail, round icons
    on phones. */
-.quick-fabs {
+.quick-fabs, .quick-fabs-stack {
   position: fixed;
   right: calc(var(--space-md) + env(safe-area-inset-right, 0px));
   bottom: calc(var(--space-xl) + var(--space-md) + env(safe-area-inset-bottom, 0px));
@@ -1562,6 +1562,9 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
   align-items: center;
   gap: var(--space-sm);
 }
+/* With the Pomodoro timer on, one stack takes the group's place: the timer above, right-aligned over Quick note. */
+.quick-fabs-stack { flex-direction: column; align-items: flex-end; }
+.quick-fabs-stack > .quick-fabs { position: static; }
 .quick-fab {
   display: inline-flex;
   align-items: center;
@@ -1613,6 +1616,200 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
   .quick-fab { transform: none !important; transition: none; }
 }
 [data-motion="less"] .quick-fab { transform: none !important; transition: none; }
+
+/* Pomodoro timer (Settings > Extensions): a pill above Quick note that opens a panel upwards from its corner. */
+.pomodoro { position: relative; display: flex; justify-content: flex-end; }
+.pomodoro-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: calc(var(--space-xl) + var(--space-md));
+  padding: 0 var(--space-lg) 0 var(--space-md);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-ui-family);
+  font-size: var(--font-ui-size);
+  font-weight: var(--font-title-weight);
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--shadow-box-raised);
+  cursor: pointer;
+  transition:
+    transform var(--motion-duration-press) var(--motion-ease-out),
+    background-color var(--motion-duration-quick) var(--motion-ease-out),
+    color var(--motion-duration-quick) var(--motion-ease-out);
+}
+.pomodoro-toggle svg {
+  width: var(--space-lg);
+  height: var(--space-lg);
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pomodoro-toggle .pomodoro-pause-mark { width: var(--space-md); height: var(--space-md); }
+.pomodoro-pause-mark[hidden] { display: none; }
+.pomodoro-toggle:active { transform: scale(var(--motion-scale-press)); }
+.pomodoro-toggle[data-state="done"] { background: var(--color-done-bg); color: var(--color-done); }
+@media (hover: hover) and (pointer: fine) {
+  .pomodoro-toggle:hover { transform: translateY(calc(-1 * var(--motion-distance-micro))); }
+}
+.pomodoro-panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + var(--space-sm));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  width: min(calc(var(--space-search-width) * 1.6), calc(100vw - var(--space-md) * 2));
+  /* The room above the floating stack: its offset, the timer and the Quick add rows, two gaps and a top margin. */
+  --pomodoro-room: calc(100dvh - (var(--space-xl) + var(--space-md)) * 3 - var(--space-sm) * 2 - var(--space-md)
+    - env(safe-area-inset-bottom, 0px));
+  max-height: var(--pomodoro-room);
+  overflow-y: auto;
+  padding: var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-box-raised);
+  font-size: var(--font-small-size);
+  transform-origin: bottom right;
+  opacity: 0;
+  transform: scale(var(--motion-scale-enter));
+  pointer-events: none;
+  transition:
+    opacity var(--motion-duration-quick) var(--motion-ease-out),
+    transform var(--motion-duration-quick) var(--motion-ease-out);
+}
+.pomodoro-panel[data-open="true"] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  transition-duration: var(--motion-duration-fast);
+}
+.pomodoro-panel[data-instant] { transition: none; }
+@media (width < 40rem) {
+  .pomodoro-panel {
+    width: calc(100vw - var(--space-md) * 2 - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+  }
+}
+.pomodoro-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+.pomodoro-heading { margin: 0; font-size: var(--font-ui-size); font-weight: var(--font-title-weight); }
+.pomodoro-minimize {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--space-xl) + var(--space-xs));
+  height: calc(var(--space-xl) + var(--space-xs));
+  margin: calc(-1 * var(--space-sm));
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-text-2);
+  cursor: pointer;
+  transition: background-color var(--motion-duration-quick) var(--motion-ease-out);
+}
+.pomodoro-minimize:hover { background: var(--color-surface-inset); }
+.pomodoro-minimize svg {
+  width: var(--space-lg);
+  height: var(--space-lg);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.pomodoro-status {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-md);
+  margin: 0;
+}
+.pomodoro-phase { color: var(--color-text-2); font-weight: var(--font-ui-weight); }
+.pomodoro-clock {
+  font-size: var(--font-stat-size);
+  font-weight: var(--font-stat-weight);
+  line-height: var(--font-stat-line-height);
+  font-variant-numeric: tabular-nums;
+}
+.pomodoro-field { display: flex; flex-direction: column; gap: var(--space-xs); }
+.pomodoro-field label, .pomodoro-lengths legend {
+  color: var(--color-text-2);
+  font-size: var(--font-label-size);
+  font-weight: var(--font-label-weight);
+}
+.pomodoro-panel select, .pomodoro-own input[type="number"] {
+  min-height: calc(var(--space-xl) + var(--space-xs));
+  padding: var(--space-xs) var(--space-12);
+  border: var(--space-hairline) solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-inset);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-ui-size);
+}
+.pomodoro-panel select { width: 100%; }
+.pomodoro-own input[type="number"] { width: calc(var(--space-xl) * 1.6); font-variant-numeric: tabular-nums; }
+.pomodoro-own input[aria-invalid="true"] { border-color: var(--color-danger); }
+.pomodoro-panel :is(select, input[type="number"]):focus-visible { outline-offset: 0; }
+.pomodoro-panel :disabled { opacity: 0.5; cursor: not-allowed; }
+.pomodoro-lengths {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.pomodoro-lengths legend { padding: 0; margin-bottom: var(--space-xs); }
+.pomodoro-choices, .pomodoro-own {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-md);
+}
+.pomodoro-choices label, .pomodoro-own label, .pomodoro-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: calc(var(--space-xl) + var(--space-xs));
+  cursor: pointer;
+}
+.pomodoro-panel input[type="radio"], .pomodoro-panel input[type="checkbox"] {
+  width: var(--space-md);
+  height: var(--space-md);
+  margin: 0;
+  accent-color: var(--color-text);
+}
+.pomodoro-invalid { margin: 0; color: var(--color-danger); font-size: var(--font-small-size); }
+.pomodoro-note { margin: 0; color: var(--color-text-2); font-size: var(--font-small-size); }
+.pomodoro-invalid[hidden], .pomodoro-note[hidden], .pomodoro-check[hidden] { display: none; }
+.pomodoro-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.pomodoro-button {
+  min-height: calc(var(--space-xl) + var(--space-xs));
+  padding: 0 var(--space-md);
+  border: var(--space-hairline) solid var(--color-line-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-inset);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-ui-size);
+  font-weight: var(--font-title-weight);
+  cursor: pointer;
+  transition: background-color var(--motion-duration-quick) var(--motion-ease-out);
+}
+.pomodoro-button[hidden] { display: none; }
+.pomodoro-primary { border-color: var(--color-focus); background: var(--color-focus); color: var(--color-on-accent); }
+@media (prefers-reduced-motion: reduce) {
+  .pomodoro-toggle { transform: none !important; transition: none; }
+  .pomodoro-panel { transition: none; }
+}
+[data-motion="less"] .pomodoro-toggle { transform: none !important; transition: none; }
+[data-motion="less"] .pomodoro-panel { transition: none; }
 .quick-pin {
   display: inline-flex;
   align-items: center;
@@ -1688,6 +1885,7 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
     max-width: 100%;
   }
   :root:not([data-pinned-rail="closed"]) body:has(> .pinned-rail) > .quick-fabs,
+  :root:not([data-pinned-rail="closed"]) body:has(> .pinned-rail) > .quick-fabs-stack,
   :root:not([data-pinned-rail="closed"]) body:has(> .pinned-rail) > .live-status {
     right: calc(var(--pinned-rail-width) + var(--space-md) * 2 + env(safe-area-inset-right, 0px));
   }
@@ -2036,6 +2234,22 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
 }
 .app-toast:empty { padding: 0; box-shadow: none; }
 .app-toast a { color: inherit; text-decoration: underline; text-underline-offset: var(--space-2xs); }
+/* On a phone the toast is as wide as the screen, so it rides above the floating buttons instead of over them: one row
+   for Quick add, two with the Pomodoro timer. While it shows, an open timer panel moves up by the toast's real height
+   (pomodoro.js measures it into --pomodoro-lift). */
+@media (width < 40rem) {
+  body:has(> .quick-fabs, > .quick-fabs-stack) > .app-toast {
+    bottom: calc((var(--space-xl) + var(--space-md)) * 2 + var(--space-md) + env(safe-area-inset-bottom, 0px));
+  }
+  body:has(> .quick-fabs-stack) > .app-toast {
+    bottom: calc((var(--space-xl) + var(--space-md)) * 3 + var(--space-md) + env(safe-area-inset-bottom, 0px));
+  }
+  .pomodoro-panel {
+    bottom: calc(100% + var(--space-sm) + var(--pomodoro-lift, 0px));
+    max-height: max(min(var(--pomodoro-room), var(--space-xl) * 3),
+      calc(var(--pomodoro-room) - var(--pomodoro-lift, 0px)));
+  }
+}
 
 /* Notes page: a search field, groups side by side, and pin/delete on each row. */
 .notes-notice { margin: 0; color: var(--color-text-2); font-size: var(--font-small-size); }

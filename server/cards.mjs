@@ -326,5 +326,5 @@ export function createCards({ key, port, open, openWrite }) {
       status: Object.fromEntries(STATUS_LINES.map((name) => [name, stored(card?.data[name])])) };
   }
 
-  return { routes, view };
+  return { routes, view, token: (cookieHeader) => writes.token(cookieHeader, 'card') };
 }

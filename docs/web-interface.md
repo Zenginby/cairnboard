@@ -59,6 +59,14 @@ project's Add card link. Only the dialog's Close button (or Esc) closes it, an e
 field, and the card is announced in a toast (a page with live updates off reloads first). Without scripts the button is
 a link to `/cards/new`.
 
+**Pomodoro timer.** Off by default; turn it on under Settings → Extensions. A timer button then sits above the Quick
+note button and shows the time of day, or the phase and time left while a timer is set. Clicking it opens a panel (not
+a dialog: the page stays usable) to pick the lengths (25/5, 50/10 or your own), link a card from a To do or Doing
+column, and choose a comment on that card, a sound or a desktop notification when a phase ends; Minimize or Esc closes
+it. Breaks never start by themselves. The timer lives in the browser, so it survives reloads and tab switches, and all
+tabs show the same one; with every Cairnboard tab closed nothing runs, and a phase that ended meanwhile is shown (and
+commented once) when a tab opens again.
+
 **Quick notes and pinned rail.** Press `N` or click the floating Quick note button on any page (when not typing in a
 field or another dialog) to open the quick-note dialog and save a Markdown note (`kind: note`), optionally linked to a
 project or pinned (`Pin note`), or open `/notes/new` directly without scripts. Saving from the dialog keeps the current

@@ -29,6 +29,13 @@ sayfanın adresini değiştirmez.
 güncel ya da eski olarak işaretlenir. Sürüm farklıysa veya bilinmiyorsa terminalde
 `cairn agent install --target <target>` komutunu çalıştır.
 
+## Eklentiler
+
+Eklentiler varsayılan olarak kapalıdır. Ayarlar'daki **Pomodoro sayacı** anahtarı veri klasörünün
+`.cairn/config.json` dosyasına `extensions.pomodoro` olarak yazılır. Anahtar değişikliği `fields` içinde
+`extensions` ile bir `config.change` olayı bırakır; elle yapılan değişiklikler aynı denetimle `config.external`
+olarak kaydedilir.
+
 ## Dil
 
 `language` (`en` ya da `tr`) veri klasörünün arayüz dilidir; değer yoksa arayüz İngilizce açılır. Yalnız arayüzü

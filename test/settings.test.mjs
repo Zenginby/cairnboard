@@ -10,7 +10,7 @@ import { revision, write } from '../core/store.mjs';
 import { readShadow, recordShadow, shadowBytes } from '../core/shadow.mjs';
 import { changeDiff, listChanges, reconcileBeforeRun, reconcileExternal } from '../core/changes.mjs';
 import { mentions, linkMention } from '../core/mentions.mjs';
-import { checkConfigDrift, clearShadow, readSettings, setFeature, setHomeProjects,
+import { checkConfigDrift, clearShadow, readSettings, setConfig, setFeature, setHomeProjects,
   setLanguage } from '../core/settings.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
 import { runCli } from './support/cli.mjs';
@@ -40,7 +40,8 @@ test('feature defaults and validation preserve the existing format', (t) => {
   const { ctx, editConfig } = fixture(t);
   const defaults = { changeTrail: true, changeContent: true, liveUpdates: true, mentions: true };
   assert.deepEqual(features({}), defaults);
-  assert.deepEqual(readSettings(ctx), { features: defaults, language: 'en', leaseMinutes: 120,
+  assert.deepEqual(readSettings(ctx), { features: defaults, extensions: { pomodoro: false },
+    language: 'en', leaseMinutes: 120,
     agentsProject: null, featuredProject: null, agentsArchiveDays: 0, agentsStaleDays: 7, documents: [],
     columns: [['backlog', 'Backlog', 'todo'], ['doing', 'Doing', 'doing'], ['review', 'Review', 'doing'],
       ['done', 'Done', 'done']].map(([key, label, role]) => ({ key, label, role, hidden: false })),
@@ -54,6 +55,43 @@ test('feature defaults and validation preserve the existing format', (t) => {
     // Restore without loading the invalid file.
     fs.writeFileSync(join(ctx.root, '.cairn/config.json'), JSON.stringify(ctx.config));
   }
+});
+
+test('setConfig switches an extension', (t) => {
+  const { ctx, set } = fixture(t);
+  set('mentions', false);
+  const before = readSettings(ctx);
+  const { changed, fields } = setConfig(ctx, { changes: { extensions: { pomodoro: true } },
+    expectedRevision: before.revision });
+  assert.deepEqual({ changed, fields }, { changed: true, fields: ['extensions'] });
+  assert.equal(loadConfig(ctx.root).extensions.pomodoro, true);
+  const event = readEvents(ctx).at(-1);
+  assert.deepEqual([event.op, event.fields, event.features], ['config.change', ['extensions'], before.features]);
+  const after = readSettings(ctx);
+  assert.equal(after.extensions.pomodoro, true);
+  assert.deepEqual(after.lastChange, before.lastChange);
+});
+
+test('a state file from before extensions stays valid', (t) => {
+  const { ctx, open, put } = fixture(t);
+  readSettings(ctx);
+  const path = '.cairn/settings-state.json';
+  const state = JSON.parse(fs.readFileSync(join(ctx.root, path), 'utf8'));
+  delete state.fields.extensions;
+  put(path, JSON.stringify(state));
+  const fresh = open();
+  assert.deepEqual(readSettings(fresh).extensions, { pomodoro: false });
+  assert.ok(!fresh.warnings.includes('settings_state_rebuilt'));
+  assert.deepEqual(readEvents(ctx), []);
+});
+
+test('a hand edit of extensions is seen as an external change', (t) => {
+  const { ctx, open, editConfig } = fixture(t);
+  readSettings(ctx);
+  editConfig({ extensions: { pomodoro: true } });
+  assert.equal(readSettings(open()).extensions.pomodoro, true);
+  const event = readEvents(ctx).at(-1);
+  assert.deepEqual([event.op, event.fields], ['config.external', ['extensions']]);
 });
 
 test('settings writes are conditional, audited and preserve unrelated fields', (t) => {

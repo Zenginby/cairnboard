@@ -4,6 +4,9 @@
 
 ### Added
 
+- Pomodoro timer (#33), off by default: turn it on under the new Settings → Extensions section. It sits above the
+  Quick note button, shows the time of day when idle, has adjustable lengths, and can link a card for a short
+  comment, play a sound or send a desktop notification when a phase ends.
 - Human CLI errors include a `hint:` line for initialization, missing actor (`--actor` or `CAIRN_ACTOR`),
   missing refs (`not_found`), mistyped commands (`did you mean ...?`), and positional titles (`--title`),
   while keeping exit codes and `--json` error envelopes unchanged.
