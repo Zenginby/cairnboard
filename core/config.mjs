@@ -9,6 +9,7 @@ import { validateDocuments } from './documents.mjs';
 const version = 1;
 const invalid = () => new CairnError('validation', 'Invalid configuration.');
 const featureNames = ['changeTrail', 'changeContent', 'liveUpdates', 'mentions'];
+export const extensionNames = ['pomodoro'];
 
 export function features(config) {
   const values = config.features;
@@ -21,6 +22,19 @@ export function features(config) {
     }
   }
   return Object.fromEntries(featureNames.map((name) => [name, values?.[name] ?? true]));
+}
+
+export function extensions(config) {
+  const values = config.extensions;
+  if (values !== undefined && (!values || typeof values !== 'object' || Array.isArray(values))) {
+    throw new CairnError('validation', 'Invalid configuration: extensions');
+  }
+  for (const [key, value] of Object.entries(values ?? {})) {
+    if (!extensionNames.includes(key) || typeof value !== 'boolean') {
+      throw new CairnError('validation', `Invalid configuration: extensions.${key}`);
+    }
+  }
+  return { pomodoro: values?.pomodoro ?? false };
 }
 
 export function defaultConfig(language = 'en') {
@@ -84,6 +98,7 @@ export function validate(config) {
   validateLint(config.lint);
   validateRules(config.rules);
   features(config);
+  extensions(config);
   validateDocuments(config.documents);
   return config;
 }

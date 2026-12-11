@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { defaultConfig, loadConfig, migrate, needsMigration } from '../core/config.mjs';
+import { defaultConfig, extensions, loadConfig, migrate, needsMigration, validate } from '../core/config.mjs';
 import { __setFsHooks } from '../core/fsx.mjs';
 import { PRESETS } from '../core/presets.mjs';
 import { fixedClock, tempDir } from './support/env.mjs';
@@ -48,6 +48,18 @@ test('config loads only valid schema and rejects future versions distinctly', (t
   assert.throws(() => loadConfig(root), { code: 'format_too_new' });
   rmSync(file);
   assert.throws(() => loadConfig(root), { code: 'not_found' });
+});
+
+test('extensions default to off', () => {
+  assert.deepEqual(extensions({}), { pomodoro: false });
+});
+
+test('extensions reject unknown names and non-booleans', () => {
+  const base = defaultConfig();
+  for (const extensions of [{ foo: true }, { pomodoro: 'yes' }, [], null]) {
+    assert.throws(() => validate({ ...base, extensions }),
+      { code: 'validation', message: /^Invalid configuration: extensions/u });
+  }
 });
 
 test('config validates optional schemas without changing the saved representation', (t) => {

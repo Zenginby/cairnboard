@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import * as fs from './fsx.mjs';
-import { features, validate, HOME_PROJECTS_MAX } from './config.mjs';
+import { extensionNames, extensions, features, validate, HOME_PROJECTS_MAX } from './config.mjs';
 import { normalizeId } from './ids.mjs';
 import { resolve as resolveEntity } from './entity.mjs';
 import { CairnError } from './errors.mjs';
@@ -29,8 +29,8 @@ const plain = (value) => value !== null && typeof value === 'object'
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 // The audited field names, sorted: events, the pending record and the stored digests all use exactly these.
 const FIELD_NAMES = Object.freeze(['agents.archiveAfterDays', 'agents.project', 'agents.staleAfterDays',
-  'columns.hidden', 'columns.label', 'columns.order', 'documents', 'home.featuredProject', 'home.hiddenProjects',
-  'language', 'leaseMinutes']);
+  'columns.hidden', 'columns.label', 'columns.order', 'documents', 'extensions', 'home.featuredProject',
+  'home.hiddenProjects', 'language', 'leaseMinutes']);
 const ROLES = ['todo', 'doing', 'done'];
 
 // The raw stored value of a project setting (`agents.project`, `home.featuredProject`), null when absent or when the
@@ -65,6 +65,7 @@ function digests(config) {
     'columns.label': columns.map((column) => [column.key, column.label]).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0),
     'columns.order': columns.map((column) => column.key),
     documents: documentSources(config).map(({ kind, name, folder }) => [kind, name, folder]),
+    extensions: extensions(config),
     'home.featuredProject': projectView(config, 'home', 'featuredProject'),
     'home.hiddenProjects': home && typeof home === 'object' && !Array.isArray(home) ? home.hiddenProjects ?? [] : [],
     language: config.language,
@@ -300,7 +301,7 @@ export function readFeatureSettings(ctx) {
 export function readSettings(ctx, { stats = true } = {}) {
   return locked(ctx, (write, disk, state) => {
     drift(write, disk, state, { ignoreTrailError: true, skipSync: !stats });
-    return { features: features(disk.config), language: disk.config.language,
+    return { features: features(disk.config), extensions: extensions(disk.config), language: disk.config.language,
       leaseMinutes: disk.config.leaseMinutes,
       agentsProject: normalizeId(storedProject(disk.config, 'agents', 'project')),
       featuredProject: normalizeId(storedProject(disk.config, 'home', 'featuredProject')),
@@ -563,6 +564,17 @@ function applyDocumentSource(ctx, config, { field, name, folder }) {
 // The only fields `setConfig` writes. `parse` is pure and runs outside the lock; `apply` runs under it and returns a
 // new configuration without touching its input.
 const FIELDS = Object.freeze({
+  extensions: Object.freeze({
+    parse(input) {
+      if (!plain(input)) throw refuse('extensions');
+      const entries = Reflect.ownKeys(input).map((name) => [name, input[name]]);
+      if (entries.some(([name, value]) => !extensionNames.includes(name) || typeof value !== 'boolean')) {
+        throw refuse('extensions');
+      }
+      return Object.fromEntries(entries);
+    },
+    apply: (ctx, config, values) => ({ ...config, extensions: { ...config.extensions, ...values } }),
+  }),
   language: Object.freeze({
     parse(input) {
       if (!LANGUAGES.includes(input)) {
@@ -662,8 +674,9 @@ export function previewConfig(config, changes) {
 }
 
 /**
- * The one guarded writer for `language`, `leaseMinutes`, `columns` (labels, hidden flags, order), `homeProjects`,
- * `agentsProject`, `featuredProject` (a project id or null) and `agentsArchiveDays` (0 to 365; 0 removes it).
+ * The one guarded writer for `extensions`, `language`, `leaseMinutes`, `columns` (labels, hidden flags, order),
+ * `homeProjects`, `agentsProject`, `featuredProject` (a project id or null) and `agentsArchiveDays` (0 to 365;
+ * 0 removes it).
  * The event names the changed fields and never carries a value. An intent record is stored before the file is
  * replaced, so a write whose event could not be appended is completed by the next locked read or write.
  * @param {*} ctx @param {{ changes: *, expectedRevision: string, actor?: string }} options
