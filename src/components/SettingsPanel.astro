@@ -1,10 +1,10 @@
 ---
 import { t } from '../i18n/index.mjs';
-import { extensionNames } from '../../core/config.mjs';
 
 const { view, requested } = Astro.props;
 const names = ['changeTrail', 'changeContent', 'liveUpdates', 'mentions'];
 const languages = ['en', 'tr'];
+const extensionNames = Object.keys(view.extensions ?? {});
 const savedExtension = extensionNames.find((name) => requested === `extension-${name}`);
 const saved = savedExtension ?? ([...names, 'shadow', 'language', 'board', 'agents', 'home'].includes(requested)
   ? requested : null);
