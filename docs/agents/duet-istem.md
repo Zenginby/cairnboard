@@ -23,25 +23,23 @@ bir dal, bir taslak PR ve oturum sonunda bir rapor.
    biri eksikse ilk commit engellenir.
    - gitleaks: CI'ın kullandığı sürümü aynı sağlamayla `~/.local/bin`'e kur (`/usr/local/bin`'e değil, #170).
      Sürüm, adres ve sağlama `.github/workflows/ci.yml` → "Scan secrets" ile aynıdır; orası değişirse burası da
-     değişir. Makine `x86_64` değilse ya da sağlama tutmazsa dur ve söyle.
+     değişir. `uname -m` `x86_64` yazmıyorsa ya da sağlama tutmazsa dur ve söyle.
 
      ```sh
-     d=$(mktemp -d)
+     d=$(mktemp -d) &&
      curl --fail --silent --show-error --location --retry 5 --retry-all-errors --output "$d/gitleaks.tar.gz" \
-       https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
-     echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $d/gitleaks.tar.gz" | sha256sum -c -
+       https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz &&
+     echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $d/gitleaks.tar.gz" | sha256sum -c - &&
      mkdir -p ~/.local/bin && tar -xzf "$d/gitleaks.tar.gz" --no-same-owner -C ~/.local/bin gitleaks && rm -r "$d"
      ```
 
    - `CAIRN_DENYLIST` tanımlıysa ona dokunma. Tanımlı değilse bellekte (`/dev/shm`) geçici bir yedek liste kur:
      bildiğin özel terimleri (bakımcının adı, kurum ve makine adları; satır başına bir, her biri en az 3 harf) yaz.
      Bu dosya ve terimler depoya, commit'e, PR'a ya da rapora girmez; oturum sonunda dosyayı sil. PR'da
-     "Varsayımlar" altına "yedek liste kullanıldı" yaz.
+     "Varsayımlar" altına "yedek liste kullanıldı" yaz. Komuttaki yer tutucuları kendi terimlerinle değiştir:
 
      ```sh
-     (umask 077; cat > /dev/shm/cairn-denylist.txt) <<'EOF'
-     <özel terim>
-     EOF
+     (umask 077; printf '%s\n' 'TERIM_1' 'TERIM_2' > /dev/shm/cairn-denylist.txt)
      ```
 
    - Komutlar ayrı kabuklarda çalışıyorsa `export` bir sonrakine geçmez. Kancayı tetikleyen her komuta iki değişkeni
