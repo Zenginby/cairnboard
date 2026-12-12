@@ -56,21 +56,3 @@ bir dal, bir taslak PR ve oturum sonunda bir rapor.
 3. Dal aç; önce test, sonra kod; CHANGELOG, belgeler, i18n.
 4. Tam kontroller yeşil → commit → push → taslak PR.
 5. Ayrı ajan incelemesi → düzeltme → push.
-6. Deponun dışındaki `~/duet-rapor.md` dosyasına o issue'nun bloğunu ekle (biçim aşağıda).
-
-### Rapor biçimi
-
-Her issue için, bitirsen de bıraksan da, kısa ve Türkçe:
-
-```
-## #<no> <issue başlığı>
-- Durum: PR açık | engelli | başlanmadı
-- Dal: <dal>   PR: <url>   Bağımlı: #<PR> | yok
-- Yapılan: <1-3 madde>
-- Test: npm test <geçti/kaldı>; check:types/style/architecture <geçti/kaldı>
-- Varsayımlar: <...> | yok
-- Senden: <bakımcının karar vermesi ya da yapması gereken> | yok
-- Sonra: <bu issue'da kalan iş> | yok
-```
-
-Oturumun son mesajı `~/duet-rapor.md` dosyasının tamamı olsun.
