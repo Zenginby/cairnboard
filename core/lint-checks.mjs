@@ -17,6 +17,22 @@ const PAGE_TYPES = ['note', 'research', 'project'];
 const DAY = 86_400_000;
 export const LESSONS = ['discovery', 'pitfall', 'lesson'];
 export const LESSON_DAYS = 30;
+// Target of the grouped `unprocessed_lesson` finding that stands for every entry older than LESSON_DAYS.
+export const OLDER_LESSONS = 'older';
+
+/**
+ * Unprocessed discoveries, pitfalls and lessons with a valid date, split at LESSON_DAYS before `now`:
+ * `recent` entries are reported one by one, `older` ones as a single group. Both lint and the context pack use this.
+ * @param {Array<{ type: string, date: string, processed?: unknown, path?: any, line?: any, text?: any }>} entries
+ * @param {number} now
+ */
+export function unprocessedLessons(entries, now) {
+  const since = new Date(now - LESSON_DAYS * DAY).toISOString().slice(0, 10);
+  const pending = entries.filter((entry) =>
+    LESSONS.includes(entry.type) && !entry.processed && /^\d{4}-\d{2}-\d{2}$/u.test(entry.date));
+  return { recent: pending.filter((entry) => entry.date >= since),
+    older: pending.filter((entry) => entry.date < since), since };
+}
 // A source page that still waits to be read into the wiki (`processed: false`).
 export const isUnprocessedSource = (data) => data?.processed === false || data?.processed === 'false';
 
@@ -296,9 +312,16 @@ export const CHECKS = [
   { code: 'stale', defaultSeverity: 'info', run: (ctx, { view, now, staleDays }) => staleDays <= 0 ? [] : pages(view)
     .filter((file) => (now - dateOf(file.data.updated)) / DAY > staleDays).map((file) => finding('stale', file.path, { excerpt: file.data.updated })) },
   { code: 'unprocessed_lesson', defaultSeverity: 'info', run: (ctx, { view, now }) => {
-    const since = new Date(now - LESSON_DAYS * DAY).toISOString().slice(0, 10);
-    return view.entries.filter((entry) => LESSONS.includes(entry.type) && !entry.processed && /^\d{4}-\d{2}-\d{2}$/u.test(entry.date) && entry.date >= since)
-      .map((entry) => finding('unprocessed_lesson', entry.path, { line: entry.line, excerpt: entry.text }));
+    const { recent, older, since } = unprocessedLessons(view.entries, now);
+    const out = recent.map((entry) =>
+      finding('unprocessed_lesson', entry.path, { line: entry.line, excerpt: entry.text }));
+    // Older entries stay visible as one grouped finding at the oldest entry, so a backlog never drops to zero.
+    if (older.length) {
+      const count = `${older.length} unprocessed ${older.length === 1 ? 'entry' : 'entries'}`;
+      out.unshift(finding('unprocessed_lesson', older[0].path, { line: older[0].line, target: OLDER_LESSONS,
+        excerpt: `${count} before ${since}; list them with cairn journal list --unprocessed` }));
+    }
+    return out;
   } },
   { code: 'unprocessed_source', defaultSeverity: 'info', run: (ctx, { view }) => view.files
     .filter((file) => file.type === 'research' && isUnprocessedSource(file.data))

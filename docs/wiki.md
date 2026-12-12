@@ -91,6 +91,16 @@ checks referenced code for drift after a project has been linked. Evidence check
 truth. Review findings and approve repairs before asking an agent to fix them. Journal entries can
 use `--decision`, `--discovery`, `--pitfall` and `--lesson` instead of an ordinary `--item`.
 
+A discovery, pitfall or lesson counts as processed once it links to a note with `→ [[note]]`. Lint's
+`unprocessed_lesson` reports each unprocessed entry from the last 30 days on its own line; older ones never drop
+out, they are grouped into one finding (target `older`) at the oldest entry, with their count. The context pack's
+`unprocessed_lessons` counts all of them, and `unprocessed_lessons_older` shows how many are older. To work through
+the backlog in one go, list them with `journal list --unprocessed --json`:
+
+```sh
+node dist/cairn.mjs journal list --unprocessed --data "./cairn-data" --json
+```
+
 `mentions` lists pages that name a note (title, file name or alias, with Turkish case folding) but do
 not link to it; code, existing wiki links and pages that already link to it are skipped. A suffix after an
 apostrophe still counts (`Acme'de`), a joined suffix does not. `--link <path>:<line>` turns the single
