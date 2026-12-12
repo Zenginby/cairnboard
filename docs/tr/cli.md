@@ -54,7 +54,9 @@ Veri keşif sırası: `--data` > `CAIRN_DATA` > `init` ile platformun `state.jso
 (`agent install` hariç). Olaylarda `cli:owner`, kartın sahip alanında `owner` tutulur.
 
 `cairn help` (veya `cairn --help`, `cairn -h`) komutları listeler; `cairn help card add`
-ya da `cairn card add --help` seçenekleri gösterir. Yardım başlatmadan önce çalışır ve `--json` destekler.
+ya da `cairn card add --help` seçenekleri gösterir. Liste gruplanmıştır (Getting started, Board, Wiki and research,
+Journal, Agents, Settings and data) ve `start`, `init`, `doctor`, `agent install` ile başlar. Yardım başlatmadan
+önce çalışır ve `--json` destekler; `--json` düz komut listesini korur.
 `--project` kimlik, mevcut `@path` seçicisi veya büyük/küçük harf duyarsız tam başlık ya da takma ad kabul eder.
 Belirsiz adlarda eşleşen kimlikler listelenir; birini seçmek için kimlik kullanın.
 

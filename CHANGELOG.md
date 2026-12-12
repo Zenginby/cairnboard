@@ -14,6 +14,8 @@
 
 ### Changed
 
+- `cairn help` groups its commands (Getting started, Board, Wiki and research, Journal, Agents, Settings and data)
+  and lists `start`, `init`, `doctor` and `agent install` first (#103). `cairn help --json` is unchanged.
 - `cairn card claim --renew`, and claiming a card one already holds, keep the card's `claimed` time instead of
   resetting it, so the time spent covers the whole job.
 
