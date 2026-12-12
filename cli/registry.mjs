@@ -7,7 +7,7 @@ import * as index from '../core/index.mjs';
 import * as trash from '../core/trash.mjs';
 import { listCards, effectiveColumn } from '../core/card.mjs';
 import { oneLine } from '../core/text.mjs';
-import { toJson, clean } from './output.mjs';
+import { boardHuman, clean, statusHuman, toJson } from './output.mjs';
 import { outputOptions, result, showView, homeView, boardView } from './views.mjs';
 import { writeCommands } from './commands/write.mjs';
 import { agentCommands } from './commands/agent.mjs';
@@ -179,7 +179,8 @@ for (const type of ['project', 'card', 'note', 'research']) {
 commands.push(...docsCommands());
 
 read('home', 'Show the home overview.', [], {}, (ctx, args, opts) => homeView(ctx, opts));
-read('board', 'Show board columns and cards.', [], {}, (ctx, args, opts) => boardView(ctx, opts));
+read('board', 'Show board columns and cards.', [], {}, (ctx, args, opts) => ({ ...boardView(ctx, opts),
+  human: boardHuman }));
 
 read('wiki index', 'List wiki pages with summaries and link counts.', [], {
   kind: string('Filter by wiki page kind.'), format: string('json (default) or markdown catalog.'),
@@ -371,7 +372,7 @@ read('status', 'Show data directory and entity counts.', [], {}, (ctx) => {
     projects: items.filter((item) => item.type === 'project').length,
     notes: items.filter((item) => item.type === 'note').length,
     research: items.filter((item) => item.type === 'research').length, cards,
-  }, warnings: [...new Set([...ctx.warnings, ...warnings])] }, warnings };
+  }, warnings: [...new Set([...ctx.warnings, ...warnings])] }, warnings, human: statusHuman };
 });
 
 read('trash list', 'List recoverable trash items.', [], {}, (ctx, args, opts) => ({ data: { items: trash.list(ctx)

@@ -9,6 +9,9 @@
 
 ### Changed
 
+- Without `--json`, the CLI prints for a person (#99): card, project, note and research lists are a table that
+  starts with the id (cards add their column), one item shows its id and metadata on a readable line instead of
+  JSON, and `board`, `status` and `init` print short summaries. `--compact` and `--json` are unchanged.
 - `cairn card claim --renew`, and claiming a card one already holds, keep the card's `claimed` time instead of
   resetting it, so the time spent covers the whole job.
 

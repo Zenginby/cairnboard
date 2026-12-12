@@ -99,23 +99,95 @@ export function compact(entity, opts = {}) {
   return fields.map((value) => oneLine(clean(String(value), opts))).join('\t');
 }
 
+const ENTITY_TYPES = new Set(['card', 'project', 'note', 'research']);
+const isEntity = (item) => item && typeof item === 'object' && ENTITY_TYPES.has(item.type)
+  && typeof (item.ref ?? item.id) === 'string';
+
+/** Rows of cells as left-aligned columns separated by two spaces; the last cell is never padded. */
+export function table(rows, indent = '') {
+  const widths = [];
+  for (const row of rows) row.slice(0, -1).forEach((cell, i) => { widths[i] = Math.max(widths[i] ?? 0, cell.length); });
+  return rows.map((row) => indent + row.map((cell, i) => (i < row.length - 1 ? cell.padEnd(widths[i]) : cell))
+    .join('  ').trimEnd());
+}
+
+/** One row per card, project, note or research item: ref, the card's column, title and the short extras. */
+export function entityRow(item) {
+  const ref = oneLine(item.ref ?? item.id);
+  const title = oneLine(item.content?.title || item.content?.snippet || '');
+  if (item.type !== 'card') {
+    const category = item.type === 'research' && typeof item.content?.category === 'string'
+      ? [oneLine(item.content.category)] : [];
+    return [ref, title, ...category];
+  }
+  const extras = [item.meta?.priority, item.meta?.assignee && `@${item.meta.assignee}`,
+    item.meta?.acceptance?.total ? `${item.meta.acceptance.done}/${item.meta.acceptance.total}` : null]
+    .filter(Boolean).map((value) => oneLine(String(value)));
+  return [ref, oneLine(item.meta?.column ?? '-'), [title, ...extras].join('  ')];
+}
+
+// Meta fields a person reads on one line; ordering keys and colours are left to --json.
+const HIDDEN_META = new Set(['position', 'tone', 'created']);
+function metaLine(data) {
+  const parts = [oneLine(String(data.ref ?? data.id ?? data.path ?? ''))].filter(Boolean);
+  for (const [field, value] of Object.entries(data.meta ?? {})) {
+    if (HIDDEN_META.has(field) || value === false) continue;
+    if (field === 'acceptance') {
+      if (value?.total) parts.push(`acceptance: ${value.done}/${value.total}`);
+      continue;
+    }
+    const date = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/u.test(value);
+    const text = date ? `${value.slice(0, 10)} ${value.slice(11, 16)}`
+      : typeof value === 'object' ? JSON.stringify(value) : String(value);
+    parts.push(`${field}: ${oneLine(text)}`);
+  }
+  return parts.join('  ');
+}
+
 export function human(data) {
-  if (data && Array.isArray(data.items)) return data.items.map((item) => typeof item === 'string' ? item
-    : oneLine(item.content?.title || item.content?.text || item.ref || (item.type === 'doc' ? '' : item.path)
-      || JSON.stringify(item))
-      + (item.type === 'research' && typeof item.content?.category === 'string'
-        ? `\t${oneLine(item.content.category)}` : '')
-      + (item.type === 'doc' ? `\t${oneLine(String(item.meta?.project ?? ''))}\t${oneLine(item.path ?? '')}` : ''))
-    .join('\n');
+  if (data && Array.isArray(data.items)) {
+    // Cards, projects, notes and research read as a small table; other items keep their one-line form.
+    const lines = data.items.map((item) => (isEntity(item) ? null : typeof item === 'string' ? item
+      : oneLine(item.content?.title || item.content?.text || item.ref || (item.type === 'doc' ? '' : item.path)
+        || JSON.stringify(item))
+        + (item.type === 'doc' ? `\t${oneLine(String(item.meta?.project ?? ''))}\t${oneLine(item.path ?? '')}` : '')));
+    const entities = data.items.filter(isEntity);
+    const rows = table(entities.map((item) => entityRow(item)));
+    let next = 0;
+    return lines.map((line) => line ?? rows[next++]).join('\n');
+  }
   if (data?.content) {
     // A card's one-line status fields, each on its own labelled line, before the body.
     const statusFields = data.type === 'card' ? ['now', 'next', 'needs'] : data.type === 'research' ? ['category'] : [];
     const status = statusFields.filter((field) => typeof data.content[field] === 'string')
       .map((field) => `${field}: ${oneLine(data.content[field])}`);
-    return [oneLine(data.content.title ?? ''), JSON.stringify(data.meta), ...status,
+    const meta = metaLine(data);
+    return [oneLine(data.content.title ?? ''), ...(meta ? [meta] : []), ...status,
       data.content.body ?? data.content.snippet ?? ''].join('\n');
   }
   return typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+}
+
+/** `cairn board`: each column with its count, then one row per card. */
+export function boardHuman(data) {
+  if (!Array.isArray(data?.columns)) return human(data);
+  return data.columns.flatMap((column) => {
+    const cards = column.cards ?? [];
+    const count = column.total > cards.length ? `${cards.length} of ${column.total}` : String(cards.length);
+    // The column heading already names the column, so card rows leave it out.
+    const rows = cards.map((card) => (typeof card === 'string' ? [card] : entityRow(card).filter((_, i) => i !== 1)));
+    return [`${oneLine(column.label ?? column.key)} (${count})`, ...(rows.length ? table(rows, '  ') : ['  -'])];
+  }).join('\n');
+}
+
+/** `cairn status`: the data folder and its counts. */
+export function statusHuman(data) {
+  if (!data?.counts) return human(data);
+  const { projects, notes, research, cards } = data.counts;
+  return [`Data: ${oneLine(String(data.dataDir))}${data.ephemeral ? ' (temporary)' : ''}`,
+    `Projects: ${projects}  Notes: ${notes}  Research: ${research}`,
+    `Cards: ${Object.entries(cards ?? {}).map(([key, value]) => `${oneLine(key)} ${value}`).join(', ') || '-'}`,
+  ].join('\n');
 }
 
 export function okEnvelope(data, warnings = [], opts = {}) {
@@ -131,4 +203,12 @@ export function errorEnvelope(error, warnings = [], opts = {}) {
   return { v: 1, ok: false, error: { code, message,
     ...(current === undefined ? {} : { current: clean(current, opts) }),
     ...(rules === undefined ? {} : { rules: clean(rules, opts) }) }, warnings: [...new Set(warnings)] };
+}
+
+/** `cairn init`: where the data folder is, its language and its board columns. */
+export function initHuman(data, { dryRun = false } = {}) {
+  if (!data?.config) return human(data);
+  const columns = (data.config.columns ?? []).map((column) => oneLine(column.label ?? column.key ?? String(column)));
+  return [`${dryRun ? 'Would initialize' : 'Initialized'} ${oneLine(String(data.path))}`,
+    `Language: ${oneLine(String(data.config.language ?? '-'))}`, `Columns: ${columns.join(', ') || '-'}`].join('\n');
 }
