@@ -42,7 +42,8 @@ export function relativeTime(iso, { now = Date.now(), locale = 'tr' } = {}) {
 export function duration(seconds, { locale = 'tr' } = {}) {
   if (!Number.isFinite(seconds) || seconds < 0) return null;
   const minutes = Math.floor(seconds / 60);
-  const parts = [['day', Math.floor(minutes / 1440)], ['hour', Math.floor(minutes / 60) % 24], ['minute', minutes % 60]];
+  const parts = [['day', Math.floor(minutes / 1440)], ['hour', Math.floor(minutes / 60) % 24],
+    ['minute', minutes % 60]];
   const shown = parts.filter(([, value]) => value > 0).slice(0, 2);
   const units = shown.length ? shown : [['minute', 0]];
   const text = units.map(([unit, value]) => new Intl.NumberFormat(locale,
