@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
 import { Writable } from 'node:stream';
-import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../server/app.mjs';
@@ -16,6 +16,8 @@ import { tempDir, fixedClock, seedDataDir } from './support/env.mjs';
 process.env.CAIRN_LANGUAGE = 'tr';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+const skip = !existsSync(join(root, 'dist/app/server/entry.mjs'))
+  && 'Astro output missing; run npm run build:app to enable integration coverage.';
 
 async function render(cairn, path = '/') {
   const { handler } = await import('../dist/app/server/entry.mjs');
@@ -63,7 +65,7 @@ function fixture(t) {
   }) };
 }
 
-test('Home renders stored board, project and newest journal data through the server', async (t) => {
+test('Home renders stored board, project and newest journal data through the server', { skip }, async (t) => {
   const f = fixture(t);
   const result = await f.reader().home();
   assert.equal(result.data.inProgress.length, 1, 'review is not the in-progress column');
@@ -96,7 +98,7 @@ test('Home renders stored board, project and newest journal data through the ser
   assert.doesNotMatch(body, /<style\b|\bstyle=|project-percent|project-acceptance/u);
 });
 
-test('Home handles empty journal and project selection without browser storage', async (t) => {
+test('Home handles empty journal and project selection without browser storage', { skip }, async (t) => {
   const f = fixture(t);
   rmSync(join(f.data, 'journal'), { recursive: true });
   f.config.home.hiddenProjects = ['p-000001', 'p-000002'];
@@ -109,7 +111,8 @@ test('Home handles empty journal and project selection without browser storage',
   assert.match(body, /Henüz kayıtlı gün yok/u);
 });
 
-test('Home and Board guide a workspace with no projects and hide the guide after its first project', async (t) => {
+test('Home and Board guide a workspace with no projects and hide the guide after its first project',
+  { skip }, async (t) => {
   const dataDir = tempDir(t), home = tempDir(t), clock = fixedClock('2026-12-10T12:00:00Z');
   seedDataDir(dataDir, { home, env: {}, clock });
   const cairn = createRead({
@@ -163,7 +166,7 @@ test('Home and Board guide a workspace with no projects and hide the guide after
   }
 });
 
-test('Home keeps safe unavailable and failure states', async (t) => {
+test('Home keeps safe unavailable and failure states', { skip }, async (t) => {
   t.mock.method(console, 'error', () => {});
   const unavailable = await render(createRead({ open: () => { throw new Error('unavailable'); } }));
   assert.equal(unavailable.status, 409);
@@ -172,7 +175,7 @@ test('Home keeps safe unavailable and failure states', async (t) => {
   assert.doesNotMatch(failed.body, /internal detail/u);
 });
 
-test('Home escapes stored titles and omits missing project and card fields', async (t) => {
+test('Home escapes stored titles and omits missing project and card fields', { skip }, async (t) => {
   const f = fixture(t);
   const result = await f.reader().home();
   result.data.inProgress[0].content.title = '<img src=x onerror=attack(1)>';
@@ -190,7 +193,8 @@ test('Home escapes stored titles and omits missing project and card fields', asy
   assert.doesNotMatch(project, /project-status|project-last-job/u);
 });
 
-test('Home renders research box with total, newest 5 links, badges, dates and omits when empty', async (t) => {
+test('Home renders research box with total, newest 5 links, badges, dates and omits when empty',
+  { skip }, async (t) => {
   const f = fixture(t);
   const emptyRes = await render(f.reader());
   assert.equal(emptyRes.status, 200);

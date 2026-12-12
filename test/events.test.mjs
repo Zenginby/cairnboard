@@ -90,7 +90,9 @@ test('sequence numbers are gapless and sinceSeq is an exclusive cursor', (t) => 
   assert.equal(mirror(ctx), '7 2026-11\n');
 });
 
-test('appending and deduplicating do not read older month files', { skip: process.platform === 'win32' }, (t) => {
+test('appending and deduplicating do not read older month files', {
+  skip: process.platform === 'win32' || process.getuid?.() === 0,
+}, (t) => {
   const ctx = fixture(t);
   for (const month of ['09', '10', '11']) {
     appendEvent(ctx, event(ctx, `tx-${month}`, { ts: `2026-${month}-01T12:00:00Z` }));

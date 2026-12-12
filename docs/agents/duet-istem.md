@@ -15,7 +15,8 @@ bir dal, bir taslak PR ve oturum sonunda bir rapor.
 
 1. Depoyu klonla; zaten varsa `git fetch` ve `main`'i `origin/main`'e getir.
 2. `node --version` ≥ 22.23.4 olmalı; değilse dur ve söyle.
-3. `npm run hooks:install`, `npm ci`, `npm run build:cli`.
+3. `npm run hooks:install`, `npm ci`, `npm run build:cli`, `npm run build:app`. Uygulama derlemesi olmadan
+   arayüz testleri atlanır.
 4. Tarayıcı isteyen testler için `npx playwright-core install chromium` (ya da `CAIRN_BROWSER_PATH`).
 5. `npm test` bir kez çalıştır. `main` zaten kırmızıysa işe başlamadan raporla.
 6. `gh auth status` ile push ve PR yetkin olduğunu doğrula; yoksa dur ve söyle. Token'ı hiçbir dosyaya yazma.
