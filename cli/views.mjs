@@ -292,6 +292,42 @@ function agentActivity(ctx, card, finished, now, { comments = true } = {}) {
   return { finished: finished !== null, elapsed, lastComment: comments ? lastComment(ctx, card) : null };
 }
 
+// The cards worth the owner's attention (#44), newest first, at most 50: agent cards that wait in the `review` column
+// or finished their job (a visible done column), and any card tagged `failed` or `waiting` (on the owner's answer)
+// outside the done and hidden columns. A failed card that also waits is listed once, as failed. The list describes
+// the board as it is now; the browser keeps which keys it has seen, so the server keeps no notification state.
+// `key` is the kind and the card ref: a card that leaves the list and comes back is new again. `total` counts every
+// item before the cap, so the browser forgets a seen key only when the list it got was complete.
+const NOTIFICATIONS_MAX = 50;
+export function notificationsView(ctx) {
+  const agents = agentProject(ctx);
+  const projects = new Map();
+  for (const project of entity.list(ctx, 'project')) {
+    for (const ref of projectRefs(project)) projects.set(ref, project.title);
+  }
+  const items = [];
+  for (const card of listCards(ctx, { includeDone: true })) {
+    const column = effectiveColumn(ctx.config, card);
+    if (column.hidden === true) continue;
+    const tags = (Array.isArray(card.data.tags) ? card.data.tags : [card.data.tags])
+      .filter((tag) => typeof tag === 'string').map((tag) => tag.toLowerCase());
+    const agent = agents !== null && agents.refs.has(card.data.project);
+    const kind = column.role !== 'done' && tags.includes('failed') ? 'failed'
+      : column.role !== 'done' && tags.includes('waiting') ? 'waiting'
+        : agent && column.role === 'done' ? 'finished'
+          : agent && column.key === 'review' ? 'review' : null;
+    if (!kind) continue;
+    const at = kind === 'finished' && !Number.isNaN(time(card.data.done)) ? card.data.done : card.data.updated;
+    const ref = card.id ?? card.ref;
+    items.push({ key: `${kind}:${ref}`, kind, at: typeof at === 'string' ? at : null,
+      href: card.id ? `/cards/${encodeURIComponent(card.id)}` : null,
+      card: { id: card.id, title: line(card.title), project: projects.get(card.data.project) ?? null,
+        column: line(column.label) } });
+  }
+  items.sort((a, b) => (time(b.at) || 0) - (time(a.at) || 0) || compare(a.key, b.key));
+  return { items: items.slice(0, NOTIFICATIONS_MAX), total: items.length };
+}
+
 // `scope` (web only; the CLI passes none and sees every column and card):
 // - `owner`: visible columns, without agent cards;
 // - `agents`: visible columns with agent cards only, planning columns left out while empty;

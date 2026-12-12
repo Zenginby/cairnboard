@@ -7,7 +7,7 @@ import { initDataDir, writeProjectLink } from '../core/roots.mjs';
 import { tempDir, fixedClock, seedDataDir } from './support/env.mjs';
 import { runCli, spawnCli } from './support/cli.mjs';
 import { parse } from '../cli/args.mjs';
-import { commands } from '../cli/registry.mjs';
+import { HELP_GROUPS, commands } from '../cli/registry.mjs';
 import { confirm } from '../cli/confirm.mjs';
 import { toJson } from '../cli/output.mjs';
 import { revision } from '../core/store.mjs';
@@ -163,6 +163,16 @@ test('help lists registry commands before initialization and supports text and J
     assert.deepEqual(json.json.data.commands.map(({ name }) => name), visible.map(({ name }) => name));
   }
   assert.deepEqual(tree(f.data), before);
+  const text = (await f.run(['help'])).stdout;
+  const titles = [...text.matchAll(/^(\S[^\n]*):$/gmu)].map(([, title]) => title);
+  assert.deepEqual(titles, HELP_GROUPS.map(([title]) => title),
+    'every visible command belongs to a help group, so there is no Other group');
+  const names = text.split('\n').map((line) => line.trim().split(/ {2,}/u)[0]);
+  for (const command of visible) assert.equal(names.filter((name) => name === command.name).length, 1, command.name);
+  assert.match(text, /^Usage: cairn <command> \[options\]\n\nGetting started:\n  start +Start/u);
+  const starters = ['start', 'init', 'doctor', 'agent install'].map((name) => text.indexOf(`\n  ${name} `));
+  assert.ok(starters.every((index, i) => index > 0 && (i === 0 || index > starters[i - 1])));
+  assert.ok(starters.at(-1) < text.indexOf('\n  card list '));
   const executable = await spawnCli(['help'], f.opts);
   assert.equal(executable.code, 0);
   assert.match(executable.stdout, /Usage: cairn/u);
