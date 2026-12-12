@@ -40,6 +40,10 @@ features simply load the page as before.
 robot button beside search); Home shows how many sit in each column. A column with `"hidden": true` (for example
 `{ "key": "archive", "label": "Archive", "role": "done", "hidden": true }`) is left off both boards: move reviewed
 agent cards there and open them from the board's Archive link. The CLI and the API still list every column and card.
+Each agent card shows its last comment under the title and, once claimed, the time spent on the job: from the claim
+to when it finished, to now while it runs, or to the lease end once the claim ran out; renewing a claim keeps its
+start. Finished jobs come first in their column, the last finished on top; a card counts as finished in a done column,
+or elsewhere when `card done` stamped it after its last claim. The Archive view shows the time but not the comment.
 A card whose claim lease ran out (5 minutes of clock tolerance, as for the claim check) shows a "Claim ended" chip
 with the time it ended, on both boards; its page says anyone can claim it now and has a Release button that clears the
 agent's name (`POST /cards/<id>/release`).

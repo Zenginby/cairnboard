@@ -202,3 +202,44 @@ test('owner Home counts each project\'s visible cards and lists its open ones; t
     assert.ok(!Object.hasOwn(unknown.data, 'project'));
     assert.equal(ids(unknown).length, 3, 'an unknown project shows the whole owner board');
   });
+
+test('the agent board puts finished jobs first and gives each card its time spent and last comment (#43)', (t) => {
+  const { open, data, put } = fixture(t);
+  put('cards/agent-claimed.md', { id: 'c-000010', title: 'Agent claimed', column: 'doing', project: 'p-000009',
+    claimed: '2026-11-01T09:45:00Z' });
+  // Stamped done after its claim (left in review by hand): finished, so it goes first in its column.
+  put('cards/agent-finished-review.md', { id: 'c-000011', title: 'Finished in review', column: 'review',
+    project: 'p-000009', claimed: '2026-11-01T08:00:00Z', done: '2026-11-01T10:00:00Z' });
+  // Claimed again after `done`: the job reopened, so it is not finished.
+  put('cards/agent-reopened.md', { id: 'c-000012', title: 'Reopened', column: 'review', project: 'p-000009',
+    done: '2026-10-30T10:00:00Z', claimed: '2026-10-31T10:00:00Z' });
+  // A claim whose lease ran out stops its clock at the lease end.
+  put('cards/agent-lapsed.md', { id: 'c-000014', title: 'Lapsed', column: 'doing', project: 'p-000009',
+    assignee: 'codex', claimed: '2026-11-01T08:00:00Z', lease: '2026-11-01T09:00:00Z' });
+  put('cards/agent-done-late.md', { id: 'c-000013', title: 'Done late', column: 'done', project: 'p-000009',
+    claimed: '2026-10-31T00:00:00Z', done: '2026-11-01T11:00:00Z' });
+  writeFileSync(join(data, 'cards', 'agent-running.md'), '---\nid: c-000003\ntitle: Agent running\ncolumn: doing\n'
+    + 'project: p-000009\n---\n\nBody.\n\n## Comments\n\n- 2026-11-01T10:00:00.000Z codex: first\n'
+    + '- 2026-11-01T11:00:00.000Z codex: tests: green\nnot a comment\n');
+  const ctx = open();
+  const view = boardView(ctx, {}, { scope: 'agents' });
+  const column = (key) => view.data.columns.find((item) => item.key === key).cards;
+  assert.equal(column('review')[0].id, 'c-000011');
+  assert.equal(column('done')[0].id, 'c-000013', 'the last finished job tops the done column');
+  const card = (id) => view.data.columns.flatMap((item) => item.cards).find((item) => item.id === id);
+  assert.deepEqual(card('c-000011').agent, { finished: true, lastComment: null,
+    elapsed: { from: '2026-11-01T08:00:00Z', to: '2026-11-01T10:00:00.000Z', seconds: 7200 } });
+  assert.equal(card('c-000012').agent.finished, false);
+  assert.deepEqual(card('c-000010').agent.elapsed, { from: '2026-11-01T09:45:00Z', to: null, seconds: 8100 },
+    'a running job counts to now');
+  assert.deepEqual(card('c-000014').agent.elapsed,
+    { from: '2026-11-01T08:00:00Z', to: '2026-11-01T09:00:00.000Z', seconds: 3600 });
+  assert.deepEqual(card('c-000003').agent, { finished: false, elapsed: null,
+    lastComment: { at: '2026-11-01T11:00:00.000Z', actor: 'codex', text: 'tests: green' } });
+  const archived = boardView(ctx, {}, { scope: 'archive' }).data.columns.flatMap((item) => item.cards);
+  assert.ok(archived.length > 0 && archived.every((item) => item.agent.lastComment === null),
+    'the archive view skips the comment read');
+  assert.equal(boardView(ctx, {}, { scope: 'owner' }).data.columns.flatMap((item) => item.cards)
+    .some((item) => 'agent' in item), false, 'only agent boards carry activity');
+  assert.equal(boardView(ctx).data.columns.flatMap((item) => item.cards).some((item) => 'agent' in item), false);
+});

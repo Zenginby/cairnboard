@@ -73,6 +73,7 @@ test('claims enforce ownership, grace period, renewal and stealing', (t) => {
   ctx.clock.advance(60 * 1000);
   const renewed = claimCard(other, card.id, { renew: true });
   assert.equal(renewed.entity.data.lease, '2026-11-01T16:07:00.000Z');
+  assert.equal(renewed.entity.data.claimed, taken.entity.data.claimed, 'a renewal keeps when the job started');
   assert.equal(claimCard(ctx, card.id, { steal: true }).entity.data.assignee, 'acme');
   const released = releaseCard(ctx, card.id);
   for (const key of ['assignee', 'claimed', 'lease']) assert.equal(Object.hasOwn(released.entity.data, key), false);

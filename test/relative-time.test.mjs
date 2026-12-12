@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { relativeTime } from '../src/components/relative-time.mjs';
+import { relativeTime, duration } from '../src/components/relative-time.mjs';
 
 const now = Date.parse('2026-11-14T12:00:00Z');
 
@@ -20,4 +20,12 @@ test('relativeTime picks the largest whole unit and keeps the full date for the 
 test('relativeTime returns null for a missing or broken date', () => {
   assert.equal(relativeTime(undefined, { now }), null);
   assert.equal(relativeTime('yesterday-ish', { now }), null);
+});
+
+test('duration shows the two largest units of time spent and an ISO 8601 duration', () => {
+  assert.deepEqual(duration(30), { iso: 'PT0H0M', text: '0 dk.' });
+  assert.deepEqual(duration(8100), { iso: 'PT2H15M', text: '2 sa. 15 dk.' });
+  assert.deepEqual(duration(400000, { locale: 'en' }), { iso: 'P4DT15H6M', text: '4 days 15 hr' });
+  assert.equal(duration(-1), null);
+  assert.equal(duration(Number.NaN), null);
 });
