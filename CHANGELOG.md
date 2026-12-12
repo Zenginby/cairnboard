@@ -17,6 +17,12 @@
 - `cairn card claim --renew`, and claiming a card one already holds, keep the card's `claimed` time instead of
   resetting it, so the time spent covers the whole job.
 
+### Fixed
+
+- Unprocessed discoveries, pitfalls and lessons older than 30 days no longer drop out of `cairn wiki lint` and the
+  `cairn context` count (#143): lint groups them into one `unprocessed_lesson` finding, the context pack counts them
+  and adds `unprocessed_lessons_older`, and both point to `cairn journal list --unprocessed`.
+
 ## [0.8.0] - 2026-12-12
 
 ### Added

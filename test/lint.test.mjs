@@ -165,18 +165,30 @@ test('stale looks at updated only and can be tuned or disabled', (t) => {
   assert.deepEqual(paths(lint(make(t, older, { config: { lint: { staleDays: 0 } } }).ctx), 'stale'), []);
 });
 
-test('unprocessed_lesson covers the last 30 days; unprocessed_source reads processed: false', (t) => {
+test('unprocessed_lesson lists 30 days and groups older entries; unprocessed_source reads processed: false', (t) => {
   const { ctx } = make(t, {
     'journal/2026-10-28.md': '# G\n## Acme: iş\n- **Ders:** işlenmemiş ders\n- **Keşif:** işli → [[acme]]\n- **Karar:** karar\n',
-    'journal/2026-08-01.md': '# G\n## Eski\n- **Ders:** çok eski\n',
+    'journal/2026-08-01.md': '# G\n## Eski\n- **Ders:** çok eski\n- **Tuzak:** eski ama işli → [[acme]]\n',
+    'journal/2026-09-15.md': '# G\n## Eski\n- **Keşif:** yine eski\n',
     'notes/acme.md': '# Acme\n',
     'research/a.md': '---\nkind: source\nprocessed: false\n---\n# A\n',
     'research/b.md': '---\nkind: source\nprocessed: "[[acme]]"\n---\n# B\n',
   });
   const result = lint(ctx);
-  assert.deepEqual(found(result, 'unprocessed_lesson').map((f) => [f.path, f.line, f.content.excerpt]),
-    [['journal/2026-10-28.md', 3, 'işlenmemiş ders']]);
+  assert.deepEqual(found(result, 'unprocessed_lesson').map((f) => [f.path, f.line, f.target, f.content.excerpt]), [
+    ['journal/2026-08-01.md', 3, 'older',
+      '2 unprocessed entries before 2026-10-02; list them with cairn journal list --unprocessed'],
+    ['journal/2026-10-28.md', 3, undefined, 'işlenmemiş ders'],
+  ]);
   assert.deepEqual(paths(result, 'unprocessed_source'), ['research/a.md']);
+});
+
+test('unprocessed_lesson reports nothing for processed older entries', (t) => {
+  const { ctx } = make(t, {
+    'journal/2026-08-01.md': '# G\n## Eski\n- **Ders:** eski ama işli → [[acme]]\n',
+    'notes/acme.md': '# Acme\n',
+  });
+  assert.deepEqual(found(lint(ctx), 'unprocessed_lesson'), []);
 });
 
 test('raw_missing and raw_changed compare the linked source file', async (t) => {

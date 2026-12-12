@@ -83,6 +83,16 @@ bir iddianın doğru olduğunu kanıtlamaz. Bulguları inceleyip düzeltmeleri o
 uygulatın. Günlükte sıradan `--item` yerine `--decision`, `--discovery`, `--pitfall`, `--lesson` ile
 karar, keşif, tuzak ve ders kaydedebilirsiniz.
 
+Keşif, tuzak ya da ders `→ [[not]]` ile bir nota bağlandığında işlenmiş sayılır. Lint'in `unprocessed_lesson`
+bulgusu son 30 günün işlenmemiş kayıtlarını tek tek gösterir; daha eskiler kaybolmaz, en eski kayıtta tek bir
+bulguda (hedef `older`) sayılarıyla birlikte toplanır. Bağlam paketindeki `unprocessed_lessons` hepsini sayar,
+`unprocessed_lessons_older` bunların kaçının eski olduğunu gösterir. Birikmiş kayıtları topluca işlemek için hepsini
+`journal list --unprocessed --json` ile listeleyin:
+
+```sh
+node dist/cairn.mjs journal list --unprocessed --data "./cairn-data" --json
+```
+
 `mentions`, bir notun adını (başlık, dosya adı ya da takma ad; Türkçe büyük/küçük harf katlamasıyla)
 geçirip ona bağlantı vermeyen sayfaları listeler; kod, var olan wiki bağlantıları ve nota zaten bağlantı
 veren sayfalar atlanır. Kesme işaretinden sonraki ek anma sayılır (`Acme'de`), bitişik ek sayılmaz.

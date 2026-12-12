@@ -286,6 +286,18 @@ test('sections come in priority order with sources and a cleaned, bounded shape'
   assert.deepEqual(Object.keys(cli.json.data), ['sections']);
 });
 
+test('pending counts every unprocessed lesson, the same as lint, and names the older ones', (t) => {
+  const { ctx } = make(t, {
+    'journal/2026-10-28.md': '# G\n## Acme\n- **Ders:** yeni ders\n',
+    'journal/2026-08-01.md': '# G\n## Eski\n- **Ders:** çok eski\n- **Tuzak:** işli → [[acme]]\n',
+    'notes/acme.md': '# Acme\n',
+  });
+  assert.equal(text(buildContext(ctx, {}), 'pending'), 'unprocessed_sources: 0\nunprocessed_lessons: 2\n'
+    + 'unprocessed_lessons_older: 1 (before 2026-10-02; list them with cairn journal list --unprocessed)');
+  const recentOnly = make(t, { 'journal/2026-10-28.md': '# G\n## Acme\n- **Ders:** yeni ders\n' });
+  assert.equal(text(buildContext(recentOnly.ctx, {}), 'pending'), 'unprocessed_sources: 0\nunprocessed_lessons: 1');
+});
+
 test('over budget trims from pending backwards and marks truncated', (t) => {
   const { ctx } = make(t, { 'wiki/g.md': overview('kısa uyanış'), 'wiki/a.md': concept('A'), 'wiki/b.md': concept('B', '[[a]]') });
   const roomy = buildContext(ctx, { budget: 1200 });
