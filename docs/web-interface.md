@@ -21,7 +21,8 @@ one-time link that is valid for 60 seconds; the cookie then lasts 30 days and su
 without it sees a page that asks you to run `cairn open`. The key behind it is kept in your user state folder,
 never in the data folder.
 
-The cookie-protected read API serves `/api/home`, `/api/board`, `/api/cards/:id` and `/api/notes/:id` via GET
+The cookie-protected read API serves `/api/home`, `/api/board`, `/api/notifications`, `/api/cards/:id` and
+`/api/notes/:id` via GET
 (HEAD is also supported).
 
 **Smooth scrolling and page changes.** In the Cam theme the glass boxes (panels, board columns, headings, document
@@ -62,6 +63,16 @@ in a field or another dialog) to open the New card dialog; on a project page it 
 project's Add card link. Only the dialog's Close button (or Esc) closes it, an empty title shows a message under the
 field, and the card is announced in a toast (a page with live updates off reloads first). Without scripts the button is
 a link to `/cards/new`.
+
+**Notifications.** The bell beside the agent board button lists what waits for you: agent cards in the `review`
+column or finished in a done column (with an agents project set), and any card tagged `failed` or `waiting` (on your
+answer) outside the done and hidden columns. A failed card that also waits is listed once, as failed. The number on
+the bell counts items this browser has not shown yet; opening the panel marks them read, and a card that leaves the
+list and comes back counts again. The list follows the live update channel, so it changes while the page is open;
+the server keeps no notification state. Turn on Settings → Appearance → Browser notifications to get a system
+notification for each new item while Cairnboard is open in a tab: a hidden tab asks once a minute, a closed tab gets
+nothing. Tag a card with `cairn card update <ref> --tag failed` or `--tag waiting` (`--tag` sets the whole list,
+so repeat the card's other tags); tell agents in a project's `AGENTS.md` when to do so.
 
 **Pomodoro timer.** Off by default; turn it on under Settings → Extensions. A timer button then sits above the Quick
 note button and shows the time of day, or the phase and time left while a timer is set. Clicking it opens a panel (not

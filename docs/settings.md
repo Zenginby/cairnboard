@@ -134,9 +134,10 @@ The web interface reads Markdown files from these folders read-only and never wr
 ## Appearance
 
 Appearance holds per-browser choices that are never sent to the server: Mode (Follow system, Light or Dark), Glass
-effect and Background motion. Mode and the light/dark button in the top bar stay in step; choosing "Follow system"
-makes the page follow the operating system's light or dark preference again. The card needs JavaScript and stays
-hidden without it.
+effect, Background motion and Browser notifications (see [Notifications](web-interface.md); turning them on asks the
+browser for permission, and a refusal leaves them off with a note). Mode and the light/dark button in the top bar stay
+in step; choosing "Follow system" makes the page follow the operating system's light or dark preference again. The
+card needs JavaScript and stays hidden without it.
 
 ## Commands
 
