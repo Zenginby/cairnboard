@@ -60,7 +60,9 @@ cairn card add --title "Next step"
 ```
 
 Run `cairn help` (or `cairn --help`, `cairn -h`) to list commands, and `cairn help card add`
-or `cairn card add --help` for options. Help works before initialization and supports `--json`.
+or `cairn card add --help` for options. The list is grouped (Getting started, Board, Wiki and research, Journal,
+Agents, Settings and data) and starts with `start`, `init`, `doctor` and `agent install`. Help works before
+initialization and supports `--json`, which keeps the flat command list.
 `--project` accepts an id, an existing `@path` selector, or an exact title or alias (case-insensitive).
 Ambiguous names report the matching ids; use an id to select one.
 

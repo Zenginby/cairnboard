@@ -119,6 +119,32 @@ function editDistance(a, b) {
   return dp[m][n];
 }
 
+// Human help lists commands in these groups, in this order; `--json` keeps the registry order.
+// A visible command missing here lands under "Other" (the help test fails until it is placed).
+export const HELP_GROUPS = [
+  ['Getting started', ['start', 'init', 'doctor', 'agent install', 'open', 'status', 'help']],
+  ['Board', ['home', 'board', 'card list', 'card show', 'card add', 'card update', 'card move', 'card claim',
+    'card release', 'card done', 'card comment', 'card check', 'card rm', 'project list', 'project show',
+    'project add', 'project update', 'project rm', 'project docs', 'project doc', 'link', 'export board']],
+  ['Wiki and research', ['wiki index', 'wiki lint', 'wiki check', 'note list', 'note show', 'note add',
+    'note update', 'note rm', 'research list', 'research show', 'research add', 'research update', 'research rm',
+    'ingest', 'search', 'mentions']],
+  ['Journal', ['journal list', 'journal show', 'journal add']],
+  ['Agents', ['context', 'agent check', 'agent print', 'agent archive']],
+  ['Settings and data', ['config', 'config get', 'config set', 'config clear-shadow', 'changes', 'trash list',
+    'trash restore', 'undo', 'schema']],
+];
+
+/** @param {Array<{ name: string }>} items @returns {Array<[string, Array<{ name: string }>]>} */
+function groupForHelp(items) {
+  const byName = new Map(items.map((item) => [item.name, item]));
+  const placed = new Set();
+  const groups = HELP_GROUPS.map(([title, names]) => [title, names.filter((name) => byName.has(name))
+    .map((name) => { placed.add(name); return byName.get(name); })]);
+  groups.push(['Other', items.filter((item) => !placed.has(item.name))]);
+  return groups.filter(([, list]) => list.length);
+}
+
 function read(name, summary, args, options, run, needsData = true) {
   commands.push({ name, summary, args, options: { ...readOptions, ...options }, mode: 'read', needsData, dangerous: false, run });
 }
@@ -150,10 +176,18 @@ read('help', 'List commands or show command options.', ['[command...]'], {}, (ct
       const value = option.optionalValue ? ' [value]' : option.type === 'string' ? ' <value>' : '';
       return [`--${name}${option.short ? `, -${option.short}` : ''}${value}`, option.summary];
     })),
-  ].join('\n') : ['Usage: cairn <command> [options]', '', 'Commands:',
-    ...table(data.commands.map((item) => [item.name, item.summary])), '',
-    'Run `cairn help <command>` for command options.'].join('\n') };
+  ].join('\n') : helpList(data.commands, table) };
 }, false);
+
+/** Grouped command list; one column width across groups keeps the summaries aligned. */
+function helpList(list, table) {
+  const rows = table(list.map((item) => [item.name, item.summary]));
+  const line = new Map(list.map((item, index) => [item.name, rows[index]]));
+  const groups = groupForHelp(list)
+    .flatMap(([title, items]) => ['', `${title}:`, ...items.map((item) => line.get(item.name))]);
+  return ['Usage: cairn <command> [options]', ...groups, '', 'Run `cairn help <command>` for command options.']
+    .join('\n');
+}
 
 for (const type of ['project', 'card', 'note', 'research']) {
   const filters = type === 'card' ? {
