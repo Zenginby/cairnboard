@@ -140,7 +140,7 @@ test('Settings sections follow the documented order, with the section list outsi
     assert.deepEqual(radios.map((match) => match.slice(1, 3).join(':')),
       ['cairn-mode-page:system', 'cairn-mode-page:light', 'cairn-mode-page:dark', 'cairn-glass-page:system',
         'cairn-glass-page:on', 'cairn-glass-page:off', 'cairn-scene-motion-page:system', 'cairn-scene-motion-page:on',
-        'cairn-scene-motion-page:off']);
+        'cairn-scene-motion-page:off', 'cairn-browser-notify-page:off', 'cairn-browser-notify-page:on']);
     assert.ok(look.indexOf('cairn-mode-page') < look.indexOf('cairn-glass-page'));
     assert.doesNotMatch(body, /<style\b|\sstyle=/u, 'no inline styles: the CSP stays as it is');
     assert.doesNotMatch(body, /<script(?![^>]*src=)/u, 'no inline script: the CSP stays as it is');

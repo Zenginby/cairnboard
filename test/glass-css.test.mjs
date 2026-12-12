@@ -38,7 +38,7 @@ const bare = (selector) => selector.replace('[data-theme="cam"][data-glass="on"]
 // A live backdrop blur of every large box held a software compositor to about 20 frames a second; the boxes draw
 // their tint over the frosted scene instead (npm run design:frost). Live blur stays where it is cheap.
 const liveBlur = ['.app-shell::before', '.brand', '.app-tabs', '.shell-search', '.shell-icon', '.theme-toggle',
-  '.pinned-rail-tab', '.live-status:not(:empty)', '.search-dialog'];
+  '.pinned-rail-tab', '.notify-panel', '.live-status:not(:empty)', '.search-dialog'];
 const boxes = ['.panel', '.board-column', '.screen-heading', '.board-toolbar', '.projects-group-title', '.agents-empty',
   '.journal-filters', '.journal-preview', '.journal-prompt', '.journal-day-layout .empty-copy', '.research-header',
   '.research-toolbar', '.research-summary', '.research-list', '.research-page .empty-state',

@@ -721,5 +721,28 @@
   "pomodoro.commentFailed": "Focus done, but the comment could not be added.",
   "pomodoro.notify": "Send a desktop notification when a phase ends",
   "pomodoro.notifyBlocked": "Notifications are blocked in this browser.",
-  "pomodoro.notifyCheckSystem": "No notification? Allow your browser's notifications in your system settings."
+  "pomodoro.notifyCheckSystem": "No notification? Allow your browser's notifications in your system settings.",
+  "notifications.button": "Notifications",
+  "notifications.buttonUnread": "Notifications, {count} new",
+  "notifications.title": "Notifications",
+  "notifications.close": "Close notifications",
+  "notifications.cards": "Cards",
+  "notifications.empty":
+    "Nothing waits for you. Agent cards that reach review, and cards tagged failed or waiting, show up here.",
+  "notifications.loading": "Loading notifications…",
+  "notifications.error": "Notifications could not be loaded.",
+  "notifications.retry": "Try again",
+  "notifications.new": "New",
+  "notifications.kind.review": "Waits for your review",
+  "notifications.kind.finished": "Agent job finished",
+  "notifications.kind.failed": "Marked failed",
+  "notifications.kind.waiting": "Waits for your answer",
+  "settings.notifications": "Browser notifications",
+  "settings.notifications.about":
+    "Shows a system notification for each new item in Notifications while a tab is open. Kept in this browser.",
+  "settings.notifications.on": "On",
+  "settings.notifications.off": "Off",
+  "settings.notifications.denied":
+    "Your browser blocks notifications for this page. Allow them in its site settings, then turn this on again.",
+  "settings.notifications.unsupported": "This browser cannot show notifications."
 }

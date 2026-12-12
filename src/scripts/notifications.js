@@ -1,0 +1,241 @@
+// The notification button and panel (#44, Notifications.astro). The server lists what waits for the owner now
+// (/api/notifications); this browser keeps the keys it has already shown as read, so the server keeps no state.
+// The list refreshes on the live update channel (live-updates.js sends `live:change`), when the tab becomes visible
+// and on focus. While the tab is hidden the live stream is closed, so with browser notifications on the list is
+// asked for once a minute instead; a closed tab gets nothing.
+import { relativeTime } from '../components/relative-time.mjs';
+
+const SEEN = 'cairn-notifications-seen';
+const BROWSER = 'cairn-browser-notifications';
+const HIDDEN_POLL_MS = 60_000;
+const BADGE_MAX = 9;
+const LIVE_KINDS = ['card', 'board', 'project'];
+
+const root = document.querySelector('[data-notify]');
+const toggle = root?.querySelector('[data-notify-toggle]');
+const panel = root?.querySelector('[data-notify-panel]');
+
+function readSeen() {
+  try {
+    const value = JSON.parse(localStorage.getItem(SEEN) ?? '[]');
+    return new Set(Array.isArray(value) ? value.filter((key) => typeof key === 'string') : []);
+  } catch { return new Set(); }
+}
+
+function writeSeen(keys) {
+  try { localStorage.setItem(SEEN, JSON.stringify([...keys])); } catch { /* The badge still clears for this page. */ }
+}
+
+const browserNotificationsOn = () => {
+  try { return localStorage.getItem(BROWSER) === 'on'; } catch { return false; }
+};
+
+if (root && toggle && panel) {
+  const texts = root.dataset;
+  const kinds = JSON.parse(texts.kinds ?? '{}');
+  const badge = root.querySelector('[data-notify-badge]');
+  const status = root.querySelector('[data-notify-status]');
+  const retry = root.querySelector('[data-notify-retry]');
+  const group = root.querySelector('[data-notify-source="cards"]');
+  const list = root.querySelector('[data-notify-list]');
+  const close = root.querySelector('[data-notify-close]');
+  let items = null, failed = false, loading, again = false, pollTimer, lastFocus = 0;
+  // The keys of the last answer: a key missing from it is new since then and may become a browser notification.
+  let known = null;
+  // Items unread when the panel opened keep their "New" mark until it closes.
+  let fresh = new Set();
+
+  const isOpen = () => panel.dataset.open === 'true';
+
+  function unreadCount() {
+    if (!items) return 0;
+    const seen = readSeen();
+    return items.filter((item) => !seen.has(item.key)).length;
+  }
+
+  function renderBadge() {
+    const count = isOpen() ? 0 : unreadCount();
+    badge.hidden = count === 0;
+    badge.textContent = count > BADGE_MAX ? `${BADGE_MAX}+` : String(count);
+    const label = count ? texts.labelUnread.replace('{count}', String(count)) : texts.label;
+    toggle.setAttribute('aria-label', label);
+    toggle.title = label;
+  }
+
+  function itemNode(item) {
+    const li = document.createElement('li');
+    li.className = 'notify-item';
+    const link = document.createElement(item.href ? 'a' : 'div');
+    link.className = 'notify-link';
+    if (item.href) link.href = item.href;
+    if (fresh.has(item.key)) link.dataset.unread = '';
+    const top = document.createElement('span');
+    top.className = 'notify-top';
+    const chip = document.createElement('span');
+    chip.className = `notify-kind notify-kind-${item.kind}`;
+    chip.textContent = kinds[item.kind] ?? item.kind;
+    top.append(chip);
+    if (fresh.has(item.key)) {
+      const mark = document.createElement('span');
+      mark.className = 'notify-new';
+      mark.textContent = texts.new;
+      top.append(mark);
+    }
+    const title = document.createElement('span');
+    title.className = 'notify-title';
+    title.textContent = item.card?.title ?? '';
+    const meta = document.createElement('span');
+    meta.className = 'notify-meta';
+    const parts = [item.card?.project, item.card?.column].filter(Boolean);
+    meta.textContent = parts.join(' · ');
+    const when = relativeTime(item.at, { locale: texts.lang });
+    if (when) {
+      const time = document.createElement('time');
+      time.dateTime = when.iso;
+      time.title = when.full;
+      time.textContent = when.text;
+      if (parts.length) meta.append(' · ');
+      meta.append(time);
+    }
+    link.append(top, title, meta);
+    li.append(link);
+    return li;
+  }
+
+  function render() {
+    renderBadge();
+    retry.hidden = !(failed && items === null);
+    if (items === null) {
+      status.textContent = failed ? texts.error : texts.loading;
+      group.hidden = true;
+      return;
+    }
+    status.textContent = items.length ? '' : texts.empty;
+    group.hidden = items.length === 0;
+    list.replaceChildren(...items.map(itemNode));
+  }
+
+  function markRead() {
+    if (!items) return;
+    const seen = readSeen();
+    for (const item of items) seen.add(item.key);
+    writeSeen(seen);
+  }
+
+  function notifyBrowser(added) {
+    if (!added.length || !browserNotificationsOn() || !('Notification' in window)
+      || Notification.permission !== 'granted') return;
+    for (const item of added.slice(0, 3)) {
+      try {
+        const note = new Notification(kinds[item.kind] ?? item.kind, { body: item.card?.title ?? '', tag: item.key });
+        note.onclick = () => {
+          window.focus();
+          note.close();
+          if (item.href) location.assign(item.href);
+        };
+      } catch { /* A browser that refuses the constructor simply shows nothing. */ }
+    }
+  }
+
+  async function load() {
+    if (loading) { again = true; return loading; }
+    loading = (async () => {
+      do {
+        again = false;
+        try {
+          const response = await fetch('/api/notifications', { credentials: 'same-origin' });
+          if (!response.ok) throw new Error(String(response.status));
+          const body = await response.json();
+          const next = Array.isArray(body?.data?.items) ? body.data.items : [];
+          const seen = readSeen();
+          const added = known ? next.filter((item) => !known.has(item.key) && !seen.has(item.key)) : [];
+          known = new Set(next.map((item) => item.key));
+          // Forget keys that left a complete list, so a card that comes back is new again; a key past the cap stays.
+          if (body.data.total === next.length) writeSeen(new Set([...seen].filter((key) => known.has(key))));
+          const first = items === null;
+          items = next;
+          failed = false;
+          if (isOpen()) {
+            // Opened before the first answer: what is unread in it is new to the owner too.
+            for (const item of first ? next.filter((entry) => !seen.has(entry.key)) : added) fresh.add(item.key);
+            markRead();
+          }
+          notifyBrowser(added);
+        } catch {
+          failed = true;
+        }
+        render();
+      } while (again);
+    })().finally(() => { loading = undefined; });
+    return loading;
+  }
+
+  // A closed panel is `hidden` once its closing fade ends, so its status line leaves the accessibility tree.
+  let hideTimer;
+  function open() {
+    fresh = new Set(items ? items.filter((item) => !readSeen().has(item.key)).map((item) => item.key) : []);
+    clearTimeout(hideTimer);
+    panel.hidden = false;
+    void panel.offsetWidth;
+    panel.inert = false;
+    panel.dataset.open = 'true';
+    toggle.setAttribute('aria-expanded', 'true');
+    markRead();
+    render();
+    void load();
+  }
+
+  function shut({ focus = false } = {}) {
+    if (!isOpen()) return;
+    panel.dataset.open = 'false';
+    panel.inert = true;
+    toggle.setAttribute('aria-expanded', 'false');
+    fresh = new Set();
+    render();
+    if (focus) toggle.focus();
+    const duration = Math.max(...getComputedStyle(panel).transitionDuration.split(',')
+      .map((part) => Number.parseFloat(part) * (part.trim().endsWith('ms') ? 1 : 1000) || 0));
+    hideTimer = setTimeout(() => { if (!isOpen()) panel.hidden = true; }, duration);
+  }
+
+  toggle.addEventListener('click', () => { if (isOpen()) shut(); else open(); });
+  close.addEventListener('click', () => shut({ focus: true }));
+  retry.addEventListener('click', () => { failed = false; render(); void load(); });
+  panel.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') { event.preventDefault(); shut({ focus: true }); }
+  });
+  toggle.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && isOpen()) { event.preventDefault(); shut(); }
+  });
+  document.addEventListener('pointerdown', (event) => {
+    if (isOpen() && !root.contains(event.target)) shut();
+  });
+  document.addEventListener('focusin', (event) => {
+    if (isOpen() && !root.contains(event.target)) shut();
+  });
+
+  document.addEventListener('live:change', (event) => {
+    const changed = event.detail?.kinds;
+    if (!Array.isArray(changed) || changed.some((kind) => LIVE_KINDS.includes(kind))) void load();
+  });
+  function schedule() {
+    clearInterval(pollTimer);
+    pollTimer = undefined;
+    if (document.visibilityState === 'hidden' && browserNotificationsOn()) {
+      pollTimer = setInterval(() => { void load(); }, HIDDEN_POLL_MS);
+    }
+  }
+  document.addEventListener('visibilitychange', () => {
+    schedule();
+    if (document.visibilityState === 'visible') void load();
+  });
+  window.addEventListener('focus', () => {
+    if (Date.now() - lastFocus < 1000) return;
+    lastFocus = Date.now();
+    void load();
+  });
+  window.addEventListener('storage', (event) => { if (event.key === SEEN) renderBadge(); });
+  schedule();
+  render();
+  void load();
+}

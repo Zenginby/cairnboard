@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { setImmediate } from 'node:timers/promises';
 import { pauseLive, resumeLive } from '../src/scripts/live-pause.js';
 
-function fixture(visibility = 'visible', { notReady = false, delivery } = {}) {
+function fixture(visibility = 'visible', { notReady = false, delivery, dispatched } = {}) {
   const documentEvents = {}, windowEvents = {}, requests = [], sources = [], timers = new Map();
   let now = 100_000, timerId = 0, html = 'new content', replacements = 0, probeStatus = 200, pageText;
   const status = { textContent: '', dataset: { paused: 'Live updates paused', updated: 'Updated' } };
@@ -16,7 +16,8 @@ function fixture(visibility = 'visible', { notReady = false, delivery } = {}) {
     replaceChildren: (...nodes) => { replacements++; region.innerHTML = nodes.join(''); } };
   const document = { documentElement: { dataset: {} }, visibilityState: visibility, activeElement: focused,
     querySelector: (selector) => selector === '[data-live]' ? region : status,
-    getElementById: () => focused, addEventListener: (type, handler) => { documentEvents[type] = handler; } };
+    getElementById: () => focused, addEventListener: (type, handler) => { documentEvents[type] = handler; },
+    ...(dispatched ? { dispatchEvent: (event) => dispatched.push(event) } : {}) };
   const window = { scrollX: 10, scrollY: 120, scrollTo(options) { this.restored = options; },
     addEventListener: (type, handler) => { windowEvents[type] = handler; } };
   class EventSource {
@@ -37,6 +38,9 @@ function fixture(visibility = 'visible', { notReady = false, delivery } = {}) {
     performance: { getEntriesByType: (type) => type === 'navigation' ? [{ deliveryType: delivery }] : [] },
     document, window, location: { href: 'http://example.test/board' }, EventSource, DOMParser, fetch,
     Date: { now: () => now },
+    ...(dispatched ? { CustomEvent: class {
+      constructor(type, init) { this.type = type; this.detail = init?.detail; }
+    } } : {}),
     setTimeout(callback, delay) { const id = ++timerId; timers.set(id, { callback, at: now + delay }); return id; },
     clearTimeout(id) { timers.delete(id); },
   });
@@ -77,6 +81,15 @@ test('live client replaces only affected content, preserving focus and scroll wi
   assert.equal(f.window.restored.left, 10);
   assert.equal(f.window.restored.behavior, 'instant');
   assert.equal(f.status.textContent, 'Updated');
+});
+
+test('every change is passed on to the page as live:change, whether or not it touches the region', async () => {
+  const dispatched = [];
+  const f = fixture('visible', { dispatched });
+  await f.emit('change', { kinds: ['journal'], ids: [] });
+  await f.emit('change', { kinds: ['card'], ids: ['c-000001'] });
+  const changes = dispatched.filter((event) => event.type === 'live:change');
+  assert.equal(JSON.stringify(changes.map((event) => event.detail.kinds)), '[["journal"],["card"]]');
 });
 
 test('initial connection reconciles without refetching, swapping or announcing', async () => {

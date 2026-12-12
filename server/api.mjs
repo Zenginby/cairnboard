@@ -1,7 +1,7 @@
 import { CairnError } from '../core/errors.mjs';
 import { normalizeId, isNoteKey } from '../core/ids.mjs';
 import { createRenderPool } from './render-pool.mjs';
-import { boardView, showView } from '../cli/views.mjs';
+import { boardView, notificationsView, showView } from '../cli/views.mjs';
 import { okEnvelope, errorEnvelope } from '../cli/output.mjs';
 import { homeResult, renderView, projectMap } from './read.mjs';
 import { searchView, WEB_SEARCH_TYPES } from './search.mjs';
@@ -33,7 +33,7 @@ export function createApi({ open, events, render = createRenderPool().render, li
       let view;
       const match = /^\/api\/(cards|notes)\/([^/]+)$/u.exec(path ?? '');
       if (/%(?:2f|5c)/iu.test(req.url.split('?')[0])
-        || (path !== '/api/home' && path !== '/api/board' && path !== '/api/search'
+        || (path !== '/api/home' && path !== '/api/board' && path !== '/api/search' && path !== '/api/notifications'
           && (!match || !(normalizeId(match[2]) || (match[1] === 'notes' && isNoteKey(match[2])))))) {
         throw new CairnError('not_found', 'Entity was not found.');
       }
@@ -55,6 +55,7 @@ export function createApi({ open, events, render = createRenderPool().render, li
         send(req, res, 200, okEnvelope(searchView(ctx, search, projectMap(ctx)), ctx.warnings));
         return true;
       } else if (path === '/api/board') view = boardView(ctx);
+      else if (path === '/api/notifications') view = { data: notificationsView(ctx) };
       else {
         const type = match[1] === 'cards' ? 'card' : 'note', id = normalizeId(match[2]) ?? match[2];
         phase = 'lookup';

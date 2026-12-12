@@ -1,0 +1,40 @@
+---
+// The notification button in the app bar (#44) and its floating panel. Every text is drawn here; notifications.js
+// fills the lists from /api/notifications and keeps which items this browser has seen.
+// The panel is built of sources, one group each: today only `cards` (agent cards in review or finished, cards tagged
+// failed or waiting). Release notes and tips can join later as groups of their own with the same item markup.
+import { t, uiLanguage } from '../i18n/index.mjs';
+
+const kinds = ['review', 'finished', 'failed', 'waiting'];
+const panelId = 'notify-panel';
+---
+<div class="notify" data-notify data-lang={uiLanguage()}
+  data-label={t('notifications.button')} data-label-unread={t('notifications.buttonUnread')}
+  data-loading={t('notifications.loading')} data-error={t('notifications.error')}
+  data-empty={t('notifications.empty')} data-new={t('notifications.new')}
+  data-kinds={JSON.stringify(Object.fromEntries(kinds.map((kind) => [kind, t(`notifications.kind.${kind}`)])))}>
+  <button type="button" class="shell-icon notify-toggle" data-notify-toggle aria-expanded="false"
+    aria-controls={panelId} aria-label={t('notifications.button')} title={t('notifications.button')}>
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Zm4 4a2 2 0 0 0 4 0"/>
+    </svg>
+    <span class="notify-badge" data-notify-badge hidden></span>
+  </button>
+  <div class="notify-panel" id={panelId} data-notify-panel hidden inert role="group" aria-labelledby="notify-heading">
+    <header class="notify-header">
+      <h2 class="notify-heading" id="notify-heading">{t('notifications.title')}</h2>
+      <button type="button" class="notify-close" data-notify-close aria-label={t('notifications.close')}
+        title={t('notifications.close')}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>
+      </button>
+    </header>
+    <div class="notify-state">
+      <p class="notify-status" role="status" aria-live="polite" data-notify-status></p>
+      <button type="button" class="action-link" data-notify-retry hidden>{t('notifications.retry')}</button>
+    </div>
+    <section class="notify-group" data-notify-source="cards" aria-labelledby="notify-cards-heading" hidden>
+      <h3 class="notify-group-heading" id="notify-cards-heading">{t('notifications.cards')}</h3>
+      <ul class="notify-list" data-notify-list></ul>
+    </section>
+  </div>
+</div>
