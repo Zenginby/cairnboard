@@ -180,6 +180,10 @@ if ((main || rail) && status) {
       if (source !== current) return;
       try {
         const { kinds } = JSON.parse(event.data);
+        // Other parts of the page (the notification panel) follow the same stream instead of opening their own.
+        if (typeof CustomEvent === 'function') {
+          document.dispatchEvent?.(new CustomEvent('live:change', { detail: { kinds } }));
+        }
         const mainKinds = main ? main.dataset.live.split(' ') : [];
         const railKinds = rail?.dataset.live ? rail.dataset.live.split(' ') : [];
         if (kinds.some((kind) => mainKinds.includes(kind) || railKinds.includes(kind))) void update();

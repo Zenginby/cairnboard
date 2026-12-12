@@ -2355,3 +2355,131 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
   font-size: var(--font-caption-size);
   color: var(--color-text-3);
 }
+
+/* Notifications (#44): a bell beside the other round buttons in the app bar, and a floating panel that opens under
+   the bar's top row, at its right edge. The unread count is a number beside the word in the button's label. */
+.shell-top-row { position: relative; }
+/* While the panel is open the app bar rises above the floating buttons and the pinned rail. */
+.app-shell:has([data-notify-panel][data-open="true"]) { z-index: 10; }
+.notify-toggle { position: relative; }
+.notify-badge {
+  position: absolute;
+  top: calc(-1 * var(--space-2xs));
+  right: calc(-1 * var(--space-2xs));
+  min-width: var(--space-18);
+  padding-inline: var(--space-xs);
+  border-radius: var(--radius-full);
+  background: var(--color-focus);
+  color: var(--color-on-accent);
+  font-size: var(--font-caption-size);
+  font-weight: var(--font-label-weight);
+  line-height: var(--space-18);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.notify-badge[hidden] { display: none; }
+.notify-panel {
+  position: absolute;
+  top: calc(100% + var(--space-xs));
+  right: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  width: min(calc(var(--space-search-width) * 1.6), calc(100vw - var(--space-md) * 2));
+  max-height: calc(100dvh - var(--space-header-height-wide) - var(--space-xl));
+  overflow-y: auto;
+  padding: var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-box-raised);
+  font-size: var(--font-small-size);
+  pointer-events: none;
+  transform-origin: top right;
+  opacity: 0;
+  transform: scale(var(--motion-scale-enter));
+  transition:
+    opacity var(--motion-duration-quick) var(--motion-ease-out),
+    transform var(--motion-duration-quick) var(--motion-ease-out);
+}
+.notify-panel[hidden] { display: none; }
+.notify-panel[data-open="true"] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  transition-duration: var(--motion-duration-fast);
+}
+.notify-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+.notify-heading { margin: 0; font-size: var(--font-ui-size); font-weight: var(--font-title-weight); }
+.notify-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--space-xl) + var(--space-xs));
+  height: calc(var(--space-xl) + var(--space-xs));
+  margin: calc(-1 * var(--space-sm));
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-text-2);
+  cursor: pointer;
+  transition: background-color var(--motion-duration-quick) var(--motion-ease-out);
+}
+.notify-close:hover { background: var(--color-surface-inset); }
+.notify-close svg {
+  width: var(--space-lg);
+  height: var(--space-lg);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.notify-state { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+.notify-state:has(.notify-status:empty):has([data-notify-retry][hidden]) { display: none; }
+.notify-status { margin: 0; color: var(--color-text-2); }
+.notify-group { display: flex; flex-direction: column; gap: var(--space-sm); }
+.notify-group[hidden] { display: none; }
+.notify-group-heading {
+  margin: 0;
+  color: var(--color-text-3);
+  font-size: var(--font-label-size);
+  font-weight: var(--font-label-weight);
+}
+.notify-list { display: flex; flex-direction: column; gap: var(--space-xs); margin: 0; padding: 0; list-style: none; }
+.notify-link {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding: var(--space-sm) var(--space-12);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  text-decoration: none;
+  transition: background-color var(--motion-duration-quick) var(--motion-ease-out);
+}
+.notify-link[data-unread] { background: var(--color-focus-bg); }
+a.notify-link:hover { background: var(--color-surface-inset); }
+.notify-top { display: flex; align-items: center; gap: var(--space-sm); }
+.notify-kind {
+  padding: var(--space-2xs) var(--space-sm);
+  border-radius: var(--radius-full);
+  font-size: var(--font-caption-size);
+  font-weight: var(--font-caption-weight);
+}
+.notify-kind-review { background: var(--color-doing-bg); color: var(--color-doing); }
+.notify-kind-finished { background: var(--color-done-bg); color: var(--color-done); }
+.notify-kind-failed { background: var(--color-danger-bg); color: var(--color-danger); }
+.notify-kind-waiting { background: var(--color-warning-bg); color: var(--color-warning); }
+.notify-new { color: var(--color-link); font-size: var(--font-caption-size); font-weight: var(--font-label-weight); }
+.notify-title { font-size: var(--font-ui-size); font-weight: var(--font-ui-weight); overflow-wrap: anywhere; }
+.notify-meta { color: var(--color-text-3); font-size: var(--font-caption-size); }
+@media (prefers-reduced-motion: reduce) {
+  .notify-panel { transform: none; }
+}
+[data-motion="less"] .notify-panel { transform: none; }
+/* With the bell, five round buttons share a phone's top row: they shrink a little so nothing scrolls sideways. */
+@media (max-width: 40rem) {
+  .theme-toggle, .shell-icon { width: var(--space-xl); height: var(--space-xl); padding: var(--space-sm); }
+  .shell-search { min-width: var(--space-xl); min-height: var(--space-xl); }
+  .shell-top-row { gap: var(--space-xs); }
+}

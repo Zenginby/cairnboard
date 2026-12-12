@@ -1,0 +1,228 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createApp } from '../server/app.mjs';
+import { createApi } from '../server/api.mjs';
+import { createCards } from '../server/cards.mjs';
+import { createGuard } from '../server/guard.mjs';
+import { createRead } from '../server/read.mjs';
+import { createSettings } from '../server/settings.mjs';
+import { createWrites } from '../server/writes.mjs';
+import { loginUrl, siteHost } from '../server/session.mjs';
+import { openContext } from '../core/context.mjs';
+import { renderMarkdown } from '../core/render.mjs';
+import { addCard } from '../core/card.mjs';
+import { useLanguage } from '../src/i18n/index.mjs';
+import { seedDataDir, tempDir } from './support/env.mjs';
+import { launchLiveChromium } from './support/live-browser.mjs';
+import { liveCleanup, liveUnavailable } from './support/live.mjs';
+
+const repo = fileURLToPath(new URL('..', import.meta.url));
+const key = Buffer.alloc(32, 21);
+const instance = 'run-cccccccccccccccc';
+
+let sharedBrowser = null;
+let browserUnavailable = null;
+
+before(async () => {
+  if (!existsSync(join(repo, 'dist/app/server/entry.mjs'))) {
+    browserUnavailable = 'Astro output missing; run npm run build:app to enable integration coverage.';
+    return;
+  }
+  ({ browser: sharedBrowser, unavailable: browserUnavailable } = await launchLiveChromium());
+});
+
+after(async () => {
+  await sharedBrowser?.close();
+});
+
+async function boot(t, { language = 'tr', width = 1280, cards = [], permission = false } = {}) {
+  useLanguage(language);
+  const cleanup = liveCleanup(t);
+  if (!sharedBrowser) {
+    liveUnavailable(t, browserUnavailable ?? 'Chromium unavailable.');
+    return null;
+  }
+  const dir = tempDir(t, 'cairn-notify-');
+  const home = tempDir(t, 'cairn-notify-home-');
+  seedDataDir(dir, { register: false, language });
+  const configPath = join(dir, '.cairn/config.json');
+  writeFileSync(configPath, `${JSON.stringify(JSON.parse(readFileSync(configPath, 'utf8')), null, 2)}\n`);
+  const open = () => openContext({ dataDir: dir, home, env: {}, mode: 'read' });
+  const openWrite = () => openContext({ dataDir: dir, home, env: {}, mode: 'write', actor: 'web:owner' });
+  for (const fields of cards) addCard(openWrite(), fields);
+  const server = createServer();
+  cleanup(() => { server.closeAllConnections(); return new Promise((done) => server.close(done)); });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const { port } = server.address();
+  const { handler } = await import(new URL('../dist/app/server/entry.mjs', import.meta.url));
+  const cardRoutes = createCards({ key, port, open, openWrite });
+  const settings = { ...createSettings({ key, port, open, openWrite, now: () => Date.now(), switchLanguage() {} }),
+    liveUpdates: () => false };
+  const writes = createWrites({ key, port, routes: cardRoutes.routes, limit: 100 });
+  server.on('request', createApp({
+    root: repo,
+    handler,
+    guard: createGuard({ port, key, instance, writable: writes.writable }),
+    writes: writes.handle,
+    api: createApi({ open, render: renderMarkdown, live: () => false }),
+    locals: { cairn: createRead({ open, render: renderMarkdown }), cards: cardRoutes, settings },
+  }));
+  const origin = `http://${siteHost(key)}:${port}`;
+  const context = await sharedBrowser.newContext({ viewport: { width, height: 800 } });
+  cleanup(() => context.close());
+  if (permission) await context.grantPermissions(['notifications'], { origin });
+  // Record browser notifications instead of showing them.
+  await context.addInitScript(() => {
+    window.__notes = [];
+    if (!('Notification' in window)) return;
+    const Real = window.Notification;
+    class Recorder {
+      constructor(title, options) { window.__notes.push({ title, body: options?.body ?? '' }); }
+      close() {}
+      static get permission() { return Real.permission; }
+      static requestPermission() { return Real.requestPermission(); }
+    }
+    window.Notification = Recorder;
+  });
+  const page = await context.newPage();
+  const errors = [];
+  // Chrome sometimes asks for /favicon.ico around the login redirect, before the page's own icon link is read.
+  page.on('console', (message) => {
+    if (message.type() === 'error' && !message.location().url.endsWith('/favicon.ico')) errors.push(message.text());
+  });
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(loginUrl(port, key, instance));
+  await page.waitForURL(`${origin}/`, { timeout: 10_000 });
+  return { page, origin, errors, openWrite };
+}
+
+const toggle = (page) => page.locator('[data-notify-toggle]');
+const badge = (page) => page.locator('[data-notify-badge]');
+const panel = (page) => page.locator('[data-notify-panel]');
+const items = (page) => page.locator('[data-notify-list] .notify-item');
+const text = async (locator) => (await locator.innerText()).replace(/\s+/gu, ' ').trim();
+// What live-updates.js sends when the stream reports a change; this server runs without the stream.
+const liveChange = (page, kinds = ['card']) => page.evaluate((list) => {
+  document.dispatchEvent(new CustomEvent('live:change', { detail: { kinds: list } }));
+}, kinds);
+
+test('the bell counts cards waiting on the owner and opening the panel marks them read', async (t) => {
+  const env = await boot(t, { cards: [{ title: 'Choose the paint', tags: ['waiting'] },
+    { title: 'Order the tiles', column: 'doing' }] });
+  if (!env) return;
+  const { page, origin } = env;
+  await page.waitForFunction(() => !document.querySelector('[data-notify-badge]').hidden);
+  assert.equal(await text(badge(page)), '1');
+  assert.equal(await toggle(page).getAttribute('aria-label'), 'Bildirimler, 1 yeni');
+  assert.equal(await toggle(page).getAttribute('aria-expanded'), 'false');
+  await toggle(page).click();
+  assert.equal(await toggle(page).getAttribute('aria-expanded'), 'true');
+  assert.equal(await panel(page).getAttribute('data-open'), 'true');
+  assert.equal(await items(page).count(), 1);
+  const item = items(page).first();
+  assert.match(await text(item), /^Cevabını bekliyor Yeni Choose the paint /u);
+  assert.match(await item.locator('a').getAttribute('href'), /^\/cards\/c-[a-z0-9]{6}$/u);
+  assert.equal(await badge(page).isHidden(), true);
+  assert.equal(await toggle(page).getAttribute('aria-label'), 'Bildirimler');
+  await page.keyboard.press('Escape');
+  assert.equal(await panel(page).getAttribute('data-open'), 'false');
+  assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-notify-toggle')), true);
+  // Read in this browser: another page shows no count, and the item has lost its New mark.
+  await page.goto(`${origin}/board`);
+  await page.waitForFunction(() => document.querySelector('[data-notify-list]').children.length === 1);
+  assert.equal(await badge(page).isHidden(), true);
+  await toggle(page).click();
+  assert.equal(await items(page).first().locator('.notify-new').count(), 0);
+  // A click outside closes it.
+  await page.mouse.click(10, 400);
+  assert.equal(await panel(page).getAttribute('data-open'), 'false');
+  assert.deepEqual(env.errors, []);
+});
+
+test('a card marked failed later shows up after a live change, and the empty panel says what it lists', async (t) => {
+  const env = await boot(t, { language: 'en' });
+  if (!env) return;
+  const { page, openWrite } = env;
+  await toggle(page).click();
+  await page.waitForFunction(() => /^Nothing/u.test(document.querySelector('[data-notify-status]').textContent));
+  assert.match(await text(page.locator('[data-notify-status]')), /^Nothing waits for you\./u);
+  assert.equal(await page.locator('[data-notify-source="cards"]').isHidden(), true);
+  await page.keyboard.press('Escape');
+  addCard(openWrite(), { title: 'Repair the gate', column: 'doing', tags: ['failed'] });
+  await liveChange(page);
+  await page.waitForFunction(() => !document.querySelector('[data-notify-badge]').hidden);
+  assert.equal(await toggle(page).getAttribute('aria-label'), 'Notifications, 1 new');
+  await toggle(page).click();
+  assert.match(await text(items(page).first()), /^Marked failed New Repair the gate /u);
+  // Changes that touch no cards do not ask again.
+  let asked = 0;
+  page.on('request', (request) => { if (request.url().endsWith('/api/notifications')) asked += 1; });
+  await liveChange(page, ['note']);
+  await liveChange(page, ['journal']);
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
+  assert.equal(asked, 0);
+  assert.deepEqual(env.errors, []);
+});
+
+test('with browser notifications on, only items new since the page loaded are shown as system notifications',
+  async (t) => {
+    const env = await boot(t, { language: 'en', permission: true,
+      cards: [{ title: 'Pick a lamp', tags: ['waiting'] }] });
+    if (!env) return;
+    const { page, origin, openWrite } = env;
+    await page.goto(`${origin}/settings`);
+    const on = page.locator('main input[data-browser-notify-value][value="on"]');
+    await page.waitForFunction(() => !document.querySelector('main [data-glass-choice]').hidden);
+    await on.check();
+    assert.equal(await page.evaluate(() => localStorage.getItem('cairn-browser-notifications')), 'on');
+    await page.reload();
+    assert.equal(await on.isChecked(), true);
+    await page.waitForFunction(() => document.querySelector('[data-notify-list]').children.length === 1);
+    addCard(openWrite(), { title: 'Answer the plumber', tags: ['waiting'] });
+    await liveChange(page);
+    await page.waitForFunction(() => window.__notes.length > 0);
+    assert.deepEqual(await page.evaluate(() => window.__notes),
+      [{ title: 'Waits for your answer', body: 'Answer the plumber' }]);
+    await page.locator('main input[data-browser-notify-value][value="off"]').check();
+    assert.equal(await page.evaluate(() => localStorage.getItem('cairn-browser-notifications')), null);
+    addCard(openWrite(), { title: 'Call the roofer', tags: ['waiting'] });
+    await liveChange(page);
+    await page.waitForFunction(() => document.querySelector('[data-notify-badge]').textContent === '3');
+    assert.equal(await page.evaluate(() => window.__notes.length), 1);
+    assert.deepEqual(env.errors, []);
+  });
+
+test('the panel fits a phone screen', async (t) => {
+  const env = await boot(t, { width: 375,
+    cards: [{ title: 'Water the ferns on the north balcony every morning', tags: ['waiting'] }] });
+  if (!env) return;
+  const { page } = env;
+  await toggle(page).click();
+  await page.waitForFunction(() => document.querySelector('[data-notify-list]').children.length === 1);
+  const box = await panel(page).boundingBox();
+  assert.ok(box.x >= 0 && box.x + box.width <= 375, JSON.stringify(box));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
+  assert.deepEqual(env.errors, []);
+});
+
+test('the open panel stays above the floating buttons and the pinned rail', async (t) => {
+  const cards = Array.from({ length: 12 }, (_, i) => ({ title: `Sort shelf ${i + 1}`, tags: ['waiting'] }));
+  const env = await boot(t, { width: 1600, cards });
+  if (!env) return;
+  const { page } = env;
+  await toggle(page).click();
+  await page.waitForFunction(() => document.querySelector('[data-notify-list]').children.length === 12);
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 400)));
+  const box = await panel(page).boundingBox();
+  const covered = await page.evaluate(({ x, y, width, height }) => {
+    const points = [[x + width - 24, y + 24], [x + width / 2, y + height - 24], [x + width - 24, y + height - 24]];
+    return points.filter(([px, py]) => !document.querySelector('[data-notify-panel]')
+      .contains(document.elementFromPoint(px, py))).length;
+  }, box);
+  assert.equal(covered, 0);
+  assert.deepEqual(env.errors, []);
+});

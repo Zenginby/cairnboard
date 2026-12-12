@@ -253,8 +253,10 @@
     box-shadow: inset 0 var(--space-hairline) 0 var(--color-glass-highlight), var(--shadow-box);
   }
 
-  /* Small floating items keep the live backdrop blur: the tab and the status pill are a few hundred pixels each. */
+  /* Small floating items keep the live backdrop blur: the tab, the notification panel and the status pill are a few
+     hundred pixels each. */
   [data-theme="cam"][data-glass="on"] .pinned-rail-tab,
+  [data-theme="cam"][data-glass="on"] .notify-panel,
   [data-theme="cam"][data-glass="on"] .live-status:not(:empty) {
     -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
     backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));

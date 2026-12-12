@@ -21,7 +21,8 @@ kullanımlık bir bağlantıyla açar; çerez sonra 30 gün geçerlidir ve sunuc
 olmayan tarayıcı `cairn open` çalıştırmanızı isteyen bir sayfa görür. Anahtar veri klasöründe değil, kullanıcının
 durum klasöründe tutulur.
 
-Oturum çereziyle korunan okuma API’si `/api/home`, `/api/board`, `/api/cards/:id` ve `/api/notes/:id` yollarında
+Oturum çereziyle korunan okuma API’si `/api/home`, `/api/board`, `/api/notifications`, `/api/cards/:id` ve
+`/api/notes/:id` yollarında
 yalnız GET sunar (HEAD de desteklenir).
 
 **Akıcı kaydırma ve sayfa geçişleri.** Cam temasında cam kutular (paneller, pano sütunları, başlıklar, belge
@@ -54,6 +55,16 @@ olduğu, kullanım sayısı ve açıklamasıyla listeler. Biçim, sürüm 1:
 }`. Araç başına
 yalnız `name` zorunludur; bağlantı `https://`, `http://` ya da `obsidian://` ile başlamalıdır. 1 MB'tan büyük, başka
 sürümde ya da bozuk dosya uyarıyla atlanır. Görüntüler kayıt değildir: değişiklik izi, arama ve yedek dışındadır.
+
+**Bildirimler.** Ajan panosu düğmesinin yanındaki zil sizi bekleyenleri listeler: ajan projesi ayarlıysa `review`
+sütunundaki ya da bir bitti sütununda işi biten ajan kartları, ayrıca bitti ve gizli sütunlar dışında `failed` ya da
+`waiting` (cevabınızı bekliyor) etiketi taşıyan her kart. Hem başarısız hem bekleyen bir kart bir kez, başarısız
+olarak görünür. Zildeki sayı bu tarayıcının henüz göstermediği öğeleri sayar; paneli açmak onları okundu sayar,
+listeden çıkıp geri dönen kart yeniden sayılır. Liste canlı güncelleme kanalını izler, sayfa açıkken değişir; sunucu
+bildirim durumu tutmaz. Ayarlar → Görünüm → Tarayıcı bildirimleri açıkken Cairnboard bir sekmede açık olduğu sürece
+her yeni öğe için sistem bildirimi gelir: gizli sekme dakikada bir sorar, kapalı sekmeye bildirim gelmez. Kartı
+`cairn card update <ref> --tag failed` ya da `--tag waiting` ile işaretleyin (`--tag` listenin tamamını yazar, kartın
+diğer etiketlerini de verin); ajanlara bunu ne zaman yapacaklarını projenin `AGENTS.md` dosyasında söyleyin.
 
 **Pomodoro sayacı.** Varsayılan olarak kapalıdır; Ayarlar → Eklentiler'den açılır. Açıkken Hızlı not düğmesinin
 üstünde bir sayaç düğmesi durur: sayaç kurulu değilken saati, kuruluyken aşamayı ve kalan süreyi gösterir.

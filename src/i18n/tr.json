@@ -726,5 +726,28 @@
   "pomodoro.commentFailed": "Odak bitti ama yorum eklenemedi.",
   "pomodoro.notify": "Bir aşama bitince masaüstüne bildirim gönder",
   "pomodoro.notifyBlocked": "Bu tarayıcıda bildirimler engelli.",
-  "pomodoro.notifyCheckSystem": "Bildirim gelmiyorsa sistem ayarlarında tarayıcının bildirim iznini kontrol et."
+  "pomodoro.notifyCheckSystem": "Bildirim gelmiyorsa sistem ayarlarında tarayıcının bildirim iznini kontrol et.",
+  "notifications.button": "Bildirimler",
+  "notifications.buttonUnread": "Bildirimler, {count} yeni",
+  "notifications.title": "Bildirimler",
+  "notifications.close": "Bildirimleri kapat",
+  "notifications.cards": "Kartlar",
+  "notifications.empty":
+    "Seni bekleyen bir şey yok. İncelemeye gelen ajan kartları ve failed ya da waiting etiketli kartlar burada çıkar.",
+  "notifications.loading": "Bildirimler yükleniyor…",
+  "notifications.error": "Bildirimler yüklenemedi.",
+  "notifications.retry": "Yeniden dene",
+  "notifications.new": "Yeni",
+  "notifications.kind.review": "İncelemeni bekliyor",
+  "notifications.kind.finished": "Ajan işi bitti",
+  "notifications.kind.failed": "Başarısız işaretlendi",
+  "notifications.kind.waiting": "Cevabını bekliyor",
+  "settings.notifications": "Tarayıcı bildirimleri",
+  "settings.notifications.about":
+    "Bir sekme açıkken Bildirimler'e düşen her yeni öğe için sistem bildirimi gösterir. Bu tarayıcıda saklanır.",
+  "settings.notifications.on": "Açık",
+  "settings.notifications.off": "Kapalı",
+  "settings.notifications.denied":
+    "Tarayıcın bu sayfa için bildirimleri engelliyor. Tarayıcının site ayarlarından izin ver, sonra bunu yeniden aç.",
+  "settings.notifications.unsupported": "Bu tarayıcı bildirim gösteremiyor."
 }
