@@ -128,18 +128,37 @@ export function entityRow(item) {
 
 // Meta fields a person reads on one line; ordering keys and colours are left to --json.
 const HIDDEN_META = new Set(['position', 'tone', 'created']);
+const isScalar = (value) => ['string', 'number', 'boolean'].includes(typeof value);
+// A timestamp reads as date and minute with its zone; "Z" becomes UTC.
+function readableTime(value) {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/u.exec(value);
+  if (!match) return value;
+  const zone = match[3] === 'Z' ? ' UTC' : match[3] ? ` ${match[3]}` : '';
+  return `${match[1]} ${match[2]}${zone}`;
+}
+// Lists of words read as "a, b"; lists of records (backlinks) as their count; empty ones are left out.
+function readableMeta(value) {
+  if (value === null || value === undefined || value === false || value === '') return null;
+  if (Array.isArray(value)) {
+    if (value.length === 0) return null;
+    return value.every(isScalar) ? value.map(String).join(', ') : String(value.length);
+  }
+  if (typeof value === 'object') {
+    const entries = Object.entries(value).filter(([, item]) => isScalar(item));
+    return entries.length ? entries.map(([key, item]) => `${key} ${item}`).join(', ') : null;
+  }
+  return typeof value === 'string' ? readableTime(value) : String(value);
+}
 function metaLine(data) {
   const parts = [oneLine(String(data.ref ?? data.id ?? data.path ?? ''))].filter(Boolean);
   for (const [field, value] of Object.entries(data.meta ?? {})) {
-    if (HIDDEN_META.has(field) || value === false) continue;
+    if (HIDDEN_META.has(field)) continue;
     if (field === 'acceptance') {
       if (value?.total) parts.push(`acceptance: ${value.done}/${value.total}`);
       continue;
     }
-    const date = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/u.test(value);
-    const text = date ? `${value.slice(0, 10)} ${value.slice(11, 16)}`
-      : typeof value === 'object' ? JSON.stringify(value) : String(value);
-    parts.push(`${field}: ${oneLine(text)}`);
+    const text = readableMeta(value);
+    if (text !== null) parts.push(`${field}: ${oneLine(text)}`);
   }
   return parts.join('  ');
 }

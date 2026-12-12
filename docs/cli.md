@@ -192,11 +192,13 @@ item inside `data.items`. Writes return a revision for `--if-revision`. `schema 
 options, fields and error codes. `doctor` can return `ok: true` with exit 5 when a check fails. Without `--json`,
 `cairn doctor` prints a readable list of checks and exits 5 when a check fails.
 
-Without `--json`, output is written for a person. Lists of cards, projects, notes and research are a small table
-that starts with the id (cards add their column, priority, assignee and acceptance count), so the id is ready for the
-next command. One item prints its title, then its id and readable metadata on one line, then the body. `board` prints
-each column with its card count, `status` the data folder and counts, and `init` the folder, language and columns.
-`--compact` keeps the tab-separated line per item for scripts, and `--json` the full envelope.
+Without `--json`, output is written for a person. Lists of cards, projects, notes and research are a small table that
+starts with the id (cards add their column, priority, assignee and acceptance count), so the id is ready for the next
+command. One item prints its title, then its id and readable metadata on one line, then the body; on that line word
+lists read as "a, b", lists of records such as `backlinks` as their count, empty values are left out, and times show
+their zone (UTC for "Z"). `board` prints each column with its card count, `status` the data folder and counts, and
+`init` the folder, language and columns. `--compact` keeps the tab-separated line per item for scripts, and `--json`
+the full envelope.
 
 `cairn doctor --board` adds a read-only report of expired claims, stale doing cards, finished agent cards due
 for archive, and done cards with live claims. It checks missing and tied positions in visible working columns

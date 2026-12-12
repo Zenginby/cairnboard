@@ -22,7 +22,17 @@ test('lists of cards, projects, notes and research read as a table with the ref 
 
 test('one item shows its ref and readable meta instead of a JSON line', () => {
   assert.equal(human({ ...card('c-000001', 'backlog', 'Card', { updated: '2026-11-01T12:00:00.000Z', pinned: false }),
-    content: { title: 'Card', body: 'Body' } }), 'Card\nc-000001  column: backlog  updated: 2026-11-01 12:00\nBody');
+    content: { title: 'Card', body: 'Body' } }),
+  'Card\nc-000001  column: backlog  updated: 2026-11-01 12:00 UTC\nBody');
+});
+
+test('lists and records in meta read as words or a count, never JSON', () => {
+  const note = { id: 'n-1', type: 'note', ref: 'n-1', content: { title: 'Note', body: '' }, meta: {
+    kind: 'note', tags: ['alpha', 'beta'], labels: [], backlinks: [{ src_path: 'notes/a.md', line: 3 },
+      { src_path: 'notes/b.md', line: 1 }], links: [], parent: null, size: { words: 12, nested: { a: 1 } },
+    seen: '2026-11-01T12:00:00+03:00' } };
+  assert.equal(human(note).split('\n')[1],
+    'n-1  kind: note  tags: alpha, beta  backlinks: 2  size: words 12  seen: 2026-11-01 12:00 +03:00');
 });
 
 test('board, status and init have their own short views', () => {
@@ -52,7 +62,7 @@ test('board, status, init, card add and card list print no JSON without --json',
     assert.doesNotMatch(output.stdout, /[{}]/u, output.stdout);
   }
   assert.match(outputs[0].stdout, /^Initialized /u);
-  const added = `^First card\\n${id}  column: backlog  updated: 2026-11-01 12:00\\n`;
+  const added = `^First card\\n${id}  column: backlog  updated: 2026-11-01 12:00 UTC\\n`;
   assert.match(outputs[1].stdout, new RegExp(added, 'u'));
   assert.equal(outputs[2].stdout, `${id}  backlog  First card\n`);
   assert.match(outputs[3].stdout, new RegExp(`^Backlog \\(1\\)\\n  ${id}  First card\\n`, 'u'));
@@ -60,4 +70,20 @@ test('board, status, init, card add and card list print no JSON without --json',
   // --json keeps the full envelope.
   const board = await runCli(['board', '--data', data, '--json'], opts);
   assert.equal(board.json.data.columns[0].cards[0].id, id);
+});
+
+test('note show prints backlinks as a count and an unlinked note without them', async (t) => {
+  const home = tempDir(t), data = tempDir(t);
+  const opts = { home, cwd: home, clock: fixedClock('2026-11-01T12:00:00Z') };
+  const run = (args, extra = {}) => runCli([...args, '--data', data, '--actor', 'owner'], { ...opts, ...extra });
+  assert.equal((await run(['init', data])).code, 0);
+  const target = (await run(['note', 'add', '--title', 'Target', '--json'])).json.data.ref;
+  const plain = await run(['note', 'show', target]);
+  assert.equal(plain.code, 0, plain.stderr);
+  assert.doesNotMatch(plain.stdout, /[[\]{}]|backlinks/u, plain.stdout);
+  const linked = await run(['note', 'add', '--title', 'Source', '--body', '-'], { stdin: 'See [[Target]]\n' });
+  assert.equal(linked.code, 0, linked.stderr);
+  const shown = await run(['note', 'show', target]);
+  assert.match(shown.stdout, /\n\S+ .*backlinks: 1(?: |\n)/u, shown.stdout);
+  assert.doesNotMatch(shown.stdout, /[{}]/u, shown.stdout);
 });

@@ -192,10 +192,11 @@ yanında çıkış 5 döndürebilir. `--json` olmadan
 `cairn doctor` okunur bir denetim listesi basar ve bir denetim başarısızsa çıkış 5 döndürür.
 
 `--json` olmadan çıktı insan için yazılır. Kart, proje, not ve araştırma listeleri kimlikle başlayan küçük bir
-tablodur (kartlarda sütun, öncelik, atanan ve kabul sayısı da vardır), böylece kimlik bir sonraki komuta hazırdır.
-Tek bir öğe başlığını, ardından tek satırda kimliğini ve okunur üst verisini, sonra gövdesini basar. `board` her
-sütunu kart sayısıyla, `status` veri klasörünü ve sayıları, `init` klasörü, dili ve sütunları gösterir.
-`--compact` betikler için öğe başına sekmeyle ayrılmış satırı, `--json` tam zarfı korur.
+tablodur (kartlarda sütun, öncelik, atanan ve kabul sayısı da vardır), böylece kimlik bir sonraki komuta hazırdır. Tek
+bir öğe başlığını, ardından tek satırda kimliğini ve okunur üst verisini, sonra gövdesini basar; bu satırda kelime
+listeleri "a, b", `backlinks` gibi kayıt listeleri sayıları olarak görünür, boş değerler atlanır ve zamanlar dilimiyle
+yazılır ("Z" için UTC). `board` her sütunu kart sayısıyla, `status` veri klasörünü ve sayıları, `init` klasörü, dili
+ve sütunları gösterir. `--compact` betikler için öğe başına sekmeyle ayrılmış satırı, `--json` tam zarfı korur.
 
 `cairn doctor --board` salt okunur bir pano raporu ekler. Süresi dolan üstlenmeleri, güncellenmeyen devam eden
 kartları, arşiv zamanı gelen bitmiş ajan kartlarını ve hâlâ üstlenilmiş bitmiş kartları listeler. Eksik ve eşit
