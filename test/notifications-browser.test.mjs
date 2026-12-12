@@ -81,7 +81,10 @@ async function boot(t, { language = 'tr', width = 1280, cards = [], permission =
     if (!('Notification' in window)) return;
     const Real = window.Notification;
     class Recorder {
-      constructor(title, options) { window.__notes.push({ title, body: options?.body ?? '' }); }
+      constructor(title, options) {
+        window.__notes.push({ title, body: options?.body ?? '' });
+        window.__lastNote = this;
+      }
       close() {}
       static get permission() { return Real.permission; }
       static requestPermission() { return Real.requestPermission(); }
@@ -195,6 +198,101 @@ test('with browser notifications on, only items new since the page loaded are sh
     assert.equal(await page.evaluate(() => window.__notes.length), 1);
     assert.deepEqual(env.errors, []);
   });
+
+test('default notification permission leaves the setting off and dismissing the prompt shows no blocked note',
+  async (t) => {
+    const env = await boot(t);
+    if (!env) return;
+    const { page, origin } = env;
+    await page.evaluate(() => localStorage.setItem('cairn-browser-notifications', 'on'));
+    await page.goto(`${origin}/settings`);
+    await page.waitForFunction(() => !document.querySelector('main [data-glass-choice]').hidden);
+    const on = page.locator('main input[data-browser-notify-value][value="on"]');
+    const off = page.locator('main input[data-browser-notify-value][value="off"]');
+    const denied = page.locator('main [data-browser-notify-denied]');
+    assert.equal(await page.evaluate(() => Notification.permission), 'default');
+    assert.equal(await off.isChecked(), true);
+    assert.equal(await denied.isHidden(), true);
+    await page.evaluate(() => { Notification.requestPermission = async () => 'default'; });
+    await on.click();
+    await page.waitForFunction(() => localStorage.getItem('cairn-browser-notifications') === null);
+    assert.equal(await off.isChecked(), true);
+    assert.equal(await denied.isHidden(), true);
+    assert.deepEqual(env.errors, []);
+  });
+
+test('four new items show two system notifications and a summary that opens the panel', async (t) => {
+  const env = await boot(t, { permission: true, cards: [{ title: 'Pick a lamp', tags: ['waiting'] }] });
+  if (!env) return;
+  const { page, openWrite } = env;
+  await page.waitForFunction(() => document.querySelector('[data-notify-list]').children.length === 1);
+  await page.evaluate(() => localStorage.setItem('cairn-browser-notifications', 'on'));
+  for (const title of ['Answer the plumber', 'Call the roofer', 'Repair the gate', 'Order the tiles']) {
+    addCard(openWrite(), { title, tags: ['waiting'] });
+  }
+  await liveChange(page);
+  await page.waitForFunction(() => document.querySelector('[data-notify-list]').children.length === 5);
+  const titles = await items(page).locator('.notify-title').allTextContents();
+  const added = titles.filter((title) => title !== 'Pick a lamp');
+  assert.deepEqual(await page.evaluate(() => window.__notes), [
+    { title: 'Cevabını bekliyor', body: added[0] },
+    { title: 'Cevabını bekliyor', body: added[1] },
+    { title: 'Bildirimler', body: '2 bildirim daha' },
+  ]);
+  const focused = await page.evaluate(() => {
+    let focused = false;
+    window.focus = () => { focused = true; };
+    window.__lastNote.onclick();
+    return focused;
+  });
+  assert.equal(focused, true);
+  assert.equal(await panel(page).getAttribute('data-open'), 'true');
+  assert.deepEqual(env.errors, []);
+});
+
+test('an open panel in a visible tab shows new items without system notifications', async (t) => {
+  const env = await boot(t, { permission: true });
+  if (!env) return;
+  const { page, openWrite } = env;
+  await page.evaluate(() => localStorage.setItem('cairn-browser-notifications', 'on'));
+  await toggle(page).click();
+  await page.waitForFunction(() => document.querySelector('[data-notify-status]').textContent
+    === document.querySelector('[data-notify]').dataset.empty);
+  assert.equal(await panel(page).getAttribute('data-open'), 'true');
+  assert.equal(await page.evaluate(() => document.visibilityState), 'visible');
+  addCard(openWrite(), { title: 'Answer the plumber', tags: ['waiting'] });
+  await liveChange(page);
+  await page.waitForFunction(() => document.querySelector('[data-notify-list]').children.length === 1);
+  assert.match(await text(items(page).first()), /Answer the plumber/u);
+  assert.deepEqual(await page.evaluate(() => window.__notes), []);
+  assert.deepEqual(env.errors, []);
+});
+
+test('turning browser notifications on in another tab starts polling in a hidden tab', async (t) => {
+  const env = await boot(t, { permission: true, cards: [{ title: 'Pick a lamp', tags: ['waiting'] }] });
+  if (!env) return;
+  const { page, origin, openWrite } = env;
+  await page.waitForFunction(() => document.querySelector('[data-notify-list]').children.length === 1);
+  const other = await page.context().newPage();
+  await other.goto(`${origin}/settings`);
+  await page.clock.install();
+  await page.evaluate(() => {
+    // Headless Chromium can report both tabs as visible.
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.addEventListener('storage', (event) => {
+      if (event.key === 'cairn-browser-notifications') window.__browserChoiceChanged = true;
+    });
+  });
+  addCard(openWrite(), { title: 'Answer the plumber', tags: ['waiting'] });
+  await other.evaluate(() => localStorage.setItem('cairn-browser-notifications', 'on'));
+  await page.waitForFunction(() => window.__browserChoiceChanged, undefined, { polling: 50 });
+  await page.clock.fastForward(60_000);
+  await page.waitForFunction(() => window.__notes.length > 0, undefined, { polling: 50 });
+  assert.deepEqual(await page.evaluate(() => window.__notes),
+    [{ title: 'Cevabını bekliyor', body: 'Answer the plumber' }]);
+  assert.deepEqual(env.errors, []);
+});
 
 test('the panel fits a phone screen', async (t) => {
   const env = await boot(t, { width: 375,

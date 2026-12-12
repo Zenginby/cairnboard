@@ -27,6 +27,7 @@ function writeSeen(keys) {
 }
 
 const browserNotificationsOn = () => {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return false;
   try { return localStorage.getItem(BROWSER) === 'on'; } catch { return false; }
 };
 
@@ -122,18 +123,30 @@ if (root && toggle && panel) {
     writeSeen(seen);
   }
 
+  function showBrowserNotification(title, options, onClick) {
+    try {
+      const note = new Notification(title, options);
+      note.onclick = () => {
+        window.focus();
+        note.close();
+        onClick();
+      };
+    } catch { /* A browser that refuses the constructor simply shows nothing. */ }
+  }
+
   function notifyBrowser(added) {
-    if (!added.length || !browserNotificationsOn() || !('Notification' in window)
-      || Notification.permission !== 'granted') return;
-    for (const item of added.slice(0, 3)) {
-      try {
-        const note = new Notification(kinds[item.kind] ?? item.kind, { body: item.card?.title ?? '', tag: item.key });
-        note.onclick = () => {
-          window.focus();
-          note.close();
-          if (item.href) location.assign(item.href);
-        };
-      } catch { /* A browser that refuses the constructor simply shows nothing. */ }
+    if (!added.length || !browserNotificationsOn() || (isOpen() && document.visibilityState === 'visible')) return;
+    const individuals = added.length > 3 ? 2 : added.length;
+    for (const item of added.slice(0, individuals)) {
+      showBrowserNotification(kinds[item.kind] ?? item.kind, { body: item.card?.title ?? '', tag: item.key }, () => {
+        if (item.href) location.assign(item.href);
+      });
+    }
+    const remaining = added.length - individuals;
+    if (remaining) {
+      showBrowserNotification(texts.label, { body: texts.more.replace('{count}', String(remaining)) }, () => {
+        if (!isOpen()) toggle.click();
+      });
     }
   }
 
@@ -222,7 +235,7 @@ if (root && toggle && panel) {
     clearInterval(pollTimer);
     pollTimer = undefined;
     if (document.visibilityState === 'hidden' && browserNotificationsOn()) {
-      pollTimer = setInterval(() => { void load(); }, HIDDEN_POLL_MS);
+      pollTimer = setInterval(() => { if (browserNotificationsOn()) void load(); }, HIDDEN_POLL_MS);
     }
   }
   document.addEventListener('visibilitychange', () => {
@@ -234,7 +247,10 @@ if (root && toggle && panel) {
     lastFocus = Date.now();
     void load();
   });
-  window.addEventListener('storage', (event) => { if (event.key === SEEN) renderBadge(); });
+  window.addEventListener('storage', (event) => {
+    if (event.key === BROWSER || event.key === null) schedule();
+    if (event.key === SEEN || event.key === null) renderBadge();
+  });
   schedule();
   render();
   void load();

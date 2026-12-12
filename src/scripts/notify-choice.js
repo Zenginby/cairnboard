@@ -17,7 +17,7 @@ function store(value) {
 
 function sync(blocked = false) {
   const denied = supported && Notification.permission === 'denied';
-  const on = stored() === 'on' && supported && !denied;
+  const on = stored() === 'on' && supported && Notification.permission === 'granted';
   for (const input of document.querySelectorAll('input[data-browser-notify-value]')) {
     input.checked = input.value === (on ? 'on' : 'off');
     if (input.value === 'on') input.disabled = !supported;
@@ -32,10 +32,10 @@ for (const input of document.querySelectorAll('input[data-browser-notify-value]'
     if (input.value === 'off' || !supported) { store('off'); sync(); return; }
     let answer = Notification.permission;
     if (answer === 'default') {
-      try { answer = await Notification.requestPermission(); } catch { answer = 'denied'; }
+      try { answer = await Notification.requestPermission(); } catch { answer = Notification.permission; }
     }
     store(answer === 'granted' ? 'on' : 'off');
-    sync(answer !== 'granted');
+    sync(answer === 'denied');
   });
 }
 sync();

@@ -738,6 +738,7 @@
   "notifications.error": "Bildirimler yüklenemedi.",
   "notifications.retry": "Yeniden dene",
   "notifications.new": "Yeni",
+  "notifications.more": "{count} bildirim daha",
   "notifications.kind.review": "İncelemeni bekliyor",
   "notifications.kind.finished": "Ajan işi bitti",
   "notifications.kind.failed": "Başarısız işaretlendi",
