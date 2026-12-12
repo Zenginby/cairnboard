@@ -4,6 +4,11 @@
 
 ### Added
 
+- Notifications (#44): a bell in the top bar lists agent cards waiting for review or finished, and cards tagged
+  `failed` or `waiting` on your answer, with a count of the ones this browser has not seen. It follows the live
+  update channel; Settings → Appearance → Browser notifications adds a system notification while a tab is open.
+  `GET /api/notifications` serves the list.
+
 - Agent board (#43): each card shows its last comment and the time spent on the job (claim to finish, or to now
   while it runs), and finished jobs come first in their column, the last finished on top.
 
@@ -13,6 +18,12 @@
   and lists `start`, `init`, `doctor` and `agent install` first (#103). `cairn help --json` is unchanged.
 - `cairn card claim --renew`, and claiming a card one already holds, keep the card's `claimed` time instead of
   resetting it, so the time spent covers the whole job.
+
+### Fixed
+
+- Unprocessed discoveries, pitfalls and lessons older than 30 days no longer drop out of `cairn wiki lint` and the
+  `cairn context` count (#143): lint groups them into one `unprocessed_lesson` finding, the context pack counts them
+  and adds `unprocessed_lessons_older`, and both point to `cairn journal list --unprocessed`.
 
 ## [0.8.0] - 2026-12-12
 

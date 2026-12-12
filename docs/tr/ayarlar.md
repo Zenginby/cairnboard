@@ -140,8 +140,10 @@ bakabilirsin.
 ## Görünüm
 
 Görünüm, sunucuya hiç gönderilmeyen ve tarayıcı başına saklanan seçimleri tutar: Mod (Sistemi izle, Açık ya da Koyu),
-Cam efekti ve Arka plan hareketi. Mod ile üst çubuktaki açık/koyu düğmesi birbirini izler; "Sistemi izle" seçilince
-sayfa yeniden işletim sisteminin açık ya da koyu tercihini izler. Kart JavaScript ister, JavaScript yoksa gizli kalır.
+Cam efekti, Arka plan hareketi ve Tarayıcı bildirimleri (bkz. [Web arayüzü](web-arayuzu.md); açmak tarayıcıdan izin
+ister, izin verilmezse kapalı kalır ve nedenini yazar). Mod ile üst çubuktaki açık/koyu düğmesi birbirini izler;
+"Sistemi izle" seçilince sayfa yeniden işletim sisteminin açık ya da koyu tercihini izler. Kart JavaScript ister,
+JavaScript yoksa gizli kalır.
 
 ## Komutlar
 

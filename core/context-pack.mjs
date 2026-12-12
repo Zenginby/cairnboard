@@ -7,7 +7,7 @@ import * as entity from './entity.mjs';
 import { readFile } from './store.mjs';
 import { oneLine, stripHidden } from './text.mjs';
 import { wakeupSection } from './wiki.mjs';
-import { LESSONS, LESSON_DAYS, isUnprocessedSource } from './lint-checks.mjs';
+import { isUnprocessedSource, unprocessedLessons } from './lint-checks.mjs';
 import * as fs from './fsx.mjs';
 import { checkedPath, readChecked } from './paths.mjs';
 import { readEvents } from './events.mjs';
@@ -202,11 +202,14 @@ export function buildContext(ctx, { budget = 1200, project, advanceCursor = true
     .filter((hub) => hub.count > 0).sort((a, b) => b.count - a.count || a.row.path.localeCompare(b.row.path)).slice(0, LIMIT);
   add('hubs', bullets(hubs.map(({ row }) => `${line(row.title)} (${line(row.path, 1024)})`)));
 
-  const lessonSince = new Date(ctx.clock.now().getTime() - LESSON_DAYS * DAY).toISOString().slice(0, 10);
   const sources = rows(ctx, 'research').filter((row) => isUnprocessedSource(row.data)).length;
-  const lessons = journalEntries(ctx, { unprocessed: true, since: lessonSince })
-    .filter((entry) => LESSONS.includes(entry.type) && /^\d{4}-\d{2}-\d{2}$/u.test(entry.date)).length;
-  add('pending', `unprocessed_sources: ${sources}\nunprocessed_lessons: ${lessons}`);
+  // Same rule as lint's unprocessed_lesson: every unprocessed entry counts; older ones are also counted apart.
+  const lessons = unprocessedLessons(journalEntries(ctx, { unprocessed: true }), ctx.clock.now().getTime());
+  const older = lessons.older.length;
+  const hint = `before ${lessons.since}; list them with cairn journal list --unprocessed`;
+  const olderLine = older ? `\nunprocessed_lessons_older: ${older} (${hint})` : '';
+  const total = lessons.recent.length + older;
+  add('pending', `unprocessed_sources: ${sources}\nunprocessed_lessons: ${total}${olderLine}`);
 
   // Page text is cleaned of hidden characters; the 16 KB safety cut applies to every section, wakeup included.
   const sections = raw.map(({ name, source, text }) => {
