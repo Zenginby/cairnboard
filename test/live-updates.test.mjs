@@ -98,7 +98,7 @@ test('live swap keeps the typed value and caret of a focused input with an id', 
 test('live swap announces itself so scripts can redraw what they added to the region', async () => {
   const f = focusedFieldFixture();
   await f.swap();
-  assert.deepEqual(f.events, ['live:updated']);
+  assert.deepEqual(f.events, ['live:change', 'live:updated']);
 });
 
 test('live swap restores no value into a focused checkbox and tolerates missing selection support', async () => {
