@@ -7,7 +7,7 @@
 - Notifications (#44): a bell in the top bar lists agent cards waiting for review or finished, and cards tagged
   `failed` or `waiting` on your answer, with a count of the ones this browser has not seen. It follows the live
   update channel; Settings → Appearance → Browser notifications adds a system notification while a tab is open.
-  The agent skill tells agents when to add these tags, and `GET /api/notifications` serves the list.
+  `GET /api/notifications` serves the list.
 
 - Agent board (#43): each card shows its last comment and the time spent on the job (claim to finish, or to now
   while it runs), and finished jobs come first in their column, the last finished on top.

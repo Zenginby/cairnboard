@@ -62,9 +62,9 @@ sütunundaki ya da bir bitti sütununda işi biten ajan kartları, ayrıca bitti
 olarak görünür. Zildeki sayı bu tarayıcının henüz göstermediği öğeleri sayar; paneli açmak onları okundu sayar,
 listeden çıkıp geri dönen kart yeniden sayılır. Liste canlı güncelleme kanalını izler, sayfa açıkken değişir; sunucu
 bildirim durumu tutmaz. Ayarlar → Görünüm → Tarayıcı bildirimleri açıkken Cairnboard bir sekmede açık olduğu sürece
-her yeni öğe için sistem bildirimi gelir: gizli sekme dakikada bir sorar, kapalı sekmeye bildirim gelmez. Ajanlar
-kartlarını `cairn card update <ref> --tag failed` ya da `--tag waiting` ile işaretler (kurulu skill ne zaman
-yapacaklarını söyler).
+her yeni öğe için sistem bildirimi gelir: gizli sekme dakikada bir sorar, kapalı sekmeye bildirim gelmez. Kartı
+`cairn card update <ref> --tag failed` ya da `--tag waiting` ile işaretleyin (`--tag` listenin tamamını yazar, kartın
+diğer etiketlerini de verin); ajanlara bunu ne zaman yapacaklarını projenin `AGENTS.md` dosyasında söyleyin.
 
 **Pomodoro sayacı.** Varsayılan olarak kapalıdır; Ayarlar → Eklentiler'den açılır. Açıkken Hızlı not düğmesinin
 üstünde bir sayaç düğmesi durur: sayaç kurulu değilken saati, kuruluyken aşamayı ve kalan süreyi gösterir.

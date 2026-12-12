@@ -67,9 +67,6 @@ updated more than `agents-archive-days` ago (none when that is 0 or unset) into 
 `agent archive --dry-run --actor {{actor}} --json` and run it for real only when the user asks.
 
 Use `card check` to mark each acceptance item; never rewrite the whole body to change a checkbox. Read the latest revision after the last write, then pass it to done. Unchecked acceptance items produce warnings rather than blocking completion. Release a task when abandoning it. Another agent's claim cannot be released, moved, checked or completed until its lease expires; then claim it. `undo` reverts only your own latest operation.
-When a job fails, add the tag `failed` to its card; when you need the user's answer to go on, add the tag `waiting`
-and ask in a card comment. `card update --tag` sets the whole tag list, so repeat the card's current tags with it;
-the user sees both tags in Cairnboard's notifications.
 
 ## Wiki
 
