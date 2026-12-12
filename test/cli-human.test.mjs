@@ -12,7 +12,8 @@ test('lists of cards, projects, notes and research read as a table with the ref 
     card('c-000001', 'backlog', 'First'),
     card('c-000002', 'doing', 'Second', { priority: 'urgent', assignee: 'codex', acceptance: { done: 1, total: 3 } }),
   ] }), 'c-000001  backlog  First\nc-000002  doing    Second  urgent  @codex  1/3');
-  const research = { id: null, type: 'research', ref: '@research/a', meta: {}, content: { title: 'Source', category: 'web' } };
+  const research = { id: null, type: 'research', ref: '@research/a', meta: {},
+    content: { title: 'Source', category: 'web' } };
   const note = { id: 'n-1', type: 'note', ref: 'n-1', meta: {}, content: { title: 'Note' } };
   assert.deepEqual(human({ items: [research, note] }).split('\n'), ['@research/a  Source  web', 'n-1          Note']);
   // Items that are not entities keep their one-line form.
