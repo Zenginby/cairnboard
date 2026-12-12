@@ -22,7 +22,7 @@ import { acceptanceItems } from '../core/frontmatter.mjs';
 import { cardControls } from '../server/card-controls.mjs';
 import { CairnError } from '../core/errors.mjs';
 import { resolve, update } from '../core/entity.mjs';
-import { addCard, claimCard, listCards, releaseCard } from '../core/card.mjs';
+import { addCard, claimCard, commentCard, listCards, releaseCard } from '../core/card.mjs';
 import * as project from '../core/project.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
 // The pages below are asserted in Turkish. The interface falls back to English, so this file sets the language
@@ -1079,4 +1079,24 @@ test('the built board marks ended claims only, and the card page offers Release'
   assert.ok(form && verifyCsrf(key, port, cookie, form[1], 'card'));
   const busy = await call(f.app, { path: `/cards/${live}`, headers });
   assert.doesNotMatch(busy.body, /claim-ended-notice|\/release"/u);
+});
+
+test('the built agent board shows each card\'s time spent and last comment (#43)', async (t) => {
+  if (!built) return t.skip('Astro output missing; run npm run build:app to enable integration coverage.');
+  const { handler } = await import('../dist/app/server/entry.mjs');
+  const f = actionFixture(t, { handler });
+  const headers = { cookie: `${cookieName(port)}=${mintCookie(key, port)}` };
+  const agents = project.create(f.openWrite(), { title: 'Agent work' }).entity.id;
+  const file = join(f.dataDir, '.cairn', 'config.json');
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), agents: { project: agents } }));
+  const agent = openContext({ mode: 'write', ...f.options, actor: 'agent:reader' });
+  const id = addCard(f.openWrite(), { title: 'Agent job', project: agents }).entity.id;
+  claimCard(agent, id);
+  commentCard(agent, id, 'halfway <there>');
+  const board = await call(f.app, { path: '/agents', headers });
+  assert.equal(board.status, 200);
+  const card = board.body.match(new RegExp(`<li id="card-${id}"[\\s\\S]*?</li>`, 'u'))?.[0] ?? '';
+  assert.match(card, /class="chip elapsed-chip" title="Çalışma süresi"/u);
+  assert.match(card, /<time datetime="PT0H0M">0 dk\.<\/time>/u);
+  assert.match(card, /<dt>Son yorum<\/dt><dd>reader: halfway &lt;there&gt;<\/dd>/u);
 });

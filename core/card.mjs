@@ -184,7 +184,10 @@ export function claimCard(ctx, ref, { renew = false, steal = false } = {}, opts 
     if (renew ? assignee !== name : live && live.assignee !== name && !steal) {
       throw new CairnError('claimed', 'Card is already claimed.', { current: { assignee: assignee ?? null, lease: lease ?? null } });
     }
-    const claimed = now.toISOString();
+    // `claimed` marks when the agent took the job: a renewal or a repeat claim by the live holder keeps it, so the
+    // agent board's time spent covers the whole job.
+    const keep = (renew || live?.assignee === name) && typeof current.data.claimed === 'string';
+    const claimed = keep ? current.data.claimed : now.toISOString();
     now.setTime(now.getTime() + (ctx.config.leaseMinutes ?? 120) * 60 * 1000);
     return { patch: { assignee: name, claimed, lease: now.toISOString(), column: column.key } };
   }, opts, true);

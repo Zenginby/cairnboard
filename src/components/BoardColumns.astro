@@ -1,6 +1,6 @@
 ---
 import CardStatus from './CardStatus.astro';
-import { relativeTime } from './relative-time.mjs';
+import { relativeTime, duration } from './relative-time.mjs';
 import { endedClaim } from '../../core/claim.mjs';
 import { uiLanguage, t } from '../i18n/index.mjs';
 const language = uiLanguage();
@@ -12,6 +12,8 @@ const language = uiLanguage();
 // done column, where a moved card may keep its old lease.
 // `cardAction` ({ csrf, kind }): `archive` puts an Archive button on done cards, `restore` a Restore button on every
 // card (the archive view). The form sits next to the card link, since a form cannot live inside a link.
+// Agent board cards carry `agent` (boardView): its last comment shows under the title and the time spent (claim to
+// finish, or to now while the job runs) as a chip in the footer.
 const { columns, add = true, addProject, status = false, filterable = false, lanes = false,
   cardAction = null, draggable = false, csrf = '' } = Astro.props;
 const PRIORITIES = new Set(['urgent', 'important', 'low']);
@@ -64,6 +66,9 @@ const assigneeOf = (card) => card.meta?.assignee
       const quick = cardAction && card.id && (cardAction.kind === 'restore' || column.role === 'done')
         ? cardAction.kind : null;
       const title = card.content.title || t('home.untitled');
+      const comment = card.agent?.lastComment ?? null;
+      const spent = card.agent?.elapsed ? duration(card.agent.elapsed.seconds, { locale: language }) : null;
+      const spentLabel = card.agent?.finished ? t('card.timeSpent') : t('card.timeRunning');
       return <li
         id={card.id ? `card-${card.id}` : undefined}
         data-card-id={draggable ? card.id : undefined}
@@ -78,6 +83,8 @@ const assigneeOf = (card) => card.meta?.assignee
           href={card.id ? `/cards/${encodeURIComponent(card.id)}` : undefined}>
           <h3>{title}</h3>
           {status && <CardStatus content={card.content} fields={['now', 'needs']} />}
+          {comment && <dl class="status-lines"><div class="status-line status-line-comment">
+            <dt>{t('card.lastComment')}</dt><dd>{comment.actor}: {comment.text}</dd></div></dl>}
           <div class="card-foot">
             {card.columnLabel && <span class="chip column-chip">{card.columnLabel}</span>}
             {card.project && <span class:list={['chip', 'project-chip', `tone-${toneOf(card.project)}`]}>
@@ -89,6 +96,10 @@ const assigneeOf = (card) => card.meta?.assignee
               <span class="sr-only">{t('card.claimEndedLabel', { agent: ended.assignee })}, </span>
               <span aria-hidden="true">{t('card.claimEnded')}</span>
               <time datetime={endedAt.iso} title={endedAt.full}>{endedAt.text}</time>
+            </span>}
+            {spent && <span class="chip elapsed-chip" title={spentLabel}>
+              <span class="sr-only">{spentLabel}: </span>
+              <time datetime={spent.iso}>{spent.text}</time>
             </span>}
             {acceptance?.total > 0 && <span class="acceptance-count">
               {acceptance.done}/{acceptance.total} {t('home.progress')}</span>}

@@ -4,9 +4,10 @@ import * as journal from '../core/journal.mjs';
 import * as index from '../core/index.mjs';
 import { listCards, effectiveColumn, archiveColumn } from '../core/card.mjs';
 import { normalizeId } from '../core/ids.mjs';
+import { endedClaim } from '../core/claim.mjs';
 import { toJson, compact, clean } from './output.mjs';
 import { readFile } from '../core/store.mjs';
-import { parseFile } from '../core/frontmatter.mjs';
+import { parseFile, sectionRange } from '../core/frontmatter.mjs';
 import { oneLine, stripHidden } from '../core/text.mjs';
 
 export function changesView({ changes }) {
@@ -250,6 +251,47 @@ export function projectsView(ctx, opts = {}) {
     warnings: shown.warnings };
 }
 
+const time = (value) => (typeof value === 'string' ? Date.parse(value) : NaN);
+
+// When an agent card's job finished, in milliseconds, or null while it is open. A card in a done column is finished;
+// elsewhere it is finished when `card done` stamped it after its last claim (a later claim reopened the job). The
+// time is the `done` stamp, else (moved to a done column by hand) the last change.
+function finishedAt(card, role) {
+  const done = time(card.data.done), claimed = time(card.data.claimed);
+  if (role === 'done') return Number.isNaN(done) ? time(card.data.updated) || 0 : done;
+  return !Number.isNaN(done) && (Number.isNaN(claimed) || done >= claimed) ? done : null;
+}
+
+// The last line of a card's Comments section as `card comment` writes it: `- <ISO time> <actor>: <text>`.
+const COMMENT = /^- (\S+) (.+?): (.*)$/u;
+function lastComment(ctx, card) {
+  const file = readFile(ctx, card.path);
+  if (!file) return null;
+  const range = sectionRange(file.text, 'Comments');
+  if (!range) return null;
+  const lines = file.text.slice(range[0], range[1]).split(/\r?\n/u);
+  for (let i = lines.length - 1; i > 0; i -= 1) {
+    const match = COMMENT.exec(lines[i].trim());
+    if (match && !Number.isNaN(Date.parse(match[1]))) {
+      return { at: match[1], actor: line(match[2]), text: line(match[3]) };
+    }
+  }
+  return null;
+}
+
+// An agent board card's activity (#43): the time spent on the job, from its claim to when it finished (or now while
+// it runs, or to the lease end once the claim lapsed), and its last comment. Either is null when the card has none.
+// The archive view (`comments: false`, every card, no cap) leaves the comment out to spare a file read per card.
+function agentActivity(ctx, card, finished, now, { comments = true } = {}) {
+  const from = time(card.data.claimed);
+  // A claim whose lease ran out stops the clock at the lease end, as the "Claim ended" chip says.
+  const ended = finished === null ? endedClaim(card.data, now) : null;
+  const to = finished ?? (ended ? time(ended.lease) : now);
+  const elapsed = Number.isNaN(from) || to < from ? null : { from: card.data.claimed,
+    to: finished === null && !ended ? null : new Date(to).toISOString(), seconds: Math.floor((to - from) / 1000) };
+  return { finished: finished !== null, elapsed, lastComment: comments ? lastComment(ctx, card) : null };
+}
+
 // `scope` (web only; the CLI passes none and sees every column and card):
 // - `owner`: visible columns, without agent cards;
 // - `agents`: visible columns with agent cards only, planning columns left out while empty;
@@ -267,13 +309,23 @@ export function boardView(ctx, opts = {}, { scope, project } = {}) {
   const warnings = [];
   const shownColumns = scope === undefined ? ctx.config.columns
     : ctx.config.columns.filter((column) => (column.hidden === true) === archiveScope);
+  const agentBoard = scope === 'agents' || scope === 'archive';
+  const now = ctx.clock.now().getTime();
   const columns = shownColumns.map(({ key, label, role, hidden }) => {
     const items = cards.filter((card) => effectiveColumn(ctx.config, card).key === key);
     // The archive view lists every archived card; everywhere else a done column shows its 50 newest.
     const recent = role === 'done' && !archiveScope ? new Set([...items].sort(newest).slice(0, 50)) : null;
-    const shown = result(ctx, recent ? items.filter((item) => recent.has(item)) : items, opts);
+    let kept = recent ? items.filter((item) => recent.has(item)) : items;
+    // The agent board puts finished jobs first in each column, the last finished on top; the rest keep board order.
+    const finish = agentBoard ? new Map(kept.map((card) => [card, finishedAt(card, role)])) : null;
+    if (finish) kept = [...kept].sort((a, b) => (finish.get(b) ?? -Infinity) - (finish.get(a) ?? -Infinity) || 0);
+    const shown = result(ctx, kept, opts);
     warnings.push(...shown.warnings);
-    return { key, label, role, ...(hidden === true ? { hidden } : {}), cards: shown.data.items, total: items.length };
+    const shownCards = finish ? shown.data.items.map((item, i) => (item && typeof item === 'object'
+      ? { ...item, agent: agentActivity(ctx, kept[i], finish.get(kept[i]) ?? null, now,
+        { comments: !archiveScope }) } : item))
+      : shown.data.items;
+    return { key, label, role, ...(hidden === true ? { hidden } : {}), cards: shownCards, total: items.length };
   }).filter((column) => scope !== 'agents' || column.role !== 'todo' || column.total > 0);
   const data = { columns };
   const hiddenKeys = new Set(ctx.config.columns.filter((column) => column.hidden === true)

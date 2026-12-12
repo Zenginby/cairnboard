@@ -551,7 +551,7 @@ a, button { -webkit-tap-highlight-color: transparent; }
   display: inline-flex; align-items: center; gap: var(--space-xs);
   background: var(--color-warning-bg); color: var(--color-warning);
 }
-.claim-ended-chip time { font-variant-numeric: tabular-nums; }
+.claim-ended-chip time, .elapsed-chip time { font-variant-numeric: tabular-nums; }
 .claim-ended-notice {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); margin-top: var(--space-md);
   padding: var(--space-sm) var(--space-md); border-radius: var(--radius-sm);

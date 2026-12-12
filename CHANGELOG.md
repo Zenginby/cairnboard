@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added
+
+- Agent board (#43): each card shows its last comment and the time spent on the job (claim to finish, or to now
+  while it runs), and finished jobs come first in their column, the last finished on top.
+
+### Changed
+
+- `cairn card claim --renew`, and claiming a card one already holds, keep the card's `claimed` time instead of
+  resetting it, so the time spent covers the whole job.
+
 ## [0.8.0] - 2026-12-12
 
 ### Added
