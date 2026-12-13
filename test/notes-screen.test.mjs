@@ -442,7 +442,9 @@ test('notes screen passes browser accessibility, 375px width, and header geometr
     }, regions);
     assert.deepEqual(filterAllowed(found, APP_ALLOWLIST), [], `${path}: no axe findings`);
 
-    // Check top-bar non-overlap at 1280px even with 7 tabs (when Tools snapshot is active).
+    // Check top-bar non-overlap at 1280px even with 7 tabs (when Tools snapshot is active), with Inter loaded: before
+    // it swaps in, a wider fallback font (DejaVu Sans on Linux) pushes the tabs over.
+    await page.evaluate(() => document.fonts.ready.then(() => true));
     const headerBoxes = await page.evaluate(() => {
       const box = (selector) => {
         const el = document.querySelector(selector);
@@ -454,12 +456,13 @@ test('notes screen passes browser accessibility, 375px width, and header geometr
         brand: box('.brand'),
         nav: box('.app-navigation'),
         search: box('.shell-search'),
+        fonts: [...document.fonts].map((face) => `${face.family} ${face.status}`).join(', '),
       };
     });
     assert.ok(headerBoxes.brand.right <= headerBoxes.nav.left,
       `brand (${headerBoxes.brand.right}) must not overlap nav (${headerBoxes.nav.left})`);
     assert.ok(headerBoxes.nav.right <= headerBoxes.search.left,
-      `nav (${headerBoxes.nav.right}) must not overlap search (${headerBoxes.search.left})`);
+      `nav (${headerBoxes.nav.right}) must not overlap search (${headerBoxes.search.left}); ${headerBoxes.fonts}`);
 
     await page.setViewportSize({ width: 375, height: 812 });
     const overflow = await page.evaluate(
