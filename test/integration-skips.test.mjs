@@ -64,15 +64,18 @@ test('test files skip for a missing browser or app build only through the live.m
   assert.deepEqual(found, []);
 });
 
-test('every CI and Nightly job that runs npm test installs Chromium and requires the browser tests', () => {
+test('every CI and Nightly job that runs npm test uses the full Chromium and requires the browser tests', () => {
   for (const file of ['ci.yml', 'nightly.yml']) {
     const workflow = parse(readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), 'utf8'));
     for (const [name, job] of Object.entries(workflow.jobs)) {
       const steps = job.steps ?? [];
       const testIndex = steps.findIndex((step) => step.run === 'npm test');
       if (testIndex === -1) continue;
-      const installIndex = steps.findIndex((step) => /playwright-core install chromium/u.test(step.run ?? ''));
-      assert.ok(installIndex !== -1 && installIndex < testIndex, `${file} ${name}: Chromium installed before npm test`);
+      const install = /playwright-core install --no-shell chromium/u;
+      const installIndex = steps.findIndex((step) => install.test(step.run ?? ''));
+      const pathIndex = steps.findIndex((step) => step.run === 'node scripts/ci-browser-path.mjs');
+      assert.ok(installIndex !== -1 && installIndex < pathIndex, `${file} ${name}: install, then set the path`);
+      assert.ok(pathIndex < testIndex, `${file} ${name}: CAIRN_BROWSER_PATH set before npm test`);
       const env = { ...workflow.env, ...job.env, ...steps[testIndex].env };
       assert.equal(env.CAIRN_REQUIRE_INTEGRATION, '1', `${file} ${name}: npm test sets CAIRN_REQUIRE_INTEGRATION=1`);
     }

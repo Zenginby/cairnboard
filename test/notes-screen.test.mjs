@@ -377,7 +377,7 @@ test('notes screen passes browser accessibility, 375px width, and header geometr
   const cleanup = liveCleanup(t);
   let browser;
   try {
-    browser = await chromium.launch(resolveBrowser());
+    browser = await chromium.launch(resolveBrowser('chromium', { downloadedPath: chromium.executablePath() }));
   } catch (error) {
     return integrationUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
   }

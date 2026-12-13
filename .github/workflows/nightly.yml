@@ -29,7 +29,9 @@ jobs:
           node-version: '24'
       - run: npm ci
       # The browser tests need Playwright's Chromium; npm test below fails instead of skipping them without it.
-      - run: npx --no-install playwright-core install chromium
+      # They run on the full Chromium through CAIRN_BROWSER_PATH, as with an installed Chrome, not the headless shell.
+      - run: npx --no-install playwright-core install --no-shell chromium
+      - run: node scripts/ci-browser-path.mjs
       - run: npm run build:cli
       - run: npm run build:app
       - run: npm test
@@ -63,7 +65,9 @@ jobs:
           node-version: '24'
       - run: npm ci
       # The browser tests need Playwright's Chromium; npm test below fails instead of skipping them without it.
-      - run: npx --no-install playwright-core install chromium
+      # They run on the full Chromium through CAIRN_BROWSER_PATH, as with an installed Chrome, not the headless shell.
+      - run: npx --no-install playwright-core install --no-shell chromium
+      - run: node scripts/ci-browser-path.mjs
       - run: npm run build:cli
       - run: npm run build:app
       - run: npm test
@@ -87,7 +91,9 @@ jobs:
           node-version: '24'
       - run: npm ci
       # The browser tests need Playwright's Chromium; npm test below fails instead of skipping them without it.
-      - run: npx --no-install playwright-core install chromium
+      # They run on the full Chromium through CAIRN_BROWSER_PATH, as with an installed Chrome, not the headless shell.
+      - run: npx --no-install playwright-core install --no-shell chromium
+      - run: node scripts/ci-browser-path.mjs
       - run: npm run build:cli
       - run: npm run build:app
       - run: npm test
