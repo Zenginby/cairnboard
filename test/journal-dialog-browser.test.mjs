@@ -92,6 +92,10 @@ test('journal month page: day dialog and add dialog, keyboard, focus, axe and th
   await page.goto(loginUrl(port, key, instance));
   await page.waitForURL(`${origin}/`, { timeout: 10_000 });
   const axe = async () => {
+    // A dialog fades in: measure colours once its finite animations and transitions have ended (#187).
+    await page.evaluate(() => Promise.all(document.getAnimations()
+      .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
+      .map((animation) => animation.finished.catch(() => undefined))));
     await page.evaluate(axeSource);
     const regions = [...new Set(APP_ALLOWLIST.map((item) => item.within))];
     const found = await page.evaluate(async (regions) => {
