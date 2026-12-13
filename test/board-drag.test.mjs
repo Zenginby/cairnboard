@@ -167,15 +167,16 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
   assert.equal(resolve(open(), 'card', second).data.column, 'review');
   await page.locator('[data-board-search]').fill('');
 
-  // An actual core claim refuses the POST. Observe optimism while holding the response, then rollback.
+  // An actual core claim refuses the POST. Observe optimism while holding the request, then rollback.
+  // The request goes on from the browser, not route.fetch(): only the browser maps *.cairnboard.localhost to
+  // loopback, and Windows does not resolve those names for Node.
   claimCard(openContext({ mode: 'write', actor: 'agent:reader', ...options }), second);
   await page.goto(`${origin}/board?columns=all`);
   let release;
   const held = new Promise((done) => { release = done; });
   await page.route(`**/cards/${second}/move`, async (route) => {
-    const response = await route.fetch();
     await held;
-    await route.fulfill({ response });
+    await route.continue();
   });
   const claimed = page.waitForResponse((response) => response.url().endsWith(`/cards/${second}/move`));
   await link(second).focus();
