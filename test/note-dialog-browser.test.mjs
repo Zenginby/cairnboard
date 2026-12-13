@@ -157,11 +157,13 @@ test('quick-note dialog: N shortcut, typing guard, save keeps page, failure keep
     assert.equal(await dialog.evaluate((el) => el.open), false);
     // The search dialog gives focus back in its close event, which can land after the next line's focus(): wait for
     // it, listening after the page's own handler.
-    const searchClosed = page.evaluate(() => new Promise((resolve) => {
-      document.querySelector('[data-search-dialog]').addEventListener('close', () => resolve(true), { once: true });
-    }));
+    await page.evaluate(() => {
+      window.searchClosed = new Promise((resolve) => {
+        document.querySelector('[data-search-dialog]').addEventListener('close', () => resolve(true), { once: true });
+      });
+    });
     await page.keyboard.press('Escape');
-    await searchClosed;
+    await page.evaluate(() => window.searchClosed);
 
     // Focus an element on /, press N: dialog opens and focuses the title field.
     const notesTab = page.locator('.app-tabs a[href="/notes"]');
