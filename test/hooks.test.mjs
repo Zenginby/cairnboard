@@ -3,9 +3,11 @@ import { after, before, test as baseTest } from 'node:test';
 // The sandbox builds a POSIX PATH and fake gitleaks shell script; Git for Windows runs the real hooks with its own sh.
 const test = process.platform === 'win32' ? baseTest.skip : baseTest;
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
+import {
+  accessSync, chmodSync, constants, cpSync, mkdtempSync, mkdirSync, rmSync, statSync, symlinkSync, writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, isAbsolute, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isolatedGitEnv, makeRepo, commit } from './support/git.mjs';
@@ -14,9 +16,11 @@ const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 
 let templateBase = null;
 let templateRepo = null;
+let tools = null;
 
 before(() => {
   if (process.platform === 'win32') return;
+  tools = ['git', 'sh', 'cat', 'awk'].map((name) => [name, which(name)]);
   templateBase = mkdtempSync(join(tmpdir(), 'hooks-tpl-'));
   templateRepo = makeRepo({ home: templateBase });
   cpSync(join(repoRoot, 'security'), join(templateRepo, 'security'), { recursive: true });
@@ -33,7 +37,21 @@ after(() => {
   if (templateBase) rmSync(templateBase, { recursive: true, force: true });
 });
 
-// A throwaway repository wired to this repository's hooks, with a fake gitleaks on PATH.
+// The first executable `name` on this process's PATH.
+function which(name) {
+  for (const dir of (process.env.PATH ?? '').split(delimiter)) {
+    if (!isAbsolute(dir)) continue;
+    const file = join(dir, name);
+    try {
+      accessSync(file, constants.X_OK);
+      if (statSync(file).isFile()) return file;
+    } catch {}
+  }
+  throw new Error(`hooks test needs ${name} on PATH`);
+}
+
+// A throwaway repository wired to this repository's hooks, with a fake gitleaks on PATH. The sandbox PATH is only
+// its own bin folder, holding links to the tools the hooks call, so a real gitleaks on the machine is never found.
 function sandbox(t, { gitleaks = 'ok', denylist = 'zorblax\n' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'hooks-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -41,6 +59,8 @@ function sandbox(t, { gitleaks = 'ok', denylist = 'zorblax\n' } = {}) {
   cpSync(templateRepo, repo, { recursive: true });
   const bin = join(dir, 'bin');
   mkdirSync(bin);
+  symlinkSync(process.execPath, join(bin, 'node'));
+  for (const [name, file] of tools) symlinkSync(file, join(bin, name));
   if (gitleaks === 'ok' || gitleaks === 'leak') {
     writeFileSync(join(bin, 'gitleaks'), `#!/bin/sh\nexit ${gitleaks === 'ok' ? 0 : 1}\n`);
     chmodSync(join(bin, 'gitleaks'), 0o755);
@@ -49,7 +69,7 @@ function sandbox(t, { gitleaks = 'ok', denylist = 'zorblax\n' } = {}) {
   if (denylist !== null) writeFileSync(list, denylist);
   const env = {
     ...isolatedGitEnv(dir),
-    PATH: `${bin}:/usr/bin:/bin:/usr/local/bin:${process.execPath.replace(/\/node$/, '')}`,
+    PATH: bin,
     CAIRN_DENYLIST: denylist === null ? '' : list,
     CAIRN_ALLOW_IDENTITIES: '',
   };
@@ -85,7 +105,10 @@ test('personal data patterns are blocked', (t) => {
 
 test('missing denylist or gitleaks blocks every commit', (t) => {
   assert.notEqual(sandbox(t, { denylist: null }).commit('a.txt', 'x\n').status, 0);
-  assert.notEqual(sandbox(t, { gitleaks: 'none' }).commit('a.txt', 'x\n').status, 0);
+  // A real gitleaks elsewhere on the machine (Homebrew, apt, next to Node) must not stand in for the missing one.
+  const none = sandbox(t, { gitleaks: 'none' }).commit('a.txt', 'x\n');
+  assert.notEqual(none.status, 0);
+  assert.match(none.stderr, /blocked: install gitleaks/);
   assert.notEqual(sandbox(t, { gitleaks: 'leak' }).commit('a.txt', 'x\n').status, 0);
 });
 
