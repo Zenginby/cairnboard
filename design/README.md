@@ -40,7 +40,8 @@ for v1.1; the B/C code reads only the Bento tokens until then.
 - Prototype data is static JSON; session-only behaviour (pins, quick notes, lead project) lives in browser storage.
 - The graph uses a small hand-written force layout; B replaces it with `d3-force` (spec §3.2).
 - Diagrams, images and charts in notes are not in the prototypes yet (plan R, v1.1).
-- `design:check` runs locally only: CI has no browser step. Firefox and WebKit were not run.
+- `design:check` runs locally only: CI installs Chromium for the browser tests in `npm test` but does not run
+  `design:check`. Firefox and WebKit were not run.
 
 ## Checking the prototypes
 

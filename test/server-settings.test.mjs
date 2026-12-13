@@ -20,6 +20,10 @@ import { features, loadConfig } from '../core/config.mjs';
 import { readSettings, setFeature, setLanguage } from '../core/settings.mjs';
 import { reconcileExternal } from '../core/changes.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
+import { integrationUnavailable } from './support/live.mjs';
+
+const missingBuild = 'Astro output missing; run npm run build:app to enable integration coverage.';
+
 // The pages below are asserted in Turkish. The interface falls back to English, so this file sets the language
 // explicitly, the way the server does at start.
 process.env.CAIRN_LANGUAGE = 'tr';
@@ -328,7 +332,7 @@ test('the CSRF token is bound to the key, the port and the session cookie', () =
 });
 
 test('the built Settings page shows the forms, reflects the state and drops the live script when off', async (t) => {
-  if (!built) return t.skip('Astro output missing; run npm run build:app to enable integration coverage.');
+  if (!built) return integrationUnavailable(t, missingBuild);
   const { handler } = await import('../dist/app/server/entry.mjs');
   const f = fixture(t, { handler });
   const cookie = f.session();
@@ -517,7 +521,7 @@ test('the Home project picker write stores hidden ids and refuses malformed fiel
 });
 
 test('the built Home shows the project picker with a home-projects token and the saved notice', async (t) => {
-  if (!built) return t.skip('Astro output missing; run npm run build:app to enable integration coverage.');
+  if (!built) return integrationUnavailable(t, missingBuild);
   const { handler } = await import('../dist/app/server/entry.mjs');
   const project = (id, title, path) => ({ type: 'project', id, path, meta: {}, content: { title, snippet: '' } });
   const homeData = { pinned: [], recentNotes: [], openCards: [], journal: null, featuredProject: null,
@@ -636,7 +640,7 @@ test('by default a saved language switches this process, write messages included
 });
 
 test('the built pages are in the new language right after the language POST, without a restart', async (t) => {
-  if (!built) return t.skip('Astro output missing; run npm run build:app to enable integration coverage.');
+  if (!built) return integrationUnavailable(t, missingBuild);
   const { handler } = await import('../dist/app/server/entry.mjs');
   const { createRead } = await import('../server/read.mjs');
   const { createRenderPool } = await import('../server/render-pool.mjs');

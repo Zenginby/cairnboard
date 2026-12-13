@@ -23,6 +23,7 @@ import * as note from '../core/note.mjs';
 import * as project from '../core/project.mjs';
 import { useLanguage } from '../src/i18n/index.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
+import { integrationUnavailable } from './support/live.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const port = 4321;
@@ -267,7 +268,7 @@ test('POST /notes handles conflicts (409), validation (400), notReady (409) and 
 test('GET /notes and /notes/new render form links and submit without scripts in built app', async (t) => {
   const env = await setup(t);
   if (!env.built) {
-    t.skip('Astro output missing; run npm run build:app to verify built pages.');
+    integrationUnavailable(t, 'Astro output missing; run npm run build:app to verify built pages.');
     return;
   }
   const active = project.create(env.openWrite(), { title: 'Alpha', status: 'active' }, '', {}).entity;
@@ -614,7 +615,7 @@ test('pinnedNotesResult formats heading, paragraph and Markdown table without se
 test('PinnedRail falls back to notes.kind.note label for unknown note kinds', async (t) => {
   const env = await setup(t);
   if (!env.built) {
-    t.skip('Astro output missing; run npm run build:app to verify built pages.');
+    integrationUnavailable(t, 'Astro output missing; run npm run build:app to verify built pages.');
     return;
   }
   const rawPath = join(env.dir, 'notes', 'unknown-kind.md');
@@ -739,7 +740,7 @@ test('POST /notes/<ref> with a stale revision answers 409 and brings the form ba
   async (t) => {
   const env = await setup(t);
   // The form comes back from the built app; without it the re-render answers the stub's 404.
-  if (!env.built) { t.skip('needs npm run build:app'); return; }
+  if (!env.built) { integrationUnavailable(t, 'needs npm run build:app'); return; }
   const item = note.create(env.openWrite(), { title: 'Shared' }, 'First', {}).entity;
   note.update(env.openWrite(), item.id, { pinned: true });
   const before = readFileSync(join(env.dir, item.path), 'utf8');
@@ -759,7 +760,7 @@ test('POST /notes/<ref> answers 422 naming an error rule with the text kept; a w
   async (t) => {
   const env = await setup(t, { rules: { links: 'error' } });
   // The form comes back from the built app; without it the re-render answers the stub's 404.
-  if (!env.built) { t.skip('needs npm run build:app'); return; }
+  if (!env.built) { integrationUnavailable(t, 'needs npm run build:app'); return; }
   const item = note.create(env.openWrite(), { title: 'Linked' }, 'Fine', {}).entity;
   const before = readFileSync(join(env.dir, item.path), 'utf8');
   const res = await postEdit(env, item.id, { title: 'Linked', body: 'See [[ghost-page]].', project: '',

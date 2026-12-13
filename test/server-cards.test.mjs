@@ -25,6 +25,10 @@ import { resolve, update } from '../core/entity.mjs';
 import { addCard, claimCard, commentCard, listCards, releaseCard } from '../core/card.mjs';
 import * as project from '../core/project.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
+import { integrationUnavailable } from './support/live.mjs';
+
+const missingBuild = 'Astro output missing; run npm run build:app to enable integration coverage.';
+
 // The pages below are asserted in Turkish. The interface falls back to English, so this file sets the language
 // explicitly, the way the server does at start.
 process.env.CAIRN_LANGUAGE = 'tr';
@@ -402,7 +406,7 @@ test('the form lists projects without a status and the write accepts the id the 
 
 test('the built card form has its session token, selected column and active projects; board links have anchors',
   async (t) => {
-    if (!built) return t.skip('Astro output missing; run npm run build:app to enable integration coverage.');
+    if (!built) return integrationUnavailable(t, missingBuild);
     const { handler } = await import('../dist/app/server/entry.mjs');
     const f = fixture(t, { handler });
     const active = project.create(f.openWrite(), { title: 'Reading garden' });
@@ -472,7 +476,7 @@ test('the built card form has its session token, selected column and active proj
   });
 
 test('board project values select a project on the new card form; invalid values fall back', async (t) => {
-  if (!built) return t.skip('Astro output missing; run npm run build:app to enable integration coverage.');
+  if (!built) return integrationUnavailable(t, missingBuild);
   const { handler } = await import('../dist/app/server/entry.mjs');
   const f = fixture(t, { handler });
   const active = project.create(f.openWrite(), { title: 'Reading garden' });
@@ -869,7 +873,7 @@ test('saving writes only what the owner changed: heading titles, odd priorities 
 });
 
 test('built card pages show token-bound actions and the edit form preserves the full raw body', async (t) => {
-  if (!built) return t.skip('Astro output missing; run npm run build:app to enable integration coverage.');
+  if (!built) return integrationUnavailable(t, missingBuild);
   const { handler } = await import('../dist/app/server/entry.mjs');
   const f = actionFixture(t, { handler });
   const selected = project.create(f.openWrite(), { title: 'Reading garden', status: 'paused' });
@@ -948,7 +952,7 @@ test('without a hidden column there is nothing to archive to', async (t) => {
 
 test('the built board puts a token-bound Archive form on done cards only, and Restore on the archive view',
   async (t) => {
-    if (!built) return t.skip('Astro output missing; run npm run build:app to enable integration coverage.');
+    if (!built) return integrationUnavailable(t, missingBuild);
     const { handler } = await import('../dist/app/server/entry.mjs');
     const f = fixture(t, { handler });
     const cookie = mintCookie(key, port);
@@ -1054,7 +1058,7 @@ test('Release clears only an ended claim the owner saw; other cases answer 409 o
 });
 
 test('the built board marks ended claims only, and the card page offers Release', async (t) => {
-  if (!built) return t.skip('Astro output missing; run npm run build:app to enable integration coverage.');
+  if (!built) return integrationUnavailable(t, missingBuild);
   const { handler } = await import('../dist/app/server/entry.mjs');
   const f = actionFixture(t, { handler });
   const cookie = mintCookie(key, port), headers = { cookie: `${cookieName(port)}=${cookie}` };
@@ -1082,7 +1086,7 @@ test('the built board marks ended claims only, and the card page offers Release'
 });
 
 test('the built agent board shows each card\'s time spent and last comment (#43)', async (t) => {
-  if (!built) return t.skip('Astro output missing; run npm run build:app to enable integration coverage.');
+  if (!built) return integrationUnavailable(t, missingBuild);
   const { handler } = await import('../dist/app/server/entry.mjs');
   const f = actionFixture(t, { handler });
   const headers = { cookie: `${cookieName(port)}=${mintCookie(key, port)}` };

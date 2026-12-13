@@ -15,7 +15,7 @@ import { initDataDir } from '../core/roots.mjs';
 import { openContext } from '../core/context.mjs';
 import { resolveBrowser } from '../scripts/lib/design-check/config.mjs';
 import { fixedClock, tempDir } from './support/env.mjs';
-import { liveCleanup, liveUnavailable } from './support/live.mjs';
+import { liveCleanup, liveUnavailable, integrationUnavailable } from './support/live.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const key = Buffer.alloc(32, 9);
@@ -44,7 +44,7 @@ function fixture(t) {
 test('research document: wide reading column with a sticky, scroll-spied table of contents', async (t) => {
   const cleanup = liveCleanup(t);
   if (!existsSync(join(root, 'dist/app/server/entry.mjs'))) {
-    return liveUnavailable(t, 'Astro output missing; run npm run build:app.');
+    return integrationUnavailable(t, 'Astro output missing; run npm run build:app.');
   }
   let browser;
   try {
@@ -52,7 +52,7 @@ test('research document: wide reading column with a sticky, scroll-spied table o
     browser = await chromium.launch({ executablePath, headless: true, timeout: 15_000,
       args: ['--no-proxy-server', '--host-resolver-rules=MAP *.cairnboard.localhost 127.0.0.1'] });
   } catch (error) {
-    return liveUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
+    return integrationUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
   }
   cleanup(() => browser.close());
   const server = createServer();

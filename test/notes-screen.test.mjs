@@ -19,7 +19,7 @@ import { useLanguage } from '../src/i18n/index.mjs';
 import { APP_ALLOWLIST, filterAllowed } from '../scripts/lib/design-check/allowlist.mjs';
 import { resolveBrowser } from '../scripts/lib/design-check/config.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
-import { liveCleanup, liveUnavailable } from './support/live.mjs';
+import { liveCleanup, liveUnavailable, integrationUnavailable } from './support/live.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const key = Buffer.alloc(32, 8);
@@ -192,7 +192,7 @@ function setupFixture(t, { empty = false, singleKind = false, preset = 'default'
 
 async function mountApp(t, open) {
   if (!existsSync(new URL('../dist/app/server/entry.mjs', import.meta.url))) {
-    t.skip('dist/app/server/entry.mjs not built; run npm run build:app first');
+    integrationUnavailable(t, 'dist/app/server/entry.mjs not built; run npm run build:app first');
     return null;
   }
   const { handler } = await import('../dist/app/server/entry.mjs');
@@ -372,14 +372,14 @@ test('notes screen passes browser accessibility, 375px width, and header geometr
   useLanguage('tr');
 
   if (!existsSync(new URL('../dist/app/server/entry.mjs', import.meta.url))) {
-    return liveUnavailable(t, 'Build not present; run npm run build:app first');
+    return integrationUnavailable(t, 'Build not present; run npm run build:app first');
   }
   const cleanup = liveCleanup(t);
   let browser;
   try {
     browser = await chromium.launch(resolveBrowser());
   } catch (error) {
-    return liveUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
+    return integrationUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
   }
   cleanup(() => browser.close());
 

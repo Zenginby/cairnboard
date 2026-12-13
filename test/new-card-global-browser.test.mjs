@@ -18,7 +18,7 @@ import * as project from '../core/project.mjs';
 import { useLanguage } from '../src/i18n/index.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
 import { launchLiveChromium } from './support/live-browser.mjs';
-import { liveCleanup, liveUnavailable } from './support/live.mjs';
+import { liveCleanup, integrationUnavailable } from './support/live.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const key = Buffer.alloc(32, 13);
@@ -44,7 +44,7 @@ async function boot(t, language = 'en', { live = false } = {}) {
   useLanguage(language);
   const cleanup = liveCleanup(t);
   if (!sharedBrowser) {
-    liveUnavailable(t, browserUnavailable ?? 'Chromium unavailable.');
+    integrationUnavailable(t, browserUnavailable ?? 'Chromium unavailable.');
     return null;
   }
   const dir = tempDir(t, 'cairn-new-card-');

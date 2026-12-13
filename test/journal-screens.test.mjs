@@ -14,6 +14,7 @@ import { createRead, journalMonthResult } from '../server/read.mjs';
 import { createRenderPool } from '../server/render-pool.mjs';
 import { openContext } from '../core/context.mjs';
 import { tempDir, fixedClock, seedDataDir } from './support/env.mjs';
+import { integrationUnavailable } from './support/live.mjs';
 // The pages below are asserted in Turkish. The interface falls back to English, so this file sets the language
 // explicitly, the way the server does at start.
 process.env.CAIRN_LANGUAGE = 'tr';
@@ -102,7 +103,7 @@ after(async () => {
 });
 
 async function page(t, open) {
-  if (!sharedHandler) return t.skip('Astro output missing; run build:app.');
+  if (!sharedHandler) return integrationUnavailable(t, 'Astro output missing; run build:app.');
   if (!open) {
     const data = tempDir(t);
     cpSync(template, data, { recursive: true });

@@ -16,6 +16,7 @@ import { defaultConfig } from '../core/config.mjs';
 import { PRESETS } from '../core/presets.mjs';
 import { tempDir, fixedClock, seedDataDir } from './support/env.mjs';
 import { runCli } from './support/cli.mjs';
+import { integrationUnavailable } from './support/live.mjs';
 // The pages below are asserted in Turkish. The interface falls back to English, so this file sets the language
 // explicitly, the way the server does at start.
 process.env.CAIRN_LANGUAGE = 'tr';
@@ -224,7 +225,7 @@ test('very long static paths return our 404 without logging a stack', async (t) 
 test('real Astro output serves CSP-safe HTML, our 404 body and an external script', async (t) => {
   const root = fileURLToPath(new URL('../', import.meta.url));
   if (!existsSync(join(root, 'dist/app/server/entry.mjs'))) {
-    t.skip('Astro output missing; run npm run build:app to enable integration coverage.');
+    integrationUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
     return;
   }
   const { handler } = await import('../dist/app/server/entry.mjs');
@@ -288,7 +289,7 @@ for (const [vault, loosePath] of [['plain', 'Ideas/Spark.md'], ['daily', 'Archiv
     test(`${vault}/${preset}: loose notes have indexed references, Home links and readable pages`, async (t) => {
       const root = fileURLToPath(new URL('../', import.meta.url));
       if (!existsSync(join(root, 'dist/app/server/entry.mjs'))) {
-        t.skip('Astro output missing; run npm run build:app to enable integration coverage.');
+        integrationUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
         return;
       }
       const { handler } = await import('../dist/app/server/entry.mjs');
@@ -391,7 +392,7 @@ function boardFixture() {
 test('built Board, Card and Note routes use injected data, safe states and external assets', async (t) => {
   const root = fileURLToPath(new URL('../', import.meta.url));
   if (!existsSync(join(root, 'dist/app/server/entry.mjs'))) {
-    t.skip('Astro output missing; run npm run build:app to enable integration coverage.');
+    integrationUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
     return;
   }
   const { handler } = await import('../dist/app/server/entry.mjs');
@@ -504,7 +505,7 @@ function projectFixture() {
 test('built Project page shows the cover, grouped open cards, notes and safe states', async (t) => {
   const root = fileURLToPath(new URL('../', import.meta.url));
   if (!existsSync(join(root, 'dist/app/server/entry.mjs'))) {
-    t.skip('Astro output missing; run npm run build:app to enable integration coverage.');
+    integrationUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
     return;
   }
   const { handler } = await import('../dist/app/server/entry.mjs');
@@ -567,7 +568,7 @@ test('built Project page shows the cover, grouped open cards, notes and safe sta
 test('built My projects page groups every project by status with Home boxes and safe states', async (t) => {
   const root = fileURLToPath(new URL('../', import.meta.url));
   if (!existsSync(join(root, 'dist/app/server/entry.mjs'))) {
-    t.skip('Astro output missing; run npm run build:app to enable integration coverage.');
+    integrationUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
     return;
   }
   const { handler } = await import('../dist/app/server/entry.mjs');
@@ -617,7 +618,7 @@ test('built My projects page groups every project by status with Home boxes and 
 test('built Card and Note insert only sanitized Markdown from the reader', async (t) => {
   const root = fileURLToPath(new URL('../', import.meta.url));
   if (!existsSync(join(root, 'dist/app/server/entry.mjs'))) {
-    t.skip('Astro output missing; run npm run build:app to enable integration coverage.');
+    integrationUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
     return;
   }
   const { handler } = await import('../dist/app/server/entry.mjs');
@@ -641,7 +642,7 @@ test('built Card and Note insert only sanitized Markdown from the reader', async
 test('built Search page lists grouped rows, inserts only the snippet HTML and keeps safe states', async (t) => {
   const root = fileURLToPath(new URL('../', import.meta.url));
   if (!existsSync(join(root, 'dist/app/server/entry.mjs'))) {
-    t.skip('Astro output missing; run npm run build:app to enable integration coverage.');
+    integrationUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
     return;
   }
   const { handler } = await import('../dist/app/server/entry.mjs');
