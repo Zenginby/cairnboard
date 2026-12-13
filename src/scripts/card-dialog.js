@@ -146,6 +146,8 @@ if (dialog) {
 
   const discardOk = () => !dirty || window.confirm(status.dataset.discard);
   const shut = () => {
+    // A dialog that is already closed sends no close event, so `closing` would never be cleared again.
+    if (!dialog.open) return;
     closing = true;
     dialog.close();
   };

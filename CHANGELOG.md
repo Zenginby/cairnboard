@@ -24,8 +24,8 @@
 
 ### Fixed
 
-- Pressing C right after Escape no longer leaves the new-card dialog empty (#187): a dialog closed without a
-  cancel event now finishes closing before it opens again.
+- Pressing C right after Escape no longer leaves the new-card dialog empty, and Escape while a card is saving no longer
+  keeps the dialog from opening again until a reload (#187).
 
 - With six or seven top tabs at 1280px the tabs no longer touch the search field on Linux (#183): those tabs take
   slightly narrower padding.
