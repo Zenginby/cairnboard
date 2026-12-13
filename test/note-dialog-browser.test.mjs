@@ -293,6 +293,8 @@ test('quick-note dialog and /notes/new work at 375px with axe clean and no overf
   env.cleanup(() => plain.close());
   const bare = await plain.newPage();
   await bare.goto(loginUrl(env.port, key, instance));
+  // Sign-in ends on a redirect to the home page; wait for it so it cannot interrupt the next navigation.
+  await bare.waitForURL(`${origin}/`, { timeout: 10_000 });
   await bare.goto(`${origin}/notes`);
   await bare.locator('[data-quick-note-fab]').click();
   await bare.waitForURL(`${origin}/notes/new`);

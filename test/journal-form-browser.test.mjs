@@ -114,6 +114,8 @@ test('journal day page: add form works, axe clean, console clean, saving works w
   cleanup(() => plain.close());
   const bare = await plain.newPage();
   await bare.goto(loginUrl(port, key, instance));
+  // Sign-in ends on a redirect to the home page; wait for it so it cannot interrupt the next navigation.
+  await bare.waitForURL(`${origin}/`, { timeout: 10_000 });
   await bare.goto(`${origin}/journal/2026-11-08`);
   await bare.getByLabel('Başlık').fill('Plain job');
   await bare.getByRole('button', { name: 'İşi ekle' }).click();

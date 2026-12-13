@@ -151,6 +151,8 @@ test('research document: wide reading column with a sticky, scroll-spied table o
   cleanup(() => noJs.close());
   const plain = await noJs.newPage();
   await plain.goto(loginUrl(port, key, instance));
+  // Sign-in ends on a redirect to the home page; wait for it so it cannot interrupt the next navigation.
+  await plain.waitForURL(`${origin}/`, { timeout: 10_000 });
   await plain.goto(`${origin}/research/${LONG}`);
   await plain.locator('.doc-toc-summary').click();
   await plain.locator('.doc-toc-link[href="#sec-section-3"]').click();
