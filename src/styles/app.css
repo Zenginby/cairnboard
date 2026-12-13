@@ -1506,6 +1506,9 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
  * the search pill so the fixed-width top row never overlaps centered tabs. */
 @media (min-width: 80rem) {
   .app-shell[data-tab-count="6"] .shell-search { width: calc(var(--space-search-width) / 2); }
+  /* Six or seven tabs fill the centre to within a few pixels of the search pill, and Linux text rendering makes
+   * Inter a little wider, so these tabs take a slightly narrower padding to keep a margin on every platform (#183). */
+  .app-shell:is([data-tab-count="6"], [data-tab-count="7"]) .app-tabs a { padding-inline: var(--space-12); }
   .app-shell[data-tab-count="6"] .search-key,
   .app-shell[data-tab-count="7"] .search-key { display: none; }
   .app-shell[data-tab-count="7"] .shell-search {

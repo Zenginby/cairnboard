@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- With six or seven top tabs at 1280px the tabs no longer touch the search field on Linux (#183): those tabs take
+  slightly narrower padding.
+
 - Unprocessed discoveries, pitfalls and lessons older than 30 days no longer drop out of `cairn wiki lint` and the
   `cairn context` count (#143): lint groups them into one `unprocessed_lesson` finding, the context pack counts them
   and adds `unprocessed_lessons_older`, and both point to `cairn journal list --unprocessed`.
