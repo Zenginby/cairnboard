@@ -30,7 +30,7 @@ waiting for users. A release with any minor-level line is a minor release.
    - Update `README.md` (`**Status:**` line), `README.tr.md` (`**Durum:**` line), and `test/fixtures/schema.json`
      (`"cli"`).
    - Run `npm run release:verify` to confirm every file agrees.
-3. Run `npm test` and verify it passes.
+3. Review dependencies as described in [Dependencies](#dependencies), then run `npm test` and verify it passes.
 4. Run `npm run release:check` and verify it is clean before anything is pushed.
    It and the Git hooks read `security/identity-allowlist.txt` from the Git index. List one GitHub noreply address
    per line and use `#` for comments; a staged edit counts. The comma-separated
@@ -56,3 +56,31 @@ waiting for users. A release with any minor-level line is a minor release.
 10. Finish with `npm run release:verify -- --tag --github`.
 11. Review `ROADMAP.md`: remove what shipped (it is in the CHANGELOG now), update **Now** and **Next** and their
     issues, and set `Last reviewed` to the new version.
+
+## Dependencies
+
+Dependabot (`.github/dependabot.yml`) checks npm packages once a month. It opens one pull request for runtime minor
+and patch updates, one for dev ones, and a separate pull request for each major update. Security updates are never
+grouped. `@types/node` stays on the major of the lowest Node version in `engines`.
+
+Before a release, and when a Dependabot pull request or alert arrives:
+
+1. Run `npm outdated` and `npm audit --omit=dev` (runtime packages; `npm audit` adds the dev ones).
+2. Take minor and patch updates once `npm test` and the checks pass. Decide each major update in its own pull request
+   after reading its release notes.
+3. Handle an advisory by severity and by whether the code runs in Cairnboard:
+   - High or critical in a runtime package: fix it before the release, by an update or, when the parent package has
+     no fixed version, an `overrides` entry in `package.json`; release it promptly as a security patch.
+   - Moderate or low, usually transitive: take an update if one exists. Otherwise check whether the vulnerable code
+     runs at build time or at run time. If it does not run, record it under
+     [Accepted advisories](#accepted-advisories) with the reason and check it again at the next release; if it runs,
+     treat it as high.
+   - Never take an `npm audit fix --force` that downgrades a package.
+
+### Accepted advisories
+
+Remove a row when an update resolves it.
+
+| Advisory | Path | Why accepted | Recorded |
+|---|---|---|---|
+| GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff | `astro` → `svgo` → `css-select` → `css-what` 7.0.0 | Astro loads `svgo` only through `svgoOptimizer`, which `astro.config.mjs` does not use, and the app builds with `svgo` removed. Astro 7.5.1 still requires svgo 4.1, which requires css-what 7; the fix is css-what 8.1.0. | 0.8.0, 2026-12-13 |
