@@ -15,7 +15,7 @@ import { loginUrl, siteHost } from '../server/session.mjs';
 import { openContext } from '../core/context.mjs';
 import { resolveBrowser } from '../scripts/lib/design-check/config.mjs';
 import { fixedClock, tempDir } from './support/env.mjs';
-import { liveCleanup, liveUnavailable } from './support/live.mjs';
+import { liveCleanup, liveUnavailable, integrationUnavailable } from './support/live.mjs';
 process.env.CAIRN_LANGUAGE = 'tr';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
@@ -27,7 +27,7 @@ const key = Buffer.alloc(32, 11), instance = 'run-dddddddddddddddd';
 test('Cam glass boxes draw the frosted scene, not a live backdrop blur; glass off stays opaque', async (t) => {
   const cleanup = liveCleanup(t);
   if (!existsSync(join(repo, 'dist/app/server/entry.mjs'))) {
-    return liveUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
+    return integrationUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
   }
   let browser;
   try {
@@ -35,7 +35,7 @@ test('Cam glass boxes draw the frosted scene, not a live backdrop blur; glass of
     browser = await chromium.launch({ executablePath, headless: true, timeout: 15_000,
       args: ['--no-proxy-server', '--host-resolver-rules=MAP *.cairnboard.localhost 127.0.0.1'] });
   } catch (error) {
-    return liveUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
+    return integrationUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
   }
   cleanup(() => browser.close());
   const server = createServer();
@@ -70,6 +70,12 @@ test('Cam glass boxes draw the frosted scene, not a live backdrop blur; glass of
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme });
     cleanup(() => context.close());
     const page = await context.newPage(), errors = [];
+    // Glass follows the system's less-transparency and more-contrast settings (theme-boot.js), and a CI machine may
+    // have one on; this test is about the default, so it pins both to no preference.
+    await (await context.newCDPSession(page)).send('Emulation.setEmulatedMedia', { features: [
+      { name: 'prefers-reduced-transparency', value: 'no-preference' },
+      { name: 'prefers-contrast', value: 'no-preference' },
+    ] });
     page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(loginUrl(port, key, instance));

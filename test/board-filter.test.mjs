@@ -18,7 +18,7 @@ import { APP_ALLOWLIST, filterAllowed } from '../scripts/lib/design-check/allowl
 import { resolveBrowser } from '../scripts/lib/design-check/config.mjs';
 import { cardAddHref, filterBoardCards } from '../src/scripts/board-filter.js';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
-import { liveCleanup, liveUnavailable } from './support/live.mjs';
+import { liveCleanup, liveUnavailable, integrationUnavailable } from './support/live.mjs';
 // The pages below are asserted in Turkish. The interface falls back to English, so this file sets the language
 // explicitly, the way the server does at start.
 process.env.CAIRN_LANGUAGE = 'tr';
@@ -173,7 +173,7 @@ async function inProcess(app, path, headers = {}) {
 test('/board smoke: 200, search, project choice, priority pills and counter in HTML, now/needs and no next',
   async (t) => {
   if (!existsSync(join(repo, 'dist/app/server/entry.mjs'))) {
-    t.skip('Astro output missing; run npm run build:app to enable integration coverage.');
+    integrationUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
     return;
   }
   const { open } = fixture(t);
@@ -236,7 +236,7 @@ test('/board smoke: 200, search, project choice, priority pills and counter in H
 test('/board interactive browser smoke: search, project choice, pills, keyboard, empty state and axe', async (t) => {
   const cleanup = liveCleanup(t);
   if (!existsSync(join(repo, 'dist/app/server/entry.mjs'))) {
-    return liveUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
+    return integrationUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
   }
   let browser;
   try {
@@ -248,7 +248,7 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
       args: ['--no-proxy-server', '--host-resolver-rules=MAP *.cairnboard.localhost 127.0.0.1'],
     });
   } catch (error) {
-    return liveUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
+    return integrationUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
   }
   cleanup(() => browser.close());
 

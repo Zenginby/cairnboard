@@ -18,7 +18,7 @@ import { createGuard } from '../server/guard.mjs';
 import { siteHost, cookieName, mintCookie } from '../server/session.mjs';
 import { spawnCli } from './support/cli.mjs';
 import { tempDir } from './support/env.mjs';
-import { liveBudgetMs, liveCleanup, liveUnavailable } from './support/live.mjs';
+import { liveBudgetMs, liveCleanup, liveUnavailable, integrationUnavailable } from './support/live.mjs';
 
 function focusedFieldFixture(type = 'text', { outside = false, blurred = false, pristine = false } = {}) {
   const handlers = new Map();
@@ -204,7 +204,7 @@ test('Board moves a CLI-claimed card without navigation or CSP and console error
     browser = await chromium.launch({ headless: true, timeout: 15_000,
       args: ['--no-proxy-server', '--host-resolver-rules=MAP *.cairnboard.localhost 127.0.0.1'] });
   } catch (error) {
-    liveUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
+    integrationUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
     return;
   }
   cleanup(() => browser.close());

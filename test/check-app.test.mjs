@@ -12,6 +12,7 @@ import { APP_ALLOWLIST, filterAllowed } from '../scripts/lib/design-check/allowl
 import { checkCase } from '../scripts/lib/design-check/case.mjs';
 import { resolveBrowser } from '../scripts/lib/design-check/config.mjs';
 import { fixedClock, tempDir } from './support/env.mjs';
+import { integrationUnavailable } from './support/live.mjs';
 
 function sample(t) {
   const dataDir = join(tempDir(t), 'sample');
@@ -70,7 +71,7 @@ test('the allowlist hides heading-order only inside the body region', () => {
 test('the allowlist works in a real page: body heading hidden, same rule elsewhere reported', async (t) => {
   let executablePath;
   try { executablePath = resolveBrowser('chromium', { downloadedPath: chromium.executablePath() }).executablePath; } catch (error) {
-    return t.skip(`no browser: ${error.message}`);
+    return integrationUnavailable(t, `no browser: ${error.message}`);
   }
   const server = createServer((req, res) => {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -83,7 +84,9 @@ test('the allowlist works in a real page: body heading hidden, same rule elsewhe
   }
   t.after(() => { server.closeAllConnections(); server.close(); });
   let browser;
-  try { browser = await chromium.launch({ executablePath, headless: true, timeout: 15000 }); } catch (error) { return t.skip(`browser did not start: ${error.message}`); }
+  try { browser = await chromium.launch({ executablePath, headless: true, timeout: 15000 }); } catch (error) {
+    return integrationUnavailable(t, `browser did not start: ${error.message}`);
+  }
   t.after(() => browser.close());
   const axeSource = await readFile(fileURLToPath(import.meta.resolve('axe-core/axe.min.js')), 'utf8');
   const base = `http://127.0.0.1:${server.address().port}`;

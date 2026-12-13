@@ -19,7 +19,7 @@ import { useLanguage } from '../src/i18n/index.mjs';
 import { APP_ALLOWLIST, filterAllowed } from '../scripts/lib/design-check/allowlist.mjs';
 import { resolveBrowser } from '../scripts/lib/design-check/config.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
-import { liveCleanup, liveUnavailable } from './support/live.mjs';
+import { liveCleanup, liveUnavailable, integrationUnavailable } from './support/live.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const key = Buffer.alloc(32, 8);
@@ -192,7 +192,7 @@ function setupFixture(t, { empty = false, singleKind = false, preset = 'default'
 
 async function mountApp(t, open) {
   if (!existsSync(new URL('../dist/app/server/entry.mjs', import.meta.url))) {
-    t.skip('dist/app/server/entry.mjs not built; run npm run build:app first');
+    integrationUnavailable(t, 'dist/app/server/entry.mjs not built; run npm run build:app first');
     return null;
   }
   const { handler } = await import('../dist/app/server/entry.mjs');
@@ -372,14 +372,14 @@ test('notes screen passes browser accessibility, 375px width, and header geometr
   useLanguage('tr');
 
   if (!existsSync(new URL('../dist/app/server/entry.mjs', import.meta.url))) {
-    return liveUnavailable(t, 'Build not present; run npm run build:app first');
+    return integrationUnavailable(t, 'Build not present; run npm run build:app first');
   }
   const cleanup = liveCleanup(t);
   let browser;
   try {
-    browser = await chromium.launch(resolveBrowser());
+    browser = await chromium.launch(resolveBrowser('chromium', { downloadedPath: chromium.executablePath() }));
   } catch (error) {
-    return liveUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
+    return integrationUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
   }
   cleanup(() => browser.close());
 
@@ -442,7 +442,9 @@ test('notes screen passes browser accessibility, 375px width, and header geometr
     }, regions);
     assert.deepEqual(filterAllowed(found, APP_ALLOWLIST), [], `${path}: no axe findings`);
 
-    // Check top-bar non-overlap at 1280px even with 7 tabs (when Tools snapshot is active).
+    // Check top-bar non-overlap at 1280px even with 7 tabs (when Tools snapshot is active), with Inter loaded: before
+    // it swaps in, a wider fallback font (DejaVu Sans on Linux) pushes the tabs over.
+    await page.evaluate(() => document.fonts.ready.then(() => true));
     const headerBoxes = await page.evaluate(() => {
       const box = (selector) => {
         const el = document.querySelector(selector);
@@ -454,12 +456,13 @@ test('notes screen passes browser accessibility, 375px width, and header geometr
         brand: box('.brand'),
         nav: box('.app-navigation'),
         search: box('.shell-search'),
+        fonts: [...document.fonts].map((face) => `${face.family} ${face.status}`).join(', '),
       };
     });
     assert.ok(headerBoxes.brand.right <= headerBoxes.nav.left,
       `brand (${headerBoxes.brand.right}) must not overlap nav (${headerBoxes.nav.left})`);
     assert.ok(headerBoxes.nav.right <= headerBoxes.search.left,
-      `nav (${headerBoxes.nav.right}) must not overlap search (${headerBoxes.search.left})`);
+      `nav (${headerBoxes.nav.right}) must not overlap search (${headerBoxes.search.left}); ${headerBoxes.fonts}`);
 
     await page.setViewportSize({ width: 375, height: 812 });
     const overflow = await page.evaluate(

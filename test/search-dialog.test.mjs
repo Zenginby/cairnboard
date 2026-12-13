@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import { resolveBrowser } from '../scripts/lib/design-check/config.mjs';
+import { integrationUnavailable } from './support/live.mjs';
 
 test('search dialog renders research labels, counts and destinations', async (t) => {
   let browser;
@@ -10,7 +11,7 @@ test('search dialog renders research labels, counts and destinations', async (t)
     const { executablePath } = resolveBrowser('chromium', { downloadedPath: chromium.executablePath() });
     browser = await chromium.launch({ executablePath, headless: true, timeout: 15000 });
   } catch (error) {
-    return t.skip(`browser unavailable: ${error.message}`);
+    return integrationUnavailable(t, `browser unavailable: ${error.message}`);
   }
   t.after(() => browser.close());
   const page = await browser.newPage();

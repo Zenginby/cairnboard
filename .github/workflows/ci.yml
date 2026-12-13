@@ -29,9 +29,13 @@ jobs:
           node-version: '22.23.4'
       - run: npm ci
       - run: npm run check:architecture
+      # The browser tests need Playwright's Chromium; npm test below fails instead of skipping them without it.
+      - run: npx --no-install playwright-core install chromium
       - run: npm run build:cli
       - run: npm run build:app
       - run: npm test
+        env:
+          CAIRN_REQUIRE_INTEGRATION: '1'
       - run: npm run check:types
       - run: npm run check:style
         env:
@@ -70,9 +74,13 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
+      # The browser tests need Playwright's Chromium; npm test below fails instead of skipping them without it.
+      - run: npx --no-install playwright-core install chromium
       - run: npm run build:cli
       - run: npm run build:app
       - run: npm test
+        env:
+          CAIRN_REQUIRE_INTEGRATION: '1'
       - run: node scripts/sqlite-smoke.mjs
       # The macOS package smoke runs here, not in pack-smoke: hosted macOS runners are scarce, and a second
       # macOS job sometimes waits for one until GitHub cancels it.
@@ -89,9 +97,13 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
+      # The browser tests need Playwright's Chromium; npm test below fails instead of skipping them without it.
+      - run: npx --no-install playwright-core install chromium
       - run: npm run build:cli
       - run: npm run build:app
       - run: npm test
+        env:
+          CAIRN_REQUIRE_INTEGRATION: '1'
       - run: node scripts/sqlite-smoke.mjs
 
   pack-smoke:

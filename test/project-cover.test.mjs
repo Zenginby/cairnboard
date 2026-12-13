@@ -13,6 +13,7 @@ import { guard } from '../server/guard.mjs';
 import { createRead } from '../server/read.mjs';
 import { createRenderPool } from '../server/render-pool.mjs';
 import { tempDir, fixedClock } from './support/env.mjs';
+import { integrationUnavailable } from './support/live.mjs';
 // The pages below are asserted in Turkish. The interface falls back to English, so this file sets the language
 // explicitly, the way the server does at start.
 process.env.CAIRN_LANGUAGE = 'tr';
@@ -51,7 +52,7 @@ function createSampleStore(t) {
 
 test('built Project cover renders open work details, recent jobs and safe body links from sample data', async (t) => {
   if (!existsSync(join(root, 'dist/app/server/entry.mjs'))) {
-    t.skip('Astro output missing; run npm run build:app to enable integration coverage.');
+    integrationUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
     return;
   }
   const { put, open } = createSampleStore(t);

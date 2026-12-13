@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
 import { Writable } from 'node:stream';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../server/app.mjs';
@@ -11,13 +11,13 @@ import { guard } from '../server/guard.mjs';
 import { createRead } from '../server/read.mjs';
 import { openContext } from '../core/context.mjs';
 import { tempDir, fixedClock, seedDataDir } from './support/env.mjs';
+import { appBuildSkip } from './support/live.mjs';
 // The pages below are asserted in Turkish. The interface falls back to English, so this file sets the language
 // explicitly, the way the server does at start.
 process.env.CAIRN_LANGUAGE = 'tr';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const skip = !existsSync(join(root, 'dist/app/server/entry.mjs'))
-  && 'Astro output missing; run npm run build:app to enable integration coverage.';
+const skip = appBuildSkip();
 
 async function render(cairn, path = '/') {
   const { handler } = await import('../dist/app/server/entry.mjs');

@@ -19,7 +19,7 @@ import * as journal from '../core/journal.mjs';
 import { APP_ALLOWLIST, filterAllowed } from '../scripts/lib/design-check/allowlist.mjs';
 import { resolveBrowser } from '../scripts/lib/design-check/config.mjs';
 import { fixedClock, tempDir } from './support/env.mjs';
-import { liveCleanup, liveUnavailable } from './support/live.mjs';
+import { liveCleanup, liveUnavailable, integrationUnavailable } from './support/live.mjs';
 // The pages below are asserted in Turkish. The interface falls back to English, so this file sets the language
 // explicitly, the way the server does at start.
 process.env.CAIRN_LANGUAGE = 'tr';
@@ -52,7 +52,7 @@ function fixture(t) {
 test('journal month page: day dialog and add dialog, keyboard, focus, axe and the no-script fallback', async (t) => {
   const cleanup = liveCleanup(t);
   if (!existsSync(join(repo, 'dist/app/server/entry.mjs'))) {
-    return liveUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
+    return integrationUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
   }
   let browser;
   try {
@@ -60,7 +60,7 @@ test('journal month page: day dialog and add dialog, keyboard, focus, axe and th
     browser = await chromium.launch({ executablePath, headless: true, timeout: 15_000,
       args: ['--no-proxy-server', '--host-resolver-rules=MAP *.cairnboard.localhost 127.0.0.1'] });
   } catch (error) {
-    return liveUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
+    return integrationUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
   }
   cleanup(() => browser.close());
   const server = createServer();
@@ -92,6 +92,10 @@ test('journal month page: day dialog and add dialog, keyboard, focus, axe and th
   await page.goto(loginUrl(port, key, instance));
   await page.waitForURL(`${origin}/`, { timeout: 10_000 });
   const axe = async () => {
+    // A dialog fades in: measure colours once its finite animations and transitions have ended (#187).
+    await page.evaluate(() => Promise.all(document.getAnimations()
+      .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
+      .map((animation) => animation.finished.catch(() => undefined))));
     await page.evaluate(axeSource);
     const regions = [...new Set(APP_ALLOWLIST.map((item) => item.within))];
     const found = await page.evaluate(async (regions) => {
@@ -216,6 +220,8 @@ test('journal month page: day dialog and add dialog, keyboard, focus, axe and th
   cleanup(() => plain.close());
   const bare = await plain.newPage();
   await bare.goto(loginUrl(port, key, instance));
+  // Sign-in ends on a redirect to the home page; wait for it so it cannot interrupt the next navigation.
+  await bare.waitForURL(`${origin}/`, { timeout: 10_000 });
   await bare.goto(`${origin}/journal?month=2026-11`);
   await bare.locator('button[data-journal-day="2026-11-03"]').click();
   await bare.waitForURL(/day=2026-11-03/u);

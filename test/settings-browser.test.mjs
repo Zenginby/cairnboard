@@ -16,7 +16,7 @@ import { initDataDir } from '../core/roots.mjs';
 import { loadConfig } from '../core/config.mjs';
 import { resolveBrowser } from '../scripts/lib/design-check/config.mjs';
 import { fixedClock, tempDir } from './support/env.mjs';
-import { liveCleanup, liveUnavailable } from './support/live.mjs';
+import { liveCleanup, liveUnavailable, integrationUnavailable } from './support/live.mjs';
 // The pages below are asserted in Turkish. The interface falls back to English, so this file sets the language
 // explicitly, the way the server does at start.
 process.env.CAIRN_LANGUAGE = 'tr';
@@ -31,7 +31,7 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   // The language steps at the end switch this process to English; later runs of this file start in Turkish again.
   cleanup(() => { process.env.CAIRN_LANGUAGE = 'tr'; });
   if (!existsSync(join(repo, 'dist/app/server/entry.mjs'))) {
-    return liveUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
+    return integrationUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
   }
   let browser;
   try {
@@ -39,7 +39,7 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
     browser = await chromium.launch({ executablePath, headless: true, timeout: 15_000,
       args: ['--no-proxy-server', '--host-resolver-rules=MAP *.cairnboard.localhost 127.0.0.1'] });
   } catch (error) {
-    return liveUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
+    return integrationUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
   }
   cleanup(() => browser.close());
   const server = createServer();
