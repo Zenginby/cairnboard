@@ -130,6 +130,17 @@ test('Dependabot trailers and compare links are public', () => {
   assert.deepEqual(rules(`https://example.org/compare/${sha}...${sha}`), ['token']); // cairn-scan:allow-fixture
 });
 
+test('Dependabot npm release links that pin a package version are public', () => {
+  const rules = (line) => scanText(line, { file: 'x' }).map((f) => f.rule);
+  for (const line of [
+    '- [Commits](https://github.com/withastro/astro/commits/astro@7.4.14/packages/astro)',
+    '- [Commits](https://github.com/withastro/astro/commits/@astrojs/node@11.2.0/packages/integrations/node)',
+    '- [Changelog](https://github.com/withastro/astro/blob/astro@7.5.1/packages/astro/CHANGELOG.md)',
+  ]) assert.deepEqual(rules(line), [], line);
+  assert.deepEqual(rules('https://github.com/x/y/blob/main/a@b.com'), ['email']); // cairn-scan:allow-fixture
+  assert.deepEqual(rules('https://example.org/commits/astro@7.4.14/x'), ['email']); // cairn-scan:allow-fixture
+});
+
 test('identifier filter does not hide alternating letter-digit tokens', () => {
   assert.deepEqual(scanText('x7k2m9qz4f-p3w8r1t6y0-a9s2d5f8g1h4', { file: 'x' }).map((f) => f.rule), ['token']); // gitleaks:allow (fake test token) cairn-scan:allow-fixture
 });

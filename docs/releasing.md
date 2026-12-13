@@ -61,7 +61,8 @@ waiting for users. A release with any minor-level line is a minor release.
 
 Dependabot (`.github/dependabot.yml`) checks npm packages once a month. It opens one pull request for runtime minor
 and patch updates, one for dev ones, and a separate pull request for each major update. Security updates are never
-grouped. `@types/node` stays on the major of the lowest Node version in `engines`.
+grouped. `@types/node` stays on the major of the lowest Node version in `engines`. Security pull requests and alerts
+arrive only while Dependabot alerts and security updates are on in the repository's security settings.
 
 Before a release, and when a Dependabot pull request or alert arrives:
 
@@ -71,11 +72,15 @@ Before a release, and when a Dependabot pull request or alert arrives:
 3. Handle an advisory by severity and by whether the code runs in Cairnboard:
    - High or critical in a runtime package: fix it before the release, by an update or, when the parent package has
      no fixed version, an `overrides` entry in `package.json`; release it promptly as a security patch.
+   - High or critical in a dev package: update it before the release. If no fix exists, record it below only when
+     the code never handles user data or input from outside the repository.
    - Moderate or low, usually transitive: take an update if one exists. Otherwise check whether the vulnerable code
      runs at build time or at run time. If it does not run, record it under
      [Accepted advisories](#accepted-advisories) with the reason and check it again at the next release; if it runs,
      treat it as high.
    - Never take an `npm audit fix --force` that downgrades a package.
+4. A dependency update gets a CHANGELOG line only when users notice it: a security fix in a runtime package or a
+   change in behaviour. Add it when the update is merged, since a Dependabot pull request cannot.
 
 ### Accepted advisories
 
@@ -83,4 +88,4 @@ Remove a row when an update resolves it.
 
 | Advisory | Path | Why accepted | Recorded |
 |---|---|---|---|
-| GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff | `astro` → `svgo` → `css-select` → `css-what` 7.0.0 | Astro loads `svgo` only through `svgoOptimizer`, which `astro.config.mjs` does not use, and the app builds with `svgo` removed. Astro 7.5.1 still requires svgo 4.1, which requires css-what 7; the fix is css-what 8.1.0. | 0.8.0, 2026-12-13 |
+| GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff | `astro` → `svgo` → `css-select` → `css-what` 7.0.0 | Astro loads `svgo` only through `svgoOptimizer`, which `astro.config.mjs` does not use, and the app builds with `svgo` removed. Astro 7.5.1 still requires svgo 4.1, which requires css-what 7; the fix is css-what 8.1.0. | after 0.8.0, 2026-12-13 |

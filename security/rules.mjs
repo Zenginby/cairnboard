@@ -13,6 +13,9 @@ export const RULES = {
     // Package scopes and pinned actions use @ without denoting an email address.
     line = line.replace(/((?:https?:\/\/[^\s/"'<>]+|node_modules)\/)@(?=[a-z0-9_-]+\/)/gi, '$1');
     line = line.replace(/^([+ -]?\s*-?\s*uses:\s+[\w.-]+\/[\w./-]+)@[0-9a-f]{40}(?=\s|$)/, '$1');
+    // Dependabot's npm release notes link to GitHub paths that join a package name and its version with '@'.
+    line = line.replace(/https:\/\/github\.com\/[^\s"'<>()]+/gi, (url) => url.replace(/\/@(?=[\w.-]+\/)/g, '/')
+      .replace(/@(?=v?\d+\.\d+\.\d+(?:[-+][\w.-]*)?(?:\/|$))/g, '/'));
     // Git's own commit references ("This reverts commit <sha>.", "cherry picked from commit <sha>") are public hashes.
     line = line.replace(/\bcommit [0-9a-f]{40}\b/gi, 'commit');
     const addresses = line.matchAll(/[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[a-z0-9-]+\.)*[a-z0-9-]+/gi);
