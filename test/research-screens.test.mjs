@@ -351,6 +351,8 @@ test('/research browser smoke: combined filters, axe clean, console clean, 375px
   cleanup(() => noJs.close());
   const noJsPage = await noJs.newPage();
   await noJsPage.goto(loginUrl(port, key, instance));
+  // Sign-in ends on a redirect to the home page; wait for it so it cannot interrupt the next navigation.
+  await noJsPage.waitForURL(`${origin}/`, { timeout: 10_000 });
   await noJsPage.goto(`${origin}/research`);
   assert.equal(await noJsPage.locator('[data-research-row]').count(), 4);
   for (const row of await noJsPage.locator('[data-research-row]').all()) {
