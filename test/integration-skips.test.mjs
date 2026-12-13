@@ -43,16 +43,23 @@ test('strict live acceptance still fails on a missing browser', () => {
   assert.ok(child.stderr.includes('Browser unavailable'));
 });
 
-// A plain t.skip for these reasons would stay a silent pass in CI; they go through integrationUnavailable.
-test('test files skip for a missing browser or app build only through integrationUnavailable', () => {
+// A plain t.skip for these reasons would stay a silent pass in CI; they go through integrationUnavailable,
+// requireIntegration or appBuildSkip in test/support/live.mjs.
+test('test files skip for a missing browser or app build only through the live.mjs helpers', () => {
   const dir = new URL('./', import.meta.url);
   const reasons = /astro output|build:app|not built|build not present|browser|chromium/iu;
   const found = [];
   for (const name of readdirSync(dir).filter((file) => file.endsWith('.test.mjs'))) {
-    const lines = readFileSync(new URL(name, dir), 'utf8').split('\n');
-    lines.forEach((line, index) => {
-      if (/(?:\bt\.skip|\bliveUnavailable)\(/u.test(line) && reasons.test(line)) found.push(`${name}:${index + 1}`);
-    });
+    const text = readFileSync(new URL(name, dir), 'utf8');
+    const where = (index) => `${name}:${text.slice(0, index).split('\n').length}`;
+    const constants = new Map([...text.matchAll(/\bconst (\w+) = (['"`][^\n]*)/gu)].map((m) => [m[1], m[2]]));
+    // The reason may follow on the next line or sit in a constant of the same file.
+    for (const call of text.matchAll(/\b(?:t\.skip\(|liveUnavailable\(\s*t,)\s*(['"`][^\n]*|\w+)/gu)) {
+      const reason = /^\w+$/u.test(call[1]) ? constants.get(call[1]) ?? '' : call[1];
+      if (reasons.test(reason)) found.push(where(call.index));
+    }
+    // A `skip` test option computed from the build output, as `{ skip }` on each test.
+    for (const option of text.matchAll(/\bskip\b[^;]*dist\/app/gu)) found.push(where(option.index));
   }
   assert.deepEqual(found, []);
 });

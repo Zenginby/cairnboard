@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
 import { dirname, join } from 'node:path';
@@ -16,11 +16,11 @@ import { cookieName, csrfToken, mintCookie, siteHost, verifyCsrf } from '../serv
 import { createSettings } from '../server/settings.mjs';
 import { createWrites } from '../server/writes.mjs';
 import { fixedClock, tempDir } from './support/env.mjs';
+import { appBuildSkip } from './support/live.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const port = 4333, key = Buffer.alloc(32, 7), instance = 'run-dddddddddddddddd';
-const skip = !existsSync(join(repo, 'dist/app/server/entry.mjs'))
-  && 'Astro output missing; run npm run build:app to enable integration coverage.';
+const skip = appBuildSkip();
 
 async function fixture(t, language = 'en') {
   const { handler } = await import('../dist/app/server/entry.mjs');
