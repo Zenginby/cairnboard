@@ -1,11 +1,16 @@
 # Releasing Cairnboard
 
-A release is not done until the GitHub Release exists. The `post-merge` hook warns while `## [Unreleased]` in
-`CHANGELOG.md` still has lines.
+A release is not done until the GitHub Release exists. The `post-merge` hook warns while `changelog.d/` has
+fragments or `## [Unreleased]` in `CHANGELOG.md` still has lines.
+
+Pull requests add their CHANGELOG lines as fragment files in `changelog.d/` (format in
+[changelog.d/README.md](../changelog.d/README.md)), not in `CHANGELOG.md`, so open pull requests do not conflict.
+Lines written under `## [Unreleased]` before this rule are still collected.
 
 ## Choosing the version
 
-Choose the version by the size of the change, judged from the `## [Unreleased]` lines as a whole:
+Choose the version by the size of the change, judged from the fragments in `changelog.d/` and any
+`## [Unreleased]` lines as a whole:
 
 | Change | Version | Example |
 |---|---|---|
@@ -23,8 +28,10 @@ waiting for users. A release with any minor-level line is a minor release.
 
 ## Steps
 
-1. Move the `## [Unreleased]` lines in `CHANGELOG.md` into a dated section `## [X.Y.Z] - YYYY-MM-DD`, keeping
-   `## [Unreleased]` at the top.
+1. Run `npm run release:changelog -- X.Y.Z` (add `--date YYYY-MM-DD` for another day than today). It writes the
+   fragments in `changelog.d/` and any `## [Unreleased]` lines into one dated section `## [X.Y.Z] - YYYY-MM-DD`
+   under an empty `## [Unreleased]`, ordered Breaking, Added, Changed, Fixed, and deletes the fragments it used.
+   It stops without changing anything on a malformed fragment. Read the new section and edit its wording if needed.
 2. Bump the version in all five version-bearing files:
    - Run `npm version X.Y.Z --no-git-tag-version` to update `package.json` and `package-lock.json`.
    - Update `README.md` (`**Status:**` line), `README.tr.md` (`**Durum:**` line), and `test/fixtures/schema.json`

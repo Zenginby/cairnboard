@@ -36,6 +36,9 @@ To check an existing tarball, use `npm run test:pack -- --tarball cairnboard.tgz
   when the UI changed). It needs Playwright's Chromium: `npx playwright-core install chromium`, or `CAIRN_BROWSER_PATH`.
 - Never put personal data (names, e-mail addresses, home paths, machine names) into files, commit messages,
   branch names or pull request descriptions. Use `example.com` and invented names in tests.
+- A user-visible change adds a changelog fragment, `changelog.d/<issue>.<breaking|added|changed|fixed>.md`, instead
+  of a line in `CHANGELOG.md`; [changelog.d/README.md](changelog.d/README.md) describes the format. The release step
+  collects the fragments, so parallel pull requests do not conflict in `CHANGELOG.md`.
 - Releases follow the checklist in [docs/releasing.md](docs/releasing.md).
 
 ## B1.5 live-update acceptance

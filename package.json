@@ -61,7 +61,8 @@
     "hooks:install": "git config core.hooksPath security/hooks",
     "dev:doctor": "node security/doctor.mjs",
     "release:check": "node security/release-check.mjs",
-    "release:verify": "node scripts/release-version.mjs"
+    "release:verify": "node scripts/release-version.mjs",
+    "release:changelog": "node scripts/changelog.mjs --release"
   },
   "dependencies": {
     "@astrojs/node": "11.1.14",
