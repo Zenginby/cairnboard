@@ -32,7 +32,7 @@ before(async () => {
     browserUnavailable = 'Astro output missing; run npm run build:app to enable integration coverage.';
     return;
   }
-  ({ browser: sharedBrowser, unavailable: browserUnavailable } = await launchLiveChromium());
+  ({ browser: sharedBrowser, unavailable: browserUnavailable } = await launchLiveChromium({ fullBrowser: true }));
 });
 
 after(async () => {

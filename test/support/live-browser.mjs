@@ -6,7 +6,9 @@ function executableMissing(path) {
   try { return !statSync(path, { throwIfNoEntry: false }); } catch { return false; }
 }
 
-export async function launchLiveChromium() {
+// `fullBrowser` asks for the full Chromium in its new headless mode instead of Playwright's headless shell, which
+// always reports notification permission as denied. CAIRN_BROWSER_PATH, when set, wins either way.
+export async function launchLiveChromium({ fullBrowser = false } = {}) {
   const candidate = process.env.CAIRN_BROWSER_PATH;
   if (candidate && executableMissing(candidate)) {
     return { browser: null, unavailable: `Chromium executable missing: ${candidate}` };
@@ -14,6 +16,7 @@ export async function launchLiveChromium() {
   const executablePath = candidate ? resolveBrowser('chromium').executablePath : undefined;
   const options = {
     executablePath,
+    ...(fullBrowser && !candidate ? { channel: 'chromium' } : {}),
     headless: true,
     timeout: 15_000,
     args: ['--no-proxy-server', '--host-resolver-rules=MAP *.cairnboard.localhost 127.0.0.1'],
