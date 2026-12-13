@@ -204,6 +204,12 @@ test('an empty title shows our own message, sends nothing and clears when typing
   assert.deepEqual(env.errors, []);
 });
 
+// The dialog is closed and its close handler has emptied it (#187).
+const closedAndCleared = () => {
+  const dialog = document.querySelector('[data-card-dialog]');
+  return !dialog.open && !dialog.querySelector('[data-card-dialog-content]').childElementCount;
+};
+
 test('project page: Add card preselects the project, then the page shows the new card and a toast', async (t) => {
   const env = await boot(t);
   if (!env) return;
@@ -217,7 +223,8 @@ test('project page: Add card preselects the project, then the page shows the new
   assert.equal(await dialog.locator('#dialog-card-project').inputValue(), garden.id);
   assert.equal(await dialog.locator('[data-card-panel-cancel]').count(), 0);
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => !document.querySelector('[data-card-dialog]').open);
+  // Closed and cleaned up: while it fades out the dialog still shows its old form, which a reopen must not match.
+  await page.waitForFunction(closedAndCleared);
 
   // The shortcut and the floating button preselect it too.
   assert.equal(await page.locator('[data-new-card-fab]').getAttribute('href'), `/cards/new?project=${garden.id}`);
@@ -306,7 +313,8 @@ test('the dialog never repeats an id of the page behind it, and C keeps focus, n
   await page.waitForFunction(() => !document.querySelector('[data-card-dialog]').hasAttribute('data-instant'));
   assert.equal(await page.locator('[data-card-dialog] .card-title-input').evaluate((el) => el.name), 'title');
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => !document.querySelector('[data-card-dialog]').open);
+  // Closed and cleaned up: while it fades out the dialog still shows its old form, which a reopen must not match.
+  await page.waitForFunction(closedAndCleared);
   assert.equal(await page.evaluate(() => document.activeElement?.className), 'skip-link action-link');
 
   // Escape and C straight after: the second open waits for the first close to finish and the form is there.
