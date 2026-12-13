@@ -78,3 +78,18 @@ test('every CI and Nightly job that runs npm test installs Chromium and requires
     }
   }
 });
+
+test('pull request CI runs npm test on the lowest supported Node and on a newer LTS major', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const floor = pkg.engines.node.match(/(\d+\.\d+\.\d+)/u)[1];
+  const workflow = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
+  const versions = Object.entries(workflow.jobs)
+    .filter(([, job]) => (job.steps ?? []).some((step) => step.run === 'npm test'))
+    .map(([, job]) => job.steps.find((step) => step.uses?.startsWith('actions/setup-node@'))?.with?.['node-version'])
+    .map(String);
+  assert.ok(versions.includes(floor), `ci.yml runs npm test on Node ${floor}, the engines floor`);
+  const floorMajor = Number(floor.split('.')[0]);
+  // Node.js LTS lines are the even majors. A pinned major, not 'lts/*', so moving to the next LTS is a reviewed change.
+  const newer = versions.map((v) => Number(v.split('.')[0])).filter((major) => major > floorMajor && major % 2 === 0);
+  assert.ok(newer.length > 0, `ci.yml runs npm test on an LTS major newer than Node ${floorMajor} (found ${versions})`);
+});

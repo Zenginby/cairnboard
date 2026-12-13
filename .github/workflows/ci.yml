@@ -59,6 +59,29 @@ jobs:
           path: ${{ runner.temp }}/cairnboard.tgz
           if-no-files-found: error
 
+  ubuntu-lts:
+    # The current Node.js Active LTS (#165), which most new installs use. The ubuntu job tests the `engines` floor and
+    # runs the scans; this job runs the tests and the SQLite smoke on the LTS, and pack-smoke installs the package on
+    # it. Move it to the next even major when that becomes Active LTS (nodejs/Release schedule.json).
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+      - run: npm ci
+      # The browser tests need Playwright's Chromium; npm test below fails instead of skipping them without it.
+      - run: npx --no-install playwright-core install chromium
+      - run: npm run build:cli
+      - run: npm run build:app
+      - run: npm test
+        env:
+          CAIRN_REQUIRE_INTEGRATION: '1'
+      - run: node scripts/sqlite-smoke.mjs
+
   macos:
     # Hosted macOS runners are scarce and GitHub sometimes cancels the job before a runner picks it up. A push to
     # main was already tested on macOS in its pull request, and Nightly tests main on macOS every night, so the
@@ -113,6 +136,8 @@ jobs:
         include:
           - os: ubuntu-latest
             node: '22.23.4'
+          - os: ubuntu-latest
+            node: '26'
           - os: windows-latest
             node: '22'
     timeout-minutes: 30
