@@ -4,3 +4,23 @@ updates:
     directory: /
     schedule:
       interval: weekly
+
+  # npm: one pull request a month for runtime minor and patch updates and one for dev ones. Each major update
+  # comes as its own pull request, and security updates are never grouped. Handling: docs/releasing.md.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      runtime:
+        applies-to: version-updates
+        dependency-type: production
+        update-types: [minor, patch]
+      dev:
+        applies-to: version-updates
+        dependency-type: development
+        update-types: [minor, patch]
+    ignore:
+      # Node's types follow the lowest supported Node version in package.json "engines", not the newest release.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
