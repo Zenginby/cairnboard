@@ -15,7 +15,7 @@ import { defaultConfig, loadConfig } from '../../core/config.mjs';
 import { PRESETS } from '../../core/presets.mjs';
 import { exportBoard } from '../../core/export.mjs';
 import { CairnError } from '../../core/errors.mjs';
-import { clean, toJson } from '../output.mjs';
+import { clean, initHuman, toJson } from '../output.mjs';
 import { oneLine } from '../../core/text.mjs';
 import { confirm } from '../confirm.mjs';
 import { detectSchema, extendDetection } from '../../core/detect.mjs';
@@ -382,7 +382,9 @@ export function writeCommands({ string, boolean }) {
     const recorded = findDataDir({ ...settings, env: {} });
     const warnings = recorded.source === 'state' && resolve(recorded.path) !== resolve(root) && !opts['dry-run']
       ? [`not_default:${recorded.path}`] : [];
-    return { data: { path: root, config: loaded, revision: revision(current ?? JSON.stringify(loaded, null, 2) + '\n') }, warnings };
+    const configRevision = revision(current ?? JSON.stringify(loaded, null, 2) + '\n');
+    return { data: { path: root, config: loaded, revision: configRevision }, warnings,
+      human: (data) => initHuman(data, { dryRun: opts['dry-run'] === true }) };
   }, { needsData: false, dangerous: { option: 'set-default' } });
   commands.at(-1).prepare = (args, opts, io) => {
     const [path] = args;

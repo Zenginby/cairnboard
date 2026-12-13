@@ -86,9 +86,9 @@ test('Home, My projects and the project cover read the same summary', async (t) 
 test('card show prints now, next and needs on their own lines', () => {
   const text = human({ type: 'card', meta: { column: 'doing' },
     content: { title: 'Card', now: 'Writing', next: 'Review', needs: 'A name', body: 'Body\n' } });
-  assert.equal(text, 'Card\n{"column":"doing"}\nnow: Writing\nnext: Review\nneeds: A name\nBody\n');
+  assert.equal(text, 'Card\ncolumn: doing\nnow: Writing\nnext: Review\nneeds: A name\nBody\n');
   const plain = human({ type: 'card', meta: {}, content: { title: 'Card', body: 'Body' } });
-  assert.equal(plain, 'Card\n{}\nBody');
+  assert.equal(plain, 'Card\nBody');
   const note = human({ type: 'note', meta: {}, content: { title: 'Note', now: 'not a card field', body: '' } });
   assert.doesNotMatch(note, /now:/u);
 });

@@ -74,7 +74,8 @@ export async function main(argv, io) {
     }
     const warnings = [...new Set([...(ctx?.warnings ?? []), ...(result.warnings ?? [])])];
     const envelope = okEnvelope(result.data, warnings, opts);
-    const output = json ? JSON.stringify(envelope) : human(envelope.data);
+    // A command may give its own human view; --json always prints the full envelope.
+    const output = json ? JSON.stringify(envelope) : (result.human ?? human)(envelope.data);
     if (!json && envelope.warnings.length) io.stderr.write(`warning: ${envelope.warnings.map((item) => oneLine(item)).join(', ')}\n`);
     io.stdout.write(output + (!json && typeof envelope.data === 'string' && output.endsWith('\n') ? '' : '\n'));
     return result.exit ?? 0;
