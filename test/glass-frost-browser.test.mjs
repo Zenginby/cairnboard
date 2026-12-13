@@ -70,6 +70,12 @@ test('Cam glass boxes draw the frosted scene, not a live backdrop blur; glass of
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme });
     cleanup(() => context.close());
     const page = await context.newPage(), errors = [];
+    // Glass follows the system's less-transparency and more-contrast settings (theme-boot.js), and a CI machine may
+    // have one on; this test is about the default, so it pins both to no preference.
+    await (await context.newCDPSession(page)).send('Emulation.setEmulatedMedia', { features: [
+      { name: 'prefers-reduced-transparency', value: 'no-preference' },
+      { name: 'prefers-contrast', value: 'no-preference' },
+    ] });
     page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(loginUrl(port, key, instance));
