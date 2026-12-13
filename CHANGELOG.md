@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- Pressing C right after Escape no longer leaves the new-card dialog empty (#187): a dialog closed without a
+  cancel event now finishes closing before it opens again.
+
 - With six or seven top tabs at 1280px the tabs no longer touch the search field on Linux (#183): those tabs take
   slightly narrower padding.
 

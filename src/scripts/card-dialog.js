@@ -33,6 +33,9 @@ if (dialog) {
   let announce = 0;
   // Set from the moment the dialog is told to close until its close cleanup has run; a request to open waits.
   let closing = false;
+  // Set while the dialog has been shown and its close cleanup has not run yet. Escape can close a modal dialog
+  // without a cancel event, and the close event comes a task later: an open in between waits for it too (#187).
+  let shown = false;
   let pendingOpen = null;
   // The heading a card link shows until the card has loaded.
   const fallbackHeading = heading.textContent;
@@ -157,7 +160,7 @@ if (dialog) {
   // where focus goes back to when the dialog closes (the control by default), `options.instant` skips the entrance
   // animation, as for anything opened with a key.
   const show = (control, url, options = {}) => {
-    if (closing) { pendingOpen = [control, url, options]; return; }
+    if (closing || (shown && !dialog.open)) { pendingOpen = [control, url, options]; return; }
     opener = control;
     returnTo = options.focus ?? null;
     changed = false;
@@ -172,6 +175,7 @@ if (dialog) {
       requestAnimationFrame(() => requestAnimationFrame(() => { delete dialog.dataset.instant; }));
     }
     dialog.showModal();
+    shown = true;
     void load(url);
   };
 
@@ -353,6 +357,7 @@ if (dialog) {
   });
   dialog.addEventListener('close', () => {
     closing = false;
+    shown = false;
     sequence += 1;
     clearTimeout(announce);
     dirty = false;
