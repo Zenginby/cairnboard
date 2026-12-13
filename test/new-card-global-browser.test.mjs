@@ -226,8 +226,23 @@ test('project page: Add card preselects the project, then the page shows the new
   assert.equal(await dialog.locator('#dialog-card-project').inputValue(), garden.id);
   await dialog.locator('#dialog-card-title').fill('Water the beds');
   await dialog.locator('button[type="submit"]').click();
-  // Live updates are off here: the page reloads and then says what was added.
-  await page.waitForFunction(() => document.querySelector('[data-app-toast]')?.textContent.includes('Water the beds'));
+  // Live updates are off here: the page reloads and then says what was added. If the toast never comes, say what the
+  // page was doing instead (#187).
+  try {
+    await page.waitForFunction(() => document.querySelector('[data-app-toast]')?.textContent.includes('Water the beds'),
+      undefined, { timeout: 15_000 });
+  } catch (error) {
+    const state = await page.evaluate(() => ({
+      url: location.href,
+      dialogOpen: document.querySelector('[data-card-dialog]')?.open,
+      dialogStatus: document.querySelector('[data-card-dialog-status]')?.textContent.trim(),
+      toast: document.querySelector('[data-app-toast]')?.textContent.trim(),
+      listed: document.querySelector('.project-open')?.textContent.includes('Water the beds'),
+      stored: sessionStorage.getItem('cairn:card-added'),
+    })).catch((reason) => ({ evaluate: String(reason) }));
+    throw new Error(`no toast for the added card: ${JSON.stringify(state)}; errors: ${env.errors.join(' | ')}`,
+      { cause: error });
+  }
   assert.equal(await page.locator('.project-open').getByText('Water the beds').count(), 1);
   assert.equal(new URL(page.url()).pathname, `/projects/${garden.id}`);
   assert.equal(await dialog.evaluate((el) => el.open), false);
