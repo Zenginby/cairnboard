@@ -79,17 +79,23 @@ test('every CI and Nightly job that runs npm test installs Chromium and requires
   }
 });
 
-test('pull request CI runs npm test on the lowest supported Node and on a newer LTS major', () => {
+test('pull request CI runs npm test on the lowest supported Node and on a newer pinned major on ubuntu', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  const floor = pkg.engines.node.match(/(\d+\.\d+\.\d+)/u)[1];
+  const match = pkg.engines.node.match(/(\d+\.\d+\.\d+)/u);
+  assert.ok(match, 'engines.node names an x.y.z floor');
+  const floor = match[1];
   const workflow = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
-  const versions = Object.entries(workflow.jobs)
-    .filter(([, job]) => (job.steps ?? []).some((step) => step.run === 'npm test'))
-    .map(([, job]) => job.steps.find((step) => step.uses?.startsWith('actions/setup-node@'))?.with?.['node-version'])
-    .map(String);
-  assert.ok(versions.includes(floor), `ci.yml runs npm test on Node ${floor}, the engines floor`);
+  const jobs = Object.values(workflow.jobs)
+    .filter((job) => (job.steps ?? []).some((step) => step.run === 'npm test'))
+    .filter((job) => !job.if || /pull_request/u.test(job.if))
+    .map((job) => ({
+      ubuntu: String(job['runs-on']).startsWith('ubuntu'),
+      node: String(job.steps.find((step) => step.uses?.startsWith('actions/setup-node@'))?.with?.['node-version']),
+    }));
+  assert.ok(jobs.some((job) => job.ubuntu && job.node === floor), `ci.yml runs npm test on Node ${floor} on ubuntu`);
   const floorMajor = Number(floor.split('.')[0]);
-  // Node.js LTS lines are the even majors. A pinned major, not 'lts/*', so moving to the next LTS is a reviewed change.
-  const newer = versions.map((v) => Number(v.split('.')[0])).filter((major) => major > floorMajor && major % 2 === 0);
-  assert.ok(newer.length > 0, `ci.yml runs npm test on an LTS major newer than Node ${floorMajor} (found ${versions})`);
+  // A pinned version, not 'lts/*', so moving to the next LTS is a reviewed change.
+  const newer = jobs.filter((job) => job.ubuntu && /^\d+(\.\d+){0,2}$/u.test(job.node))
+    .filter((job) => Number(job.node.split('.')[0]) > floorMajor);
+  assert.ok(newer.length > 0, `ci.yml runs npm test on ubuntu on a pinned Node major newer than ${floorMajor}`);
 });

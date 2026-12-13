@@ -60,9 +60,10 @@ jobs:
           if-no-files-found: error
 
   ubuntu-lts:
-    # The current Node.js Active LTS (#165), which most new installs use. The ubuntu job tests the `engines` floor and
-    # runs the scans; this job runs the tests and the SQLite smoke on the LTS, and pack-smoke installs the package on
-    # it. Move it to the next even major when that becomes Active LTS (nodejs/Release schedule.json).
+    # The current Node.js Active LTS (#165), the line nodejs.org recommends for new installs. The ubuntu job tests the
+    # `engines` floor and runs the scans; this job runs the tests and the SQLite smoke on the LTS, and pack-smoke
+    # installs the package on it. Move it to the next major when that becomes Active LTS (from Node 27 every major
+    # becomes LTS; nodejs/Release schedule.json).
     timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
