@@ -27,6 +27,8 @@ Last reviewed: 0.8.0.
   marked as data, not instructions, when agents read it.
 - **Break and movement reminders** ([#47]) for the timer: suggested break routines or your own reminders, with active
   hours and days.
+- **Newer minimum Node version** ([#188]). Node 22 reaches end of life on 30 April 2027; the minimum moves to Node 24
+  or 26 in a minor release before then. Pull request CI already tests the current LTS.
 
 ## Later
 
@@ -46,3 +48,4 @@ Last reviewed: 0.8.0.
 [#47]: https://github.com/Zenginby/cairnboard/issues/47
 [#69]: https://github.com/Zenginby/cairnboard/issues/69
 [#80]: https://github.com/Zenginby/cairnboard/issues/80
+[#188]: https://github.com/Zenginby/cairnboard/issues/188
