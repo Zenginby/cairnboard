@@ -99,3 +99,21 @@ test('pull request CI runs npm test on the lowest supported Node and on a newer 
     .filter((job) => Number(job.node.split('.')[0]) > floorMajor);
   assert.ok(newer.length > 0, `ci.yml runs npm test on ubuntu on a pinned Node major newer than ${floorMajor}`);
 });
+
+test('the macOS runner retry covers every workflow with a macos job', () => {
+  const dir = new URL('../.github/workflows/', import.meta.url);
+  const retry = parse(readFileSync(new URL('macos-runner-retry.yml', dir), 'utf8'));
+  const watched = retry.on.workflow_run.workflows;
+  for (const file of readdirSync(dir).filter((name) => /\.ya?ml$/u.test(name))) {
+    const workflow = parse(readFileSync(new URL(file, dir), 'utf8')) ?? {};
+    // runs-on may be one label, a list of labels or { group, labels }.
+    const labels = (runsOn) => [runsOn?.labels ?? runsOn].flat().map((label) => String(label).toLowerCase());
+    const macos = Object.entries(workflow.jobs ?? {})
+      .filter(([, job]) => labels(job['runs-on']).some((label) => label.startsWith('macos')));
+    if (macos.length === 0) continue;
+    assert.ok(watched.includes(workflow.name),
+      `${file}: workflow "${workflow.name}" is retried when no macOS runner starts`);
+    // The retry step looks the job up by the name "macos".
+    for (const [key, job] of macos) assert.equal(job.name ?? key, 'macos', `${file} ${key}: macOS job is named macos`);
+  }
+});
