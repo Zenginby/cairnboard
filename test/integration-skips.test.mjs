@@ -105,9 +105,11 @@ test('the macOS runner retry covers every workflow with a macos job', () => {
   const retry = parse(readFileSync(new URL('macos-runner-retry.yml', dir), 'utf8'));
   const watched = retry.on.workflow_run.workflows;
   for (const file of readdirSync(dir).filter((name) => /\.ya?ml$/u.test(name))) {
-    const workflow = parse(readFileSync(new URL(file, dir), 'utf8'));
+    const workflow = parse(readFileSync(new URL(file, dir), 'utf8')) ?? {};
+    // runs-on may be one label, a list of labels or { group, labels }.
+    const labels = (runsOn) => [runsOn?.labels ?? runsOn].flat().map((label) => String(label).toLowerCase());
     const macos = Object.entries(workflow.jobs ?? {})
-      .filter(([, job]) => String(job['runs-on']).startsWith('macos'));
+      .filter(([, job]) => labels(job['runs-on']).some((label) => label.startsWith('macos')));
     if (macos.length === 0) continue;
     assert.ok(watched.includes(workflow.name),
       `${file}: workflow "${workflow.name}" is retried when no macOS runner starts`);
