@@ -110,6 +110,9 @@ test('home lists each section with its count, marks the featured project and nam
     recentNotes: [], journal: '2026-11-01' }),
   ['Pinned (0)', '  -', 'Open cards (1)', '  c-1\tdoing\t-\t-\t0/0\tShip it', 'Projects (1)', '  Acme',
     'Recent notes (0)', '  -', 'Journal: 2026-11-01'].join('\n'));
+  // A compact row whose last field cleaned down to nothing keeps its last tab, so scripts still get six fields.
+  assert.equal(homeHuman({ pinned: [], openCards: ['c-2\tdoing\t-\t-\t0/0\t'], projects: [], recentNotes: [],
+    journal: null }).split('\n')[3], '  c-2\tdoing\t-\t-\t0/0\t');
 });
 
 test('wiki lint and wiki check print one row per finding and the counts', () => {

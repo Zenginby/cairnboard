@@ -234,9 +234,12 @@ export function initHuman(data, { dryRun = false } = {}) {
 
 /** A labelled section with its count and one indented row per entity, or `  -` when it is empty. */
 function section(label, items, mark = () => null) {
-  const rows = items.map((item) => {
-    // `--compact` items are already one tab-separated line each, with every field cleaned; keep their tabs.
-    if (typeof item === 'string') return [item];
+  // `--compact` items are already one tab-separated line each, with every field cleaned: print them as they are,
+  // since table() would trim the tab before an empty last field.
+  if (items.length && items.every((item) => typeof item === 'string')) {
+    return [`${label} (${items.length})`, ...items.map((item) => `  ${item}`)];
+  }
+  const rows = items.filter((item) => typeof item !== 'string').map((item) => {
     const row = entityRow({ ...item, ref: item.ref ?? item.id ?? item.path ?? '' });
     const extra = mark(item);
     return extra ? [...row.slice(0, -1), `${row.at(-1)}  ${extra}`] : row;
