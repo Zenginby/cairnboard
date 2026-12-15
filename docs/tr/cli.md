@@ -196,7 +196,11 @@ tablodur (kartlarda sütun, öncelik, atanan ve kabul sayısı da vardır), böy
 bir öğe başlığını, ardından tek satırda kimliğini ve okunur üst verisini, sonra gövdesini basar; bu satırda kelime
 listeleri "a, b", `backlinks` gibi kayıt listeleri sayıları olarak görünür, boş değerler atlanır ve zamanlar dilimiyle
 yazılır ("Z" için UTC). `board` her sütunu kart sayısıyla, `status` veri klasörünü ve sayıları, `init` klasörü, dili
-ve sütunları gösterir. `--compact` betikler için öğe başına sekmeyle ayrılmış satırı, `--json` tam zarfı korur.
+ve sütunları gösterir. `home` sabitlenen öğeleri, açık kartları, projeleri (öne çıkan işaretli), son notları her
+bölümün sayısıyla, ardından bugünün günlük başlığını basar. `wiki lint` her bulgu için bir satır (dosya ve satır,
+önem, kod, ayrıntı), `wiki check` her bozulan kural için bir satır basar; ikisi de sonda sayıları verir. `open`
+açtığı adresi, `mentions --link` bağladığı satırı, yeni revizyonu ve varsa kural uyarılarını basar. `--compact` betikler
+için öğe başına sekmeyle ayrılmış satırı, `--json` tam zarfı korur.
 
 `cairn doctor --board` salt okunur bir pano raporu ekler. Süresi dolan üstlenmeleri, güncellenmeyen devam eden
 kartları, arşiv zamanı gelen bitmiş ajan kartlarını ve hâlâ üstlenilmiş bitmiş kartları listeler. Eksik ve eşit
