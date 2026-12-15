@@ -43,7 +43,8 @@ waiting for users. A release with any minor-level line is a minor release.
    per line and use `#` for comments; a staged edit counts. The comma-separated
    `CAIRN_ALLOW_IDENTITIES` adds to the file and `user.email` for identity checks (release:check reads the
    repository-local setting; the hooks read it from any Git scope and keep the repository-local one too).
-5. Commit the release with message `Release X.Y.Z`.
+5. Stage the deleted fragments with the rest (`git add -A CHANGELOG.md changelog.d`) and commit the release with
+   message `Release X.Y.Z`.
 6. Create an annotated tag: `git tag -a vX.Y.Z -m "Release X.Y.Z"`.
 7. Push the branch, then the tag (only with maintainer approval).
 8. Pushing the tag starts the `Publish` workflow (`.github/workflows/publish.yml`). It checks that the tag is on
@@ -87,7 +88,8 @@ Before a release, and when a Dependabot pull request or alert arrives:
      treat it as high.
    - Never take an `npm audit fix --force` that downgrades a package.
 4. A dependency update gets a CHANGELOG line only when users notice it: a security fix in a runtime package or a
-   change in behaviour. Add it when the update is merged, since a Dependabot pull request cannot.
+   change in behaviour. Add it as a `changelog.d/` fragment when the update is merged, since a Dependabot pull
+   request cannot.
 
 ### Accepted advisories
 
