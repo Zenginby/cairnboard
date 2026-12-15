@@ -2,13 +2,14 @@
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-15
+
 ### Added
 
 - Notifications (#44): a bell in the top bar lists agent cards waiting for review or finished, and cards tagged
   `failed` or `waiting` on your answer, with a count of the ones this browser has not seen. It follows the live
   update channel; Settings → Appearance → Browser notifications adds a system notification while a tab is open.
   `GET /api/notifications` serves the list.
-
 - Agent board (#43): each card shows its last comment and the time spent on the job (claim to finish, or to now
   while it runs), and finished jobs come first in their column, the last finished on top.
 
@@ -26,10 +27,8 @@
 
 - Pressing C right after Escape no longer leaves the new-card dialog empty, and Escape while a card is saving no longer
   keeps the dialog from opening again until a reload (#187).
-
 - With six or seven top tabs at 1280px the tabs no longer touch the search field on Linux (#183): those tabs take
   slightly narrower padding.
-
 - Unprocessed discoveries, pitfalls and lessons older than 30 days no longer drop out of `cairn wiki lint` and the
   `cairn context` count (#143): lint groups them into one `unprocessed_lesson` finding, the context pack counts them
   and adds `unprocessed_lessons_older`, and both point to `cairn journal list --unprocessed`.
