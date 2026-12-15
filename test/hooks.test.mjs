@@ -23,10 +23,8 @@ before(() => {
   tools = ['git', 'sh', 'cat', 'awk'].map((name) => [name, which(name)]);
   templateBase = mkdtempSync(join(tmpdir(), 'hooks-tpl-'));
   templateRepo = makeRepo({ home: templateBase });
+  // Copied with the modes Git checked out, so a hook that lost its executable bit is skipped here too.
   cpSync(join(repoRoot, 'security'), join(templateRepo, 'security'), { recursive: true });
-  for (const h of ['pre-commit', 'commit-msg', 'pre-push']) {
-    chmodSync(join(templateRepo, 'security', 'hooks', h), 0o755);
-  }
   commit(templateRepo, {}, 'base');
   spawnSync('git', ['config', 'core.hooksPath', 'security/hooks'], {
     cwd: templateRepo, env: isolatedGitEnv(templateBase), encoding: 'utf8',
@@ -81,6 +79,48 @@ function sandbox(t, { gitleaks = 'ok', denylist = 'zorblax\n' } = {}) {
   };
   return { repo, git, commit: change, dir, env };
 }
+
+// Git skips a hook without the executable bit, only printing a hint. Checked in the index, so it runs on Windows too.
+baseTest('every hook is executable in the index', () => {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+  const listed = spawnSync('git', ['ls-files', '-s', '--', 'security/hooks'], { cwd: repoRoot, env, encoding: 'utf8' });
+  assert.equal(listed.status, 0, listed.stderr);
+  const modes = listed.stdout.trim().split('\n').map((line) => {
+    const [meta, path] = line.split('\t');
+    return [path, meta.split(' ')[0]];
+  });
+  assert.ok(modes.length >= 4, listed.stdout);
+  for (const [path, mode] of modes) assert.equal(mode, '100755', `${path} is not executable`);
+});
+
+test('post-merge warns about a pending release after a merge on main only', (t) => {
+  const s = sandbox(t);
+  mkdirSync(join(s.repo, 'scripts'));
+  for (const file of ['release-version.mjs', 'changelog.mjs']) {
+    cpSync(join(repoRoot, 'scripts', file), join(s.repo, 'scripts', file));
+  }
+  writeFileSync(join(s.repo, 'package.json'), '{ "version": "1.0.0" }\n');
+  writeFileSync(join(s.repo, 'CHANGELOG.md'),
+    '# Changelog\n\n## [Unreleased]\n\n## [1.0.0] - 2026-01-01\n\n- First.\n');
+  s.git('add', '-A');
+  assert.equal(s.git('commit', '-q', '--no-verify', '-m', 'release tooling').status, 0);
+  for (const branch of ['side', 'other']) {
+    s.git('checkout', '-q', '-b', branch, 'main');
+    mkdirSync(join(s.repo, 'changelog.d'), { recursive: true });
+    writeFileSync(join(s.repo, 'changelog.d', `${branch}.fixed.md`), '- A fix.\n');
+    s.git('add', '-A');
+    assert.equal(s.git('commit', '-q', '--no-verify', '-m', branch).status, 0);
+  }
+  s.git('checkout', '-q', 'main');
+  const onMain = s.git('merge', '--no-ff', '--no-edit', 'side');
+  assert.equal(onMain.status, 0, onMain.stderr);
+  assert.doesNotMatch(onMain.stderr, /ignored because it's not set as executable/);
+  assert.match(onMain.stderr, /release pending: 1 CHANGELOG line\(s\) .* since 1\.0\.0/);
+  s.git('checkout', '-q', '-b', 'topic', 'other');
+  const elsewhere = s.git('merge', '--no-ff', '--no-edit', 'side');
+  assert.equal(elsewhere.status, 0, elsewhere.stderr);
+  assert.doesNotMatch(elsewhere.stderr, /release pending/);
+});
 
 test('clean commit passes', (t) => {
   const s = sandbox(t);
