@@ -235,6 +235,8 @@ export function initHuman(data, { dryRun = false } = {}) {
 /** A labelled section with its count and one indented row per entity, or `  -` when it is empty. */
 function section(label, items, mark = () => null) {
   const rows = items.map((item) => {
+    // `--compact` items are already one tab-separated line each.
+    if (typeof item === 'string') return [oneLine(item)];
     const row = entityRow({ ...item, ref: item.ref ?? item.id ?? item.path ?? '' });
     const extra = mark(item);
     return extra ? [...row.slice(0, -1), `${row.at(-1)}  ${extra}`] : row;
@@ -245,9 +247,11 @@ function section(label, items, mark = () => null) {
 /** `cairn home`: pinned items, open cards, projects (the featured one marked), recent notes and today's journal. */
 export function homeHuman(data) {
   if (!data || !Array.isArray(data.openCards)) return human(data);
-  const list = (value) => (Array.isArray(value) ? value.filter((item) => item && typeof item === 'object') : []);
+  const list = (value) => (Array.isArray(value)
+    ? value.filter((item) => typeof item === 'string' || (item && typeof item === 'object')) : []);
   const journal = data.journal?.content;
-  const journalTitle = journal ? oneLine(journal.title || journal.snippet || journal.body?.split('\n')[0] || '') : '';
+  const journalTitle = typeof data.journal === 'string' ? oneLine(data.journal)
+    : journal ? oneLine(journal.title || journal.snippet || journal.body?.split('\n')[0] || '') : '';
   return [
     ...section('Pinned', list(data.pinned)),
     ...section('Open cards', list(data.openCards)),
@@ -269,7 +273,8 @@ export function lintHuman(data) {
     // A link finding's excerpt is the link itself, which the target already names.
     const detail = [typeof item.target === 'string' ? item.target : '',
       Array.isArray(item.candidates) && item.candidates.length ? `(${item.candidates.map(String).join(', ')})` : '',
-      excerpt.startsWith('[[') ? '' : excerpt].filter(Boolean).map((value) => oneLine(value)).join('  ');
+      typeof item.target === 'string' && excerpt.startsWith('[[') ? '' : excerpt]
+      .filter(Boolean).map((value) => oneLine(value)).join('  ');
     return [place, oneLine(String(item.severity ?? '')), oneLine(String(item.code ?? '')), detail];
   });
   const counts = data.counts ?? {};

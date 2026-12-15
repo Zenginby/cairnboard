@@ -105,6 +105,11 @@ test('home lists each section with its count, marks the featured project and nam
     content: { title: '2026-11-01', body: 'x' } };
   assert.match(homeHuman({ pinned: [note], openCards: [], projects: [], recentNotes: [], journal }),
     /^Pinned \(1\)\n {2}n-1 {2}Idea\n[^]*\nJournal: 2026-11-01$/u);
+  // --compact items are already lines.
+  assert.equal(homeHuman({ pinned: [], openCards: ['c-1\tdoing\t-\t-\t0/0\tShip it'], projects: ['Acme'],
+    recentNotes: [], journal: '2026-11-01' }),
+  ['Pinned (0)', '  -', 'Open cards (1)', '  c-1 doing - - 0/0 Ship it', 'Projects (1)', '  Acme',
+    'Recent notes (0)', '  -', 'Journal: 2026-11-01'].join('\n'));
 });
 
 test('wiki lint and wiki check print one row per finding and the counts', () => {
@@ -122,6 +127,10 @@ test('wiki lint and wiki check print one row per finding and the counts', () => 
     'notes/c.md     warn  invalid_validity  valid_from  2026-13-01',
     'projects/p.md  info  orphan',
     '0 errors, 3 warnings, 1 info'].join('\n'));
+  // Only a link finding drops its excerpt; a lesson that starts with a link keeps its text.
+  assert.equal(lintHuman({ findings: [{ code: 'unprocessed_lesson', severity: 'info', path: 'journal/a.md', line: 3,
+    content: { excerpt: '[[Tool]] breaks' } }], counts: { info: 1 } }),
+  'journal/a.md:3  info  unprocessed_lesson  [[Tool]] breaks\n0 errors, 0 warnings, 1 info');
   assert.equal(lintHuman({ findings: [], counts: { error: 0, warn: 0, info: 0 } }),
     'No findings.\n0 errors, 0 warnings, 0 info');
   assert.equal(checkHuman({ errors: [{ rule: 'required', detail: 'Missing field: title.', field: 'title' }],
@@ -173,4 +182,18 @@ test('home, wiki lint, wiki check, open and mentions --link print no JSON withou
   const homeJson = await runCli(['home', '--data', data, '--json'], opts);
   assert.equal(homeJson.json.data.openCards[0].content.title, 'First card');
   assert.equal(homeJson.json.data.human, undefined);
+  const compact = await run(['home', '--compact']);
+  assert.match(compact.stdout, /\nOpen cards \(1\)\n {2}\S+ backlog - - 0\/0 First card\n/u);
+  const check = await runCli(['wiki', 'check', 'notes/source.md', '--data', data, '--json'], opts);
+  assert.deepEqual(check.json.data, { errors: [], warnings: [{ rule: 'links', detail: 'Link target not found.', line: 5,
+    content: { target: 'Missing' } }] });
+  const open = await runCli(['open', '--json'], { ...opts, openBrowser: () => {}, isAlive: () => true });
+  assert.deepEqual(open.json, { v: 1, ok: true, data: { url }, warnings: [] });
+  fs.writeFileSync(join(data, 'notes', 'other.md'), '---\ntitle: Other\n---\nTarget again.\n');
+  const dry = await run(['mentions', target, '--link', 'notes/other.md:4', '--dry-run']);
+  assert.equal(dry.code, 0, dry.stderr);
+  assert.match(dry.stdout, /^Would link the mention at notes\/other\.md:4\nRevision: \S+\n$/u);
+  const dryJson = await run(['mentions', target, '--link', 'notes/other.md:4', '--dry-run', '--json']);
+  assert.equal(dryJson.json.data.dryRun, true);
+  assert.equal(dryJson.json.data.path, 'notes/other.md');
 });
