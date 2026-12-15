@@ -235,8 +235,8 @@ export function initHuman(data, { dryRun = false } = {}) {
 /** A labelled section with its count and one indented row per entity, or `  -` when it is empty. */
 function section(label, items, mark = () => null) {
   const rows = items.map((item) => {
-    // `--compact` items are already one tab-separated line each.
-    if (typeof item === 'string') return [oneLine(item)];
+    // `--compact` items are already one tab-separated line each, with every field cleaned; keep their tabs.
+    if (typeof item === 'string') return [item];
     const row = entityRow({ ...item, ref: item.ref ?? item.id ?? item.path ?? '' });
     const extra = mark(item);
     return extra ? [...row.slice(0, -1), `${row.at(-1)}  ${extra}`] : row;
@@ -264,6 +264,8 @@ export function homeHuman(data) {
 
 const plural = (count, word) => `${count} ${word}${count === 1 || word === 'info' ? '' : 's'}`;
 
+const LINK_FINDINGS = new Set(['broken_link', 'ambiguous_link', 'superseded_link']);
+
 /** `cairn wiki lint`: one row per finding (place, severity, code, detail), then the counts. */
 export function lintHuman(data) {
   if (!data || !Array.isArray(data.findings)) return human(data);
@@ -273,7 +275,7 @@ export function lintHuman(data) {
     // A link finding's excerpt is the link itself, which the target already names.
     const detail = [typeof item.target === 'string' ? item.target : '',
       Array.isArray(item.candidates) && item.candidates.length ? `(${item.candidates.map(String).join(', ')})` : '',
-      typeof item.target === 'string' && excerpt.startsWith('[[') ? '' : excerpt]
+      LINK_FINDINGS.has(item.code) && typeof item.target === 'string' ? '' : excerpt]
       .filter(Boolean).map((value) => oneLine(value)).join('  ');
     return [place, oneLine(String(item.severity ?? '')), oneLine(String(item.code ?? '')), detail];
   });
@@ -298,7 +300,7 @@ export function checkHuman(data) {
 
 /** `cairn open`: the address that was opened. */
 export function openHuman(data) {
-  return typeof data?.url === 'string' ? `Opened ${oneLine(data.url)}` : human(data);
+  return typeof data?.url === 'string' ? `Opened ${oneLine(data.url)}` : 'Opened the web interface';
 }
 
 /** `cairn mentions --link`: which line was (or would be) linked, its new revision and any rule warnings. */

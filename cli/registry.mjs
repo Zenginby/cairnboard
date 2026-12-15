@@ -388,7 +388,8 @@ read('mentions', 'Find unlinked mentions of a note.', ['<note>'], {
   const limit = opts.limit === undefined ? 50 : Number(opts.limit);
   if (!Number.isSafeInteger(limit) || limit > 500) throw new CairnError('validation', 'Invalid limit.');
   if (opts.link !== undefined) return { data: linkMention(ctx, ref, opts.link,
-    { ifRevision: opts['if-revision'], dryRun: opts['dry-run'] }), human: (data) => linkHuman(data, opts.link) };
+    { ifRevision: opts['if-revision'], dryRun: opts['dry-run'] }),
+  human: (data) => linkHuman(data, clean(opts.link, opts)) };
   return { data: { items: clean(mentions(ctx, ref, { limit }), opts) } };
 });
 commands.at(-1).writeOption = 'link';

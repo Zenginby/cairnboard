@@ -198,8 +198,8 @@ command. One item prints its title, then its id and readable metadata on one lin
 lists read as "a, b", lists of records such as `backlinks` as their count, empty values are left out, and times show
 their zone (UTC for "Z"). `board` prints each column with its card count, `status` the data folder and counts, and
 `init` the folder, language and columns. `home` prints pinned items, open cards, projects (the featured one marked),
-recent notes and today's journal, each section with its count. `wiki lint` prints one row per finding (file and line,
-severity, code, detail) and `wiki check` one row per broken rule, each followed by its counts.
+recent notes, each section with its count, then today's journal title. `wiki lint` prints one row per finding
+(file and line, severity, code, detail) and `wiki check` one row per broken rule, each followed by its counts.
 `open` prints the address it opened and `mentions --link` the line it linked, the new revision and any rule warnings.
 `--compact` keeps the tab-separated line per item for scripts, and `--json` the full envelope.
 
