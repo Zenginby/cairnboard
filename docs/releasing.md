@@ -1,11 +1,16 @@
 # Releasing Cairnboard
 
-A release is not done until the GitHub Release exists. The `post-merge` hook warns while `## [Unreleased]` in
-`CHANGELOG.md` still has lines.
+A release is not done until the GitHub Release exists. The `post-merge` hook warns while `changelog.d/` has
+fragments or `## [Unreleased]` in `CHANGELOG.md` still has lines.
+
+Pull requests add their CHANGELOG lines as fragment files in `changelog.d/` (format in
+[changelog.d/README.md](../changelog.d/README.md)), not in `CHANGELOG.md`, so open pull requests do not conflict.
+Lines written under `## [Unreleased]` before this rule are still collected.
 
 ## Choosing the version
 
-Choose the version by the size of the change, judged from the `## [Unreleased]` lines as a whole:
+Choose the version by the size of the change, judged from the fragments in `changelog.d/` and any
+`## [Unreleased]` lines as a whole:
 
 | Change | Version | Example |
 |---|---|---|
@@ -23,8 +28,10 @@ waiting for users. A release with any minor-level line is a minor release.
 
 ## Steps
 
-1. Move the `## [Unreleased]` lines in `CHANGELOG.md` into a dated section `## [X.Y.Z] - YYYY-MM-DD`, keeping
-   `## [Unreleased]` at the top.
+1. Run `npm run release:changelog -- X.Y.Z` (add `--date YYYY-MM-DD` for another day than today). It writes the
+   fragments in `changelog.d/` and any `## [Unreleased]` lines into one dated section `## [X.Y.Z] - YYYY-MM-DD`
+   under an empty `## [Unreleased]`, ordered Breaking, Added, Changed, Fixed, and deletes the fragments it used.
+   It stops without changing anything on a malformed fragment. Read the new section and edit its wording if needed.
 2. Bump the version in all five version-bearing files:
    - Run `npm version X.Y.Z --no-git-tag-version` to update `package.json` and `package-lock.json`.
    - Update `README.md` (`**Status:**` line), `README.tr.md` (`**Durum:**` line), and `test/fixtures/schema.json`
@@ -36,7 +43,8 @@ waiting for users. A release with any minor-level line is a minor release.
    per line and use `#` for comments; a staged edit counts. The comma-separated
    `CAIRN_ALLOW_IDENTITIES` adds to the file and `user.email` for identity checks (release:check reads the
    repository-local setting; the hooks read it from any Git scope and keep the repository-local one too).
-5. Commit the release with message `Release X.Y.Z`.
+5. Stage the deleted fragments with the rest (`git add -A CHANGELOG.md changelog.d`) and commit the release with
+   message `Release X.Y.Z`.
 6. Create an annotated tag: `git tag -a vX.Y.Z -m "Release X.Y.Z"`.
 7. Push the branch, then the tag (only with maintainer approval).
 8. Pushing the tag starts the `Publish` workflow (`.github/workflows/publish.yml`). It checks that the tag is on
@@ -80,7 +88,8 @@ Before a release, and when a Dependabot pull request or alert arrives:
      treat it as high.
    - Never take an `npm audit fix --force` that downgrades a package.
 4. A dependency update gets a CHANGELOG line only when users notice it: a security fix in a runtime package or a
-   change in behaviour. Add it when the update is merged, since a Dependabot pull request cannot.
+   change in behaviour. Add it as a `changelog.d/` fragment when the update is merged, since a Dependabot pull
+   request cannot.
 
 ### Accepted advisories
 
