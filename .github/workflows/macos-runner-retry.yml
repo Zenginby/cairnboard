@@ -1,11 +1,11 @@
 name: macOS runner retry
 
-# Hosted macOS runners are scarce: GitHub sometimes cancels the CI macos job before any runner picks it up
-# ("The job was not acquired by Runner"). Such a job ran no step, so it says nothing about the code. Re-run it
+# Hosted macOS runners are scarce: GitHub sometimes cancels a CI or Nightly macos job before any runner picks it
+# up ("The job was not acquired by Runner"). Such a job ran no step, so it says nothing about the code. Re-run it
 # once; a job that started and then failed or timed out is left alone.
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [CI, Nightly]
     types: [completed]
 
 permissions:

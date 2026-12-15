@@ -19,7 +19,7 @@ import { addCard, claimCard, listCards } from '../core/card.mjs';
 import { resolve } from '../core/entity.mjs';
 import { resolveBrowser } from '../scripts/lib/design-check/config.mjs';
 import { fixedClock, tempDir } from './support/env.mjs';
-import { liveCleanup, liveUnavailable } from './support/live.mjs';
+import { liveCleanup, liveUnavailable, integrationUnavailable } from './support/live.mjs';
 // The pages below are asserted in Turkish. The interface falls back to English, so this file sets the language
 // explicitly, the way the server does at start.
 process.env.CAIRN_LANGUAGE = 'tr';
@@ -30,7 +30,7 @@ const key = Buffer.alloc(32, 5), instance = 'run-cccccccccccccccc';
 test('/board pointer and keyboard moves persist, preserve clicks and revert a claimed refusal', async (t) => {
   const cleanup = liveCleanup(t);
   if (!existsSync(join(repo, 'dist/app/server/entry.mjs'))) {
-    return liveUnavailable(t, 'Astro output missing; run npm run build:app.');
+    return integrationUnavailable(t, 'Astro output missing; run npm run build:app.');
   }
   let browser;
   try {
@@ -38,7 +38,7 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
     browser = await chromium.launch({ executablePath, headless: true, timeout: 15_000,
       args: ['--no-proxy-server', '--host-resolver-rules=MAP *.cairnboard.localhost 127.0.0.1'] });
   } catch (error) {
-    return liveUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
+    return integrationUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
   }
   cleanup(() => browser.close());
   const server = createServer();
@@ -167,15 +167,16 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
   assert.equal(resolve(open(), 'card', second).data.column, 'review');
   await page.locator('[data-board-search]').fill('');
 
-  // An actual core claim refuses the POST. Observe optimism while holding the response, then rollback.
+  // An actual core claim refuses the POST. Observe optimism while holding the request, then rollback.
+  // The request goes on from the browser, not route.fetch(): only the browser maps *.cairnboard.localhost to
+  // loopback, and Windows does not resolve those names for Node.
   claimCard(openContext({ mode: 'write', actor: 'agent:reader', ...options }), second);
   await page.goto(`${origin}/board?columns=all`);
   let release;
   const held = new Promise((done) => { release = done; });
   await page.route(`**/cards/${second}/move`, async (route) => {
-    const response = await route.fetch();
     await held;
-    await route.fulfill({ response });
+    await route.continue();
   });
   const claimed = page.waitForResponse((response) => response.url().endsWith(`/cards/${second}/move`));
   await link(second).focus();

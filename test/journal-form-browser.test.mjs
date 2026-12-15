@@ -20,7 +20,7 @@ import * as project from '../core/project.mjs';
 import { APP_ALLOWLIST, filterAllowed } from '../scripts/lib/design-check/allowlist.mjs';
 import { resolveBrowser } from '../scripts/lib/design-check/config.mjs';
 import { fixedClock, tempDir } from './support/env.mjs';
-import { liveCleanup, liveUnavailable } from './support/live.mjs';
+import { liveCleanup, liveUnavailable, integrationUnavailable } from './support/live.mjs';
 // The pages below are asserted in Turkish. The interface falls back to English, so this file sets the language
 // explicitly, the way the server does at start.
 process.env.CAIRN_LANGUAGE = 'tr';
@@ -32,7 +32,7 @@ const key = Buffer.alloc(32, 11), instance = 'run-gggggggggggggggg';
 test('journal day page: add form works, axe clean, console clean, saving works without scripts', async (t) => {
   const cleanup = liveCleanup(t);
   if (!existsSync(join(repo, 'dist/app/server/entry.mjs'))) {
-    return liveUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
+    return integrationUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
   }
   let browser;
   try {
@@ -40,7 +40,7 @@ test('journal day page: add form works, axe clean, console clean, saving works w
     browser = await chromium.launch({ executablePath, headless: true, timeout: 15_000,
       args: ['--no-proxy-server', '--host-resolver-rules=MAP *.cairnboard.localhost 127.0.0.1'] });
   } catch (error) {
-    return liveUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
+    return integrationUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
   }
   cleanup(() => browser.close());
   const server = createServer();
@@ -114,6 +114,8 @@ test('journal day page: add form works, axe clean, console clean, saving works w
   cleanup(() => plain.close());
   const bare = await plain.newPage();
   await bare.goto(loginUrl(port, key, instance));
+  // Sign-in ends on a redirect to the home page; wait for it so it cannot interrupt the next navigation.
+  await bare.waitForURL(`${origin}/`, { timeout: 10_000 });
   await bare.goto(`${origin}/journal/2026-11-08`);
   await bare.getByLabel('Başlık').fill('Plain job');
   await bare.getByRole('button', { name: 'İşi ekle' }).click();

@@ -65,9 +65,9 @@
     "release:changelog": "node scripts/changelog.mjs --release"
   },
   "dependencies": {
-    "@astrojs/node": "11.1.14",
-    "astro": "7.4.13",
-    "chokidar": "5.0.0",
+    "@astrojs/node": "11.2.0",
+    "astro": "7.5.1",
+    "chokidar": "6.0.1",
     "rehype-sanitize": "6.0.0",
     "rehype-stringify": "10.0.1",
     "remark-gfm": "4.0.1",
@@ -77,11 +77,11 @@
     "yaml": "2.9.1"
   },
   "devDependencies": {
-    "@google/design.md": "0.4.0",
-    "@types/node": "22.20.5",
-    "axe-core": "4.14.0",
+    "@google/design.md": "0.5.0",
+    "@types/node": "22.20.8",
+    "axe-core": "4.14.1",
     "esbuild": "0.28.2",
-    "playwright-core": "1.64.1",
+    "playwright-core": "1.66.0",
     "typescript": "7.0.2"
   }
 }

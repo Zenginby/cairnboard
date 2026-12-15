@@ -13,6 +13,9 @@ export const RULES = {
     // Package scopes and pinned actions use @ without denoting an email address.
     line = line.replace(/((?:https?:\/\/[^\s/"'<>]+|node_modules)\/)@(?=[a-z0-9_-]+\/)/gi, '$1');
     line = line.replace(/^([+ -]?\s*-?\s*uses:\s+[\w.-]+\/[\w./-]+)@[0-9a-f]{40}(?=\s|$)/, '$1');
+    // Dependabot's npm release notes link to GitHub paths that join a package name and its version with '@'.
+    line = line.replace(/https:\/\/github\.com\/[^\s"'<>()]+/gi, (url) => url.replace(/\/@(?=[\w.-]+\/)/g, '/')
+      .replace(/@(?=v?\d+\.\d+\.\d+(?:[-+][\w.-]*)?(?:\/|$))/g, '/'));
     // Git's own commit references ("This reverts commit <sha>.", "cherry picked from commit <sha>") are public hashes.
     line = line.replace(/\bcommit [0-9a-f]{40}\b/gi, 'commit');
     const addresses = line.matchAll(/[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[a-z0-9-]+\.)*[a-z0-9-]+/gi);
@@ -44,6 +47,14 @@ export const RULES = {
     line = line.replace(/\bcommit [0-9a-f]{40}\b/gi, 'commit');
     // GitHub compare links (Dependabot release notes) name two public commits.
     line = line.replace(/(https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/compare\/)[0-9a-f]{40}\.\.\.[0-9a-f]{40}\b/gi, '$1');
+    // A GitHub link's path is made of names: drop path segments that are short plain or CamelCase words (as in
+    // DefinitelyTyped, which Dependabot's release links carry). Longer segments, other segments, the query and the
+    // fragment are still checked. The word pattern has one way to match, so a long segment cannot stall the scan.
+    line = line.replace(/https:\/\/github\.com\/[^\s"'<>()?#]+/gi, (url) => url.split('/')
+      .filter((segment) => segment.length >= 32 || !/^(?:[a-z]+|[A-Z][a-z]+)(?:[A-Z][a-z]+){0,3}$/.test(segment))
+      .join('/'));
+    // Dependabot's group branches (dependabot/npm_and_yarn/dev-2088e00704) end in a short public hash.
+    line = line.replace(/\b(dependabot\/[a-z_]+\/[\w./-]*?-)[0-9a-f]{10}\b/g, '$1');
     if (/sha256/i.test(line) && !/[0-9a-f]{65,}/i.test(line) && /\b[0-9a-f]{64}\b/.test(line)
       && ![...line.matchAll(/[A-Za-z0-9+/_-]{32,}={0,2}/g)].some(([v]) => !/^[0-9a-f]{64}$/.test(v) && !/^sha(?:1|256|384|512)-/.test(v))) return false;
     const tokens = line.matchAll(/(?:sha(?:1|256|384|512)-)?[A-Za-z0-9+/_-]{32,}={0,2}/g);

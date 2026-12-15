@@ -20,7 +20,7 @@ import { filterTools } from '../src/scripts/tools-filter.js';
 import { APP_ALLOWLIST, filterAllowed } from '../scripts/lib/design-check/allowlist.mjs';
 import { resolveBrowser } from '../scripts/lib/design-check/config.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
-import { liveCleanup, liveUnavailable } from './support/live.mjs';
+import { liveCleanup, liveUnavailable, integrationUnavailable } from './support/live.mjs';
 // The pages below are asserted in Turkish. The interface falls back to English, so this file sets the language
 // explicitly, the way the server does at start.
 process.env.CAIRN_LANGUAGE = 'tr';
@@ -165,7 +165,9 @@ async function inProcess(app, path) {
 }
 
 test('HTTP smoke: /tools lists merged tools and the tab shows only with a snapshot', async (t) => {
-  if (!existsSync(join(root, 'dist/app/server/entry.mjs'))) return t.skip('Astro output missing; run build:app.');
+  if (!existsSync(join(root, 'dist/app/server/entry.mjs'))) {
+    return integrationUnavailable(t, 'Astro output missing; run build:app.');
+  }
   const { handler } = await import('../dist/app/server/entry.mjs');
   const pool = createRenderPool();
   t.after(() => pool.close());
@@ -192,7 +194,7 @@ test('HTTP smoke: /tools lists merged tools and the tab shows only with a snapsh
 test('/tools browser smoke: filters, axe and console clean, 375px without sideways scroll', async (t) => {
   const cleanup = liveCleanup(t);
   if (!existsSync(join(root, 'dist/app/server/entry.mjs'))) {
-    return liveUnavailable(t, 'Astro output missing; run npm run build:app.');
+    return integrationUnavailable(t, 'Astro output missing; run npm run build:app.');
   }
   let browser;
   try {
@@ -200,7 +202,7 @@ test('/tools browser smoke: filters, axe and console clean, 375px without sidewa
     browser = await chromium.launch({ executablePath, headless: true, timeout: 15_000,
       args: ['--no-proxy-server', '--host-resolver-rules=MAP *.cairnboard.localhost 127.0.0.1'] });
   } catch (error) {
-    return liveUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
+    return integrationUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
   }
   cleanup(() => browser.close());
   const server = createServer();
@@ -238,6 +240,8 @@ test('/tools browser smoke: filters, axe and console clean, 375px without sidewa
   assert.equal((await page.goto(`${origin}/tools`))?.status(), 200);
 
   assert.equal(await page.locator('[data-tools-empty-filtered]').isVisible(), false, 'no "no matches" note at first');
+  // Measure with Inter loaded: before it swaps in, a wider fallback font (DejaVu Sans on Linux) pushes the tabs over.
+  await page.evaluate(() => document.fonts.ready.then(() => true));
   for (const width of [1280, 1366, 1440, 1600]) {
     await page.setViewportSize({ width, height: 900 });
     const overlap = await page.evaluate(() => {
@@ -245,7 +249,9 @@ test('/tools browser smoke: filters, axe and console clean, 375px without sidewa
       const search = document.querySelector('.shell-search').getBoundingClientRect();
       return tabs.right > search.left && tabs.left < search.right && tabs.bottom > search.top;
     });
-    assert.equal(overlap, false, `six tabs do not run into the search field at ${width}px`);
+    const fonts = await page.evaluate(() => [...document.fonts].map((face) => `${face.family} ${face.status}`)
+      .join(', '));
+    assert.equal(overlap, false, `six tabs do not run into the search field at ${width}px; fonts: ${fonts}`);
   }
   await page.setViewportSize({ width: 1280, height: 900 });
   const summary = page.locator('[data-tools-summary]');

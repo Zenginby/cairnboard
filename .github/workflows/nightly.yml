@@ -28,9 +28,13 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci
+      # The browser tests need Playwright's Chromium; npm test below fails instead of skipping them without it.
+      - run: npx --no-install playwright-core install chromium
       - run: npm run build:cli
       - run: npm run build:app
       - run: npm test
+        env:
+          CAIRN_REQUIRE_INTEGRATION: '1'
       - run: npm run bench:cli
         continue-on-error: true
       - run: node security/ci-scan.mjs
@@ -58,9 +62,13 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci
+      # The browser tests need Playwright's Chromium; npm test below fails instead of skipping them without it.
+      - run: npx --no-install playwright-core install chromium
       - run: npm run build:cli
       - run: npm run build:app
       - run: npm test
+        env:
+          CAIRN_REQUIRE_INTEGRATION: '1'
       - run: npm run bench:cli
         continue-on-error: true
       - run: node scripts/sqlite-smoke.mjs
@@ -78,9 +86,13 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci
+      # The browser tests need Playwright's Chromium; npm test below fails instead of skipping them without it.
+      - run: npx --no-install playwright-core install chromium
       - run: npm run build:cli
       - run: npm run build:app
       - run: npm test
+        env:
+          CAIRN_REQUIRE_INTEGRATION: '1'
       - run: npm run bench:cli
         continue-on-error: true
       - run: node scripts/sqlite-smoke.mjs

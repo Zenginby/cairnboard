@@ -23,6 +23,10 @@ import * as note from '../core/note.mjs';
 import * as project from '../core/project.mjs';
 import { useLanguage } from '../src/i18n/index.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
+import { integrationUnavailable, missingAppBuild, requireIntegration } from './support/live.mjs';
+
+// Built-page checks that sit inside a larger test: required in CI, left out locally without the build.
+const requireAppBuild = (env) => env.built || requireIntegration(missingAppBuild);
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const port = 4321;
@@ -267,7 +271,7 @@ test('POST /notes handles conflicts (409), validation (400), notReady (409) and 
 test('GET /notes and /notes/new render form links and submit without scripts in built app', async (t) => {
   const env = await setup(t);
   if (!env.built) {
-    t.skip('Astro output missing; run npm run build:app to verify built pages.');
+    integrationUnavailable(t, 'Astro output missing; run npm run build:app to verify built pages.');
     return;
   }
   const active = project.create(env.openWrite(), { title: 'Alpha', status: 'active' }, '', {}).entity;
@@ -427,7 +431,7 @@ test('POST /notes/<ref>/pin enforces revision 409, fields 400, values 400, CSRF 
 
 test('note page renders script-free pin button and survives pinned rail read failure', async (t) => {
   const env = await setup(t);
-  if (!env.built) return;
+  if (!env.built) return integrationUnavailable(t, missingAppBuild);
   const item = note.create(env.openWrite(), { title: 'View note' }, 'Body copy', {}).entity;
 
   const page1 = await call(env.app, { path: `/notes/${item.id}`, headers: { cookie: env.cookieHeader } });
@@ -614,7 +618,7 @@ test('pinnedNotesResult formats heading, paragraph and Markdown table without se
 test('PinnedRail falls back to notes.kind.note label for unknown note kinds', async (t) => {
   const env = await setup(t);
   if (!env.built) {
-    t.skip('Astro output missing; run npm run build:app to verify built pages.');
+    integrationUnavailable(t, 'Astro output missing; run npm run build:app to verify built pages.');
     return;
   }
   const rawPath = join(env.dir, 'notes', 'unknown-kind.md');
@@ -688,6 +692,7 @@ test('POST /notes/<ref> edits title, body and project, keeps the id and links Ed
   const env = await setup(t);
   const work = project.create(env.openWrite(), { title: 'Work', status: 'active' }, '', {}).entity;
   const item = note.create(env.openWrite(), { title: 'Draft' }, 'Old text', {}).entity;
+  requireAppBuild(env);
   if (env.built) {
     const page = await getPage(env, `/notes/${item.id}`);
     assert.match(page.body, new RegExp(`href="/notes/${item.id}/edit"`, 'u'));
@@ -739,7 +744,7 @@ test('POST /notes/<ref> with a stale revision answers 409 and brings the form ba
   async (t) => {
   const env = await setup(t);
   // The form comes back from the built app; without it the re-render answers the stub's 404.
-  if (!env.built) { t.skip('needs npm run build:app'); return; }
+  if (!env.built) { integrationUnavailable(t, 'needs npm run build:app'); return; }
   const item = note.create(env.openWrite(), { title: 'Shared' }, 'First', {}).entity;
   note.update(env.openWrite(), item.id, { pinned: true });
   const before = readFileSync(join(env.dir, item.path), 'utf8');
@@ -759,7 +764,7 @@ test('POST /notes/<ref> answers 422 naming an error rule with the text kept; a w
   async (t) => {
   const env = await setup(t, { rules: { links: 'error' } });
   // The form comes back from the built app; without it the re-render answers the stub's 404.
-  if (!env.built) { t.skip('needs npm run build:app'); return; }
+  if (!env.built) { integrationUnavailable(t, 'needs npm run build:app'); return; }
   const item = note.create(env.openWrite(), { title: 'Linked' }, 'Fine', {}).entity;
   const before = readFileSync(join(env.dir, item.path), 'utf8');
   const res = await postEdit(env, item.id, { title: 'Linked', body: 'See [[ghost-page]].', project: '',
@@ -808,6 +813,7 @@ test('edit answers 404 for agent-project notes, the overview page and notes with
   for (const item of [agentNote, overview, broken]) {
     assert.equal(readFileSync(join(env.dir, item.path), 'utf8').includes('Changed'), false, item.path);
   }
+  requireAppBuild(env);
   if (env.built) {
     for (const item of [agentNote, overview, broken]) {
       const ref = item.id ?? item.ref;
@@ -827,6 +833,7 @@ test('edit addresses a note without an id by its note key and never gives it an 
   refresh(ctx);
   const item = note.list(ctx).find((entry) => entry.path === 'notes/hand-written.md');
   assert.equal(item.id, null);
+  requireAppBuild(env);
   if (env.built) {
     assert.match((await getPage(env, `/notes/${item.ref}`)).body, new RegExp(`href="/notes/${item.ref}/edit"`, 'u'));
     const form = await getPage(env, `/notes/${item.ref}/edit`);
@@ -875,6 +882,7 @@ function postDelete(env, ref, form, { token = env.csrf } = {}) {
 test('POST /notes/<ref>/delete moves the note to the trash and goes back to the notes list', async (t) => {
   const env = await setup(t);
   const item = note.create(env.openWrite(), { title: 'Old idea' }, 'Body', {}).entity;
+  requireAppBuild(env);
   if (env.built) {
     const page = await getPage(env, `/notes/${item.id}`);
     assert.match(page.body, new RegExp(`action="/notes/${item.id}/delete"`, 'u'));

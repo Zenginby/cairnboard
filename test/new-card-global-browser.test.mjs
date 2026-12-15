@@ -18,7 +18,7 @@ import * as project from '../core/project.mjs';
 import { useLanguage } from '../src/i18n/index.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
 import { launchLiveChromium } from './support/live-browser.mjs';
-import { liveCleanup, liveUnavailable } from './support/live.mjs';
+import { liveCleanup, integrationUnavailable } from './support/live.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const key = Buffer.alloc(32, 13);
@@ -44,7 +44,7 @@ async function boot(t, language = 'en', { live = false } = {}) {
   useLanguage(language);
   const cleanup = liveCleanup(t);
   if (!sharedBrowser) {
-    liveUnavailable(t, browserUnavailable ?? 'Chromium unavailable.');
+    integrationUnavailable(t, browserUnavailable ?? 'Chromium unavailable.');
     return null;
   }
   const dir = tempDir(t, 'cairn-new-card-');
@@ -204,6 +204,12 @@ test('an empty title shows our own message, sends nothing and clears when typing
   assert.deepEqual(env.errors, []);
 });
 
+// The dialog is closed and its close handler has emptied it (#187).
+const closedAndCleared = () => {
+  const dialog = document.querySelector('[data-card-dialog]');
+  return !dialog.open && !dialog.querySelector('[data-card-dialog-content]').childElementCount;
+};
+
 test('project page: Add card preselects the project, then the page shows the new card and a toast', async (t) => {
   const env = await boot(t);
   if (!env) return;
@@ -217,7 +223,8 @@ test('project page: Add card preselects the project, then the page shows the new
   assert.equal(await dialog.locator('#dialog-card-project').inputValue(), garden.id);
   assert.equal(await dialog.locator('[data-card-panel-cancel]').count(), 0);
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => !document.querySelector('[data-card-dialog]').open);
+  // Closed and cleaned up: while it fades out the dialog still shows its old form, which a reopen must not match.
+  await page.waitForFunction(closedAndCleared);
 
   // The shortcut and the floating button preselect it too.
   assert.equal(await page.locator('[data-new-card-fab]').getAttribute('href'), `/cards/new?project=${garden.id}`);
@@ -226,8 +233,23 @@ test('project page: Add card preselects the project, then the page shows the new
   assert.equal(await dialog.locator('#dialog-card-project').inputValue(), garden.id);
   await dialog.locator('#dialog-card-title').fill('Water the beds');
   await dialog.locator('button[type="submit"]').click();
-  // Live updates are off here: the page reloads and then says what was added.
-  await page.waitForFunction(() => document.querySelector('[data-app-toast]')?.textContent.includes('Water the beds'));
+  // Live updates are off here: the page reloads and then says what was added. If the toast never comes, say what the
+  // page was doing instead (#187).
+  try {
+    await page.waitForFunction(() => document.querySelector('[data-app-toast]')?.textContent.includes('Water the beds'),
+      undefined, { timeout: 15_000 });
+  } catch (error) {
+    const state = await page.evaluate(() => ({
+      url: location.href,
+      dialogOpen: document.querySelector('[data-card-dialog]')?.open,
+      dialogStatus: document.querySelector('[data-card-dialog-status]')?.textContent.trim(),
+      toast: document.querySelector('[data-app-toast]')?.textContent.trim(),
+      listed: document.querySelector('.project-open')?.textContent.includes('Water the beds'),
+      stored: sessionStorage.getItem('cairn:card-added'),
+    })).catch((reason) => ({ evaluate: String(reason) }));
+    throw new Error(`no toast for the added card: ${JSON.stringify(state)}; errors: ${env.errors.join(' | ')}`,
+      { cause: error });
+  }
   assert.equal(await page.locator('.project-open').getByText('Water the beds').count(), 1);
   assert.equal(new URL(page.url()).pathname, `/projects/${garden.id}`);
   assert.equal(await dialog.evaluate((el) => el.open), false);
@@ -291,7 +313,8 @@ test('the dialog never repeats an id of the page behind it, and C keeps focus, n
   await page.waitForFunction(() => !document.querySelector('[data-card-dialog]').hasAttribute('data-instant'));
   assert.equal(await page.locator('[data-card-dialog] .card-title-input').evaluate((el) => el.name), 'title');
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => !document.querySelector('[data-card-dialog]').open);
+  // Closed and cleaned up: while it fades out the dialog still shows its old form, which a reopen must not match.
+  await page.waitForFunction(closedAndCleared);
   assert.equal(await page.evaluate(() => document.activeElement?.className), 'skip-link action-link');
 
   // Escape and C straight after: the second open waits for the first close to finish and the form is there.

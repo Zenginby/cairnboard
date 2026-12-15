@@ -6,7 +6,7 @@ import { createGuard } from '../server/guard.mjs';
 import { loginUrl, siteHost } from '../server/session.mjs';
 import { openLogin } from '../server/open-browser.mjs';
 import { tempDir } from './support/env.mjs';
-import { liveCleanup, liveUnavailable } from './support/live.mjs';
+import { liveCleanup, liveUnavailable, integrationUnavailable } from './support/live.mjs';
 
 // npm start and cairn open hand the browser a local file that redirects to /auth. Chromium does not send a
 // SameSite=Strict cookie on a redirect chain that a file:// page started, so /auth must not answer with a redirect.
@@ -18,7 +18,7 @@ test('the login launcher file signs a real browser in and lands on the signed-in
     browser = await chromium.launch({ headless: true, timeout: 15_000,
       args: ['--no-proxy-server', '--host-resolver-rules=MAP *.cairnboard.localhost 127.0.0.1'] });
   } catch (error) {
-    liveUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
+    integrationUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
     return;
   }
   cleanup(() => browser.close());

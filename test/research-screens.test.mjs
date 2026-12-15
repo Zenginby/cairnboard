@@ -17,7 +17,7 @@ import { openContext } from '../core/context.mjs';
 import { APP_ALLOWLIST, filterAllowed } from '../scripts/lib/design-check/allowlist.mjs';
 import { resolveBrowser } from '../scripts/lib/design-check/config.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
-import { liveCleanup, liveUnavailable } from './support/live.mjs';
+import { liveCleanup, liveUnavailable, integrationUnavailable } from './support/live.mjs';
 // The pages below are asserted in Turkish. The interface falls back to English, so this file sets the language
 // explicitly, the way the server does at start.
 process.env.CAIRN_LANGUAGE = 'tr';
@@ -137,7 +137,9 @@ function fixture(t, { empty = false, hiddenTitle = false } = {}) {
 }
 
 async function page(t, open) {
-  if (!existsSync(join(root, 'dist/app/server/entry.mjs'))) return t.skip('Astro output missing; run build:app.');
+  if (!existsSync(join(root, 'dist/app/server/entry.mjs'))) {
+    return integrationUnavailable(t, 'Astro output missing; run build:app.');
+  }
   const { handler } = await import('../dist/app/server/entry.mjs');
   const pool = createRenderPool();
   t.after(() => pool.close());
@@ -240,7 +242,7 @@ test('HTTP smoke: /research list, /research/<id> detail, TOC threshold, obsidian
 test('/research browser smoke: combined filters, axe clean, console clean, 375px layout, no-JS list', async (t) => {
   const cleanup = liveCleanup(t);
   if (!existsSync(join(root, 'dist/app/server/entry.mjs'))) {
-    return liveUnavailable(t, 'Astro output missing; run npm run build:app.');
+    return integrationUnavailable(t, 'Astro output missing; run npm run build:app.');
   }
   let browser;
   try {
@@ -252,7 +254,7 @@ test('/research browser smoke: combined filters, axe clean, console clean, 375px
       args: ['--no-proxy-server', '--host-resolver-rules=MAP *.cairnboard.localhost 127.0.0.1'],
     });
   } catch (error) {
-    return liveUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
+    return integrationUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
   }
   cleanup(() => browser.close());
 
@@ -349,6 +351,8 @@ test('/research browser smoke: combined filters, axe clean, console clean, 375px
   cleanup(() => noJs.close());
   const noJsPage = await noJs.newPage();
   await noJsPage.goto(loginUrl(port, key, instance));
+  // Sign-in ends on a redirect to the home page; wait for it so it cannot interrupt the next navigation.
+  await noJsPage.waitForURL(`${origin}/`, { timeout: 10_000 });
   await noJsPage.goto(`${origin}/research`);
   assert.equal(await noJsPage.locator('[data-research-row]').count(), 4);
   for (const row of await noJsPage.locator('[data-research-row]').all()) {

@@ -130,6 +130,46 @@ test('Dependabot trailers and compare links are public', () => {
   assert.deepEqual(rules(`https://example.org/compare/${sha}...${sha}`), ['token']); // cairn-scan:allow-fixture
 });
 
+test('Dependabot npm release links that pin a package version are public', () => {
+  const rules = (line) => scanText(line, { file: 'x' }).map((f) => f.rule);
+  for (const line of [
+    '- [Commits](https://github.com/withastro/astro/commits/astro@7.4.14/packages/astro)',
+    '- [Commits](https://github.com/withastro/astro/commits/@astrojs/node@11.2.0/packages/integrations/node)',
+    '- [Changelog](https://github.com/withastro/astro/blob/astro@7.5.1/packages/astro/CHANGELOG.md)',
+  ]) assert.deepEqual(rules(line), [], line);
+  assert.deepEqual(rules('https://github.com/x/y/blob/main/a@b.com'), ['email']); // cairn-scan:allow-fixture
+  assert.deepEqual(rules('https://example.org/commits/astro@7.4.14/x'), ['email']); // cairn-scan:allow-fixture
+});
+
+test('Dependabot branch names and GitHub link paths are public; secrets and addresses beside them are not (#186)',
+  () => {
+    const rules = (line) => scanText(line, { file: 'x' }).map((f) => f.rule);
+    const types = 'https://github.com/DefinitelyTyped/DefinitelyTyped';
+    const branch = 'npm_and_yarn/dev-2088e00704';
+    for (const line of [
+      `Bumps the dev group with 1 update: [@types/node](${types}/tree/HEAD/types/node).`,
+      `- [Commits](${types}/commits/HEAD/types/node)`,
+      `refs/remotes/origin/dependabot/${branch}`,
+      `Merge pull request #190 from someone/dependabot/${branch}`,
+    ]) assert.deepEqual(rules(line), [], line);
+    // The same branch shape under another name, a token in a GitHub path or query, and an address stay findings.
+    assert.deepEqual(rules(`refs/remotes/origin/renovate/${branch}`), ['token']); // cairn-scan:allow-fixture
+    assert.deepEqual(rules(`${types}/tree/${base64Token}`), ['token']); // cairn-scan:allow-fixture
+    assert.deepEqual(rules(`${types}?token=${hexToken}`), ['token']); // cairn-scan:allow-fixture
+    assert.deepEqual(rules(`dependabot/npm_and_yarn/dev-${hexToken}`), ['token']); // cairn-scan:allow-fixture
+    assert.deepEqual(rules(`[@types/node](${types}) a@b.com`), ['email']); // cairn-scan:allow-fixture
+    assert.deepEqual(rules(`${types}/tree/HEAD#${hexToken}`), ['token']); // cairn-scan:allow-fixture
+    // A letters-only segment of 32 or more is checked like any other run.
+    const letters = 'xQzvbrtkwmnpLsdfghjkqwertyuiopZxcvb'; // cairn-scan:allow-fixture
+    assert.deepEqual(rules(`${types}/tree/${letters}`), ['token']); // cairn-scan:allow-fixture
+    const beside = `refs/remotes/origin/dependabot/${branch} ${base64Token}`; // cairn-scan:allow-fixture
+    assert.deepEqual(rules(beside), ['token']);
+    // A long lowercase segment is answered at once instead of backtracking.
+    const started = performance.now();
+    rules(`${types}/${'a'.repeat(5000)}1`);
+    assert.ok(performance.now() - started < 1000, 'a long GitHub path segment is scanned quickly');
+  });
+
 test('identifier filter does not hide alternating letter-digit tokens', () => {
   assert.deepEqual(scanText('x7k2m9qz4f-p3w8r1t6y0-a9s2d5f8g1h4', { file: 'x' }).map((f) => f.rule), ['token']); // gitleaks:allow (fake test token) cairn-scan:allow-fixture
 });

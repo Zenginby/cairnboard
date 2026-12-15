@@ -21,7 +21,7 @@ import { APP_ALLOWLIST, filterAllowed } from '../scripts/lib/design-check/allowl
 import { useLanguage } from '../src/i18n/index.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
 import { launchLiveChromium } from './support/live-browser.mjs';
-import { liveCleanup, liveUnavailable } from './support/live.mjs';
+import { liveCleanup, integrationUnavailable } from './support/live.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const key = Buffer.alloc(32, 11);
@@ -47,7 +47,7 @@ async function boot(t, { language = 'en', seed = false } = {}) {
   useLanguage(language);
   const cleanup = liveCleanup(t);
   if (!sharedBrowser) {
-    liveUnavailable(t, browserUnavailable ?? 'Chromium unavailable.');
+    integrationUnavailable(t, browserUnavailable ?? 'Chromium unavailable.');
     return null;
   }
   const browser = sharedBrowser;
@@ -155,7 +155,16 @@ test('quick-note dialog: N shortcut, typing guard, save keeps page, failure keep
     await page.evaluate(() => { document.activeElement?.blur?.(); });
     await page.keyboard.press('n');
     assert.equal(await dialog.evaluate((el) => el.open), false);
+    // The search dialog gives focus back in its close event, which can land after the Notes tab below is focused:
+    // wait for it, listening after the page's own handler, and fail instead of hanging if it never comes.
+    await page.evaluate(() => {
+      window.searchClosed = new Promise((resolve) => {
+        document.querySelector('[data-search-dialog]').addEventListener('close', () => resolve(true), { once: true });
+        setTimeout(() => resolve(false), 5_000);
+      });
+    });
     await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => window.searchClosed), true, 'Escape closes the search dialog');
 
     // Focus an element on /, press N: dialog opens and focuses the title field.
     const notesTab = page.locator('.app-tabs a[href="/notes"]');
@@ -284,6 +293,8 @@ test('quick-note dialog and /notes/new work at 375px with axe clean and no overf
   env.cleanup(() => plain.close());
   const bare = await plain.newPage();
   await bare.goto(loginUrl(env.port, key, instance));
+  // Sign-in ends on a redirect to the home page; wait for it so it cannot interrupt the next navigation.
+  await bare.waitForURL(`${origin}/`, { timeout: 10_000 });
   await bare.goto(`${origin}/notes`);
   await bare.locator('[data-quick-note-fab]').click();
   await bare.waitForURL(`${origin}/notes/new`);
