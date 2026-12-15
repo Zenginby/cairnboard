@@ -505,7 +505,8 @@ const liftMatchesToast = () => {
   return root.style.getPropertyValue('--pomodoro-lift') === (height > 0 ? `${height + gap}px` : '0px');
 };
 
-test('the toast and the panel keep clear of the floating buttons at 375 px', async (t) => {
+// TEMPORARY stress run for #190; reverted before review.
+for (let run = 1; run <= 25; run += 1) test(`the toast and the panel keep clear of the floating buttons at 375 px (stress ${run})`, async (t) => {
   const env = await boot(t, 'tr', { width: 375, height: 700 });
   if (!env) return;
   const { page, origin } = env;
@@ -529,6 +530,7 @@ test('the toast and the panel keep clear of the floating buttons at 375 px', asy
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     // pomodoro.js lifts an open panel by the toast's height from a ResizeObserver, which runs at the next rendering
     // step after the toast changes; a busy runner can be read before that step, so wait for the lift to match.
+    if (open && !(await page.evaluate(liftMatchesToast))) t.diagnostic('stress-190: lift not applied yet when boxes would be read');
     if (open) await page.waitForFunction(liftMatchesToast);
     const toastBox = await box('[data-app-toast]');
     assert.ok(toastBox.width > 0, 'the toast is on screen');
