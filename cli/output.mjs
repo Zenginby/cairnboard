@@ -231,3 +231,77 @@ export function initHuman(data, { dryRun = false } = {}) {
   return [`${dryRun ? 'Would initialize' : 'Initialized'} ${oneLine(String(data.path))}`,
     `Language: ${oneLine(String(data.config.language ?? '-'))}`, `Columns: ${columns.join(', ') || '-'}`].join('\n');
 }
+
+/** A labelled section with its count and one indented row per entity, or `  -` when it is empty. */
+function section(label, items, mark = () => null) {
+  const rows = items.map((item) => {
+    const row = entityRow({ ...item, ref: item.ref ?? item.id ?? item.path ?? '' });
+    const extra = mark(item);
+    return extra ? [...row.slice(0, -1), `${row.at(-1)}  ${extra}`] : row;
+  });
+  return [`${label} (${items.length})`, ...(rows.length ? table(rows, '  ') : ['  -'])];
+}
+
+/** `cairn home`: pinned items, open cards, projects (the featured one marked), recent notes and today's journal. */
+export function homeHuman(data) {
+  if (!data || !Array.isArray(data.openCards)) return human(data);
+  const list = (value) => (Array.isArray(value) ? value.filter((item) => item && typeof item === 'object') : []);
+  const journal = data.journal?.content;
+  const journalTitle = journal ? oneLine(journal.title || journal.snippet || journal.body?.split('\n')[0] || '') : '';
+  return [
+    ...section('Pinned', list(data.pinned)),
+    ...section('Open cards', list(data.openCards)),
+    ...section('Projects', list(data.projects),
+      (item) => (data.featuredProject && item.id === data.featuredProject ? 'featured' : null)),
+    ...section('Recent notes', list(data.recentNotes)),
+    `Journal: ${journalTitle || '-'}`,
+  ].join('\n');
+}
+
+const plural = (count, word) => `${count} ${word}${count === 1 || word === 'info' ? '' : 's'}`;
+
+/** `cairn wiki lint`: one row per finding (place, severity, code, detail), then the counts. */
+export function lintHuman(data) {
+  if (!data || !Array.isArray(data.findings)) return human(data);
+  const rows = data.findings.map((item) => {
+    const place = `${oneLine(String(item.path ?? ''))}${Number.isSafeInteger(item.line) ? `:${item.line}` : ''}`;
+    const excerpt = typeof item.content?.excerpt === 'string' ? item.content.excerpt : '';
+    // A link finding's excerpt is the link itself, which the target already names.
+    const detail = [typeof item.target === 'string' ? item.target : '',
+      Array.isArray(item.candidates) && item.candidates.length ? `(${item.candidates.map(String).join(', ')})` : '',
+      excerpt.startsWith('[[') ? '' : excerpt].filter(Boolean).map((value) => oneLine(value)).join('  ');
+    return [place, oneLine(String(item.severity ?? '')), oneLine(String(item.code ?? '')), detail];
+  });
+  const counts = data.counts ?? {};
+  const total = [plural(counts.error ?? 0, 'error'), plural(counts.warn ?? 0, 'warning'),
+    plural(counts.info ?? 0, 'info')].join(', ');
+  return [...(rows.length ? table(rows) : ['No findings.']), total].join('\n');
+}
+
+/** `cairn wiki check`: one row per broken rule (severity, rule, line and detail), then the counts. */
+export function checkHuman(data) {
+  if (!data || !Array.isArray(data.errors) || !Array.isArray(data.warnings)) return human(data);
+  const row = (severity) => (item) => {
+    const target = typeof item.content?.target === 'string' ? `  ${item.content.target}` : '';
+    const line = Number.isSafeInteger(item.line) ? `line ${item.line}: ` : '';
+    return [severity, oneLine(String(item.rule ?? '')), oneLine(`${line}${item.detail ?? ''}${target}`)];
+  };
+  const rows = [...data.errors.map(row('error')), ...data.warnings.map(row('warn'))];
+  const total = `${plural(data.errors.length, 'error')}, ${plural(data.warnings.length, 'warning')}`;
+  return [...(rows.length ? table(rows) : ['No problems found.']), total].join('\n');
+}
+
+/** `cairn open`: the address that was opened. */
+export function openHuman(data) {
+  return typeof data?.url === 'string' ? `Opened ${oneLine(data.url)}` : human(data);
+}
+
+/** `cairn mentions --link`: which line was (or would be) linked, its new revision and any rule warnings. */
+export function linkHuman(data, location) {
+  if (!data || typeof data.path !== 'string') return human(data);
+  const where = oneLine(typeof location === 'string' && location ? location : data.path);
+  const warnings = Array.isArray(data.warnings) ? data.warnings.map((item) => oneLine(String(item))) : [];
+  return [data.dryRun ? `Would link the mention at ${where}` : `Linked the mention at ${where}`,
+    ...(typeof data.revision === 'string' ? [`Revision: ${oneLine(data.revision)}`] : []),
+    ...(warnings.length ? [`Warnings: ${warnings.join(', ')}`] : [])].join('\n');
+}

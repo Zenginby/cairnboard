@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { boardHuman, human, initHuman, statusHuman } from '../cli/output.mjs';
+import { join } from 'node:path';
+import { boardHuman, checkHuman, homeHuman, human, initHuman, linkHuman, lintHuman, openHuman, statusHuman }
+  from '../cli/output.mjs';
+import { writeServerState } from '../server/state.mjs';
+import * as fs from '../core/fsx.mjs';
 import { fixedClock, tempDir } from './support/env.mjs';
 import { runCli } from './support/cli.mjs';
 
@@ -86,4 +90,87 @@ test('note show prints backlinks as a count and an unlinked note without them', 
   const shown = await run(['note', 'show', target]);
   assert.match(shown.stdout, /\n\S+ .*backlinks: 1(?: |\n)/u, shown.stdout);
   assert.doesNotMatch(shown.stdout, /[{}]/u, shown.stdout);
+});
+
+test('home lists each section with its count, marks the featured project and names the journal', () => {
+  const project = { id: 'p-1', type: 'project', ref: 'p-1', meta: { status: 'active' }, content: { title: 'Acme' } };
+  const other = { id: 'p-2', type: 'project', ref: 'p-2', meta: {}, content: { title: 'Orbit' } };
+  const note = { id: 'n-1', type: 'note', ref: 'n-1', meta: {}, content: { title: 'Idea' } };
+  assert.equal(homeHuman({ pinned: [], openCards: [card('c-000001', 'doing', 'Ship it', { priority: 'urgent' })],
+    projects: [project, other], recentNotes: [note], featuredProject: 'p-1', journal: null, journalCount: 0 }), [
+    'Pinned (0)', '  -', 'Open cards (1)', '  c-000001  doing  Ship it  urgent',
+    'Projects (2)', '  p-1  Acme  featured', '  p-2  Orbit',
+    'Recent notes (1)', '  n-1  Idea', 'Journal: -'].join('\n'));
+  const journal = { id: null, type: 'journal', ref: '@journal/2026-11-01', meta: {},
+    content: { title: '2026-11-01', body: 'x' } };
+  assert.match(homeHuman({ pinned: [note], openCards: [], projects: [], recentNotes: [], journal }),
+    /^Pinned \(1\)\n {2}n-1 {2}Idea\n[^]*\nJournal: 2026-11-01$/u);
+});
+
+test('wiki lint and wiki check print one row per finding and the counts', () => {
+  assert.equal(lintHuman({ findings: [
+    { code: 'broken_link', severity: 'warn', path: 'notes/a.md', line: 10, target: 'Missing',
+      content: { excerpt: '[[Missing]]' } },
+    { code: 'ambiguous_link', severity: 'warn', path: 'notes/b.md', line: 2, target: 'Go',
+      candidates: ['tools/go.md', 'notes/go.md'] },
+    { code: 'invalid_validity', severity: 'warn', path: 'notes/c.md', target: 'valid_from',
+      content: { excerpt: '2026-13-01' } },
+    { code: 'orphan', severity: 'info', path: 'projects/p.md' },
+  ], counts: { error: 0, warn: 3, info: 1 } }), [
+    'notes/a.md:10  warn  broken_link       Missing',
+    'notes/b.md:2   warn  ambiguous_link    Go  (tools/go.md, notes/go.md)',
+    'notes/c.md     warn  invalid_validity  valid_from  2026-13-01',
+    'projects/p.md  info  orphan',
+    '0 errors, 3 warnings, 1 info'].join('\n'));
+  assert.equal(lintHuman({ findings: [], counts: { error: 0, warn: 0, info: 0 } }),
+    'No findings.\n0 errors, 0 warnings, 0 info');
+  assert.equal(checkHuman({ errors: [{ rule: 'required', detail: 'Missing field: title.', field: 'title' }],
+    warnings: [{ rule: 'links', detail: 'Link target not found.', line: 7, content: { target: 'Gone' } }] }), [
+    'error  required  Missing field: title.',
+    'warn   links     line 7: Link target not found.  Gone',
+    '1 error, 1 warning'].join('\n'));
+  assert.equal(checkHuman({ errors: [], warnings: [] }), 'No problems found.\n0 errors, 0 warnings');
+});
+
+test('open and mentions --link say what happened in a line', () => {
+  assert.equal(openHuman({ url: 'http://127.0.0.1:4322/' }), 'Opened http://127.0.0.1:4322/');
+  assert.equal(linkHuman({ path: 'notes/a.md', revision: 'abc', seq: 4, dryRun: false, warnings: [] }, 'notes/a.md:3'),
+    'Linked the mention at notes/a.md:3\nRevision: abc');
+  const preview = { path: 'notes/a.md', revision: 'abc', seq: null, dryRun: true, warnings: ['rule:links'] };
+  assert.equal(linkHuman(preview, 'notes/a.md:3'),
+    'Would link the mention at notes/a.md:3\nRevision: abc\nWarnings: rule:links');
+});
+
+test('home, wiki lint, wiki check, open and mentions --link print no JSON without --json', async (t) => {
+  const home = tempDir(t), data = tempDir(t);
+  const opts = { home, cwd: home, clock: fixedClock('2026-11-01T12:00:00Z') };
+  const run = (args, extra = {}) => runCli([...args, '--data', data, '--actor', 'owner'], { ...opts, ...extra });
+  assert.equal((await run(['init', data])).code, 0);
+  assert.equal((await run(['card', 'add', '--title', 'First card'])).code, 0);
+  const target = (await run(['note', 'add', '--title', 'Target', '--json'])).json.data.ref;
+  fs.writeFileSync(join(data, 'notes', 'source.md'), '---\ntitle: Source\n---\nTarget here.\nSee [[Missing]].\n');
+  const { url } = writeServerState({ home, env: {}, port: 4322, instance: 'run-cccccccccccccccc' });
+  const outputs = {
+    home: await run(['home']), lint: await run(['wiki', 'lint']),
+    check: await run(['wiki', 'check', 'notes/source.md']),
+    open: await run(['open'], { openBrowser: () => {}, isAlive: () => true }),
+    link: await run(['mentions', target, '--link', 'notes/source.md:4'], { isTTY: true, stdin: 'yes\n' }),
+  };
+  for (const [name, output] of Object.entries(outputs)) {
+    assert.equal(output.code, 0, `${name}: ${output.stderr}`);
+    assert.doesNotMatch(output.stdout, /[{}]/u, `${name}: ${output.stdout}`);
+  }
+  assert.match(outputs.home.stdout, /\nOpen cards \(1\)\n {2}\S+ {2}backlog {2}First card\n/u);
+  assert.match(outputs.lint.stdout, /^notes\/source\.md:5 +warn +broken_link +Missing$/mu);
+  assert.match(outputs.check.stdout,
+    /^warn +links +line 5: Link target not found\. {2}Missing\n0 errors, 1 warning\n$/u);
+  assert.equal(outputs.open.stdout, `Opened ${url}\n`);
+  assert.match(outputs.link.stdout, /^Linked the mention at notes\/source\.md:4\nRevision: \S+\n/u);
+  assert.equal(fs.readFileSync(join(data, 'notes', 'source.md'), 'utf8').split('\n')[3], '[[target|Target]] here.');
+  // --json keeps the full envelope.
+  const lint = await runCli(['wiki', 'lint', '--data', data, '--json'], opts);
+  assert.deepEqual(Object.keys(lint.json.data), ['findings', 'counts']);
+  const homeJson = await runCli(['home', '--data', data, '--json'], opts);
+  assert.equal(homeJson.json.data.openCards[0].content.title, 'First card');
+  assert.equal(homeJson.json.data.human, undefined);
 });

@@ -7,7 +7,8 @@ import * as index from '../core/index.mjs';
 import * as trash from '../core/trash.mjs';
 import { listCards, effectiveColumn } from '../core/card.mjs';
 import { oneLine } from '../core/text.mjs';
-import { boardHuman, clean, statusHuman, toJson } from './output.mjs';
+import { boardHuman, checkHuman, clean, homeHuman, linkHuman, lintHuman, openHuman, statusHuman, toJson }
+  from './output.mjs';
 import { outputOptions, result, showView, homeView, boardView } from './views.mjs';
 import { writeCommands } from './commands/write.mjs';
 import { agentCommands } from './commands/agent.mjs';
@@ -212,7 +213,7 @@ for (const type of ['project', 'card', 'note', 'research']) {
 
 commands.push(...docsCommands());
 
-read('home', 'Show the home overview.', [], {}, (ctx, args, opts) => homeView(ctx, opts));
+read('home', 'Show the home overview.', [], {}, (ctx, args, opts) => ({ ...homeView(ctx, opts), human: homeHuman }));
 read('board', 'Show board columns and cards.', [], {}, (ctx, args, opts) => ({ ...boardView(ctx, opts),
   human: boardHuman }));
 
@@ -243,7 +244,7 @@ read('wiki lint', 'Check wiki pages, links and sources.', [], {
   const { findings } = lint(ctx, { only, verify: opts.verify, evidence: opts.evidence, code: opts.code });
   const counts = Object.fromEntries(['error', 'warn', 'info'].map((level) => [level, findings.filter((item) => item.severity === level).length]));
   return { data: { findings: clean(findings, opts), counts },
-    exit: opts.strict && (counts.error || counts.warn) ? ERRORS.validation : 0 };
+    exit: opts.strict && (counts.error || counts.warn) ? ERRORS.validation : 0, human: lintHuman };
 });
 
 read('wiki check', 'Check a page or stdin draft against the write rules.', ['<path|->'], {
@@ -262,7 +263,7 @@ read('wiki check', 'Check a page or stdin draft against the write rules.', ['<pa
     text = file.text;
   }
   const { errors, warnings } = checkPage(ctx, { path, text });
-  return { data: clean({ errors, warnings }, opts), exit: errors.length ? ERRORS.validation : 0 };
+  return { data: clean({ errors, warnings }, opts), exit: errors.length ? ERRORS.validation : 0, human: checkHuman };
 });
 
 // Internal: Claude Code calls this before Write and Edit. It answers in the hook format on stdout, not in the
@@ -387,7 +388,7 @@ read('mentions', 'Find unlinked mentions of a note.', ['<note>'], {
   const limit = opts.limit === undefined ? 50 : Number(opts.limit);
   if (!Number.isSafeInteger(limit) || limit > 500) throw new CairnError('validation', 'Invalid limit.');
   if (opts.link !== undefined) return { data: linkMention(ctx, ref, opts.link,
-    { ifRevision: opts['if-revision'], dryRun: opts['dry-run'] }) };
+    { ifRevision: opts['if-revision'], dryRun: opts['dry-run'] }), human: (data) => linkHuman(data, opts.link) };
   return { data: { items: clean(mentions(ctx, ref, { limit }), opts) } };
 });
 commands.at(-1).writeOption = 'link';
@@ -473,7 +474,7 @@ read('open', 'Open the running web interface.', [], {}, async (ctx, args, opts, 
   // The token is a secret for 60 s: it goes to the browser through a private file, never to stdout, stderr,
   // the JSON envelope or a command line. A stale record from an older server has no matching instance id.
   opener(loginUrl(state.port, sessionKey(where), state.instance), { dir: stateDir(where), stderr: io.stderr });
-  return { data: { url: state.url } };
+  return { data: { url: state.url }, human: openHuman };
 }, false);
 
 read('schema', 'Describe commands, fields and error codes.', [], {}, () => ({ data: {
