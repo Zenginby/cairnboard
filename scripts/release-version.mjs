@@ -2,21 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fragmentEntryCount, isValidDate, readFragments } from './changelog.mjs';
 
 const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const RELEASE_HEADING_RE = /^## \[([^\]]+)\] - (\d{4}-\d{2}-\d{2})$/;
-
-function isValidDate(value) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) return false;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year
-    && date.getUTCMonth() === month - 1
-    && date.getUTCDate() === day;
-}
 
 export function checkReleaseVersion({ pkg, lock, readme, readmeTr, schema, changelog }) {
   const problems = [];
@@ -95,11 +84,28 @@ export function unreleasedEntries(changelog) {
   return count;
 }
 
-export function pendingWarning(changelog, version) {
-  const count = unreleasedEntries(changelog);
+export function pendingWarning(changelog, version, fragmentLines = 0) {
+  const count = unreleasedEntries(changelog) + fragmentLines;
   if (!count) return null;
-  return `release pending: ${count} CHANGELOG line(s) under [Unreleased] since ${version}; `
+  return `release pending: ${count} CHANGELOG line(s) under [Unreleased] or in changelog.d/ since ${version}; `
     + 'follow docs/releasing.md';
+}
+
+// Never throws, so the post-merge hook cannot break; an unreadable changelog.d/ is reported, not counted.
+function fragmentStatus(cwd) {
+  try {
+    const { fragments, problems } = readFragments(cwd);
+    return { lines: fragmentEntryCount(fragments), invalid: problems.length };
+  } catch {
+    return { lines: 0, invalid: 1 };
+  }
+}
+
+function warnPending(changelog, version, cwd) {
+  const { lines, invalid } = fragmentStatus(cwd);
+  const warning = pendingWarning(changelog, version, lines);
+  if (warning) console.error(warning);
+  if (invalid) console.error(`changelog.d/: ${invalid} problem(s); run node scripts/changelog.mjs --check`);
 }
 
 function checkTag(version, cwd) {
@@ -159,9 +165,7 @@ function main(argv = process.argv.slice(2), cwd = process.cwd()) {
   }
 
   if (flags.has('--pending')) {
-    const warning = pendingWarning(readFileSync(join(cwd, 'CHANGELOG.md'), 'utf8'),
-      readJson(join(cwd, 'package.json')).version);
-    if (warning) console.error(warning);
+    warnPending(readFileSync(join(cwd, 'CHANGELOG.md'), 'utf8'), readJson(join(cwd, 'package.json')).version, cwd);
     return 0;
   }
 
@@ -185,8 +189,7 @@ function main(argv = process.argv.slice(2), cwd = process.cwd()) {
     return 1;
   }
   console.log(pkg.version);
-  const warning = pendingWarning(changelog, pkg.version);
-  if (warning) console.error(warning);
+  warnPending(changelog, pkg.version, cwd);
   return 0;
 }
 

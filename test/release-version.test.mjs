@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkReleaseVersion, pendingWarning, unreleasedEntries } from '../scripts/release-version.mjs';
@@ -132,8 +133,31 @@ test('pending warning counts lines under [Unreleased] only', () => {
   const pending = released.replace('## [Unreleased]\n', '## [Unreleased]\n\n- One.\n  continued.\n- Two.\n');
   assert.equal(unreleasedEntries(pending), 2);
   assert.match(pendingWarning(pending, '0.2.0'),
-    /^release pending: 2 CHANGELOG line\(s\) under \[Unreleased\] since 0\.2\.0/);
+    /^release pending: 2 CHANGELOG line\(s\) under \[Unreleased\] or in changelog\.d\/ since 0\.2\.0/);
   assert.equal(unreleasedEntries(undefined), 0);
+});
+
+test('pending warning adds changelog fragment lines', () => {
+  const released = validInput().changelog;
+  assert.match(pendingWarning(released, '0.2.0', 3),
+    /^release pending: 3 CHANGELOG line\(s\) under \[Unreleased\] or in changelog\.d\/ since 0\.2\.0/);
+  const pending = released.replace('## [Unreleased]\n', '## [Unreleased]\n\n### Fixed\n\n- One.\n');
+  assert.match(pendingWarning(pending, '0.2.0', 2), /^release pending: 3 CHANGELOG line\(s\)/);
+  assert.equal(pendingWarning(released, '0.2.0', 0), null);
+});
+
+test('--pending counts fragments and reports invalid ones', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'cairn-pending-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ version: '0.2.0' }));
+  writeFileSync(join(dir, 'CHANGELOG.md'), validInput().changelog);
+  mkdirSync(join(dir, 'changelog.d'));
+  writeFileSync(join(dir, 'changelog.d', '7.fixed.md'), '- One.\n- Two.\n');
+  writeFileSync(join(dir, 'changelog.d', 'wrong-name.md'), '- Three.\n');
+  const result = spawnSync(process.execPath, [script, '--pending'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(result.status, 0);
+  assert.match(result.stderr, /release pending: 2 CHANGELOG line\(s\)/);
+  assert.match(result.stderr, /changelog\.d\/: 1 problem\(s\)/);
 });
 
 test('--pending never fails and stays quiet without unreleased lines', () => {

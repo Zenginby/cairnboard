@@ -61,7 +61,9 @@ bir dal, bir taslak PR ve oturum sonunda bir rapor.
   test sonucu, varsayımlar ve açık sorular.
 - Commit mesajı İngilizce; sonunda yalnız `Co-Authored-By:` satırı olur, oturum bağlantısı ya da başka ek satır
   olmaz. Gerçek kişi, kurum, makine adı ya da ev yolu yazma; testlerde `example.com` ve uydurma adlar kullan.
-- Kullanıcıya görünen her değişiklik aynı commit'te `CHANGELOG.md` → `## [Unreleased]` altına bir satır ekler.
+- Kullanıcıya görünen her değişiklik aynı commit'te `changelog.d/` altına bir parça dosyası ekler
+  (`changelog.d/<issue>.<breaking|added|changed|fixed>.md`, biçim `changelog.d/README.md`'de); `CHANGELOG.md`
+  → `## [Unreleased]` elle düzenlenmez, böylece açık PR'lar orada çakışmaz.
   Belge değişirse İngilizce ve Türkçe (`docs/tr/`, `README.tr.md`) birlikte güncellenir; arayüz metni iki dilde
   `src/i18n/` altındadır.
 - Arayüz işinde önce `DESIGN.md`'yi oku. Renk, boşluk, yarıçap, süre ve eğri elle yazılmaz. `DESIGN.md` ya da
@@ -85,6 +87,6 @@ bir dal, bir taslak PR ve oturum sonunda bir rapor.
 
 1. `gh issue view <no> --comments` ile oku; ilgili kodu ve testleri bul.
 2. Kabul maddelerini testlere çeviren kısa bir plan yaz.
-3. Dal aç; önce test, sonra kod; CHANGELOG, belgeler, i18n.
+3. Dal aç; önce test, sonra kod; changelog parçası, belgeler, i18n.
 4. Tam kontroller yeşil → commit → push → taslak PR.
 5. Ayrı ajan incelemesi → düzeltme → push.
