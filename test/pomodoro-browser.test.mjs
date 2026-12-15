@@ -497,6 +497,14 @@ test('timer follows the floating buttons', async (t) => {
 
 const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
+// True once the open panel's --pomodoro-lift holds the toast's current height plus the gap, as pomodoro.js sets it.
+const liftMatchesToast = () => {
+  const root = document.querySelector('[data-pomodoro]');
+  const height = document.querySelector('[data-app-toast]').getBoundingClientRect().height;
+  const gap = parseFloat(getComputedStyle(root).getPropertyValue('--space-sm')) || 0;
+  return root.style.getPropertyValue('--pomodoro-lift') === (height > 0 ? `${height + gap}px` : '0px');
+};
+
 test('the toast and the panel keep clear of the floating buttons at 375 px', async (t) => {
   const env = await boot(t, 'tr', { width: 375, height: 700 });
   if (!env) return;
@@ -519,6 +527,9 @@ test('the toast and the panel keep clear of the floating buttons at 375 px', asy
     await page.waitForFunction((want) => document.querySelector('[data-pomodoro-toggle]')
       .getAttribute('aria-expanded') === want, String(open));
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    // pomodoro.js lifts an open panel by the toast's height from a ResizeObserver, which runs at the next rendering
+    // step after the toast changes; a busy runner can be read before that step, so wait for the lift to match.
+    if (open) await page.waitForFunction(liftMatchesToast);
     const toastBox = await box('[data-app-toast]');
     assert.ok(toastBox.width > 0, 'the toast is on screen');
     for (const selector of buttons) {
