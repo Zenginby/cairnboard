@@ -1,6 +1,6 @@
 import { CairnError } from './errors.mjs';
 
-export const MIN_NODE = [22, 23, 4];
+export const MIN_NODE = [24, 24, 0];
 
 /** True when a Node version string is at least `min` ([major, minor, patch]), compared numerically. */
 export function nodeAtLeast(version, min = MIN_NODE) {

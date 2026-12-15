@@ -21,7 +21,7 @@ const replace = (url, text, mode) => {
 };
 const output = await build({
   absWorkingDir: root, write: false, entryPoints: ['cli/main.mjs'], outfile: 'dist/cairn-main.mjs',
-  bundle: true, platform: 'node', format: 'esm', target: 'node22.23',
+  bundle: true, platform: 'node', format: 'esm', target: 'node24.24',
   banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
   define: {
     __CAIRN_VERSION__: JSON.stringify(JSON.parse(text('package.json')).version),

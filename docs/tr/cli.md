@@ -2,7 +2,7 @@
 
 [← README](../../README.tr.md)
 
-Node.js ≥ 22.23.4 gerekir. Komut satırı aracını genel olarak kurun:
+Node.js ≥ 24.24.0 gerekir. Komut satırı aracını genel olarak kurun:
 
 ```sh
 npm i -g cairnboard
