@@ -4,7 +4,7 @@ What we plan to work on, in rough order. This is a direction, not a promise: pla
 Items under **Now** and **Next** link to an issue; add a 👍 there to show interest, or open a [feature request] for
 something that is missing. Shipped work is listed in the [CHANGELOG](CHANGELOG.md).
 
-Last reviewed: 0.8.0.
+Last reviewed: 0.9.0.
 
 ## Now
 
@@ -13,10 +13,6 @@ Last reviewed: 0.8.0.
 
 ## Next
 
-- **Agent board** ([#43]). Show time spent and the last comment on agent cards, and move finished jobs to the top.
-  Archiving finished agent cards shipped in 0.5.0 and runs on its own since 0.7.0.
-- **Notifications** ([#44]). A floating notification button for finished or failed agent jobs and cards waiting on
-  you, with optional browser notifications.
 - **Update notice and one-click update** ([#69]). Check for a newer release, show "new version available" on the
   Settings page and in the notification panel, and update with one button: `npm install -g` for a global install,
   `git pull` and a rebuild for a linked checkout, then restart the server. Can be turned off.
@@ -41,8 +37,6 @@ Last reviewed: 0.8.0.
 
 [feature request]: https://github.com/Zenginby/cairnboard/issues/new?template=feature_request.yml
 [#41]: https://github.com/Zenginby/cairnboard/issues/41
-[#43]: https://github.com/Zenginby/cairnboard/issues/43
-[#44]: https://github.com/Zenginby/cairnboard/issues/44
 [#45]: https://github.com/Zenginby/cairnboard/issues/45
 [#46]: https://github.com/Zenginby/cairnboard/issues/46
 [#47]: https://github.com/Zenginby/cairnboard/issues/47
