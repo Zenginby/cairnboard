@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { join, dirname } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { join, dirname, win32 } from 'node:path';
 import * as fs from '../core/fsx.mjs';
 import { parseDocument } from 'yaml';
 import {
@@ -64,6 +65,24 @@ test('skill has quoted YAML, a first body version marker and full invocations', 
 test('invocation quotes POSIX metacharacters and uses Windows separators', () => {
   assert.equal(cliInvocation('/acme/a"$`\\b', 'linux'), 'node "/acme/a\\"\\$\\`\\\\b/dist/cairn.mjs"');
   assert.equal(cliInvocation('C:\\acme\\Proje Notları', 'win32'), 'node "C:\\acme\\Proje Notları\\dist\\cairn.mjs"');
+});
+
+test('a Windows UNC clone gets a path that Git Bash and PowerShell pass to Node unchanged (#156)', () => {
+  const root = '\\\\files.example.com\\share\\Proje Notları';
+  const unc = 'node "//files.example.com/share/Proje Notları/dist/cairn.mjs"';
+  assert.equal(cliInvocation(root, 'win32'), unc);
+  assert.equal(cliInvocation('\\\\?\\UNC\\files.example.com\\share\\Proje Notları', 'win32'), unc);
+  assert.equal(cliInvocation('\\\\?\\C:\\acme', 'win32'), 'node "C:\\acme\\dist\\cairn.mjs"');
+  assert.throws(() => cliInvocation('\\\\.\\pipe\\acme', 'win32'), /cannot be quoted safely/u);
+  if (process.platform === 'win32') return;
+  // Claude Code runs hook commands in Git Bash on Windows; sh reads double quotes the same way. Inside them `\\`
+  // is one backslash, so a backslash UNC path would reach Node as `\server\share`, a path on the current drive.
+  const echo = `"${process.execPath}" -e "process.stdout.write(process.argv[1])" `;
+  const argument = (invocation) =>
+    execFileSync('sh', ['-c', invocation.replace(/^node /u, echo)], { encoding: 'utf8' });
+  assert.equal(win32.resolve(argument(cliInvocation(root, 'win32'))), win32.join(root, 'dist', 'cairn.mjs'));
+  const drive = 'C:\\acme\\Proje Notları';
+  assert.equal(argument(cliInvocation(drive, 'win32')), win32.join(drive, 'dist', 'cairn.mjs'));
 });
 
 test('install previews, writes only selected skill folders and reports unchanged', (t) => {

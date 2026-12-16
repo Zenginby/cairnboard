@@ -125,7 +125,9 @@ refreshes any other target whose skill file already exists (such as the Antigrav
 `--target claude` selects only the first; `--target agents` selects the second (Codex, Gemini CLI,
 Cursor and Antigravity desktop). `--target antigravity-cli` selects `~/.gemini/config/skills/`, the Antigravity
 CLI's machine-wide skills folder, writing `cairnboard/SKILL.md` there. Repeat `--target` to select several.
-The generated skill contains the quoted full CLI path. For a stable path, `agent install`, `agent check`,
+The generated skill contains the quoted full CLI path. On Windows, a clone on a network share
+(UNC path) is written with forward slashes, `//server/share/...`, which Git Bash and PowerShell both pass to Node
+unchanged. For a stable path, `agent install`, `agent check`,
 and `agent print` require a global install when run from the `npx` cache.
 After moving or updating the CLI, run `cairn agent install --target <target>` for each installed skill.
 `agent check` reports installed versions and path validity. `agent print` prints a fragment you can

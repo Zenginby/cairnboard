@@ -21,13 +21,28 @@ export const TARGETS = {
   'antigravity-cli': { path: '~/.gemini/config/skills/cairnboard/SKILL.md', actor: 'antigravity' },
 };
 
+const unquotable = () => new CairnError('validation',
+  'The repository path contains characters that cannot be quoted safely; move the clone.');
+
 export function cliInvocation(root, platform = process.platform) {
   // cmd and PowerShell still expand `%`, `!`, `$` and backticks inside double quotes; such a clone path is refused.
   if (/[\r\n]/u.test(root) || (platform === 'win32' && /[%!$`^]/u.test(root))) {
-    throw new CairnError('validation', 'The repository path contains characters that cannot be quoted safely; move the clone.');
+    throw unquotable();
   }
-  const path = (platform === 'win32' ? win32 : posix).join(root, 'dist', 'cairn.mjs');
-  return `node "${platform === 'win32' ? path : path.replace(/["$`\\]/gu, '\\$&')}"`;
+  if (platform !== 'win32') return `node "${posix.join(root, 'dist', 'cairn.mjs').replace(/["$`\\]/gu, '\\$&')}"`;
+  return `node "${windowsCommandPath(win32.join(root, 'dist', 'cairn.mjs'))}"`;
+}
+
+// Claude Code runs hooks in Git Bash on Windows, where `\\` inside double quotes is one backslash: a UNC path
+// `\\server\share` would reach Node as `\server\share`. Node, Git Bash and PowerShell all read `//server/share` as the
+// same UNC path. A `\\?\` or `\\.\` prefix before a drive or UNC root is dropped; other device paths are refused.
+// Drive-letter paths keep their backslashes: after one, Git Bash only acts on `"`, `$`, `\\` or a backtick, and none
+// of those can follow it here.
+function windowsCommandPath(path) {
+  const plain = path.replace(/^\\\\[?.]\\(?:UNC\\|(?=[a-z]:\\))/iu, (prefix) => (/UNC/iu.test(prefix) ? '\\\\' : ''));
+  if (!plain.startsWith('\\\\')) return plain;
+  if (/^\\\\[?.]\\/u.test(plain)) throw unquotable();
+  return plain.replaceAll('\\', '/');
 }
 
 export function requireStableAgentRoot(root = repoRoot) {
@@ -281,7 +296,8 @@ export const HOOKS = {
 };
 const plain = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const safeLine = (line) => oneLine(stripHidden(line).text);
-// The command `cliInvocation` writes for the session hook, from any clone path (quotes and backslashes escaped).
+// The command `cliInvocation` writes for the session hook, from any clone path (quotes and backslashes escaped on
+// POSIX; Windows paths with backslashes, or forward slashes for a UNC path).
 const INSTALLED_SESSION_HOOK = /^node "(?:[^"\\]|\\.)*[\\/]dist[\\/]cairn\.mjs" context --hook session-start$/u;
 const manualSessionHint = 'A manual or customized Claude Code session hook was found. Review it in Claude settings.';
 
