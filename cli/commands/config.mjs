@@ -275,8 +275,8 @@ export function configCommands() {
     },
     {
       name: 'config get',
-      summary: 'Get one feature setting, the language, the claim lease, the board columns, a project setting, '
-        + 'the archive days, a wiki check setting or the document sources.',
+      summary: 'Get one setting: a feature, the language, the claim lease, the board columns, a project, '
+        + 'archive days, wiki checks or document sources.',
       args: ['<feature>'],
       options: {},
       mode: 'read',
