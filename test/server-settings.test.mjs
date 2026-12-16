@@ -352,7 +352,7 @@ test('the built Settings page shows the forms, reflects the state and drops the 
   assert.equal([...page.body.matchAll(/<form method="post" action="\/settings\/feature"/gu)].length, 4);
   assert.match(page.body, /<div class="settings" data-settings-panel>/u);
   const sections = ['settings-look', 'settings-language', 'settings-board', 'settings-agents', 'settings-home',
-    'settings-features', 'settings-extensions', 'settings-shadow', 'settings-danger'];
+    'settings-wiki', 'settings-features', 'settings-extensions', 'settings-shadow', 'settings-danger'];
   for (const id of sections) {
     assert.equal([...page.body.matchAll(new RegExp(`id="${id}"`, 'gu'))].length, 1, 'unique section id');
   }
