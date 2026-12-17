@@ -2,6 +2,7 @@ import { stripHidden, oneLine } from '../core/text.mjs';
 import { CairnError } from '../core/errors.mjs';
 import { keyBetween } from '../core/position.mjs';
 import { markerBytes, neutralizeMarkers, wrapUntrusted } from '../core/untrusted.mjs';
+import { acceptanceItems } from '../core/frontmatter.mjs';
 
 export const actorPattern = /^[a-z0-9][a-z0-9._-]{0,31}$/u;
 
@@ -50,6 +51,7 @@ function valid(field, value, type, columns) {
     case 'pinned': return typeof value === 'boolean';
     case 'kind': return (kinds[type] ?? []).includes(value);
     case 'assignee': return typeof value === 'string' && actorPattern.test(value);
+    case 'evidence': return type === 'project' && value === 'required';
     default: return false;
   }
 }
@@ -86,6 +88,11 @@ export function toJson(entity,
   if (entity.kind !== undefined && entity.kind !== null && !Object.hasOwn(meta, 'kind')
     && valid('kind', entity.kind, entity.type, columns)) meta.kind = entity.kind;
   if (count(entity.acceptance)) meta.acceptance = { done: entity.acceptance.done, total: entity.acceptance.total };
+  // With the body at hand, a card lists each Acceptance item's state and evidence (#142).
+  if (entity.type === 'card' && typeof entity.body === 'string' && meta.acceptance) {
+    meta.acceptance.items = acceptanceItems(entity.body).map((item, index) => ({ n: index + 1, checked: item.checked,
+      evidence: item.evidence === null ? null : clean(item.evidence, { raw }) }));
+  }
   content.title = entity.title ?? '';
   // Raw sources and research records are outside content (#46): their text is marked as data for the agent, and the
   // byte limit leaves room for the marker. The web interface renders the stored text itself and turns this off.

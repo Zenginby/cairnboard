@@ -1,6 +1,7 @@
 // Card forms use the same write checks as Settings; only card fields are validated here.
 import { createHash } from 'node:crypto';
-import { addCard, listCards, moveCard, checkCard, commentCard, releaseCard, archiveColumn } from '../core/card.mjs';
+import { addCard, listCards, moveCard, checkCard, commentCard, releaseCard, archiveColumn, evidenceRequired,
+  evidenceTarget } from '../core/card.mjs';
 import { endedClaim } from '../core/claim.mjs';
 import * as entity from '../core/entity.mjs';
 import { acceptanceItems, appendToSection } from '../core/frontmatter.mjs';
@@ -10,6 +11,8 @@ import { stripHidden } from '../core/text.mjs';
 import { createWrites } from './writes.mjs';
 
 const PRIORITIES = ['', 'urgent', 'important', 'low'];
+const EVIDENCE_ROUTES = { card: 'cards', note: 'notes', research: 'research', journal: 'journal', project: 'projects' };
+const evidenceHref = (target) => (target ? `/${EVIDENCE_ROUTES[target.type]}/${encodeURIComponent(target.id)}` : null);
 const POSITIONS = ['end', 'top'];
 const STATUS_LINES = ['now', 'next', 'needs'];
 const statusLine = (value) => value.replace(/[\r\n\u0085]+/gu, ' ').trim();
@@ -314,8 +317,12 @@ export function createCards({ key, port, open, openWrite }) {
     const active = ({ data }) => data.status === undefined || data.status === 'active';
     const chosen = stored(card?.data.project);
     const projects = project.list(ctx).filter((item) => active(item) || item.id === chosen || item.ref === chosen);
-    const items = card ? acceptanceItems(card.body).map((item, index) => ({ n: index + 1, text: item.text,
-      checked: item.checked, mark: mark(item.text) })) : [];
+    const accepted = card ? acceptanceItems(card.body) : [];
+    // Evidence (#142): a checked item without it is marked when the project requires it or another item has some.
+    const marking = accepted.some((item) => item.evidence) || (card ? evidenceRequired(ctx, card) : false);
+    const items = accepted.map((item, index) => ({ n: index + 1, text: item.text, checked: item.checked,
+      mark: mark(item.text), evidence: item.evidence, missing: marking && item.checked && !item.evidence,
+      href: evidenceHref(evidenceTarget(ctx, item.evidence)) }));
     // `claimEnded`: the agent and lease time of a claim that ran out, which the card page offers to release (not on a
     // done card); `now` is the time it was judged at, for the page's "ago" text.
     const now = ctx.clock.now().getTime();

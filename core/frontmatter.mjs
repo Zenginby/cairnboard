@@ -239,23 +239,37 @@ export function replaceBody(text, body) {
   return text.slice(0, parseFile(text).bodyStart) + body;
 }
 
+// An Acceptance item may carry one evidence line right below it, indented deeper: `  - Evidence: <ref>` (#142).
+const EVIDENCE_LINE = /^([\t ]+)- Evidence:[\t ]+(\S(?:.*\S)?)[\t ]*$/u;
+
 function acceptanceEntries(body) {
   const range = findSection(body, 'Acceptance');
   if (!range) return [];
   const items = [];
+  let last = null;
   for (const line of markdownLines(body)) {
     if (line.start < range[0] || line.start >= range[1]) continue;
-    const match = line.content.match(/^([\t ]*- \[)([ xX])\](?:[\t ]+(.*))?$/);
-    if (match) items.push({
-      line: line.number, checked: match[2].toLowerCase() === 'x', text: match[3] ?? '',
-      offset: line.start + match[1].length,
-    });
+    const previous = last;
+    last = null;
+    const evidence = line.content.match(EVIDENCE_LINE);
+    if (evidence && previous && previous.number === line.number - 1 && evidence[1].length > previous.indent.length) {
+      Object.assign(previous.item, { evidence: evidence[2], evidenceStart: line.start, evidenceEnd: line.end });
+      continue;
+    }
+    const match = line.content.match(/^(([\t ]*)- \[)([ xX])\](?:[\t ]+(.*))?$/);
+    if (!match) continue;
+    const item = {
+      line: line.number, checked: match[3].toLowerCase() === 'x', text: match[4] ?? '', evidence: null,
+      offset: line.start + match[1].length, end: line.end, indent: match[2],
+    };
+    items.push(item);
+    last = { item, number: line.number, indent: match[2] };
   }
   return items;
 }
 
 export function acceptanceItems(body) {
-  return acceptanceEntries(body).map(({ line, checked, text }) => ({ line, checked, text }));
+  return acceptanceEntries(body).map(({ line, checked, text, evidence }) => ({ line, checked, text, evidence }));
 }
 
 export function acceptanceCounts(body) {
@@ -263,10 +277,25 @@ export function acceptanceCounts(body) {
   return { done: items.filter((item) => item.checked).length, total: items.length };
 }
 
-export function setAcceptance(text, n, checked) {
+/**
+ * Checks or unchecks Acceptance item `n`. With `evidence`, the item's evidence line is written or replaced;
+ * without it an existing line stays, so unchecking keeps the reference.
+ */
+export function setAcceptance(text, n, checked, evidence = undefined) {
   const file = parseFile(text);
   const item = Number.isInteger(n) && n >= 1 ? acceptanceEntries(file.body)[n - 1] : null;
   if (!item) throw new CairnError('validation', 'Acceptance item is out of range.');
   const offset = file.bodyStart + item.offset;
-  return text.slice(0, offset) + (checked ? 'x' : ' ') + text.slice(offset + 1);
+  const ticked = text.slice(0, offset) + (checked ? 'x' : ' ') + text.slice(offset + 1);
+  if (evidence === undefined) return ticked;
+  const line = `${item.indent}  - Evidence: ${evidence}`;
+  if (item.evidenceStart !== undefined) {
+    const start = file.bodyStart + item.evidenceStart, end = file.bodyStart + item.evidenceEnd;
+    const eol = ticked.slice(start, end).match(/\r?\n$/u)?.[0] ?? '';
+    return ticked.slice(0, start) + line + eol + ticked.slice(end);
+  }
+  const at = file.bodyStart + item.end;
+  const ending = ticked.slice(0, at).match(/\r?\n$/u);
+  return ending ? ticked.slice(0, at) + line + ending[0] + ticked.slice(at)
+    : ticked.slice(0, at) + (ticked.slice(0, at).match(/\r?\n(?=[^\n]*$)/u)?.[0] ?? file.eol) + line + ticked.slice(at);
 }

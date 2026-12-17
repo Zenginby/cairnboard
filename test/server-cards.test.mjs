@@ -1102,3 +1102,25 @@ test('the built agent board shows each card\'s time spent and last comment (#43)
   assert.match(card, /<time datetime="PT0H0M">0 dk\.<\/time>/u);
   assert.match(card, /<dt>Son yorum<\/dt><dd>reader: halfway &lt;there&gt;<\/dd>/u);
 });
+
+test('the card page links evidence and marks checked items without it (#142)', async (t) => {
+  const f = fixture(t);
+  const proof = addCard(f.openWrite(), { title: 'Proof' }).entity;
+  const owner = project.create(f.openWrite(), { title: 'Orbit' }).entity;
+  const body = `## Acceptance\n\n- [x] Linked\n  - Evidence: ${proof.id}\n- [x] Bare\n- [ ] Open\n`
+    + '- [x] Web\n  - Evidence: https://x.test/pr/1\n';
+  const card = addCard(f.openWrite(), { title: 'Ship it', project: owner.id }, body).entity;
+  const view = f.cards.view(null, card.id);
+  assert.deepEqual(view.items.map(({ evidence, missing, href }) => [evidence, missing, href]), [
+    [proof.id, false, `/cards/${proof.id}`], [null, true, null], [null, false, null],
+    ['https://x.test/pr/1', false, null]]);
+  const controls = cardControls(renderMarkdown(body).html, view.items, { missingLabel: 'kanıt yok' });
+  assert.match(controls.html, new RegExp(`<li>Evidence: <a href="/cards/${proof.id}">${proof.id}</a></li>`, 'u'));
+  assert.equal((controls.html.match(/<span class="card-evidence-missing">kanıt yok<\/span>/gu) ?? []).length, 1);
+  assert.match(controls.html, /form="card-check-2"[^>]*>.*?<\/button><span class="card-evidence-missing">/u);
+  // Without evidence anywhere and no requirement, nothing is marked; the requirement turns the marks on.
+  const plain = addCard(f.openWrite(), { title: 'Plain', project: owner.id }, '## Acceptance\n\n- [x] Done\n').entity;
+  assert.equal(f.cards.view(null, plain.id).items[0].missing, false);
+  update(f.openWrite(), 'project', owner.id, { evidence: 'required' });
+  assert.equal(f.cards.view(null, plain.id).items[0].missing, true);
+});

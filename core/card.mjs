@@ -1,7 +1,8 @@
 import { CairnError } from './errors.mjs';
 import * as entity from './entity.mjs';
 import { retryWhileLocked } from './lock.mjs';
-import { parseFile, setFields, appendToSection, setAcceptance, acceptanceCounts } from './frontmatter.mjs';
+import { parseFile, setFields, appendToSection, setAcceptance, acceptanceCounts, acceptanceItems }
+  from './frontmatter.mjs';
 import { physicalPatch } from './schema.mjs';
 import { extract } from './extract.mjs';
 import { ensureFresh, findById } from './index.mjs';
@@ -205,13 +206,79 @@ export function commentCard(ctx, ref, text, opts = {}) {
   }), opts);
 }
 
-export function checkCard(ctx, ref, n, { uncheck = false } = {}, opts = {}) {
-  return mutate(ctx, ref, 'card.check', (text) => ({ text: setAcceptance(text, n, !uncheck) }), opts, false, true);
+const EVIDENCE_MAX = 1000;
+const EVIDENCE_TYPES = ['card', 'note', 'research', 'journal', 'project'];
+export const EVIDENCE_HINT = 'Evidence must be an http(s) URL, a [[wiki link]], or a card, note, research, journal '
+  + 'or project reference.';
+
+/**
+ * The stored form of an evidence reference (#142): a URL or a wiki link as given, or an entity reference that
+ * resolves, stored by its id (or its `@path` when it has none). Throws `validation` for anything else.
+ */
+export function evidenceRef(ctx, value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!text || /[\r\n]/u.test(text) || text.length > EVIDENCE_MAX) throw invalid(EVIDENCE_HINT);
+  if (/^https?:\/\/\S+$/iu.test(text) && URL.canParse(text)) return text;
+  if (/^\[\[[^[\]\r\n]+\]\]$/u.test(text)) return text;
+  if (/\s/u.test(text)) throw invalid(EVIDENCE_HINT);
+  for (const type of EVIDENCE_TYPES) {
+    try {
+      const found = entity.resolve(ctx, type, text);
+      return found.id ?? found.ref;
+    } catch (error) {
+      if (error?.code !== 'not_found' && error?.code !== 'validation') throw error;
+    }
+  }
+  throw invalid(EVIDENCE_HINT);
+}
+
+export function checkCard(ctx, ref, n, { uncheck = false, evidence = undefined } = {}, opts = {}) {
+  if (evidence !== undefined && uncheck) throw invalid('Evidence goes with a checked item; leave out --uncheck.');
+  const stored = evidence === undefined ? undefined : evidenceRef(ctx, evidence);
+  return mutate(ctx, ref, 'card.check', (text) => ({ text: setAcceptance(text, n, !uncheck, stored) }),
+    opts, false, true);
+}
+
+/**
+ * Where a stored evidence id points, for the web page's link: `{ type, id }`, or null for a URL, a wiki link (the
+ * renderer links both itself) or a reference that no longer resolves.
+ */
+export function evidenceTarget(ctx, value) {
+  if (typeof value !== 'string' || !/^[\p{L}\p{N}._-]+$/u.test(value)) return null;
+  for (const type of EVIDENCE_TYPES) {
+    try {
+      const found = entity.resolve(ctx, type, value);
+      if (found.id === value) return { type, id: value };
+    } catch (error) {
+      if (error?.code !== 'not_found' && error?.code !== 'validation') throw error;
+    }
+  }
+  return null;
+}
+
+/** Whether the card's project asks for evidence on every checked Acceptance item before `card done`. */
+export function evidenceRequired(ctx, card) {
+  const project = card.data?.project;
+  if (typeof project !== 'string' || !project) return false;
+  try {
+    return entity.resolve(ctx, 'project', project).data?.evidence === 'required';
+  } catch {
+    return false;
+  }
 }
 
 export function doneCard(ctx, ref, opts = {}) {
-  return mutate(ctx, ref, 'card.done', (text) => {
+  return mutate(ctx, ref, 'card.done', (text, current) => {
     const column = columnFor(ctx.config, 'done');
+    if (evidenceRequired(ctx, current)) {
+      const missing = acceptanceItems(parseFile(text).body).flatMap((item, index) =>
+        item.checked && !item.evidence ? [index + 1] : []);
+      if (missing.length) {
+        throw new CairnError('validation', `The project requires evidence on checked Acceptance items; item${
+          missing.length === 1 ? '' : 's'} ${missing.join(', ')} ha${missing.length === 1 ? 's' : 've'} none. `
+          + 'Add it with card check <card> <n> --evidence <url|ref>.', { reason: 'evidence_required', items: missing });
+      }
+    }
     const { done, total } = acceptanceCounts(parseFile(text).body);
     return { patch: { column: column.key, done: ctx.clock.now().toISOString(), lease: undefined },
       warnings: done < total ? [`acceptance_open:${total - done}/${total}`] : [] };

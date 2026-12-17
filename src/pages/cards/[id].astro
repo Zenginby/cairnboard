@@ -20,7 +20,8 @@ try {
   }
   if (view) {
     if (view.state === 'ready') {
-      const controls = cardControls(result.data.content.html, view.items);
+      const controls = cardControls(result.data.content.html, view.items,
+        { missingLabel: t('card.evidenceMissing') });
       result.data.content.html = controls.html;
       wired = controls.wired;
     }

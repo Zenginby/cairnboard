@@ -166,8 +166,8 @@ test('section appends use file EOL and preserve all existing text', () => {
 test('acceptance items have body line numbers and exclude fences and other sections', () => {
   const body = '# Title\r\n## Acceptance\r\n- [ ] first\r\n````md\r\n- [ ] hidden\r\n```\r\n## Comments\r\n````\r\n- [x] second\r\n~~~\r\n- [ ] hidden\r\n~~~\r\n## Comments\r\n- [ ] other';
   assert.deepEqual(acceptanceItems(body), [
-    { line: 3, checked: false, text: 'first' },
-    { line: 9, checked: true, text: 'second' },
+    { line: 3, checked: false, text: 'first', evidence: null },
+    { line: 9, checked: true, text: 'second', evidence: null },
   ]);
   assert.deepEqual(acceptanceCounts(body), { done: 1, total: 2 });
   const text = '\uFEFF---\r\nx: 1\r\n---\r\n' + body;
@@ -180,7 +180,7 @@ test('acceptance items have body line numbers and exclude fences and other secti
   }
   assert.deepEqual(acceptanceCounts('## Comments\n- [ ] other'), { done: 0, total: 0 });
   assert.deepEqual(acceptanceItems('## Acceptance\n- [ ]\n- [X] done'), [
-    { line: 2, checked: false, text: '' }, { line: 3, checked: true, text: 'done' },
+    { line: 2, checked: false, text: '', evidence: null }, { line: 3, checked: true, text: 'done', evidence: null },
   ]);
   assert.deepEqual(acceptanceCounts('---\n## Acceptance\n- [ ] item\n---'), { done: 0, total: 1 });
 });

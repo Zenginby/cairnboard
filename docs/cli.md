@@ -110,6 +110,22 @@ options). A conflicting owner returns exit 4. Completing unchecked acceptance it
 not block completion. `--body-file` reads a file relative to the current directory; stdin is read only
 with `--body -`, so a bodyless add never waits for an open input pipe.
 
+`card check <ref> <n> --evidence <url-or-ref>` records where the item can be checked: an http(s) URL such as a pull
+request or commit, a `[[wiki link]]` (a journal job is `[[YYYY-MM-DD#Job]]`), or a card, note, research, journal or
+project reference, which must resolve and is stored by its id. The reference goes on its own line under the item, so
+the file stays plain Markdown:
+
+```md
+- [x] Tests pass
+  - Evidence: https://github.com/acme/orbit/pull/12
+```
+
+Checking again with another `--evidence` replaces the line; unchecking keeps it. `--json` lists each item's evidence
+under `meta.acceptance.items`. A project can require evidence with `project update <ref> --evidence required` (`off`
+removes it; there is no requirement by default): `card done` then stops with a validation error that names each
+checked item without evidence. The web card page links the evidence and marks checked items that have none when the
+project requires evidence or another item on the card has some.
+
 Install agent instructions from a terminal using the global install:
 
 ```sh

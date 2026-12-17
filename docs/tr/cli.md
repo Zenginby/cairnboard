@@ -104,6 +104,22 @@ Başka sahip varsa çıkış 4 döner. İşaretlenmemiş kabul maddeleriyle biti
 `--body-file` çalışma klasörüne göre dosya okur; stdin yalnız `--body -` ile okunur. Gövdesiz ekleme,
 açık bir giriş borusunu beklemez.
 
+`card check <ref> <n> --evidence <url-ya-da-ref>` maddenin nerede doğrulanabileceğini kaydeder: çekme isteği ya da
+commit gibi bir http(s) adresi, bir `[[wiki bağlantısı]]` (günlükteki bir iş `[[YYYY-MM-DD#İş]]`) ya da çözülmesi
+gereken ve kimliğiyle saklanan bir kart, not, araştırma, günlük veya proje referansı. Referans maddenin altında kendi
+satırına yazılır; dosya düz Markdown olarak kalır:
+
+```md
+- [x] Tests pass
+  - Evidence: https://github.com/acme/orbit/pull/12
+```
+
+Başka bir `--evidence` ile yeniden işaretlemek satırı değiştirir; işareti kaldırmak satırı korur. `--json` her maddenin
+kanıtını `meta.acceptance.items` altında verir. Bir proje `project update <ref> --evidence required` ile kanıt
+isteyebilir (`off` kaldırır; varsayılan olarak istenmez): bu durumda `card done`, kanıtı olmayan her işaretli maddeyi
+numarasıyla sayan bir doğrulama hatasıyla durur. Web'deki kart sayfası kanıtı bağlantı olarak gösterir; proje kanıt
+istiyorsa ya da karttaki başka bir maddede kanıt varsa, kanıtsız işaretli maddeleri işaretler.
+
 Genel kurulumdan sonra terminalde ajan talimatlarını kurun:
 
 ```sh
