@@ -1,5 +1,6 @@
 import { entries as journalEntries, projectAt, projectId } from './journal.mjs';
-import { outlinks, rowsByPath } from './index.mjs';
+import { ensureFresh, journalNoteTargets, withReadOnlySnapshot } from './index.mjs';
+import { closingLinkTarget } from './links.mjs';
 import { readFile } from './store.mjs';
 import { resolve } from './entity.mjs';
 import { foldTr } from './text.mjs';
@@ -9,6 +10,8 @@ export const LESSON_TYPES = Object.freeze(['discovery', 'pitfall', 'lesson']);
 // Two entries are possible repeats when their word sets overlap this much (Jaccard index).
 export const REPEAT_SIMILARITY = 0.6;
 const MIN_WORDS = 3;
+
+/** @typedef {{ project?: string, note?: string, unprocessed?: boolean, since?: string }} LessonFilters */
 
 /** The words of an entry's text that say what was learned: links and their arrow unwrapped, short words dropped. */
 export function lessonWords(text) {
@@ -59,30 +62,41 @@ export function repeatGroups(items) {
  * Discoveries, pitfalls and lessons from the journal with their evidence (day, section, project, linked notes), a
  * per-note summary and groups of possible repeats. Read-only; filters narrow every part of the result.
  * @param {*} ctx
- * @param {{ project?: string, note?: string, unprocessed?: boolean, since?: string }} [filters]
+ * @param {LessonFilters} [filters]
  */
-export function lessonList(ctx, { project, note, unprocessed = false, since } = {}) {
+export function lessonList(ctx, filters = {}) {
+  return ensureFresh(ctx) ? list(ctx, filters) : withReadOnlySnapshot(ctx, () => list(ctx, filters));
+}
+
+/** @param {*} ctx @param {LessonFilters} filters */
+function list(ctx, { project, note, unprocessed = false, since }) {
   const wantedProject = project === undefined ? undefined : projectId(ctx, project);
   const wantedNote = note === undefined ? undefined : resolve(ctx, 'note', note).path;
-  const files = new Map();
-  const file = (path) => {
-    if (!files.has(path)) {
-      // A link name resolves the same way wherever it stands, so one map per day file is enough.
-      const targets = new Map(outlinks(ctx, path).filter((link) => link.target_path)
-        .map((link) => [link.targetName, link.target_path]));
-      files.set(path, { projectAt: projectAt(readFile(ctx, path)?.text ?? ''), targets });
+  const entries = journalEntries(ctx, { since }).filter((entry) => LESSON_TYPES.includes(entry.type));
+  const targetsBySource = entries.length ? journalNoteTargets(ctx) : new Map();
+  const projectsBySource = new Map();
+  const titles = new Map();
+  const items = [];
+  for (const entry of entries) {
+    if (!projectsBySource.has(entry.path)) {
+      projectsBySource.set(entry.path, projectAt(readFile(ctx, entry.path)?.text ?? ''));
     }
-    return files.get(path);
-  };
-  const items = journalEntries(ctx, { unprocessed, since }).filter((entry) => LESSON_TYPES.includes(entry.type))
-    .map((entry) => {
-      const { projectAt: at, targets } = file(entry.path);
-      const notes = [...new Set(entry.links.map((name) => targets.get(name)).filter(Boolean))].sort();
-      return { date: entry.date, path: entry.path, line: entry.line, type: entry.type, section: entry.heading,
-        label: entry.label ?? null, project: at(entry.line), processed: entry.processed, notes, text: entry.text };
-    })
-    .filter((item) => (wantedProject === undefined || item.project === wantedProject)
-      && (wantedNote === undefined || item.notes.includes(wantedNote)));
+    const entryProject = projectsBySource.get(entry.path)(entry.line);
+    if (wantedProject !== undefined && entryProject !== wantedProject) continue;
+    const targets = targetsBySource.get(entry.path);
+    const processed = entry.processed && (targets?.has(closingLinkTarget(entry.text)) ?? false);
+    if (unprocessed && processed) continue;
+    const paths = new Set();
+    for (const name of entry.links) {
+      const target = targets?.get(name);
+      if (!target) continue;
+      paths.add(target.path);
+      titles.set(target.path, target.title);
+    }
+    if (wantedNote !== undefined && !paths.has(wantedNote)) continue;
+    items.push({ date: entry.date, path: entry.path, line: entry.line, type: entry.type, section: entry.heading,
+      label: entry.label ?? null, project: entryProject, processed, notes: [...paths].sort(), text: entry.text });
+  }
   const groups = repeatGroups(items);
   groups.forEach((group, at) => { for (const index of group) items[index].repeat = at + 1; });
   const byNote = new Map();
@@ -94,7 +108,6 @@ export function lessonList(ctx, { project, note, unprocessed = false, since } = 
       byNote.set(path, seen);
     }
   }
-  const titles = new Map(rowsByPath(ctx, [...byNote.keys()]).map((row) => [row.path, row.title]));
   const notes = [...byNote.values()].map((seen) => ({ ...seen, title: titles.get(seen.path) ?? null }))
     .sort((a, b) => b.count - a.count || b.lastSeen.localeCompare(a.lastSeen) || a.path.localeCompare(b.path));
   const repeats = groups.map((group, at) => ({ group: at + 1,

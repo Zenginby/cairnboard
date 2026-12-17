@@ -1,8 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { lessonWords, repeatGroups } from '../core/lessons.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import { openContext } from '../core/context.mjs';
+import { __setFsHooks } from '../core/fsx.mjs';
+import { refresh } from '../core/index.mjs';
+import { lessonList, lessonWords, repeatGroups } from '../core/lessons.mjs';
 import { projectAt } from '../core/journal.mjs';
 import { runCli } from './support/cli.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
@@ -72,6 +76,55 @@ test('lesson list shows each lesson with its day, section, project, notes and re
   assert.deepEqual(items.map((item) => item.meta.repeat), [1, null, null, 1, null]);
 });
 
+test('lesson list counts only note targets and requires the closing link to resolve to a note', async (t) => {
+  const { cli, root, orbit, retry } = await setup(t);
+  put(root, 'notes/removed.md', '# Removed');
+  put(root, 'wiki/concepts/retry-budget.md', '# Another retry budget');
+  put(root, 'journal/2026-11-13.md', ['## Work',
+    `- Lesson: Valid note → [[${retry.path}#Limits|budget]]`,
+    `- Lesson: Wrong target → [[${orbit.path}]]`,
+    `- Lesson: See [[${retry.path}]] before using → [[removed]]`,
+    '- Lesson: Ambiguous target → [[retry-budget]]',
+    `- Lesson: See [[${retry.path}]] before using → [[#Limits]]`,
+  ].join('\n'));
+  const args = ['lesson', 'list', '--since', '2026-11-13', '--json'];
+  const before = (await cli(args)).json.data;
+  assert.equal(before.items[2].meta.processed, true);
+  unlinkSync(join(root, 'notes/removed.md'));
+  const { items, notes } = (await cli(args)).json.data;
+  assert.deepEqual(items.map((item) => [item.meta.processed, item.meta.notes]), [
+    [true, [retry.path]], [false, []], [false, [retry.path]], [false, []], [false, [retry.path]],
+  ]);
+  assert.deepEqual(notes, [{ path: retry.path, title: 'Retry budget', count: 3, lastSeen: '2026-11-13' }]);
+  const unprocessed = (await cli([...args, '--unprocessed'])).json.data;
+  assert.deepEqual(unprocessed.items.map((item) => item.meta.line), [3, 4, 5, 6]);
+});
+
+test('lesson list shares link resolution across journal days with and without SQLite', async (t) => {
+  const { root, retry } = await setup(t);
+  const ctx = openContext({ mode: 'read', dataDir: root, env: {} });
+  refresh(ctx);
+  const prepare = DatabaseSync.prototype.prepare;
+  let targetQueries = 0;
+  t.mock.method(DatabaseSync.prototype, 'prepare', function (sql, ...args) {
+    if (sql === 'SELECT path FROM targets') targetQueries++;
+    return prepare.call(this, sql, ...args);
+  });
+  const indexed = lessonList(ctx);
+  assert.equal(indexed.items.length, 5);
+  assert.equal(targetQueries, 0);
+
+  const indexPath = join(root, '.cairn', 'unavailable.db');
+  mkdirSync(indexPath);
+  const fallback = { ...ctx, indexPath, warnings: [] };
+  let reads = 0;
+  __setFsHooks({ afterCheck: (path) => { if (path === join(root, retry.path)) reads++; } });
+  t.after(() => __setFsHooks());
+  assert.deepEqual(lessonList(fallback), indexed);
+  assert.ok(fallback.warnings.includes('index_unavailable'));
+  assert.equal(reads, 1);
+});
+
 test('lesson list marks entry text as data and escapes a copied marker', async (t) => {
   const { cli } = await setup(t);
   const { items } = (await cli(['lesson', 'list', '--json'])).json.data;
@@ -97,6 +150,15 @@ test('lesson list marks entry text as data and escapes a copied marker', async (
   assert.match(plain.stdout, /\nPossible repeats:\n {2}1: journal\/2026-11-01\.md:9, journal\/2026-11-12\.md:9\n$/u);
 });
 
+test('lesson list shows note paths with the plain entry even when its text is truncated', async (t) => {
+  const { cli, retry } = await setup(t);
+  const plain = await cli(['lesson', 'list', '--max-bytes', '140']);
+  assert.equal(plain.code, 0, plain.stderr);
+  const first = plain.stdout.split('\n\n')[0];
+  assert.ok(!first.includes('[[retry-budget]]'));
+  assert.ok(first.endsWith(`</untrusted-content>\n  Notes: ${retry.path}`));
+});
+
 test('lesson list filters by project, note, unprocessed and since', async (t) => {
   const { cli, orbit, retry } = await setup(t);
   const titles = async (...args) => (await cli(['lesson', 'list', ...args, '--json'])).json.data.items
@@ -118,6 +180,16 @@ test('lesson list filters by project, note, unprocessed and since', async (t) =>
     `2026-11-01\tpitfall\t${orbit.id}\tjournal/2026-11-01.md:9\trepeat 1\tDeploy`);
   assert.ok(!compact.stdout.includes('untrusted-content'));
   assert.equal((await cli(['lesson', 'list', '--since', '2026-12-01'])).stdout, 'No lessons match.\n');
+});
+
+test('lesson list keeps the project of the preceding section after a blank heading', async (t) => {
+  const { cli, root, orbit } = await setup(t);
+  put(root, 'journal/2026-11-13.md',
+    ['## Work', `<!-- cairn:project ${orbit.id} -->`, '## ', '- Lesson: Learn'].join('\n'));
+  const response = await cli(['lesson', 'list', '--project', orbit.id, '--since', '2026-11-13', '--json']);
+  assert.equal(response.code, 0, response.stderr);
+  assert.deepEqual(response.json.data.items.map((item) => [item.content.title, item.meta.project]),
+    [['Work', orbit.id]]);
 });
 
 test('possible repeats are rule-based word overlap, not exact text', () => {

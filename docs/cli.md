@@ -223,10 +223,12 @@ the warning `untrusted_marker_removed` says so. The web interface shows the stor
 
 `cairn lesson list` is a read-only view of the journal's discoveries, pitfalls and lessons. Each entry shows its
 evidence: the day, the section (job) title, the project the section links to and the notes the entry links to.
-`--project`, `--note` (id or `@path`), `--unprocessed` and `--since YYYY-MM-DD` narrow the list. After the entries
-come the notes they link to, each with how many entries link to it and the newest day one was seen, and groups of
-possible repeats: entries whose words overlap by at least 60% (rule-based; entries with fewer than three words of
-three letters or more count only when their words are the same). Entry text is marked like outside content;
+Plain output prints resolved note paths with each entry, even if `--max-bytes` truncates the text. `--project`,
+`--note` (id or `@path`), `--unprocessed` and `--since YYYY-MM-DD` narrow the list. An entry is processed when its
+closing `→ [[…]]` link resolves to a note. After the entries come the notes they link to, with the count and newest
+entry date for each note, and groups of possible repeats. Possible repeats have at least 60% word overlap. Entries
+with fewer than three words of three letters or more count only when their words are the same.
+Entry text is marked like outside content.
 `--compact` prints one line per entry (day, type, project, `path:line`, repeat group, section title) without the
 text. The command is not listed in the generated agent skill, which is at its 24 KB limit; agents find it with
 `cairn help`.

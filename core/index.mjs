@@ -936,6 +936,27 @@ export function outlinks(ctx, path) {
   }, (data) => data.links.filter((link) => link.src_path === path).map(({ src_path, ...link }) => link));
 }
 
+// Journal links already resolved by the index or the filesystem snapshot, grouped by source path and target name.
+export function journalNoteTargets(ctx) {
+  const groupBySource = (links) => {
+    const bySource = new Map();
+    for (const { src_path, expr, target_path, title } of links) {
+      if (!bySource.has(src_path)) bySource.set(src_path, new Map());
+      bySource.get(src_path).set(linkTarget(expr).targetName, { path: target_path, title });
+    }
+    return bySource;
+  };
+  return query(ctx, (db) => groupBySource(db.prepare(`SELECT link.src_path, link.expr, link.target_path, note.title
+    FROM files AS source JOIN links AS link ON link.src_path = source.path
+    JOIN files AS note ON note.path = link.target_path AND note.type = 'note'
+    WHERE source.type = 'journal'`).all()), (data) => {
+    const journals = new Set(data.entries.map((entry) => entry.path));
+    const titles = new Map(data.rows.filter((row) => row.type === 'note').map((row) => [row.path, row.title]));
+    return groupBySource(data.links.filter((link) => journals.has(link.src_path) && titles.has(link.target_path))
+      .map((link) => ({ ...link, title: titles.get(link.target_path) })));
+  });
+}
+
 /** @param {*} ctx @param {{ type?: string, unprocessed?: boolean, since?: string }} [filters] */
 export function journalEntries(ctx, { type, unprocessed = false, since } = {}) {
   const matches = (entry) => (type === undefined || entry.type === type)

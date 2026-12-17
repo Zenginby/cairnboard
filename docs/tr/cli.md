@@ -221,11 +221,13 @@ kayıt metnini işaretler. İşaret satırlarını hâlâ taşıyan bir araştı
 işaretini geri alır ve `untrusted_marker_removed` uyarısı bunu bildirir. Web arayüzü kayıtlı metni gösterir.
 
 `cairn lesson list`, günlükteki keşif, tuzak ve dersleri salt okunur gösterir. Her kayıt kanıtını gösterir: gün,
-bölüm (iş) başlığı, bölümün bağlı olduğu proje ve kaydın bağlandığı notlar. `--project`, `--note` (kimlik ya da
-`@yol`), `--unprocessed` ve `--since YYYY-MM-DD` listeyi daraltır. Kayıtlardan sonra bağlandıkları notlar gelir; her
-birinde kaç kaydın ona bağlandığı ve en son hangi gün görüldüğü yazar. En sonda olası tekrar grupları gelir: kelimeleri
-en az %60 örtüşen kayıtlar (kurala dayalı; üç harfli ya da daha uzun kelimesi üçten az olan kayıtlar yalnız kelimeleri
-aynıysa sayılır). Kayıt metni dış içerik gibi işaretlenir; `--compact` her kayıt için metinsiz bir satır yazar (gün,
+bölüm (iş) başlığı, bölümün bağlı olduğu proje ve kaydın bağlandığı notlar. Düz çıktı, `--max-bytes` metni kesse de
+her kaydın altında çözümlenen not yollarını gösterir. `--project`, `--note` (kimlik ya da `@yol`), `--unprocessed`
+ve `--since YYYY-MM-DD` listeyi daraltır. Sondaki `→ [[…]]` bağlantısı bir nota çözülürse kayıt işlenmiş sayılır.
+Kayıtlardan sonra bağlandıkları notlar gelir. Her not için kaç kaydın ona bağlandığı ve en son hangi gün görüldüğü
+yazar. Kelimeleri en az %60 örtüşen kayıtlar olası tekrar sayılır. Üç harfli ya da daha uzun kelimesi üçten az olan
+kayıtlar yalnız kelimeleri aynıysa sayılır. Kayıt metni dış içerik gibi işaretlenir. `--compact` her kayıt için
+metinsiz bir satır yazar (gün,
 tür, proje, `yol:satır`, tekrar grubu, bölüm başlığı). Komut, 24 KB sınırında olan ajan becerisinde listelenmez;
 ajanlar onu `cairn help` ile bulur.
 

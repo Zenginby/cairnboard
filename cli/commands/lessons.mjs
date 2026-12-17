@@ -43,7 +43,9 @@ export function lessonHuman(data) {
   for (const item of data.items) {
     const evidence = [item.meta.date, item.meta.entry, item.meta.project ?? '-', `${item.path}:${item.meta.line}`,
       item.content.title, ...(item.meta.repeat === null ? [] : [`repeat ${item.meta.repeat}`])];
-    lines.push(evidence.join('  '), item.content.text.replace(/\n$/u, ''), '');
+    lines.push(evidence.join('  '), item.content.text.replace(/\n$/u, ''));
+    if (item.meta.notes.length) lines.push(`  Notes: ${item.meta.notes.join(', ')}`);
+    lines.push('');
   }
   if (data.notes.length) {
     lines.push('Notes:');
