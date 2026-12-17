@@ -13,6 +13,8 @@ import { clearExternalHistory, revision } from './store.mjs';
 import { clearShadowBlobs, shadowStats, withShadow } from './shadow.mjs';
 import { foldTr, oneLine, stripHidden } from './text.mjs';
 import { documentSources, validFolder, validName, DOCUMENT_LIMITS } from './documents.mjs';
+import { filenameDefault, RULE_NAMES, RULE_SEVERITIES, WIKI_STALE_DAYS_DEFAULT } from './rules.mjs';
+import { resolveSchema } from './schema.mjs';
 
 export const LANGUAGES = Object.freeze(['tr', 'en']);
 /** Limits the guarded writer enforces; `validate` stays looser, so a hand-written file still loads. */
@@ -21,6 +23,8 @@ export const CONFIG_LIMITS = Object.freeze({ labelMax: 40, leaseMin: 5, leaseMax
 export const ARCHIVE_DAYS_MAX = 365;
 /** `agents.staleAfterDays` when it is not stored: doing cards untouched this long are listed in the context pack. */
 export const STALE_DAYS_DEFAULT = 7;
+/** The most days `lint.staleDays` may hold when it is set from the web or the CLI (0 turns `stale` off). */
+export const WIKI_STALE_DAYS_MAX = 3650;
 const configPath = '.cairn/config.json';
 const statePath = '.cairn/settings-state.json';
 const configEvent = (event) => ['config.change', 'config.external'].includes(event.op);
@@ -32,7 +36,7 @@ const plain = (value) => value !== null && typeof value === 'object'
 // The audited field names, sorted: events, the pending record and the stored digests all use exactly these.
 const FIELD_NAMES = Object.freeze(['agents.archiveAfterDays', 'agents.project', 'agents.staleAfterDays',
   'columns.hidden', 'columns.label', 'columns.order', 'documents', 'extensions', 'home.featuredProject',
-  'home.hiddenProjects', 'language', 'leaseMinutes', 'lessons.mode']);
+  'home.hiddenProjects', 'language', 'leaseMinutes', 'lessons.mode', 'lint.staleDays', 'rules']);
 const ROLES = ['todo', 'doing', 'done'];
 
 // The raw stored value of a project setting (`agents.project`, `home.featuredProject`), null when absent or when the
@@ -56,6 +60,27 @@ export const staleDays = (config) => {
   return validArchiveDays(value) ? value : STALE_DAYS_DEFAULT;
 };
 
+/** The stored `lint.staleDays` when it is a whole number of 0 or more (0 is off), else the default 180. */
+export const wikiStaleDays = (config) => {
+  const value = storedProject(config, 'lint', 'staleDays');
+  return Number.isSafeInteger(value) && value >= 0 ? value : WIKI_STALE_DAYS_DEFAULT;
+};
+
+/** The severity a write rule has when `rules` does not set it: `filename` follows the schema, the rest warn. */
+const ruleDefault = (config, name) => name === 'filename' ? filenameDefault(resolveSchema(config)) : 'warn';
+
+/**
+ * Each write rule (wiki spec §10) in a fixed order: its stored severity (null when `rules` does not set it), the
+ * severity in effect and the default it falls back to.
+ * @returns {{ name: string, stored: string | null, severity: string, default: string }[]}
+ */
+export const wikiRules = (config) => RULE_NAMES.map((name) => {
+  const value = plain(config.rules) && Object.hasOwn(config.rules, name) ? config.rules[name] : null;
+  const stored = RULE_SEVERITIES.includes(value) ? value : null;
+  const fallback = ruleDefault(config, name);
+  return { name, stored, severity: stored ?? fallback, default: fallback };
+});
+
 /** A 16-digit digest per audited field name; values never leave this module, only the names of changed fields do. */
 function digests(config) {
   const { columns, home } = config;
@@ -73,6 +98,9 @@ function digests(config) {
     language: config.language,
     leaseMinutes: config.leaseMinutes,
     'lessons.mode': projectView(config, 'lessons', 'mode'),
+    'lint.staleDays': projectView(config, 'lint', 'staleDays'),
+    rules: plain(config.rules) ? Object.entries(config.rules).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+      : config.rules ?? null,
   };
   return Object.fromEntries(FIELD_NAMES.map((name) => [name, revision(JSON.stringify(views[name]))]));
 }
@@ -311,6 +339,8 @@ export function readSettings(ctx, { stats = true } = {}) {
       agentsArchiveDays: archiveDays(disk.config),
       agentsStaleDays: staleDays(disk.config),
       lessonsMode: lessonsMode(disk.config),
+      wikiStaleDays: wikiStaleDays(disk.config),
+      wikiRules: wikiRules(disk.config),
       documents: documentSources(disk.config),
       columns: disk.config.columns
         .map(({ key, label, role, hidden }) => ({ key, label, role, hidden: hidden === true })),
@@ -649,6 +679,52 @@ const FIELDS = Object.freeze({
       return { ...config, lessons: { ...current, mode } };
     },
   }),
+  wikiStaleDays: Object.freeze({
+    parse(input) {
+      if (!Number.isInteger(input) || input < 0 || input > WIKI_STALE_DAYS_MAX) {
+        throw refuse('lint.staleDays', 'wiki_stale_days_range');
+      }
+      return input;
+    },
+    // The default is not stored: setting 180 removes the property. The lint severities beside it stay as they are.
+    apply(ctx, config, days) {
+      const current = plain(config.lint) ? config.lint : {};
+      if (days === WIKI_STALE_DAYS_DEFAULT) {
+        if (!Object.hasOwn(current, 'staleDays')) return config;
+        const { staleDays: removed, ...rest } = current;
+        return { ...config, lint: rest };
+      }
+      if (current.staleDays === days) return config;
+      return { ...config, lint: { ...current, staleDays: days } };
+    },
+  }),
+  // `{ <rule>: severity | null }`: a severity is stored, null removes it so the rule's default applies again.
+  wikiRules: Object.freeze({
+    parse(input) {
+      if (!plain(input) || Reflect.ownKeys(input).some((name) => typeof name !== 'string')) throw refuse('rules');
+      const entries = Object.entries(input);
+      if (!entries.length) throw refuse('rules');
+      for (const [name, value] of entries) {
+        if (!RULE_NAMES.includes(name)) throw refuse('rules', 'rule_unknown');
+        if (value !== null && !RULE_SEVERITIES.includes(value)) throw refuse('rules', 'rule_severity');
+      }
+      return entries;
+    },
+    apply(ctx, config, entries) {
+      const current = plain(config.rules) ? config.rules : {};
+      const next = { ...current };
+      for (const [name, value] of entries) {
+        if (value === null) delete next[name];
+        else next[name] = value;
+      }
+      if (JSON.stringify(next) === JSON.stringify(current)) return config;
+      if (!Object.keys(next).length) {
+        const { rules: removed, ...without } = config;
+        return without;
+      }
+      return { ...config, rules: next };
+    },
+  }),
   agentsProject: projectField('agents.project', 'agents', 'project'),
   featuredProject: projectField('home.featuredProject', 'home', 'featuredProject'),
   documentSource: Object.freeze({ parse: parseDocumentSource, apply: applyDocumentSource }),
@@ -696,8 +772,9 @@ export function previewConfig(config, changes) {
 
 /**
  * The one guarded writer for `extensions`, `language`, `leaseMinutes`, `columns` (labels, hidden flags, order),
- * `homeProjects`, `agentsProject`, `featuredProject` (a project id or null), `lessonsMode` (`off` or `shadow`) and
- * `agentsArchiveDays` (0 to 365; 0 removes it).
+ * `homeProjects`, `agentsProject`, `featuredProject` (a project id or null), `agentsArchiveDays` (0 to 365;
+ * 0 removes it), `agentsStaleDays`, `wikiStaleDays` (0 to 3650; 180 removes it), `wikiRules` and `lessonsMode`
+ * (`off` or `shadow`).
  * The event names the changed fields and never carries a value. An intent record is stored before the file is
  * replaced, so a write whose event could not be appended is completed by the next locked read or write.
  * @param {*} ctx @param {{ changes: *, expectedRevision: string, actor?: string }} options

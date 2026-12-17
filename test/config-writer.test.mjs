@@ -17,7 +17,7 @@ import { fixedClock, tempDir } from './support/env.mjs';
 
 const FIELD_NAMES = ['agents.archiveAfterDays', 'agents.project', 'agents.staleAfterDays', 'columns.hidden',
   'columns.label', 'columns.order', 'documents', 'extensions', 'home.featuredProject', 'home.hiddenProjects',
-  'language', 'leaseMinutes', 'lessons.mode'];
+  'language', 'leaseMinutes', 'lessons.mode', 'lint.staleDays', 'rules'];
 const KEYS = ['backlog', 'doing', 'review', 'done'];
 
 function fixture(t) {
@@ -100,6 +100,9 @@ test('every field writes the file, the context and the revision and keeps everyt
       columns: config.columns.map((column) => column.key === 'doing' ? { ...column, hidden: true } : column) })],
     [{ homeProjects: { listed: ['p-000001'], shown: [] } }, ['home.hiddenProjects'], (config) => ({ ...config,
       home: { featuredProject: 'p-000009', hiddenProjects: ['p-000001'] } })],
+    [{ wikiStaleDays: 30 }, ['lint.staleDays'], (config) => ({ ...config, lint: { orphan: 'off', staleDays: 30 } })],
+    [{ wikiRules: { links: 'error' } }, ['rules'], (config) => ({ ...config,
+      rules: { filename: 'warn', links: 'error' } })],
   ];
   let expected = base;
   for (const [changes, fields, next] of cases) {
@@ -116,7 +119,7 @@ test('every field writes the file, the context and the revision and keeps everyt
   const review = loadConfig(f.root).columns.find((column) => column.key === 'review');
   assert.deepEqual(Object.keys(review), ['key', 'tint', 'label', 'role', 'note']);
   assert.deepEqual(review.note, { a: [1] });
-  assert.deepEqual(loadConfig(f.root).lint, { orphan: 'off' });
+  assert.deepEqual(loadConfig(f.root).lint, { orphan: 'off', staleDays: 30 });
   // Several fields in one write give one event and the sorted names.
   const many = f.set({ leaseMinutes: 60, language: 'en', columns: { labels: { done: 'Shipped' },
     hidden: { doing: false } } });
@@ -370,7 +373,8 @@ test('the event names fields only: no value, no before or after, no feature', (t
     hidden: { review: true }, order: ['backlog', 'doing', 'done', 'review'] },
   homeProjects: { listed: ['p-000042'], shown: [] }, agentsProject: 'p-000043', featuredProject: 'p-000044',
   agentsArchiveDays: 200, agentsStaleDays: 14, documentSource: { kind: 'vault', name: 'Atlas', folder: '../atlas' },
-  extensions: { pomodoro: true }, lessonsMode: 'shadow' }, { actor: 'web:owner' });
+  extensions: { pomodoro: true }, lessonsMode: 'shadow', wikiStaleDays: 365, wikiRules: { links: 'error' } },
+  { actor: 'web:owner' });
   assert.deepEqual(result.fields, FIELD_NAMES);
   const [event, ...rest] = f.events();
   assert.deepEqual(rest, []);
@@ -381,7 +385,7 @@ test('the event names fields only: no value, no before or after, no feature', (t
     features: { changeTrail: true, changeContent: true, liveUpdates: true, mentions: true }, rev: result.revision });
   const log = loggedText(f.root);
   for (const value of ['Zebra', 'crossing', '"tr"', '"en"', '777', 'p-000042', 'p-000043', 'p-000044',
-    'before', 'after', '"feature"',
+    'before', 'after', '"feature"', '365', '"error"',
     'backlog', 'review']) {
     assert.equal(log.includes(value), false, value);
   }
@@ -461,6 +465,8 @@ test('hand edits to each audited field are recorded once, by name, without value
     ['home.featuredProject', () => f.edit({ home: { ...loadConfig(f.root).home, featuredProject: 'p-000078' } })],
     ['extensions', () => f.edit({ extensions: { pomodoro: true } })],
     ['lessons.mode', () => f.edit({ lessons: { mode: 'shadow' } })],
+    ['lint.staleDays', () => f.edit({ lint: { staleDays: 30 } })],
+    ['rules', () => f.edit({ rules: { links: 'error' } })],
   ];
   for (const [name, apply] of edits) {
     const count = f.events().length;
@@ -480,7 +486,7 @@ test('hand edits to each audited field are recorded once, by name, without value
   assert.equal(readSettings(f.ctx).lastChange, null, 'field edits do not move the last feature change');
   // Edits the writer does not own stay silent: a reformat, a role, other properties of `agents` and `home`.
   for (const patch of [{}, { agents: { ...loadConfig(f.root).agents, note: 'x' } },
-    { home: { ...loadConfig(f.root).home, note: 'x' } }, { lint: { orphan: 'off' } }]) {
+    { home: { ...loadConfig(f.root).home, note: 'x' } }, { lint: { ...loadConfig(f.root).lint, orphan: 'off' } }]) {
     f.edit(patch);
     assert.equal(checkConfigDrift(f.open()), false);
   }
@@ -498,7 +504,7 @@ test('hand edits to each audited field are recorded once, by name, without value
   assert.deepEqual([all.op, all.actor, all.changed, all.after, all.fields], ['config.external', 'owner:external',
     ['liveUpdates', 'mentions'], { liveUpdates: false, mentions: false },
     FIELD_NAMES.filter((name) => !['agents.archiveAfterDays', 'agents.staleAfterDays', 'documents', 'extensions',
-      'lessons.mode'].includes(name))]);
+      'lessons.mode', 'lint.staleDays', 'rules'].includes(name))]);
   assert.deepEqual(readSettings(f.open()).lastChange,
     { ts: all.ts, actor: 'owner:external', feature: ['liveUpdates', 'mentions'], after: all.after });
   // A column added by hand shows as an order change (the key list changed) and a label change.

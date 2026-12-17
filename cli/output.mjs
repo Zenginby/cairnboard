@@ -1,7 +1,7 @@
 import { stripHidden, oneLine } from '../core/text.mjs';
 import { CairnError } from '../core/errors.mjs';
 import { keyBetween } from '../core/position.mjs';
-import { markerBytes, neutralizeMarkers, wrapUntrusted } from '../core/untrusted.mjs';
+import { markerBytes, wrapUntrusted } from '../core/untrusted.mjs';
 
 export const actorPattern = /^[a-z0-9][a-z0-9._-]{0,31}$/u;
 
@@ -70,14 +70,17 @@ const OUTSIDE_TYPES = new Set(['research', 'raw']);
 
 /** Outside text marked as data (#46): escaped, cut so the marker fits within `maxBytes`, then wrapped. */
 export function outsideText(value, source, { raw = false, maxBytes = 65536, warnings = [] } = {}) {
-  return wrapUntrusted(bounded(neutralizeMarkers(clean(value, { raw })), Math.max(0, maxBytes - markerBytes(source)),
-    warnings), source);
+  return wrapUntrusted(clean(value, { raw }), source, (escaped) =>
+    bounded(escaped, Math.max(0, maxBytes - markerBytes(source)), warnings));
 }
 
 export function toJson(entity,
   { raw = false, maxBytes = 65536, columns = [], warnings = [], markOutside = true } = {}) {
+  const outside = markOutside && OUTSIDE_TYPES.has(entity.type);
   const meta = {}, content = {};
   for (const [field, value] of Object.entries(entity.data ?? {})) {
+    // Only actual bodies and excerpts may populate these output fields.
+    if (outside && ['body', 'snippet', 'title'].includes(clean(field, { raw }))) continue;
     if (field === 'id' || field === 'title') continue;
     if (valid(field, value, entity.type, columns)) meta[field] = value;
     else Object.defineProperty(content, field, { value, enumerable: true, configurable: true, writable: true });
@@ -86,10 +89,9 @@ export function toJson(entity,
   if (entity.kind !== undefined && entity.kind !== null && !Object.hasOwn(meta, 'kind')
     && valid('kind', entity.kind, entity.type, columns)) meta.kind = entity.kind;
   if (count(entity.acceptance)) meta.acceptance = { done: entity.acceptance.done, total: entity.acceptance.total };
-  content.title = entity.title ?? '';
+  content.title = outside ? oneLine(entity.title) : entity.title ?? '';
   // Raw sources and research records are outside content (#46): their text is marked as data for the agent, and the
   // byte limit leaves room for the marker. The web interface renders the stored text itself and turns this off.
-  const outside = markOutside && OUTSIDE_TYPES.has(entity.type);
   const source = outside ? clean(entity.path ?? entity.ref ?? '', { raw }) : '';
   const text = (value) => (outside ? outsideText(value, source, { raw, maxBytes, warnings })
     : bounded(clean(value, { raw }), maxBytes, warnings));
