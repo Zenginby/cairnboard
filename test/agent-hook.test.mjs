@@ -299,6 +299,27 @@ test('a session hook installed from an earlier clone path is refreshed in place,
   assert.deepEqual(hooks, [{ type: 'command', command, timeout: 20 }]);
 });
 
+test('a Windows UNC session hook: the old backslash form is refreshed, the new one is its own (#156)', (t) => {
+  const root = '\\\\files.example.com\\share\\tools\\cairnboard';
+  const unc = cliInvocation(root, 'win32');
+  const old = `node "${root}\\dist\\cairn.mjs" context --hook session-start`;
+  const f = setup(t, { hooks: { SessionStart: [{ matcher: 'startup|clear|compact',
+    hooks: [{ type: 'command', command: old, timeout: 20 }] }] } });
+  const status = () => hookStatus({ home: f.home, invocation: unc, env: {}, kind: 'session' });
+  assert.deepEqual(status(), { installed: true, current: false });
+  const first = installHook({ home: f.home, invocation: unc, io: f.io, kinds: ['session'] });
+  assert.match(f.err(), /^claude-session-hook: .* \(changed\)\n/u);
+  assert.notEqual(first.diff, '');
+  const hooks = read(f.home).hooks.SessionStart.flatMap((group) => group.hooks);
+  assert.deepEqual(hooks, [{ type: 'command', command: `${unc} context --hook session-start`, timeout: 20 }]);
+  assert.deepEqual(status(), { installed: true, current: true });
+  assert.equal(installHook({ home: f.home, invocation: unc, io: f.io, kinds: ['session'] }).diff, '');
+  // Moving the clone away from the share refreshes the forward-slash form too, instead of calling it manual.
+  const drive = cliInvocation('D:\\tools\\cairnboard', 'win32');
+  installHook({ home: f.home, invocation: drive, io: f.io, kinds: ['session'] });
+  assert.deepEqual(sessionEntries(read(f.home)), [['startup|clear|compact', `${drive} context --hook session-start`]]);
+});
+
 test('a combined install reports the current hook and adds the missing hook in one file update', async (t) => {
   const executable = cliInvocation(resolve(repoRoot));
   const existing = { hooks: [

@@ -139,6 +139,8 @@ cairn agent print
 `--target antigravity-cli`, Antigravity CLI'nin makine geneli yetenek klasörü `~/.gemini/config/skills/`
 altında `cairnboard/SKILL.md` yazar.
 Birden çok hedef için `--target` tekrarlanabilir. Üretilen skill, CLI'nin tırnaklanmış tam yolunu içerir.
+Windows'ta ağ paylaşımındaki (UNC yolu) bir klon, Git Bash ile PowerShell'in Node'a değiştirmeden ilettiği
+`//sunucu/paylasim/...` biçiminde, düz eğik çizgiyle yazılır.
 `npx` önbelleğinden çalıştırılan `agent install`, `agent check` ve `agent print`, kalıcı bir yol için
 genel kurulum ister.
 CLI taşındığında veya güncellendiğinde `cairn post-update` çalıştırın. Komut kurulu her yeteneği yeniden oluşturur ve
