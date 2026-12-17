@@ -3,6 +3,7 @@ import { CairnError } from './errors.mjs';
 import { parseFile, setFields, sectionRange, appendToSection } from './frontmatter.mjs';
 import { readCanonical, physicalPatch, destination, isRawPath } from './schema.mjs';
 import { ensureFresh, journalEntries } from './index.mjs';
+import { visibleLines } from './links.mjs';
 import { write } from './store.mjs';
 import { localDate, validateDate, resolve, list as entityList } from './entity.mjs';
 
@@ -31,6 +32,33 @@ function markIn(text, range) {
     at = stop + 1;
   }
   return null;
+}
+
+/**
+ * For a journal file's text, a function from a line number to the project id of the job (`## ` section) that holds
+ * the line, or null. Line numbers count from the top of the file, as the index stores entry lines. A link counts only
+ * as the first non-blank line under the heading, as in `sections`; a fenced block there means no link.
+ */
+export function projectAt(text) {
+  const jobs = [];
+  let current = null;
+  let previous = 0;
+  for (const { content, line } of visibleLines(text)) {
+    // A gap in the visible line numbers is a fenced block, which ends the place where a link may stand.
+    if (current?.open && line !== previous + 1) current.open = false;
+    previous = line;
+    if (/^##[\t ]/u.test(content)) {
+      current = { line, project: null, open: true };
+      jobs.push(current);
+    } else if (/^#[\t ]/u.test(content)) {
+      current = { line, project: null, open: false };
+      jobs.push(current);
+    } else if (current?.open && content.trim()) {
+      current.project = content.match(PROJECT_MARK)?.[1] ?? null;
+      current.open = false;
+    }
+  }
+  return (line) => jobs.findLast((job) => job.line < line)?.project ?? null;
 }
 
 function splitHeading(heading) {
@@ -74,7 +102,7 @@ export function sections(body) {
   return found.map(({ open, ...section }) => section);
 }
 
-function projectId(ctx, ref) {
+export function projectId(ctx, ref) {
   if (!line(ref)) throw invalid('Invalid journal project.');
   const project = resolve(ctx, 'project', ref.trim());
   if (project.id === null) throw invalid('The project needs an id before a journal job can link to it.');

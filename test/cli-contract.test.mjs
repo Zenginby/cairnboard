@@ -125,6 +125,15 @@ test('schema needs no data and matches the public snapshot', async (t) => {
     summary: 'Use session-start for Claude Code hook JSON. Missing or unreadable data produces no output.' };
   expected.commands.find(({ name }) => name === 'agent install').options.hooks = { type: 'string', optionalValue: true,
     summary: 'Add both Claude Code hooks. Use write for the wiki check or session for the board context.' };
+  // Additive: `lesson list` (#144), after the journal reads; left out of the agent skill.
+  expected.commands.splice(expected.commands.findIndex(({ name }) => name === 'search'), 0, {
+    name: 'lesson list', summary: 'List discoveries, pitfalls and lessons with their evidence and possible repeats.',
+    args: [], options: { ...expected.commands.find(({ name }) => name === 'home').options,
+      note: { type: 'string', summary: 'Only entries that link to this note (id or @path).' },
+      unprocessed: { type: 'boolean', summary: 'Only entries not yet linked to a note with a closing arrow.' },
+      since: { type: 'string', summary: 'Include entries since YYYY-MM-DD.' } },
+    mode: 'read', needsData: true, dangerous: false, agentVisible: false,
+  });
   assert.deepEqual(response.json.data, expected);
   assert.deepEqual(response.json.data.errors, Object.entries(ERRORS).map(([code, exit]) => ({ code, exit })));
   const commands = response.json.data.commands;

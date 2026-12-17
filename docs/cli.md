@@ -216,9 +216,20 @@ Outside content is marked as data, not instructions, when an agent reads it. The
 A copy of the marker inside the text (in any case, with hidden characters, spaces, dashes, full-width or look-alike
 letters and brackets) has its bracket escaped to `&lt;`, so only the real marker closes the block; titles stay one line
 and are not wrapped. `--max-bytes` counts the marker. Cards, notes, wiki pages, the journal, project documents and the
-context pack are your own pages and are not marked. A research body written back with `research add` or
+context pack are your own pages and are not marked; `lesson list` marks its entry text, because a lesson may quote a
+source. A research body written back with `research add` or
 `research update` while it still holds the marker lines is stored without them, escaped copies get their `<` back, and
 the warning `untrusted_marker_removed` says so. The web interface shows the stored text.
+
+`cairn lesson list` is a read-only view of the journal's discoveries, pitfalls and lessons. Each entry shows its
+evidence: the day, the section (job) title, the project the section links to and the notes the entry links to.
+`--project`, `--note` (id or `@path`), `--unprocessed` and `--since YYYY-MM-DD` narrow the list. After the entries
+come the notes they link to, each with how many entries link to it and the newest day one was seen, and groups of
+possible repeats: entries whose words overlap by at least 60% (rule-based; entries with fewer than three words of
+three letters or more count only when their words are the same). Entry text is marked like outside content;
+`--compact` prints one line per entry (day, type, project, `path:line`, repeat group, section title) without the
+text. The command is not listed in the generated agent skill, which is at its 24 KB limit; agents find it with
+`cairn help`.
 
 `cairn doctor --board` adds a read-only report of expired claims, stale doing cards, finished agent cards due
 for archive, and done cards with live claims. It checks missing and tied positions in visible working columns
