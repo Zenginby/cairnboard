@@ -105,6 +105,15 @@ test('inserting and replacing evidence preserves a multiline acceptance item', (
   assert.equal(setAcceptance(checked, 1, true, '[[result]]'), checked.replace(PR, '[[result]]'));
 });
 
+test('evidence goes after lazy and tab-indented continuation lines and before the next block', () => {
+  const text = '## Acceptance\n- [ ] First\ncontinued\n continued\n\tcontinued\n';
+  for (const next of ['- [ ] Next', '  - Detail', '### Heading', '\nAnother paragraph', '***', '<!-- comment -->']) {
+    const checked = setAcceptance(text + next, 1, true, PR);
+    assert.equal(checked, `${text.replace('[ ]', '[x]')}  - Evidence: ${PR}\n${next}`);
+    assert.equal(acceptanceItems(checked)[0].evidence, PR);
+  }
+});
+
 test('a project that requires evidence stops card done on a checked item without it', async (t) => {
   const { write, cli, card, project } = await setup(t, { evidence: true });
   assert.equal((await cli(['project', 'show', project.id, '--json'])).json.data.meta.evidence, 'required');

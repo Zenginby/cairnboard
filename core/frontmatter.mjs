@@ -241,7 +241,8 @@ export function replaceBody(text, body) {
 
 // An Acceptance item may carry one evidence line below its text, indented deeper: `  - Evidence: <ref>` (#142).
 const EVIDENCE_LINE = /^([\t ]+)- Evidence:[\t ]+(\S(?:.*\S)?)[\t ]*$/u;
-const BLOCK_START = /^(?:(?:[-+*]|\d{1,9}[.)]|#{1,6})(?:[\t ]|$)|>)/u;
+const BLOCK_START = /^(?:(?:[-+*]|\d{1,9}[.)]|#{1,6})(?:[\t ]|$)|>|<[!?])/u;
+const THEMATIC_BREAK = /^(?:(?:-[\t ]*){3,}|(?:\*[\t ]*){3,}|(?:_[\t ]*){3,})$/u;
 
 function acceptanceEntries(body) {
   const range = findSection(body, 'Acceptance');
@@ -261,9 +262,9 @@ function acceptanceEntries(body) {
     }
     const match = line.content.match(/^(([\t ]*)- \[)([ xX])\](?:[\t ]+(.*))?$/);
     if (!match) {
-      const continuation = previous && line.content.match(/^([\t ]+)(\S.*)$/u);
-      if (continuation && continuation[1].length >= previous.indent.length + 2
-        && !BLOCK_START.test(continuation[2])) {
+      // CommonMark permits lazy continuation lines without the list item's indentation.
+      const continuation = previous && line.content.replace(/^[\t ]+/u, '');
+      if (continuation && !BLOCK_START.test(continuation) && !THEMATIC_BREAK.test(continuation)) {
         previous.end = line.end;
         last = previous;
       }

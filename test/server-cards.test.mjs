@@ -1163,13 +1163,13 @@ test('the card page links evidence inside a loose list and preserves the full ev
   const f = fixture(t), ctx = f.openWrite();
   const proof = addCard(ctx, { title: 'Proof' }).entity;
   const url = 'https://example.com/artifact.';
-  const body = `## Acceptance\n\n- [ ] One\n  continued\n  - Detail\n\n  - More detail\n- [ ] Two\n`;
+  const body = '## Acceptance\n\n- [ ] One\nlazy\n continued\n\ttabbed\n  - Detail\n\n  - More detail\n- [ ] Two\n';
   const card = addCard(ctx, { title: 'Ship it' }, body).entity;
   checkCard(ctx, card.id, 1, { evidence: proof.id });
   checkCard(ctx, card.id, 2, { evidence: url });
 
   const { data } = await createRead({ open: f.open }).card(card.id);
-  assert.ok(data.content.html.includes('> One\ncontinued\n<ul>'));
+  assert.match(data.content.html, /> One\nlazy\ncontinued\n[\t ]*tabbed\n<ul>/u);
   assert.ok(data.content.html.includes(`<li>\n<p>Evidence: <a href="/cards/${proof.id}">${proof.id}</a></p>\n</li>`));
   assert.ok(data.content.html.includes(`<a href="${url}" rel="noopener noreferrer">${url}</a>`));
 });
