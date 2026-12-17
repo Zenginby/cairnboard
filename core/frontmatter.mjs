@@ -239,37 +239,49 @@ export function replaceBody(text, body) {
   return text.slice(0, parseFile(text).bodyStart) + body;
 }
 
-// An Acceptance item may carry one evidence line right below it, indented deeper: `  - Evidence: <ref>` (#142).
+// An Acceptance item may carry one evidence line below its text, indented deeper: `  - Evidence: <ref>` (#142).
 const EVIDENCE_LINE = /^([\t ]+)- Evidence:[\t ]+(\S(?:.*\S)?)[\t ]*$/u;
+const BLOCK_START = /^(?:(?:[-+*]|\d{1,9}[.)]|#{1,6})(?:[\t ]|$)|>)/u;
 
 function acceptanceEntries(body) {
   const range = findSection(body, 'Acceptance');
   if (!range) return [];
   const items = [];
-  let last = null;
+  let last = null, previousLine = 0;
   for (const line of markdownLines(body)) {
     if (line.start < range[0] || line.start >= range[1]) continue;
-    const previous = last;
+    const previous = line.number === previousLine + 1 ? last : null;
+    previousLine = line.number;
     last = null;
     const evidence = line.content.match(EVIDENCE_LINE);
-    if (evidence && previous && previous.number === line.number - 1 && evidence[1].length > previous.indent.length) {
-      Object.assign(previous.item, { evidence: evidence[2], evidenceStart: line.start, evidenceEnd: line.end });
+    if (evidence && previous && evidence[1].length > previous.indent.length) {
+      Object.assign(previous, { evidence: evidence[2], evidenceLine: line.number,
+        evidenceStart: line.start, evidenceEnd: line.end });
       continue;
     }
     const match = line.content.match(/^(([\t ]*)- \[)([ xX])\](?:[\t ]+(.*))?$/);
-    if (!match) continue;
+    if (!match) {
+      const continuation = previous && line.content.match(/^([\t ]+)(\S.*)$/u);
+      if (continuation && continuation[1].length >= previous.indent.length + 2
+        && !BLOCK_START.test(continuation[2])) {
+        previous.end = line.end;
+        last = previous;
+      }
+      continue;
+    }
     const item = {
       line: line.number, checked: match[3].toLowerCase() === 'x', text: match[4] ?? '', evidence: null,
       offset: line.start + match[1].length, end: line.end, indent: match[2],
     };
     items.push(item);
-    last = { item, number: line.number, indent: match[2] };
+    last = item;
   }
   return items;
 }
 
 export function acceptanceItems(body) {
-  return acceptanceEntries(body).map(({ line, checked, text, evidence }) => ({ line, checked, text, evidence }));
+  return acceptanceEntries(body).map(({ line, checked, text, evidence, evidenceLine }) => ({ line, checked, text,
+    evidence, ...(evidenceLine === undefined ? {} : { evidenceLine }) }));
 }
 
 export function acceptanceCounts(body) {

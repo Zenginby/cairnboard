@@ -110,21 +110,23 @@ options). A conflicting owner returns exit 4. Completing unchecked acceptance it
 not block completion. `--body-file` reads a file relative to the current directory; stdin is read only
 with `--body -`, so a bodyless add never waits for an open input pipe.
 
-`card check <ref> <n> --evidence <url-or-ref>` records where the item can be checked: an http(s) URL such as a pull
-request or commit, a `[[wiki link]]` (a journal job is `[[YYYY-MM-DD#Job]]`), or a card, note, research, journal or
-project reference, which must resolve and is stored by its id. The reference goes on its own line under the item, so
-the file stays plain Markdown:
+`card check <ref> <n> --evidence <url-or-ref>` records where the item can be checked. It accepts an http(s) URL such
+as a pull request or commit, a `[[wiki link]]` with a non-empty target, or a card, note, research, journal or project
+reference that resolves. Entity references are stored by ID or by selector for entries without an ID. Quote a
+reference that contains spaces, such as `'Release Plan'` or `'@notes/Release Notes'`. The evidence line goes after the
+item's text, including continuation lines, so the file stays plain Markdown:
 
 ```md
 - [x] Tests pass
   - Evidence: https://github.com/acme/orbit/pull/12
 ```
 
-Checking again with another `--evidence` replaces the line; unchecking keeps it. `--json` lists each item's evidence
-under `meta.acceptance.items`. A project can require evidence with `project update <ref> --evidence required` (`off`
-removes it; there is no requirement by default): `card done` then stops with a validation error that names each
-checked item without evidence. The web card page links the evidence and marks checked items that have none when the
-project requires evidence or another item on the card has some.
+Checking again with another `--evidence` replaces the line. Unchecking keeps it. Both `card check --json` and
+`card show --json` list each item's evidence under `meta.acceptance.items`. A project can require evidence with
+`project update <ref> --evidence required` (`off` removes the requirement). If evidence is required, `card done`
+reports the number of each checked item that needs it. The web card page links evidence using the full stored URL or
+the corresponding page. For a journal job, `[[YYYY-MM-DD#Job]]` opens the named job. The card page marks checked items
+that need evidence when the project requires it or another item on the card has evidence.
 
 Install agent instructions from a terminal using the global install:
 

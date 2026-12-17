@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { acceptanceItems, setAcceptance } from '../core/frontmatter.mjs';
 import { runCli } from './support/cli.mjs';
@@ -45,6 +45,9 @@ test('card check records evidence and the JSON envelope carries it', async (t) =
   const { write, cli, card, project, file } = await setup(t);
   const checked = await write(['card', 'check', card.id, '1', '--evidence', PR]);
   assert.equal(checked.code, 0, checked.stdout);
+  assert.deepEqual(checked.json.data.meta.acceptance, { done: 1, total: 2,
+    items: [{ n: 1, checked: true, evidence: PR }, { n: 2, checked: false, evidence: null }] });
+  assert.equal(checked.json.data.content.body, undefined);
   assert.ok(file().includes(`- [x] Tests pass\n  - Evidence: ${PR}\n- [ ] Docs`));
   // An entity reference must resolve and is stored by id.
   await write(['card', 'check', card.id, '2', '--evidence', project.id]);
@@ -63,6 +66,43 @@ test('card check records evidence and the JSON envelope carries it', async (t) =
   await write(['card', 'check', card.id, '1', '--evidence', '[[2026-11-20#Ship it]]']);
   assert.equal(file().match(/Evidence:/gu).length, 2);
   assert.match(file(), /- \[x\] Tests pass\n {2}- Evidence: \[\[2026-11-20#Ship it\]\]\n/u);
+});
+
+test('card check accepts project names and path selectors containing spaces', async (t) => {
+  const { write, card, root } = await setup(t);
+  const project = (await write(['project', 'add', '--title', 'Release Plan'])).json.data;
+  mkdirSync(join(root, 'notes'), { recursive: true });
+  writeFileSync(join(root, 'notes', 'Release Notes.md'), '# Release Notes\n');
+  const note = (await write(['note', 'show', '@notes/Release Notes'])).json.data;
+  for (const [ref, expected] of [['Release Plan', project.id], ['@notes/Release Notes', note.ref]]) {
+    const checked = await write(['card', 'check', card.id, '1', '--evidence', ref]);
+    assert.equal(checked.code, 0, checked.stdout);
+    assert.equal(checked.json.data.meta.acceptance.items[0].evidence, expected);
+  }
+});
+
+test('empty wiki targets fail validation and do not satisfy a project evidence requirement', async (t) => {
+  const { write, card, file, root } = await setup(t, { evidence: true });
+  const before = file();
+  for (const ref of ['[[ ]]', '[[ |label]]']) {
+    const refused = await write(['card', 'check', card.id, '1', '--evidence', ref]);
+    assert.equal(refused.code, 5, refused.stdout);
+    assert.equal(file(), before);
+  }
+  // A card saved before validation was tightened still needs evidence.
+  writeFileSync(join(root, card.path), before.replace('- [ ] Tests pass', '- [x] Tests pass\n  - Evidence: [[ ]]'));
+  const stopped = await write(['card', 'done', card.id]);
+  assert.equal(stopped.code, 5, stopped.stdout);
+  assert.match(stopped.json.error.message, /requires evidence.*item 1 has none/u);
+});
+
+test('inserting and replacing evidence preserves a multiline acceptance item', () => {
+  const text = '## Acceptance\r\n- [ ] First\r\n  continued\r\n  again\r\n  - Detail\r\n- [ ] Next';
+  const checked = setAcceptance(text, 1, true, PR);
+  assert.equal(checked, text.replace('- [ ] First', '- [x] First').replace('  - Detail',
+    `  - Evidence: ${PR}\r\n  - Detail`));
+  assert.equal(acceptanceItems(checked)[0].evidence, PR);
+  assert.equal(setAcceptance(checked, 1, true, '[[result]]'), checked.replace(PR, '[[result]]'));
 });
 
 test('a project that requires evidence stops card done on a checked item without it', async (t) => {

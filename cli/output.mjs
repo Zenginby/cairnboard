@@ -88,9 +88,10 @@ export function toJson(entity,
   if (entity.kind !== undefined && entity.kind !== null && !Object.hasOwn(meta, 'kind')
     && valid('kind', entity.kind, entity.type, columns)) meta.kind = entity.kind;
   if (count(entity.acceptance)) meta.acceptance = { done: entity.acceptance.done, total: entity.acceptance.total };
-  // With the body at hand, a card lists each Acceptance item's state and evidence (#142).
-  if (entity.type === 'card' && typeof entity.body === 'string' && meta.acceptance) {
-    meta.acceptance.items = acceptanceItems(entity.body).map((item, index) => ({ n: index + 1, checked: item.checked,
+  const items = entity.acceptanceItems ?? (typeof entity.body === 'string' && entity.type === 'card'
+    ? acceptanceItems(entity.body) : null);
+  if (items && meta.acceptance) {
+    meta.acceptance.items = items.map((item, index) => ({ n: index + 1, checked: item.checked,
       evidence: item.evidence === null ? null : clean(item.evidence, { raw }) }));
   }
   content.title = entity.title ?? '';

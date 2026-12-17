@@ -104,21 +104,23 @@ Başka sahip varsa çıkış 4 döner. İşaretlenmemiş kabul maddeleriyle biti
 `--body-file` çalışma klasörüne göre dosya okur; stdin yalnız `--body -` ile okunur. Gövdesiz ekleme,
 açık bir giriş borusunu beklemez.
 
-`card check <ref> <n> --evidence <url-ya-da-ref>` maddenin nerede doğrulanabileceğini kaydeder: çekme isteği ya da
-commit gibi bir http(s) adresi, bir `[[wiki bağlantısı]]` (günlükteki bir iş `[[YYYY-MM-DD#İş]]`) ya da çözülmesi
-gereken ve kimliğiyle saklanan bir kart, not, araştırma, günlük veya proje referansı. Referans maddenin altında kendi
-satırına yazılır; dosya düz Markdown olarak kalır:
+`card check <ref> <n> --evidence <url-ya-da-ref>` maddenin nerede doğrulanabileceğini kaydeder. Çekme isteği ya da
+commit gibi bir http(s) adresi, hedefi dolu bir `[[wiki bağlantısı]]` ya da çözülebilen bir kart, not, araştırma,
+günlük veya proje referansı kabul edilir. Referanslar kimlikle, kimliksiz kayıtlar ise seçiciyle saklanır.
+`'Release Plan'` veya `'@notes/Release Notes'` gibi boşluk içeren referansları tırnak içine alın. Kanıt, maddenin
+devam satırları dahil tüm metninden sonra kendi satırına yazılır. Dosya düz Markdown olarak kalır.
 
 ```md
 - [x] Tests pass
   - Evidence: https://github.com/acme/orbit/pull/12
 ```
 
-Başka bir `--evidence` ile yeniden işaretlemek satırı değiştirir; işareti kaldırmak satırı korur. `--json` her maddenin
-kanıtını `meta.acceptance.items` altında verir. Bir proje `project update <ref> --evidence required` ile kanıt
-isteyebilir (`off` kaldırır; varsayılan olarak istenmez): bu durumda `card done`, kanıtı olmayan her işaretli maddeyi
-numarasıyla sayan bir doğrulama hatasıyla durur. Web'deki kart sayfası kanıtı bağlantı olarak gösterir; proje kanıt
-istiyorsa ya da karttaki başka bir maddede kanıt varsa, kanıtsız işaretli maddeleri işaretler.
+Başka bir `--evidence` ile yeniden işaretlemek satırı değiştirir. İşareti kaldırmak satırı korur. `card check --json`
+ve `card show --json` her maddenin kanıtını `meta.acceptance.items` altında verir. Bir proje
+`project update <ref> --evidence required` ile kanıt isteyebilir (`off` zorunluluğu kaldırır). Kanıt zorunluysa
+`card done`, kanıt gereken işaretli maddelerin numaralarını bildirir. Kart sayfasındaki bağlantı kayıtlı URL'nin
+tamamını veya ilgili kaydın sayfasını açar. `[[YYYY-MM-DD#İş]]` günlükte adı verilen işi açar. Proje kanıt istiyorsa
+ya da karttaki başka bir maddede kanıt varsa, sayfa kanıt gereken işaretli maddeleri belirtir.
 
 Genel kurulumdan sonra terminalde ajan talimatlarını kurun:
 

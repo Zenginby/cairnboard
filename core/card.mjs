@@ -8,7 +8,8 @@ import { extract } from './extract.mjs';
 import { ensureFresh, findById } from './index.mjs';
 import { newId } from './ids.mjs';
 import { keyBetween } from './position.mjs';
-import { oneLine } from './text.mjs';
+import { oneLine, stripHidden } from './text.mjs';
+import { linkTarget } from './links.mjs';
 import { revision, write } from './store.mjs';
 
 const invalid = (message) => new CairnError('validation', message);
@@ -208,8 +209,17 @@ export function commentCard(ctx, ref, text, opts = {}) {
 
 const EVIDENCE_MAX = 1000;
 const EVIDENCE_TYPES = ['card', 'note', 'research', 'journal', 'project'];
+const WIKI_EVIDENCE = /^\[\[[^[\]\r\n]*\]\]$/u;
 export const EVIDENCE_HINT = 'Evidence must be an http(s) URL, a [[wiki link]], or a card, note, research, journal '
   + 'or project reference.';
+
+export function hasEvidence(value) {
+  return Boolean(value && (!WIKI_EVIDENCE.test(value) || linkTarget(stripHidden(value).text).targetName));
+}
+
+function isEvidenceUrl(value) {
+  return /^https?:\/\/\S+$/iu.test(value) && URL.canParse(value);
+}
 
 /**
  * The stored form of an evidence reference (#142): a URL or a wiki link as given, or an entity reference that
@@ -218,9 +228,11 @@ export const EVIDENCE_HINT = 'Evidence must be an http(s) URL, a [[wiki link]], 
 export function evidenceRef(ctx, value) {
   const text = typeof value === 'string' ? value.trim() : '';
   if (!text || /[\r\n]/u.test(text) || text.length > EVIDENCE_MAX) throw invalid(EVIDENCE_HINT);
-  if (/^https?:\/\/\S+$/iu.test(text) && URL.canParse(text)) return text;
-  if (/^\[\[[^[\]\r\n]+\]\]$/u.test(text)) return text;
-  if (/\s/u.test(text)) throw invalid(EVIDENCE_HINT);
+  if (isEvidenceUrl(text)) return text;
+  if (WIKI_EVIDENCE.test(text)) {
+    if (hasEvidence(text)) return text;
+    throw invalid(EVIDENCE_HINT);
+  }
   for (const type of EVIDENCE_TYPES) {
     try {
       const found = entity.resolve(ctx, type, text);
@@ -235,21 +247,26 @@ export function evidenceRef(ctx, value) {
 export function checkCard(ctx, ref, n, { uncheck = false, evidence = undefined } = {}, opts = {}) {
   if (evidence !== undefined && uncheck) throw invalid('Evidence goes with a checked item; leave out --uncheck.');
   const stored = evidence === undefined ? undefined : evidenceRef(ctx, evidence);
-  return mutate(ctx, ref, 'card.check', (text) => ({ text: setAcceptance(text, n, !uncheck, stored) }),
-    opts, false, true);
+  let items;
+  const changed = mutate(ctx, ref, 'card.check', (text) => {
+    const checked = setAcceptance(text, n, !uncheck, stored);
+    items = acceptanceItems(parseFile(checked).body);
+    return { text: checked };
+  }, opts, false, true);
+  return { ...changed, entity: { ...changed.entity, acceptanceItems: items } };
 }
 
-/**
- * Where a stored evidence id points, for the web page's link: `{ type, id }`, or null for a URL, a wiki link (the
- * renderer links both itself) or a reference that no longer resolves.
- */
+/** Where a stored URL or entity selector points. Wiki links are handled by the renderer's wiki resolver. */
 export function evidenceTarget(ctx, value) {
-  if (typeof value !== 'string' || !/^[\p{L}\p{N}._-]+$/u.test(value)) return null;
+  if (typeof value !== 'string') return null;
+  if (isEvidenceUrl(value)) return { type: 'url', href: value };
+  if (!value.startsWith('@') && !/^[\p{L}\p{N}._-]+$/u.test(value)) return null;
   for (const type of EVIDENCE_TYPES) {
     try {
       const found = entity.resolve(ctx, type, value);
-      if (found.id === value) return { type, id: value };
+      if ((found.id ?? found.ref) === value) return found;
     } catch (error) {
+      if (error?.code === 'unsafe_path') return null;
       if (error?.code !== 'not_found' && error?.code !== 'validation') throw error;
     }
   }
@@ -272,7 +289,7 @@ export function doneCard(ctx, ref, opts = {}) {
     const column = columnFor(ctx.config, 'done');
     if (evidenceRequired(ctx, current)) {
       const missing = acceptanceItems(parseFile(text).body).flatMap((item, index) =>
-        item.checked && !item.evidence ? [index + 1] : []);
+        item.checked && !hasEvidence(item.evidence) ? [index + 1] : []);
       if (missing.length) {
         throw new CairnError('validation', `The project requires evidence on checked Acceptance items; item${
           missing.length === 1 ? '' : 's'} ${missing.join(', ')} ha${missing.length === 1 ? 's' : 've'} none. `

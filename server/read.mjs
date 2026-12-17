@@ -7,8 +7,8 @@ import { CairnError } from '../core/errors.mjs';
 import { normalizeId, isNoteKey } from '../core/ids.mjs';
 import * as journal from '../core/journal.mjs';
 import * as entity from '../core/entity.mjs';
-import { effectiveColumn } from '../core/card.mjs';
-import { parseFile } from '../core/frontmatter.mjs';
+import { effectiveColumn, evidenceTarget } from '../core/card.mjs';
+import { acceptanceItems, parseFile } from '../core/frontmatter.mjs';
 import { extractProjectLinks, markdownCode, parseProjectMarkdown } from '../core/project-links.mjs';
 import { documentRoots } from '../core/documents.mjs';
 import { docLinkResolutions, markCurrent, projectDocTree, readDoc, sourceHref, wikiResolutions }
@@ -28,21 +28,48 @@ function journalDate(row) {
   return null;
 }
 
-function renderBody(ctx, { path, body }, render, options) {
+const journalJobId = (order) => `job-${order + 1}`;
+const EVIDENCE_ROUTES = { card: 'cards', note: 'notes', research: 'research', journal: 'journal', project: 'projects' };
+
+function evidenceLinks(ctx, body) {
+  return acceptanceItems(body).flatMap(({ evidence, evidenceLine }) => {
+    if (evidenceLine === undefined) return [];
+    const target = evidenceTarget(ctx, evidence);
+    if (!target) return [];
+    const label = stripHidden(evidence).text;
+    if (target.type === 'url') return [[evidenceLine, { label, href: target.href }]];
+    const id = target.type === 'journal' ? journalDate(target) : target.type === 'note' ? target.ref
+      : normalizeId(target.id);
+    return id ? [[evidenceLine, { label, href: `/${EVIDENCE_ROUTES[target.type]}/${encodeURIComponent(id)}` }]] : [];
+  });
+}
+
+function renderBody(ctx, { path, body, type }, render, options) {
   // Use the same full body that supplied the response's revision and bounded content.
   if (Buffer.byteLength(body) > 5 * 1024 * 1024) return { html: null, tooLarge: true };
   const rows = new Map(index.rows(ctx).map((row) => [row.path, row]));
   const links = new Map();
+  const journalSections = new Map();
   for (const link of index.outlinks(ctx, path)) {
     const key = JSON.stringify([stripHidden(link.targetName).text, stripHidden(link.heading ?? '').text]);
     const row = link.status === 'resolved' ? rows.get(link.target_path) : null;
     const id = row && (row.type === 'journal' ? journalDate(row) : row.type === 'note' ? row.ref : row.id);
     const resolved = id ? { type: row.type, id } : null;
+    if (resolved?.type === 'journal' && link.heading) {
+      if (!journalSections.has(row.path)) {
+        const file = readFile(ctx, row.path);
+        journalSections.set(row.path, file ? journal.sections(parseFile(file.text).body) : []);
+      }
+      const heading = stripHidden(link.heading).text.normalize('NFC');
+      const order = journalSections.get(row.path).findIndex(({ title }) =>
+        stripHidden(title).text.normalize('NFC') === heading);
+      if (order >= 0) resolved.job = journalJobId(order);
+    }
     // Cleaning must not turn distinct or ambiguous targets into a guessed destination.
     if (links.has(key) && JSON.stringify(links.get(key)) !== JSON.stringify(resolved)) links.set(key, null);
     else if (!links.has(key)) links.set(key, resolved);
   }
-  return render(body, [...links], options);
+  return render(body, [...links], type === 'card' ? { ...options, evidenceLinks: evidenceLinks(ctx, body) } : options);
 }
 
 // Rendering runs in a worker with a time limit, so one slow page never holds up other requests.
@@ -443,7 +470,7 @@ function journalDays(ctx, projects) {
     const summary = typeof item.data.summary === 'string' ? oneLine(stripHidden(item.data.summary).text) : '';
     const jobs = sections.map((section, order) => {
       const parts = aligned ? jobParts(lines[order]) : { markdown: '', items: [] };
-      return { id: `job-${order + 1}`, title: oneLine(stripHidden(section.title).text),
+      return { id: journalJobId(order), title: oneLine(stripHidden(section.title).text),
         label: section.label === null ? null : oneLine(stripHidden(section.label).text),
         project: projects.get(section.project) ?? null, items: parts.items, markdown: parts.markdown };
     });
