@@ -127,9 +127,11 @@ CLI taşındığında veya güncellendiğinde `cairn post-update` çalıştırı
 hâlâ Cairnboard'un yazdığı gibi duranların üzerine yazar: her yeteneğin damgasında bir mühür bulunur (`sha256:` ve
 mühür çıkarılmış dosyanın SHA-256 değerinin ilk 16 onaltılık hanesi); mührü artık tutmayan dosya elle düzenlenmiştir.
 Düzenlenmiş yetenekler ve mühürden önce kurulmuş olanlar korunur ve listelenir; bunları farkı gösterip onay isteyen
-`cairn agent install --target <target>` ile gözden geçirin. `post-update`, yeteneği olmayan bir hedef için yetenek
-oluşturmaz. Kurulum yolu veya komut biçimi değiştiyse kurulu Claude Code kancalarını da güncel CLI'a yöneltir ve
-`settings.json` dosyasını `agent install --hooks` gibi yedekler; olmayan, güncel ve elle yazılmış kancalara dokunmaz.
+`cairn agent install --target <target>` ile gözden geçirin. Okunamayan yetenekler `skipped` olarak bildirilir ve diğer
+hedefler işlenmeye devam eder. `post-update`, yeteneği olmayan bir hedef için yetenek oluşturmaz. CLI yolu değiştiğinde,
+varsayılan eşleştirici dahil `agent install --hooks` komutunun yazdığı biçime birebir uyan Claude Code kancasını
+güncel CLI'a yöneltir. Yazmadan önce `settings.json` dosyasını yedekler, elle yazılmış veya özelleştirilmiş kancaları
+korur ve güncel kancaları `unchanged` olarak bildirir. Ayarlar okunduktan sonra değişirse onarım çakışma bildirir.
 `--dry-run` önizleme yapar; `--json` her biri `target`, `path` ve `status` (`refreshed`, `unchanged`, `edited` ya da
 `unsealed` gerekçeli `kept`, `repaired` veya `skipped`) içeren `skills` ve `hooks` listelerini döndürür.
 `post-update` onay istemez ve ajan yeteneklerinde yer almaz.

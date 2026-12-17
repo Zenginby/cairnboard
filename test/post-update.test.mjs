@@ -1,5 +1,6 @@
 import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import * as fs from '../core/fsx.mjs';
 import {
@@ -133,9 +134,11 @@ function withSettings(t, settings) {
 }
 
 test('hook repair repoints installed hooks and adds none', (t) => {
-  const old = 'node "/old/place/dist/cairn.mjs"';
+  const old = cliInvocation('/old/place "$`\\', 'linux');
+  const manual = { matcher: 'Write|Edit',
+    hooks: [{ type: 'command', command: 'node "/custom/wiki-validator.mjs" wiki hook' }] };
   const f = withSettings(t, { model: 'opus', hooks: {
-    PreToolUse: [{ matcher: 'Write|Edit', hooks: [{ type: 'command', command: `${old} wiki hook` }] }],
+    PreToolUse: [manual, { matcher: 'Write|Edit', hooks: [{ type: 'command', command: `${old} wiki hook` }] }],
   } });
   const before = fs.readFileSync(settingsOf(f.home), 'utf8');
   const plan = prepareHookRepair({ home: f.home, invocation, io: f.io });
@@ -144,15 +147,17 @@ test('hook repair repoints installed hooks and adds none', (t) => {
   const after = JSON.parse(fs.readFileSync(settingsOf(f.home), 'utf8'));
   assert.equal(after.model, 'opus');
   assert.deepEqual(after.hooks, {
-    PreToolUse: [{ matcher: 'Write|Edit', hooks: [{ type: 'command', command: `${invocation} wiki hook` }] }],
+    PreToolUse: [manual, { matcher: 'Write|Edit', hooks: [{ type: 'command', command: `${invocation} wiki hook` }] }],
   });
   assert.equal(fs.readFileSync(join(f.home, '.claude/settings.json.cairnboard-20261101123456.bak'), 'utf8'), before);
-  assert.deepEqual(prepareHookRepair({ home: f.home, invocation, io: f.io }).data, []);
+  assert.deepEqual(prepareHookRepair({ home: f.home, invocation, io: f.io }).data,
+    [{ target: 'claude-hook', path: settingsOf(f.home), status: 'unchanged' }]);
 });
 
-test('hook repair leaves absent, current and manual hooks alone', (t) => {
+test('hook repair leaves absent and manual hooks alone', (t) => {
   for (const settings of [undefined, {}, { hooks: {
-    PreToolUse: [{ matcher: 'Write|Edit', hooks: [{ type: 'command', command: `${invocation} wiki hook` }] }],
+    PreToolUse: [{ matcher: 'Write|Edit',
+      hooks: [{ type: 'command', command: 'node "/custom/wiki-validator.mjs" wiki hook' }] }],
     SessionStart: [{ matcher: 'startup',
       hooks: [{ type: 'command', command: 'my-wrapper context --hook session-start' }] }],
   } }]) {
@@ -164,6 +169,42 @@ test('hook repair leaves absent, current and manual hooks alone', (t) => {
     plan.apply();
     assert.equal(read(), text);
   }
+});
+
+test('hook repair preserves customized matchers and hook options', (t) => {
+  const old = 'node "/old/place/dist/cairn.mjs"';
+  for (const group of [
+    { matcher: 'Write', hooks: [{ type: 'command', command: `${invocation} wiki hook` }] },
+    { matcher: 'Write', hooks: [{ type: 'command', command: `${old} wiki hook` }] },
+    { matcher: 'Write|Edit', hooks: [{ type: 'command', command: `${old} wiki hook`, timeout: 15 }] },
+  ]) {
+    const f = withSettings(t, { hooks: { PreToolUse: [group] } });
+    const path = settingsOf(f.home);
+    const before = fs.readFileSync(path, 'utf8');
+    prepareHookRepair({ ...f, invocation }).apply();
+    assert.equal(fs.readFileSync(path, 'utf8'), before);
+    assert.deepEqual(fs.readdirSync(join(f.home, '.claude')), ['settings.json']);
+  }
+});
+
+test('hook repair rejects a hook removed during planning', (t) => {
+  const f = withSettings(t, { hooks: { PreToolUse: [{ matcher: 'Write|Edit',
+    hooks: [{ type: 'command', command: 'node "/old/place/dist/cairn.mjs" wiki hook' }] }] } });
+  const path = settingsOf(f.home);
+  const edited = '{ "hooks": { "PreToolUse": [] } }\n';
+  t.after(() => fs.__setFsHooks());
+  fs.__setFsHooks({ readFileSync(file, ...args) {
+    const text = readFileSync(file, ...args);
+    if (file === path) {
+      fs.writeFileSync(path, edited);
+      fs.__setFsHooks();
+    }
+    return text;
+  } });
+  const plan = prepareHookRepair({ ...f, invocation });
+  assert.throws(() => plan.apply(), { code: 'conflict' });
+  assert.equal(fs.readFileSync(path, 'utf8'), edited);
+  assert.deepEqual(fs.readdirSync(join(f.home, '.claude')), ['settings.json']);
 });
 
 test('hook repair skips an unreadable settings file instead of failing', (t) => {
@@ -201,7 +242,41 @@ test('cairn post-update previews with --dry-run, then refreshes and repoints wit
   const kept = await runCli(['post-update'], { home, clock });
   assert.match(kept.stdout, /^claude: kept, edited by hand; review with cairn agent install --target claude$/mu);
   const empty = await runCli(['post-update'], { home: tempDir(t), clock });
-  assert.match(empty.stdout, /No agent skills or Claude Code hooks are installed\./u);
+  assert.match(empty.stdout, /No agent skills or Claude Code hooks to update\./u);
+});
+
+test('cairn post-update skips an unreadable skill and updates the other skill and hook', async (t) => {
+  const f = withSettings(t, { hooks: { PreToolUse: [{ matcher: 'Write|Edit',
+    hooks: [{ type: 'command', command: 'node "/old/place/dist/cairn.mjs" wiki hook' }] }] } });
+  const claude = put(f, 'claude', oldSkill({ repoRoot }, 'claude'));
+  const agents = put(f, 'agents', 'Unreadable skill\n');
+  t.after(() => fs.__setFsHooks());
+  fs.__setFsHooks({ readFileSync(file, ...args) {
+    if (file === agents) throw Object.assign(new Error('Permission denied'), { code: 'EACCES' });
+    return readFileSync(file, ...args);
+  } });
+  const path = settingsOf(f.home);
+  const run = await runCli(['post-update', '--json'], { home: f.home, clock });
+  assert.equal(run.code, 0, run.stdout + run.stderr);
+  assert.deepEqual(run.json.data, { version: packageVersion, skills: [
+    { target: 'claude', path: claude, status: 'refreshed' },
+    { target: 'agents', path: agents, status: 'skipped', reason: 'EACCES' },
+  ], hooks: [{ target: 'claude-hook', path, status: 'repaired' }] });
+  assert.equal(fs.readFileSync(claude, 'utf8'), renderSkill({ version: packageVersion,
+    invocation: cliInvocation(resolve(repoRoot)), actor: 'claude', commands }));
+  assert.equal(readFileSync(agents, 'utf8'), 'Unreadable skill\n');
+  assert.equal(JSON.parse(fs.readFileSync(path, 'utf8')).hooks.PreToolUse[0].hooks[0].command,
+    `${cliInvocation(resolve(repoRoot))} wiki hook`);
+});
+
+test('cairn post-update reports a current hook when no skills are installed', async (t) => {
+  const command = `${cliInvocation(resolve(repoRoot))} wiki hook`;
+  const { home } = withSettings(t, { hooks: { PreToolUse: [{ matcher: 'Write|Edit',
+    hooks: [{ type: 'command', command }] }] } });
+  const run = await runCli(['post-update'], { home, clock });
+  assert.equal(run.code, 0, run.stdout + run.stderr);
+  assert.equal(run.stdout, `Cairnboard ${packageVersion}\nclaude-hook: unchanged\n`);
+  assert.deepEqual(fs.readdirSync(join(home, '.claude')), ['settings.json']);
 });
 
 test('post-update is hidden from agent skills', () => {

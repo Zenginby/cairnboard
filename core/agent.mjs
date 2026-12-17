@@ -239,14 +239,15 @@ export function prepareRefresh({ home, repoRoot: root = repoRoot, commands, feat
   }
   const plans = [];
   for (const target of Object.keys(TARGETS)) {
-    let path;
-    try { path = targetPath(home, target); }
-    catch (error) {
-      if (error?.code !== 'unsafe_path') throw error;
-      plans.push({ target, path: null, status: 'skipped', reason: 'unsafe_path' });
+    let path = null, before;
+    try {
+      path = targetPath(home, target);
+      before = readSkill(path);
+    } catch (error) {
+      if (error?.code !== 'unsafe_path' && !fs.isFilesystemError(error)) throw error;
+      plans.push({ target, path, status: 'skipped', reason: error.code });
       continue;
     }
-    const before = readSkill(path);
     if (before === null) continue;
     const text = renderSkill({
       version: packageVersion, invocation: cliInvocation(resolve(root)), actor: TARGETS[target].actor,
@@ -465,6 +466,22 @@ function backupSettings(path, stamp, text) {
   }
 }
 
+function writeHookSettings({ home, env, path, before, text, clock = { now: () => new Date() } }) {
+  const recheck = () => {
+    if (settingsPath(home, env) !== path) {
+      throw new CairnError('conflict', 'Claude settings moved during installation.');
+    }
+    if (readSkill(path) !== before) throw new CairnError('conflict', 'Claude settings changed during installation.');
+  };
+  recheck();
+  fs.mkdirSync(dirname(path), { recursive: true });
+  if (before !== null) {
+    const stamp = clock.now().toISOString().replace(/\D/gu, '').slice(0, 14);
+    backupSettings(path, stamp, before);
+  }
+  fs.writeFileAtomic(path, text, recheck);
+}
+
 /**
  * @param {{ home: string, invocation: string, dryRun?: boolean, kinds?: string[],
  *   io?: { env?: NodeJS.ProcessEnv, stderr?: { write: (text: string) => unknown },
@@ -489,19 +506,7 @@ export function prepareHook({ home, invocation, io = {}, dryRun = false, kinds =
   io.stderr?.write(preview + diff);
   const apply = () => {
     if (status === 'unchanged' || dryRun) return;
-    const recheck = () => {
-      if (settingsPath(home, env) !== path) throw new CairnError('conflict', 'Claude settings moved during installation.');
-    };
-    recheck();
-    fs.mkdirSync(dirname(path), { recursive: true });
-    if (before !== null) {
-      const stamp = (io.clock ?? { now: () => new Date() }).now().toISOString().replace(/\D/gu, '').slice(0, 14);
-      backupSettings(path, stamp, before);
-    }
-    fs.writeFileAtomic(path, text, () => {
-      recheck();
-      if (readSkill(path) !== before) throw new CairnError('conflict', 'Claude settings changed during installation.');
-    });
+    writeHookSettings({ home, env, path, before, text, clock: io.clock });
   };
   return { path, diff, status, data, apply };
 }
@@ -512,23 +517,56 @@ export function installHook(options) {
   return { path: plan.path, diff: plan.diff, status: plan.status };
 }
 
-// After an update: point the installed Claude Code hooks at the current CLI again (a moved install or an older command
-// form). Absent, current or manual hooks are left alone; nothing is added. Settings are backed up as for install.
+function isInstallerHook(group, { matcher, suffix }) {
+  const [hook] = groupHooks(group);
+  if (group.matcher !== matcher || Object.keys(group).length !== 2 || groupHooks(group).length !== 1
+    || !plain(hook) || hook.type !== 'command' || Object.keys(hook).length !== 2
+    || typeof hook.command !== 'string' || !hook.command.endsWith(suffix)) return false;
+
+  // Reconstruct the command with the installer's quoting and entry point, without relying on the old path existing.
+  const invocation = hook.command.slice(0, -suffix.length);
+  const quoted = /^node "((?:[^"\\\r\n]|\\[^\r\n])*)"$/u.exec(invocation)?.[1];
+  if (!quoted) return false;
+  const windows = !posix.isAbsolute(quoted);
+  const paths = windows ? win32 : posix;
+  const path = windows ? quoted : quoted.replace(/\\(["$`\\])/gu, '$1');
+  if (!paths.isAbsolute(path) || (windows && /[%!$`^]/u.test(path))) return false;
+  return invocation === cliInvocation(paths.dirname(paths.dirname(path)), windows ? 'win32' : 'linux');
+}
+
+// Plan from one settings snapshot. Automatic repair changes only the command in an installer-shaped group.
 /** @param {{ home: string, invocation: string, io?: { env?: NodeJS.ProcessEnv,
  *   clock?: { now: () => Date } } }} options */
 export function prepareHookRepair({ home, invocation, io = {} }) {
-  const kinds = [];
+  const env = io.env ?? {};
+  let path, snapshot;
   try {
-    for (const kind of Object.keys(HOOKS)) {
-      const status = hookStatus({ home, invocation, env: io.env ?? {}, kind });
-      if (status.installed && !status.current && !status.hint) kinds.push(kind);
-    }
+    path = settingsPath(home, env);
+    snapshot = readSettings(path, Object.keys(HOOKS));
   } catch (error) {
     return { data: [{ target: 'claude-hooks', path: null, status: 'skipped', reason: error?.code ?? 'error' }],
       apply: () => {} };
   }
-  if (!kinds.length) return { data: [], apply: () => {} };
-  const plan = prepareHook({ home, invocation, io: { ...io, stderr: undefined }, kinds });
-  return { data: plan.data.map(({ target, path, status }) => ({ target, path,
-    status: status === 'changed' ? 'repaired' : status })), apply: plan.apply };
+  const { text: before, settings } = snapshot;
+  const data = [];
+  for (const spec of Object.values(HOOKS)) {
+    const { target, event, suffix } = spec;
+    const groups = settings.hooks?.[event] ?? [];
+    const command = invocation + suffix;
+    if (groups.some((group) => groupHooks(group).some((hook) =>
+      hook?.type === 'command' && hook.command === command && hook.args === undefined))) {
+      data.push({ target, path, status: 'unchanged' });
+      continue;
+    }
+    const owned = groups.filter((group) => isInstallerHook(group, spec));
+    if (owned.length !== 1 || (event === 'SessionStart' && inspectHooks(groups, spec, command).manual)) continue;
+    owned[0].hooks[0].command = command;
+    data.push({ target, path, status: 'repaired' });
+  }
+  const changed = data.some(({ status }) => status === 'repaired');
+  const apply = () => {
+    if (!changed) return;
+    writeHookSettings({ home, env, path, before, text: `${JSON.stringify(settings, null, 2)}\n`, clock: io.clock });
+  };
+  return { data, apply };
 }

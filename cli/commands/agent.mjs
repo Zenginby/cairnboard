@@ -118,6 +118,6 @@ function postUpdateHuman({ version, skills, hooks }) {
     } else lines.push(`${target}: ${status}${reason ? ` (${reason})` : ''}`);
   }
   for (const { target, status, reason } of hooks) lines.push(`${target}: ${status}${reason ? ` (${reason})` : ''}`);
-  if (!skills.length && !hooks.length) lines.push('No agent skills or Claude Code hooks are installed.');
+  if (!skills.length && !hooks.length) lines.push('No agent skills or Claude Code hooks to update.');
   return lines.join('\n');
 }
