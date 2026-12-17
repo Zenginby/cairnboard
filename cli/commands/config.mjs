@@ -9,7 +9,7 @@ import { readChecked, realRoot } from '../../core/paths.mjs';
 import { findDataDir } from '../../core/roots.mjs';
 import {
   ARCHIVE_DAYS_MAX, archiveDays, staleDays, clearShadow, CONFIG_LIMITS, LANGUAGES, previewConfig, readSettings,
-  setConfig, setFeature, setLanguage,
+  setConfig, setFeature, setLanguage, WIKI_STALE_DAYS_MAX, wikiRules, wikiStaleDays,
 } from '../../core/settings.mjs';
 import { shadowStats } from '../../core/shadow.mjs';
 import { revision } from '../../core/store.mjs';
@@ -59,14 +59,20 @@ const AGENTS_PROJECT = 'agents-project';
 const FEATURED_PROJECT = 'featured-project';
 const AGENTS_ARCHIVE_DAYS = 'agents-archive-days';
 const AGENTS_STALE_DAYS = 'agents-stale-days';
+const WIKI_STALE_DAYS = 'wiki-stale-days';
+const WIKI_RULES = 'wiki-rules';
+const WIKI_RULE = /^wiki-rule\.(required|sources|links|filename)$/u;
+const RULE_VALUES = ['error', 'warn', 'off', 'default'];
 const COLUMN_NAME = /^column\.([a-z][a-z0-9-]*)\.(label|hidden)$/u;
 const DOCUMENTS = 'documents';
 const DOCUMENT_NAME = /^documents\.(vault|repo)\.(.+)$/su;
 const UNKNOWN_GET = 'Unknown setting. Use change-trail, change-content, live-updates, mentions, language, '
-  + 'lease-minutes, columns, agents-project, featured-project, agents-archive-days, agents-stale-days or documents.';
+  + 'lease-minutes, columns, agents-project, featured-project, agents-archive-days, agents-stale-days, '
+  + 'wiki-stale-days, wiki-rules or documents.';
 const UNKNOWN_SET = 'Unknown setting. Use change-trail, change-content, live-updates, mentions, language, '
   + 'lease-minutes, column.<key>.label, column.<key>.hidden, columns-order, agents-project, featured-project, '
-  + 'agents-archive-days, agents-stale-days, documents.vault.<name> or documents.repo.<owner/repo>.';
+  + 'agents-archive-days, agents-stale-days, wiki-stale-days, wiki-rule.<rule>, documents.vault.<name> or '
+  + 'documents.repo.<owner/repo>.';
 
 function parseFeature(name, { write = false } = {}) {
   if (name === LANGUAGE) return { cli: name, key: name, language: true };
@@ -79,12 +85,19 @@ function parseFeature(name, { write = false } = {}) {
   }
   if (name === AGENTS_ARCHIVE_DAYS) {
     return { cli: name, key: 'agentsArchiveDays', field: 'agents.archiveAfterDays', board: 'days',
-      reason: 'archive_days_range' };
+      reason: 'archive_days_range', max: ARCHIVE_DAYS_MAX };
   }
   if (name === AGENTS_STALE_DAYS) {
     return { cli: name, key: 'agentsStaleDays', field: 'agents.staleAfterDays', board: 'days',
-      reason: 'stale_days_range' };
+      reason: 'stale_days_range', max: ARCHIVE_DAYS_MAX };
   }
+  if (name === WIKI_STALE_DAYS) {
+    return { cli: name, key: 'wikiStaleDays', field: 'lint.staleDays', board: 'days',
+      reason: 'wiki_stale_days_range', max: WIKI_STALE_DAYS_MAX };
+  }
+  if (!write && name === WIKI_RULES) return { cli: name, key: 'wikiRules', board: 'rules' };
+  const rule = write ? WIKI_RULE.exec(name) : null;
+  if (rule) return { cli: name, key: 'wikiRules', board: 'rule', rule: rule[1] };
   if (!write && name === DOCUMENTS) return { cli: name, key: name, board: 'documents' };
   const source = write ? DOCUMENT_NAME.exec(name) : null;
   if (source) return { cli: name, key: 'documentSource', board: 'document', kind: source[1], name: source[2] };
@@ -136,9 +149,16 @@ function boardChange(feature, input) {
       const folder = input === 'none' ? null : input;
       return { changes: { documentSource: { kind: feature.kind, name: feature.name, folder } }, value: folder };
     }
+    case 'rule': {
+      if (!RULE_VALUES.includes(input)) {
+        throw new CairnError('validation', 'Invalid rule severity. Use error, warn, off or default.');
+      }
+      const severity = input === 'default' ? null : input;
+      return { changes: { wikiRules: { [feature.rule]: severity } }, value: severity };
+    }
     case 'days': {
-      const days = /^[0-9]{1,3}$/u.test(input) ? Number(input) : NaN;
-      if (!(days >= 0 && days <= ARCHIVE_DAYS_MAX)) {
+      const days = /^[0-9]{1,4}$/u.test(input) ? Number(input) : NaN;
+      if (!(days >= 0 && days <= feature.max)) {
         throw new CairnError('validation', `Invalid setting: ${feature.field}`,
           { field: feature.field, reason: feature.reason });
       }
@@ -156,9 +176,12 @@ function boardText(feature, value) {
   if (feature.board === 'order') return value.join(',');
   if (feature.board === 'project') return value ?? 'none';
   if (feature.board === 'days') return String(value);
+  if (feature.board === 'rule') return value ?? 'default';
   if (feature.board === 'document') return value === null ? 'none' : oneLine(stripHidden(value).text);
   return oneLine(stripHidden(String(value)).text);
 }
+
+const ruleLine = ({ name, severity, stored }) => [name, severity, ...(stored === null ? ['default'] : [])].join('\t');
 
 const columnLine = ({ key, label, role, hidden }) => [key, oneLine(stripHidden(label).text), role,
   ...(hidden ? ['hidden'] : [])].join('\t');
@@ -198,6 +221,8 @@ function currentSettings(ctx) {
       featuredProject: normalizeId(ctx.config.home?.featuredProject),
       agentsArchiveDays: archiveDays(ctx.config),
       agentsStaleDays: staleDays(ctx.config),
+      wikiStaleDays: wikiStaleDays(ctx.config),
+      wikiRules: wikiRules(ctx.config),
       documents: documentSources(ctx.config),
       columns: ctx.config.columns
         .map(({ key, label, role, hidden }) => ({ key, label, role, hidden: hidden === true })),
@@ -250,8 +275,8 @@ export function configCommands() {
     },
     {
       name: 'config get',
-      summary: 'Get one feature setting, the language, the claim lease, the board columns, a project setting, '
-        + 'the archive days or the document sources.',
+      summary: 'Get one setting: a feature, the language, the claim lease, the board columns, a project, '
+        + 'archive days, wiki checks or document sources.',
       args: ['<feature>'],
       options: {},
       mode: 'read',
@@ -272,6 +297,10 @@ export function configCommands() {
           const data = { name: COLUMNS, value: settings.columns, revision: settings.revision };
           return { data: opts.json ? data : settings.columns.map(columnLine).join('\n') };
         }
+        if (feature.board === 'rules') {
+          const data = { name: WIKI_RULES, value: settings.wikiRules, revision: settings.revision };
+          return { data: opts.json ? data : settings.wikiRules.map(ruleLine).join('\n') };
+        }
         if (feature.board === 'documents') {
           const data = { name: DOCUMENTS, value: settings.documents, revision: settings.revision };
           const line = ({ kind, name, folder }) => [kind, name, folder].map((part) => oneLine(stripHidden(part).text))
@@ -290,8 +319,8 @@ export function configCommands() {
     },
     {
       name: 'config set',
-      summary: 'Enable or disable a feature, or set the language, the claim lease, a board column '
-        + 'or a project setting.',
+      summary: 'Enable or disable a feature, or set the language, the claim lease, a board column, '
+        + 'a project setting or a wiki check setting.',
       args: ['<feature>', '<value>'],
       options: {},
       mode: 'write',

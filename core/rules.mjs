@@ -50,6 +50,9 @@ export function filenameDefault(schema) {
 export const RULE_NAMES = Object.freeze(['required', 'sources', 'links', 'filename']);
 export const RULE_SEVERITIES = Object.freeze(['error', 'warn', 'off']);
 
+// `lint.staleDays` when it is not stored: a page whose `updated` date is older than this is reported as `stale`.
+export const WIKI_STALE_DAYS_DEFAULT = 180;
+
 export const SOURCE_HEADING = /^ {0,3}##[ \t]+(?:sources|kaynaklar)[ \t]*(?:#+[ \t]*)?$/u;
 
 // A `## Sources` (`## Kaynaklar`) heading outside code fences.

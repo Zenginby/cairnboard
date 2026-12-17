@@ -70,12 +70,12 @@ test('schema needs no data and matches the public snapshot', async (t) => {
     { name: 'config', summary: 'Show feature settings, shadow size and last change.', args: [], options: common,
       mode: 'read', needsData: true, dangerous: false },
     { name: 'config get',
-      summary: 'Get one feature setting, the language, the claim lease, the board columns, a project setting, '
-        + 'the archive days or the document sources.',
+      summary: 'Get one setting: a feature, the language, the claim lease, the board columns, a project, '
+        + 'archive days, wiki checks or document sources.',
       args: ['<feature>'], options: common, mode: 'read', needsData: true, dangerous: false },
     { name: 'config set',
-      summary: 'Enable or disable a feature, or set the language, the claim lease, a board column '
-        + 'or a project setting.',
+      summary: 'Enable or disable a feature, or set the language, the claim lease, a board column, '
+        + 'a project setting or a wiki check setting.',
       args: ['<feature>', '<value>'], options: common,
       mode: 'write', needsData: true, dangerous: false, actor: false, agentVisible: false },
     { name: 'config clear-shadow',
