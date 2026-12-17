@@ -3,7 +3,7 @@ import { CairnError } from './errors.mjs';
 import { parseFile, setFields, sectionRange, appendToSection } from './frontmatter.mjs';
 import { readCanonical, physicalPatch, destination, isRawPath } from './schema.mjs';
 import { ensureFresh, journalEntries } from './index.mjs';
-import { visibleLines } from './links.mjs';
+import { sectionTitle, visibleLines } from './links.mjs';
 import { write } from './store.mjs';
 import { localDate, validateDate, resolve, list as entityList } from './entity.mjs';
 
@@ -47,7 +47,7 @@ export function projectAt(text) {
     // A gap in the visible line numbers is a fenced block, which ends the place where a link may stand.
     if (current?.open && line !== previous + 1) current.open = false;
     previous = line;
-    if (/^##[\t ]/u.test(content)) {
+    if (sectionTitle(content) !== null) {
       current = { line, project: null, open: true };
       jobs.push(current);
     } else if (/^#[\t ]/u.test(content)) {

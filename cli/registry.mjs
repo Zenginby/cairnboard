@@ -304,7 +304,7 @@ read('context', 'Print the session-start context pack.', [], contextOptions, (ct
       project: opts.project, advanceCursor: !session && !opts['dry-run'], home: io.env.HOME ?? io.env.USERPROFILE,
       session });
     // Shadow mode logs the lessons this context would show and adds none of them (#145); a failed log only warns.
-    if (!opts['dry-run']) {
+    if (!session && !opts['dry-run']) {
       try {
         shadowContext(ctx, opts.project);
       } catch {
@@ -415,7 +415,14 @@ read('mentions', 'Find unlinked mentions of a note.', ['<note>'], {
   if (opts.link !== undefined) return { data: linkMention(ctx, ref, opts.link,
     { ifRevision: opts['if-revision'], dryRun: opts['dry-run'] }),
   human: (data) => linkHuman(data, clean(opts.link, opts)) };
-  return { data: { items: clean(mentions(ctx, ref, { limit }), opts) } };
+  const warnings = [];
+  const options = outputOptions(ctx, opts, warnings);
+  const items = clean(mentions(ctx, ref, { limit }), opts).map((item) => {
+    if (item.type !== 'research') return item;
+    const { title, snippet } = toJson(item, options).content;
+    return { ...item, title, snippet };
+  });
+  return { data: { items }, warnings };
 });
 commands.at(-1).writeOption = 'link';
 commands.at(-1).dangerous = { option: 'link' };

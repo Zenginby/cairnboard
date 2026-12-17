@@ -1,11 +1,10 @@
 import { CairnError } from './errors.mjs';
 import { openIndex, unavailable, withIndex } from './index.mjs';
 import { CHECKS, loadView } from './lint-checks.mjs';
-import { LINT_CODES } from './rules.mjs';
+import { LINT_CODES, WIKI_STALE_DAYS_DEFAULT } from './rules.mjs';
 
 export { CHECKS };
 const ORDER = { error: 0, warn: 1, info: 2 };
-const STALE_DAYS = 180;
 
 // The raw digests computed on the way are cached so the next run only re-reads files that changed. Losing them costs
 // time, never correctness, so a busy cache is ignored.
@@ -45,7 +44,7 @@ export function lint(ctx, { only, verify = false, evidence = false, code = false
   const settings = ctx.config?.lint ?? {};
   const view = withIndex(ctx, (db) => loadView(ctx, db));
   const opts = { view, verify, evidence, code, now: ctx.clock.now().getTime(),
-    staleDays: Number.isSafeInteger(settings.staleDays) ? settings.staleDays : STALE_DAYS };
+    staleDays: Number.isSafeInteger(settings.staleDays) ? settings.staleDays : WIKI_STALE_DAYS_DEFAULT };
   const flags = { verify, evidence, code };
   const findings = [];
   for (const check of CHECKS) {

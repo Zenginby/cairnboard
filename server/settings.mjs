@@ -34,6 +34,11 @@ const LABEL_FIELD_MAX = 200;
 const BOARD_SAVED = '/settings?saved=board#settings-board';
 const AGENTS_SAVED = '/settings?saved=agents#settings-agents';
 const HOME_SAVED = '/settings?saved=home#settings-home';
+const WIKI_SAVED = '/settings?saved=wiki#settings-wiki';
+const WIKI_DAYS = /^[0-9]{1,4}$/u;
+// One form per write rule; `default` clears the stored severity so the rule's default applies again.
+const RULE_PATH = /^\/settings\/wiki\/rules\/(?<name>required|sources|links|filename)$/u;
+const RULE_CHOICES = Object.freeze(['default', 'error', 'warn', 'off']);
 // A project id submitted by the web is at most this long; the core's own id pattern is stricter.
 const PROJECT_FIELD_MAX = 64;
 const refused = (message) => Object.freeze({ status: 400, title: 'write.badRequestTitle', message });
@@ -94,6 +99,16 @@ const ARCHIVE_REASONS = Object.freeze({ archive_days_range: refused('settings.ag
 function archiveFailure(error) {
   const reason = error.code === 'validation' ? error.details?.reason : undefined;
   if (typeof reason === 'string' && Object.hasOwn(ARCHIVE_REASONS, reason)) return ARCHIVE_REASONS[reason];
+  return failure(error);
+}
+
+// The core's reason code for a refused wiki stale day count; the submitted value never reaches the page.
+const WIKI_REASONS = Object.freeze({ wiki_stale_days_range: refused('settings.wiki.staleDaysRange') });
+
+/** A wiki check setting's refusal: the known reason code first, then the settings wording above. */
+function wikiFailure(error) {
+  const reason = error.code === 'validation' ? error.details?.reason : undefined;
+  if (typeof reason === 'string' && Object.hasOwn(WIKI_REASONS, reason)) return WIKI_REASONS[reason];
   return failure(error);
 }
 
@@ -254,6 +269,24 @@ export function createSettings({ key, port, open, openWrite, home, now = Date.no
           expectedRevision: values.revision, actor: 'web:owner' });
         return AGENTS_SAVED;
       } },
+    // The Wiki checks card: the stale page days and one form per write rule.
+    { path: '/settings/wiki/stale-days', form: 'settings', back: settingsBack('wiki'), failure: wikiFailure,
+      run({ values }) {
+        if (!exactly(values, ['days', 'revision']) || !REVISION.test(values.revision)) return BAD;
+        if (!WIKI_DAYS.test(values.days)) return WIKI_REASONS.wiki_stale_days_range;
+        setConfig(openWrite(), { changes: { wikiStaleDays: Number(values.days) },
+          expectedRevision: values.revision, actor: 'web:owner' });
+        return WIKI_SAVED;
+      } },
+    { path: RULE_PATH, form: 'settings', back: settingsBack('wiki'), failure: wikiFailure,
+      run({ values, params }) {
+        if (!exactly(values, ['severity', 'revision']) || !REVISION.test(values.revision)
+          || !RULE_CHOICES.includes(values.severity)) return BAD;
+        const severity = values.severity === 'default' ? null : values.severity;
+        setConfig(openWrite(), { changes: { wikiRules: { [params.name]: severity } },
+          expectedRevision: values.revision, actor: 'web:owner' });
+        return WIKI_SAVED;
+      } },
     // The Agents and Home project cards: one value each, an empty `project` clears it.
     ...[['/settings/agents/project', 'agentsProject', 'agents', AGENTS_SAVED],
       ['/settings/home/featured', 'featuredProject', 'home', HOME_SAVED]].map(([path, field, section, saved]) => ({
@@ -302,8 +335,8 @@ export function createSettings({ key, port, open, openWrite, home, now = Date.no
       return { state: 'error', csrf };
     }
     // `columns`: `{ key, label, role, hidden, editable, canToggle, canUp, canDown }` per column, in board order; a
-    // form is drawn only for an action whose flag is true. `leaseMinutes`, `agentsArchiveDays` and
-    // `agentsStaleDays` come with the rest of `settings`.
+    // form is drawn only for an action whose flag is true. `leaseMinutes`, `agentsArchiveDays`, `agentsStaleDays`,
+    // `wikiStaleDays` and `wikiRules` come with the rest of `settings`.
     // `projects`: `{ id, title }` of the active projects one can choose, plus a stored one that
     // is not active. `agentsProject` and `featuredProject`:
     // `{ id, missing }`, the stored id (or null) and whether no such project exists. `featuredOptions`: `projects`
