@@ -68,6 +68,12 @@ export function bounded(text, maxBytes, warnings) {
 
 const OUTSIDE_TYPES = new Set(['research', 'raw']);
 
+/** Outside text marked as data (#46): escaped, cut so the marker fits within `maxBytes`, then wrapped. */
+export function outsideText(value, source, { raw = false, maxBytes = 65536, warnings = [] } = {}) {
+  return wrapUntrusted(clean(value, { raw }), source, (escaped) =>
+    bounded(escaped, Math.max(0, maxBytes - markerBytes(source)), warnings));
+}
+
 export function toJson(entity,
   { raw = false, maxBytes = 65536, columns = [], warnings = [], markOutside = true } = {}) {
   const outside = markOutside && OUTSIDE_TYPES.has(entity.type);
@@ -87,9 +93,7 @@ export function toJson(entity,
   // Raw sources and research records are outside content (#46): their text is marked as data for the agent, and the
   // byte limit leaves room for the marker. The web interface renders the stored text itself and turns this off.
   const source = outside ? clean(entity.path ?? entity.ref ?? '', { raw }) : '';
-  const text = (value) => (outside
-    ? wrapUntrusted(clean(value, { raw }), source, (escaped) =>
-      bounded(escaped, Math.max(0, maxBytes - markerBytes(source)), warnings))
+  const text = (value) => (outside ? outsideText(value, source, { raw, maxBytes, warnings })
     : bounded(clean(value, { raw }), maxBytes, warnings));
   if (typeof entity.body === 'string') content.body = text(entity.body);
   if (typeof entity.snippet === 'string') content.snippet = text(entity.snippet);

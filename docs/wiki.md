@@ -102,6 +102,9 @@ the backlog in one go, list them with `journal list --unprocessed --json`:
 node dist/cairn.mjs journal list --unprocessed --data "./cairn-data" --json
 ```
 
+`lesson list` shows the same entries with their evidence (day, section, project, linked notes), how often each note
+is linked and when last, and groups entries that look like the same lesson written again; see [the CLI](cli.md).
+
 `mentions` lists pages that name a note (title, file name or alias, with Turkish case folding) but do
 not link to it; code, existing wiki links and pages that already link to it are skipped. A suffix after an
 apostrophe still counts (`Acme'de`), a joined suffix does not. `--link <path>:<line>` turns the single

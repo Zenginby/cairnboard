@@ -217,12 +217,23 @@ kayıtlarından gelen alıntıları işaretler.
 CLI, metindeki işaret kopyalarını benzer ayraçlar dahil kaçırır. Böylece bloğu yalnız gerçek işaret kapatır.
 Başlıklar tek satır kalır ve sarılmaz. Dış içerikte `content.body` ve `content.snippet` alanları önbilgiden
 alınmaz. `--max-bytes` işareti de sayar. Kartlar, notlar, wiki sayfaları, günlük, proje belgeleri ve bağlam
-paketi işaretlenmez.
+paketi işaretlenmez; bir ders bir kaynaktan alıntı yapabildiği için `lesson list` kayıt metnini işaretler.
 
 Araştırma gövdesini `research add` ya da `research update` ile geri yazarken iki işareti de koruyun.
 CLI, baştaki ve sondaki boş satırları atlayarak açılış işaretini ilk satırda ve kapanış işaretini son satırın
 sonunda bulursa bu işaretleri kaldırır, özgün kaçışları geri yükler ve `untrusted_marker_removed` uyarısını verir.
 Web arayüzü kayıtlı metni gösterir.
+
+`cairn lesson list`, günlükteki keşif, tuzak ve dersleri salt okunur gösterir. Her kayıt kanıtını gösterir: gün,
+bölüm (iş) başlığı, bölümün bağlı olduğu proje ve kaydın bağlandığı notlar. Düz çıktı, `--max-bytes` metni kesse de
+her kaydın altında çözümlenen not yollarını gösterir. `--project`, `--note` (kimlik ya da `@yol`), `--unprocessed`
+ve `--since YYYY-MM-DD` listeyi daraltır. Sondaki `→ [[…]]` bağlantısı bir nota çözülürse kayıt işlenmiş sayılır.
+Kayıtlardan sonra bağlandıkları notlar gelir. Her not için kaç kaydın ona bağlandığı ve en son hangi gün görüldüğü
+yazar. Kelimeleri en az %60 örtüşen kayıtlar olası tekrar sayılır. Üç harfli ya da daha uzun kelimesi üçten az olan
+kayıtlar yalnız kelimeleri aynıysa sayılır. Kayıt metni dış içerik gibi işaretlenir. `--compact` her kayıt için
+metinsiz bir satır yazar (gün,
+tür, proje, `yol:satır`, tekrar grubu, bölüm başlığı). Komut, 24 KB sınırında olan ajan becerisinde listelenmez;
+ajanlar onu `cairn help` ile bulur.
 
 `cairn doctor --board` salt okunur bir pano raporu ekler. Süresi dolan üstlenmeleri, güncellenmeyen devam eden
 kartları, arşiv zamanı gelen bitmiş ajan kartlarını ve hâlâ üstlenilmiş bitmiş kartları listeler. Eksik ve eşit

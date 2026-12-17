@@ -26,6 +26,7 @@ import { readStdin, readStdinBytes } from './body.mjs';
 import { evaluateHook, hookOutput, sessionHookOutput } from '../core/hook.mjs';
 import { mentions, linkMention } from '../core/mentions.mjs';
 import { prepareChanges, runChanges } from './commands/changes.mjs';
+import { runLessons } from './commands/lessons.mjs';
 import { configCommands, readConfiguredFeatures } from './commands/config.mjs';
 import { docsCommands, searchDocItems } from './commands/docs.mjs';
 import { runStart, serverHome } from './commands/start.mjs';
@@ -130,7 +131,7 @@ export const HELP_GROUPS = [
   ['Wiki and research', ['wiki index', 'wiki lint', 'wiki check', 'note list', 'note show', 'note add',
     'note update', 'note rm', 'research list', 'research show', 'research add', 'research update', 'research rm',
     'ingest', 'search', 'mentions']],
-  ['Journal', ['journal list', 'journal show', 'journal add']],
+  ['Journal', ['journal list', 'journal show', 'journal add', 'lesson list']],
   ['Agents', ['context', 'agent check', 'agent print', 'agent archive']],
   ['Settings and data', ['config', 'config get', 'config set', 'config clear-shadow', 'changes', 'trash list',
     'trash restore', 'undo', 'schema']],
@@ -361,6 +362,14 @@ const withSections = (item) => (typeof item.body === 'string'
   ? { ...item, data: { ...item.data, sections: journal.sections(item.body) } } : item);
 read('journal show', 'Show a journal day or reference.', ['<date|ref>'], {}, (ctx, [ref], opts) => result(ctx,
   [withSections(ref.startsWith('@') ? entity.resolve(ctx, 'journal', ref) : journal.show(ctx, ref))], opts, false));
+
+read('lesson list', 'List discoveries, pitfalls and lessons with their evidence and possible repeats.', [], {
+  note: string('Only entries that link to this note (id or @path).'),
+  unprocessed: boolean('Only entries not yet linked to a note with a closing arrow.'),
+  since: string('Include entries since YYYY-MM-DD.'),
+}, runLessons);
+// Left out of the generated agent skill, which is at its 24 KB limit; agents find it with `cairn help`.
+commands.at(-1).agentVisible = false;
 
 read('search', 'Search titles and bodies.', ['<q>'], {
   type: string('Filter by type; raw searches raw sources instead of pages, doc only project documents.'),

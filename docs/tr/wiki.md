@@ -95,6 +95,9 @@ bulguda (hedef `older`) sayılarıyla birlikte toplanır. Bağlam paketindeki `u
 node dist/cairn.mjs journal list --unprocessed --data "./cairn-data" --json
 ```
 
+`lesson list` aynı kayıtları kanıtlarıyla (gün, bölüm, proje, bağlı notlar) gösterir; her notun kaç kez ve en son ne
+zaman bağlandığını yazar ve aynı dersin yeniden yazılmış gibi görünen kayıtlarını gruplar; bkz. [CLI](cli.md).
+
 `mentions`, bir notun adını (başlık, dosya adı ya da takma ad; Türkçe büyük/küçük harf katlamasıyla)
 geçirip ona bağlantı vermeyen sayfaları listeler; kod, var olan wiki bağlantıları ve nota zaten bağlantı
 veren sayfalar atlanır. Kesme işaretinden sonraki ek anma sayılır (`Acme'de`), bitişik ek sayılmaz.

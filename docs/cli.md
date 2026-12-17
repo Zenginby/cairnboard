@@ -217,12 +217,25 @@ source snippets. `mentions <note> --json` also marks snippets from research reco
 The CLI escapes marker copies inside the text, including look-alike brackets, so only the real marker
 closes the block. Titles stay on one line without a wrapper. Frontmatter cannot supply `content.body`
 or `content.snippet` for outside text. `--max-bytes` counts the marker. Cards, notes, wiki pages, the
-journal, project documents and the context pack remain unmarked.
+journal, project documents and the context pack remain unmarked; `lesson list` marks its entry text,
+because a lesson may quote a source.
 
 Keep both markers when writing a research body back with `research add` or `research update`. Ignoring blank
 lines at the boundaries, the CLI requires the opening marker on the first line and the closing marker at the
 end of the last line before removing them, restoring the original escapes and reporting `untrusted_marker_removed`.
 The web interface shows the stored text.
+
+`cairn lesson list` is a read-only view of the journal's discoveries, pitfalls and lessons. Each entry shows its
+evidence: the day, the section (job) title, the project the section links to and the notes the entry links to.
+Plain output prints resolved note paths with each entry, even if `--max-bytes` truncates the text. `--project`,
+`--note` (id or `@path`), `--unprocessed` and `--since YYYY-MM-DD` narrow the list. An entry is processed when its
+closing `→ [[…]]` link resolves to a note. After the entries come the notes they link to, with the count and newest
+entry date for each note, and groups of possible repeats. Possible repeats have at least 60% word overlap. Entries
+with fewer than three words of three letters or more count only when their words are the same.
+Entry text is marked like outside content.
+`--compact` prints one line per entry (day, type, project, `path:line`, repeat group, section title) without the
+text. The command is not listed in the generated agent skill, which is at its 24 KB limit; agents find it with
+`cairn help`.
 
 `cairn doctor --board` adds a read-only report of expired claims, stale doing cards, finished agent cards due
 for archive, and done cards with live claims. It checks missing and tied positions in visible working columns
