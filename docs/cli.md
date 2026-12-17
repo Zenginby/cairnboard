@@ -145,7 +145,18 @@ Cursor and Antigravity desktop). `--target antigravity-cli` selects `~/.gemini/c
 CLI's machine-wide skills folder, writing `cairnboard/SKILL.md` there. Repeat `--target` to select several.
 The generated skill contains the quoted full CLI path. For a stable path, `agent install`, `agent check`,
 and `agent print` require a global install when run from the `npx` cache.
-After moving or updating the CLI, run `cairn agent install --target <target>` for each installed skill.
+After moving or updating the CLI, run `cairn post-update`. It re-renders every installed skill and overwrites the
+ones still as Cairnboard wrote them: each skill's stamp carries a seal (`sha256:` and the first 16 hex digits of the
+SHA-256 of the file without the seal), and a file whose seal no longer matches was edited by hand. Edited skills, and
+skills installed before seals existed, are kept and listed; review those with `cairn agent install --target <target>`,
+which shows the diff and asks. Unreadable skill targets are reported as `skipped` while other targets continue.
+`post-update` creates no skill for a target that has none. It also repoints a Claude Code hook when the CLI path has
+changed and the hook still exactly matches the form written by `agent install --hooks`, including its default matcher.
+It backs up `settings.json` before writing, preserves manual and customized hooks, and reports current hooks as
+`unchanged`. A settings change after the file is read causes the repair to report a conflict. `--dry-run` previews.
+`--json` returns `skills` and `hooks` with each `target`, `path` and `status` (`refreshed`, `unchanged`, `repaired`,
+`skipped`, or `kept` with a `reason` of `edited` or `unsealed`). `post-update` runs without confirmation and is omitted
+from agent skills.
 `agent check` reports installed versions and path validity. `agent print` prints a fragment you can
 copy into a project's `AGENTS.md`; it does not edit that file.
 Generated skills must fit within 24 KB of UTF-8 text. If a long clone path makes them exceed that

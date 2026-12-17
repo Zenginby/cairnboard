@@ -94,6 +94,11 @@ test('schema needs no data and matches the public snapshot', async (t) => {
     options: { ...common, days: { type: 'string',
       summary: 'Archive after this many days, 0 to 365 (default: the setting; 0 is off).' } },
     mode: 'write', needsData: true, dangerous: false });
+  // Additive: the command that refreshes agent skills and Claude Code hooks after an update (#69).
+  expected.commands.splice(expected.commands.findIndex(({ name }) => name === 'agent archive') + 1, 0, {
+    name: 'post-update',
+    summary: 'After an update, refresh unedited agent skills and repoint installed Claude Code hooks.', args: [],
+    options: common, mode: 'write', needsData: false, dangerous: false, actor: false, agentVisible: false });
   // Additive: a card's one-line status fields (now, next, needs) and their add and update options.
   expected.fields.card.push('now', 'next', 'needs');
   for (const name of ['card add', 'card update']) {

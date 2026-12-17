@@ -133,7 +133,7 @@ export const HELP_GROUPS = [
     'note update', 'note rm', 'research list', 'research show', 'research add', 'research update', 'research rm',
     'ingest', 'search', 'mentions']],
   ['Journal', ['journal list', 'journal show', 'journal add', 'lesson match', 'lesson list']],
-  ['Agents', ['context', 'agent check', 'agent print', 'agent archive']],
+  ['Agents', ['context', 'agent check', 'agent print', 'agent archive', 'post-update']],
   ['Settings and data', ['config', 'config get', 'config set', 'config clear-shadow', 'changes', 'trash list',
     'trash restore', 'undo', 'schema']],
 ];
