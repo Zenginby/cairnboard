@@ -399,7 +399,14 @@ read('mentions', 'Find unlinked mentions of a note.', ['<note>'], {
   if (opts.link !== undefined) return { data: linkMention(ctx, ref, opts.link,
     { ifRevision: opts['if-revision'], dryRun: opts['dry-run'] }),
   human: (data) => linkHuman(data, clean(opts.link, opts)) };
-  return { data: { items: clean(mentions(ctx, ref, { limit }), opts) } };
+  const warnings = [];
+  const options = outputOptions(ctx, opts, warnings);
+  const items = clean(mentions(ctx, ref, { limit }), opts).map((item) => {
+    if (item.type !== 'research') return item;
+    const { title, snippet } = toJson(item, options).content;
+    return { ...item, title, snippet };
+  });
+  return { data: { items }, warnings };
 });
 commands.at(-1).writeOption = 'link';
 commands.at(-1).dangerous = { option: 'link' };

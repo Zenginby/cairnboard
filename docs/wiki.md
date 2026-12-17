@@ -84,7 +84,8 @@ node dist/cairn.mjs wiki lint --verify --evidence --code --data "./cairn-data" -
 ```
 
 `wiki check` does not save the draft; errors return exit 5. The `required`, `sources`, `links` and
-`filename` checks use `config.rules` severities; required fields, sources and links warn by default.
+`filename` checks use `config.rules` severities; required fields, sources and links warn by default. Change them,
+and the `stale` age of `lint.staleDays`, under Wiki checks on `/settings` or with `cairn config set`.
 `wiki lint` reports without repairing files; `--strict` returns exit 5 for errors or warnings.
 `--verify` rehashes raw sources, `--evidence` compares quotes/numbers with local raw text, and `--code`
 checks referenced code for drift after a project has been linked. Evidence checks do not establish

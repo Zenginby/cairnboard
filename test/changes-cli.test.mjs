@@ -220,3 +220,20 @@ test('diff isolates corrupt revisions and unsafe paths to their own records', as
     assert.equal(change.reason, 'diff_unavailable');
   }
 });
+
+test('changes classifies both versions of a deleted research record outside the research root', async (t) => {
+  const f = fixture(t);
+  reconcileExternal(f.ctx);
+  for (const kind of ['note', 'source', 'note', 'source']) {
+    f.put('source', `---\nkind: ${kind}\n---\n${kind} text\n`);
+    reconcileExternal(f.ctx);
+  }
+  unlinkSync(join(f.data, 'notes/source.md'));
+  const result = await f.run(['--diff']);
+  assert.equal(result.code, 0, result.stderr);
+  const [first, ...rest] = result.json.data.changes;
+  assert.doesNotMatch(first.diff, /untrusted-content/u);
+  assert.equal(rest.length, 4);
+  for (const event of rest) assert.match(event.diff, /^<untrusted-content source="notes\/source.md"/u);
+  assert.match(rest.at(-1).diff, /-source text/u);
+});

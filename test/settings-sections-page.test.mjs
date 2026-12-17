@@ -113,8 +113,8 @@ test('Settings sections follow the documented order, with the section list outsi
     const f = await fixture(t);
     const { status, body } = await f.page();
     assert.equal(status, 200);
-    const order = ['settings-language', 'settings-board', 'settings-agents', 'settings-home', 'settings-features',
-      'settings-extensions', 'settings-shadow', 'settings-danger'];
+    const order = ['settings-language', 'settings-board', 'settings-agents', 'settings-home', 'settings-wiki',
+      'settings-features', 'settings-extensions', 'settings-shadow', 'settings-danger'];
     const positions = order.map((id) => body.indexOf(`<section id="${id}"`));
     assert.ok(positions.every((position, index) => position > 0 && (index === 0 || position > positions[index - 1])),
       order.join(' < '));
@@ -266,6 +266,26 @@ test('The Agents card has an archive days form with the stored value and a saved
   assert.ok((await f.page('/settings?saved=agents')).body.includes('Saved: Agents project'));
   f.setConfig({ agents: {} });
   assert.match(form((await f.page()).body, '/settings/agents/archive-days'), /name="days" value="0" min="0"/u);
+});
+
+test('The Wiki checks card has a stale days form and a severity choice per write rule', { skip }, async (t) => {
+  const f = await fixture(t);
+  let markup = form((await f.page()).body, '/settings/wiki/stale-days');
+  assert.match(markup, /<input type="number" name="days" value="180" min="0" max="3650" step="1" required/u);
+  f.setConfig({ lint: { staleDays: 30 }, rules: { links: 'error' } });
+  const { body } = await f.page();
+  markup = form(body, '/settings/wiki/stale-days');
+  assert.ok(verifyCsrf(key, port, f.session, markup.match(/name="csrf" value="([^"]+)"/u)[1]));
+  assert.ok(markup.includes(`<input type="hidden" name="revision" value="${revision(readFileSync(f.configFile))}"`));
+  assert.match(markup, /name="days" value="30" min="0"/u);
+  assert.match(body, /<h2 id="settings-wiki-title">Wiki checks<\/h2>/u);
+  const links = form(body, '/settings/wiki/rules/links');
+  assert.match(links, /<option value="error" selected>/u);
+  assert.match(links, /<option value="default">Default: Warning<\/option>/u);
+  const sources = form(body, '/settings/wiki/rules/sources');
+  assert.match(sources, /<option value="default" selected>/u);
+  for (const name of ['required', 'filename']) assert.ok(form(body, `/settings/wiki/rules/${name}`), name);
+  assert.ok((await f.page('/settings?saved=wiki')).body.includes('Saved: Wiki checks'));
 });
 
 test('The Agents card has a stalled days form, 7 until set', { skip }, async (t) => {

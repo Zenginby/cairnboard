@@ -7,6 +7,7 @@ import { appendEvent, readEvents } from './events.mjs';
 import { SKIPPED_DIRS, refresh, targetRevisions } from './index.mjs';
 import { pruneShadow, readShadow, recordShadow, shadowBytes, shadowEntry, withShadow } from './shadow.mjs';
 import { pruneHistory, recover, revision, saveHistory } from './store.mjs';
+import { classify, isRawPath } from './schema.mjs';
 import { parseFile } from './frontmatter.mjs';
 import { entityRef, isNoteKey, normalizeId } from './ids.mjs';
 import { pathKey, stripHidden } from './text.mjs';
@@ -532,12 +533,17 @@ function diffForEvent(ctx, event, events) {
   after ??= afterBytes(ctx, path);
   if (after.reason) return { diff: null, reason: after.reason };
   if (rev !== null && revision(after.bytes) !== rev) return { diff: null, reason: 'after_unavailable' };
+  let outside = isRawPath(ctx.schema, path);
   const texts = [];
   for (const bytes of [before.bytes, after.bytes]) {
     if (bytes.includes(0)) return { diff: null, reason: 'binary' };
-    try { texts.push(stripHidden(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)).text); }
+    let text;
+    try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
     catch { return { diff: null, reason: 'binary' }; }
+    // Either version may be research, even after deletion or a change of kind.
+    if (text && !outside) outside = classify(ctx.schema, path, parseFile(text).data).entity === 'research';
+    texts.push(stripHidden(text).text);
   }
   const result = lineDiff(texts[0], texts[1]);
-  return { diff: result.hunks, truncated: result.truncated };
+  return { diff: result.hunks, truncated: result.truncated, outside };
 }
