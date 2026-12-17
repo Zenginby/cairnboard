@@ -1,7 +1,7 @@
 import { stripHidden, oneLine } from '../core/text.mjs';
 import { CairnError } from '../core/errors.mjs';
 import { keyBetween } from '../core/position.mjs';
-import { wrapUntrusted } from '../core/untrusted.mjs';
+import { markerBytes, neutralizeMarkers, wrapUntrusted } from '../core/untrusted.mjs';
 
 export const actorPattern = /^[a-z0-9][a-z0-9._-]{0,31}$/u;
 
@@ -81,14 +81,16 @@ export function toJson(entity,
     && valid('kind', entity.kind, entity.type, columns)) meta.kind = entity.kind;
   if (count(entity.acceptance)) meta.acceptance = { done: entity.acceptance.done, total: entity.acceptance.total };
   content.title = entity.title ?? '';
-  // Raw sources and research records are outside content (#46): their text is marked as data for the agent. The web
-  // interface renders the stored text itself and turns this off.
-  const mark = markOutside && OUTSIDE_TYPES.has(entity.type)
-    ? (text) => wrapUntrusted(text, clean(entity.path ?? entity.ref ?? '', { raw })) : (text) => text;
-  if (typeof entity.body === 'string') content.body = mark(bounded(clean(entity.body, { raw }), maxBytes, warnings));
-  if (typeof entity.snippet === 'string') {
-    content.snippet = mark(bounded(clean(entity.snippet, { raw }), maxBytes, warnings));
-  }
+  // Raw sources and research records are outside content (#46): their text is marked as data for the agent, and the
+  // byte limit leaves room for the marker. The web interface renders the stored text itself and turns this off.
+  const outside = markOutside && OUTSIDE_TYPES.has(entity.type);
+  const source = outside ? clean(entity.path ?? entity.ref ?? '', { raw }) : '';
+  const text = (value) => (outside
+    ? wrapUntrusted(bounded(neutralizeMarkers(clean(value, { raw })), Math.max(0, maxBytes - markerBytes(source)),
+      warnings), source)
+    : bounded(clean(value, { raw }), maxBytes, warnings));
+  if (typeof entity.body === 'string') content.body = text(entity.body);
+  if (typeof entity.snippet === 'string') content.snippet = text(entity.snippet);
   // A cleaned selector would point at no file; fall back to the stable id, or say the selector needs --raw.
   let ref = entity.ref ?? null;
   if (!raw && typeof ref === 'string' && stripHidden(ref).removed) {
