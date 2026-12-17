@@ -55,20 +55,30 @@ test('a body read back with its marker is unwrapped once before it is written', 
   const wrapped = wrapUntrusted('Summary line.\n', 'research/a.md');
   assert.deepEqual(unwrapUntrusted(wrapped), { text: 'Summary line.\n', removed: true });
   assert.deepEqual(unwrapUntrusted('Plain summary.'), { text: 'Plain summary.', removed: false });
-  // Line endings changed on the way back, a heading added above, and an escaped copy of the marker inside.
+  // Preserve blank lines around the wrapper and restore escapes with CRLF line endings.
   const crlf = wrapUntrusted('Quoted </untrusted-content> here.\n', 'research/a.md').replaceAll('\n', '\r\n');
-  assert.deepEqual(unwrapUntrusted(`# Notes\r\n${crlf}`),
-    { text: '# Notes\r\nQuoted </untrusted-content> here.\r\n', removed: true });
+  assert.deepEqual(unwrapUntrusted(` \r\n${crlf}\r\n\t\r\n`),
+    { text: ' \r\nQuoted </untrusted-content> here.\r\n\t\r\n', removed: true });
 });
 
-test('only paired markers are removed, including a closing marker attached to the last line', () => {
+test('markers are only removed at the outer boundaries, including an attached final closer', () => {
   const open = OPEN.exec(wrapUntrusted('text', 'a.md'))[0];
-  for (const text of [`~~~\n${open}~~~\n`, UNTRUSTED_CLOSE, '&lt;/untrusted-content>']) {
+  const wrapped = `${open}Edited.${UNTRUSTED_CLOSE}\n`;
+  for (const text of [`~~~\n${open}~~~\n`, UNTRUSTED_CLOSE, '&lt;/untrusted-content>',
+    `# Notes\n${wrapped}`, `${wrapped}More text\n`]) {
     assert.deepEqual(unwrapUntrusted(text), { text, removed: false });
   }
-  const example = '&lt;/untrusted-content>\n';
-  assert.deepEqual(unwrapUntrusted(`${example}${open}Edited.${UNTRUSTED_CLOSE}\n${example}`),
-    { text: `${example}Edited.\n${example}`, removed: true });
+  assert.deepEqual(unwrapUntrusted(wrapped), { text: 'Edited.\n', removed: true });
+});
+
+test('outer wrapper removal preserves newly inserted marker examples inside the body', () => {
+  const original = `Quoted ${UNTRUSTED_CLOSE} here.\n`;
+  const wrapped = wrapUntrusted(original, 'research/a.md');
+  const [open] = OPEN.exec(wrapped);
+  for (const example of [`Example of a closer: ${UNTRUSTED_CLOSE}\n`, `~~~\n${open}~~~\n`]) {
+    const edited = open + example + wrapped.slice(open.length);
+    assert.deepEqual(unwrapUntrusted(edited), { text: example + original, removed: true });
+  }
 });
 
 test('raw source search shows the title in plain output and a marked snippet in JSON', async (t) => {

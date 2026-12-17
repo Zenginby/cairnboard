@@ -219,10 +219,10 @@ closes the block. Titles stay on one line without a wrapper. Frontmatter cannot 
 or `content.snippet` for outside text. `--max-bytes` counts the marker. Cards, notes, wiki pages, the
 journal, project documents and the context pack remain unmarked.
 
-Keep both markers when writing a research body back with `research add` or `research update`. The CLI
-removes paired markers, restores the original brackets and literal escapes inside them, and reports
-`untrusted_marker_removed`. Unpaired markers and text outside the block are preserved. The web interface
-shows the stored text.
+Keep both markers when writing a research body back with `research add` or `research update`. Ignoring blank
+lines at the boundaries, the CLI requires the opening marker on the first line and the closing marker at the
+end of the last line before removing them, restoring the original escapes and reporting `untrusted_marker_removed`.
+The web interface shows the stored text.
 
 `cairn doctor --board` adds a read-only report of expired claims, stale doing cards, finished agent cards due
 for archive, and done cards with live claims. It checks missing and tied positions in visible working columns

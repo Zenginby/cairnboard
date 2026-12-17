@@ -60,23 +60,22 @@ export function wrapUntrusted(text, source, limit = (value) => value) {
   return `${opening(source)}${body}${body.endsWith('\n') ? '' : '\n'}${UNTRUSTED_CLOSE}`;
 }
 
-const OPEN_LINE = `^<untrusted-content source="[^"\\r\\n]*" note="${UNTRUSTED_NOTE.replaceAll('.', '\\.')}">`;
-const BOUNDARY = new RegExp(`(${OPEN_LINE}|${UNTRUSTED_CLOSE})[ \\t]*(?:\\r?\\n|$)`, 'gmu');
+const OPEN_LINE = new RegExp(`^((?:[^\\S\\r\\n]*\\r?\\n)*)<untrusted-content source="[^"\\r\\n]*"`
+  + ` note="${UNTRUSTED_NOTE.replaceAll('.', '\\.')}">[ \\t]*\\r?\\n`, 'u');
 
-/** Restore escapes only within a complete wrapper. A lone marker can be a Markdown example. */
+/** Restore escapes only within a wrapper at the outer boundaries of the text. */
 export function unwrapUntrusted(text) {
   if (typeof text !== 'string') return { text, removed: false };
-  let open, start = 0, body = '';
-  for (const match of text.matchAll(BOUNDARY)) {
-    if (match[1] !== UNTRUSTED_CLOSE) {
-      open = match;
-    } else if (open) {
-      body += text.slice(start, open.index);
-      body += text.slice(open.index + open[0].length, match.index).replace(ESCAPED, restoreBracket);
-      // An attached closer shares the last content line, so keep that line's ending.
-      start = match.index + (text[match.index - 1] === '\n' ? match[0].length : UNTRUSTED_CLOSE.length);
-      open = null;
-    }
+  const open = OPEN_LINE.exec(text);
+  if (!open) return { text, removed: false };
+  const closeEnd = text.trimEnd().length;
+  const closeStart = closeEnd - UNTRUSTED_CLOSE.length;
+  if (closeStart < open[0].length || !text.startsWith(UNTRUSTED_CLOSE, closeStart)) {
+    return { text, removed: false };
   }
-  return { text: body + text.slice(start), removed: start > 0 };
+  const body = text.slice(open[0].length, closeStart).replace(ESCAPED, restoreBracket);
+  let suffix = text.slice(closeEnd);
+  // An attached closer shares the last content line, so keep that line's ending.
+  if (text[closeStart - 1] === '\n') suffix = suffix.replace(/^[^\S\r\n]*(?:\r?\n|$)/u, '');
+  return { text: open[1] + body + suffix, removed: true };
 }

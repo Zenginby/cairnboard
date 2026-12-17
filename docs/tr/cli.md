@@ -220,8 +220,8 @@ alınmaz. `--max-bytes` işareti de sayar. Kartlar, notlar, wiki sayfaları, gü
 paketi işaretlenmez.
 
 Araştırma gövdesini `research add` ya da `research update` ile geri yazarken iki işareti de koruyun.
-CLI eşleşen işaretleri kaldırır, blok içindeki özgün ayraçları ve kaçış dizilerini geri yükler ve
-`untrusted_marker_removed` uyarısını verir. Eşleşmeyen işaretler ve blok dışındaki metin korunur.
+CLI, baştaki ve sondaki boş satırları atlayarak açılış işaretini ilk satırda ve kapanış işaretini son satırın
+sonunda bulursa bu işaretleri kaldırır, özgün kaçışları geri yükler ve `untrusted_marker_removed` uyarısını verir.
 Web arayüzü kayıtlı metni gösterir.
 
 `cairn doctor --board` salt okunur bir pano raporu ekler. Süresi dolan üstlenmeleri, güncellenmeyen devam eden
