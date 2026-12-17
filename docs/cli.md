@@ -231,6 +231,27 @@ three letters or more count only when their words are the same). Entry text is m
 text. The command is not listed in the generated agent skill, which is at its 24 KB limit; agents find it with
 `cairn help`.
 
+A lesson can also live in a note: a line that ends with a block id ` ^d-<id>` (lowercase letters, digits and
+dashes, unique in the note; lines in code blocks are skipped). A journal entry supports it by ending with
+`→ [[note#^d-<id>]]`, and each entry counts once. `lesson list` then adds the lessons in notes, each with its support
+(how many entries link to it), the newest day one was seen and the projects of those entries.
+
+`cairn lesson match <text>` finds lessons in notes that already say what a new discovery or pitfall says, so the
+entry can link to the lesson instead of writing it again. The score is the share of the shorter word set found in the
+other; a lesson must share at least two words with the text (or every word of a one-word text). `--limit` takes 1 to
+50 (default 5). Lesson text is marked like outside content. Agents run it before they record a pitfall or lesson.
+
+`lessons.mode` decides whether lessons are offered to agents. It is `off` by default; `shadow` only measures:
+`card claim` and `cairn context` choose the lessons they would show, write them to `.cairn/lessons/usage.jsonl`
+(time, actor, source, card or project, lesson refs) and add nothing to their output. `--dry-run` writes nothing, and
+a log that cannot be written gives the warning `lesson_log_failed` without failing the command. A claim chooses up
+to five supported lessons that match the card: two points if one of the lesson's entries belongs to the card's
+project, one for each tag the note shares with the card and one for each title word in the lesson, ties broken by
+support. The context chooses the three best-supported lessons of each project. Both stop before 1200 characters
+(each lesson counts at most 300). `lesson list` then reports, for each lesson, how often it was chosen and how many
+entries linked to it on a later day, and sums this up. Set the mode with `cairn config set lessons-mode off|shadow`
+(owner only; see [settings](settings.md)).
+
 `cairn doctor --board` adds a read-only report of expired claims, stale doing cards, finished agent cards due
 for archive, and done cards with live claims. It checks missing and tied positions in visible working columns
 only. Doing cards with neither a live nor an expired claim appear last under Info as `doing_unclaimed`. The

@@ -26,6 +26,7 @@ import { lockName, withLock } from '../../core/lock.mjs';
 import { readShadow, recordShadow, shadowEntry } from '../../core/shadow.mjs';
 import { autoArchiveAgentCards, isFinishedAgentCard } from '../../core/agent-archive.mjs';
 import { unwrapUntrusted } from '../../core/untrusted.mjs';
+import { shadowClaim } from '../../core/lessons.mjs';
 
 // Card status lines (one line each): what happens now, what comes next, what the owner is needed for.
 const CARD_LINES = ['now', 'next', 'needs'];
@@ -295,8 +296,19 @@ export function writeCommands({ string, boolean }) {
   });
   add('card claim', 'Claim a card or renew its lease.', ['<ref>'], {
     renew: boolean('Renew your current lease.'), steal: boolean('Take an unexpired claim with confirmation.'),
-  }, (ctx, [ref], opts) => mutation(ctx, card.claimCard(ctx, ref, { renew: opts.renew, steal: opts.steal }, mutationOptions(opts)), opts),
-  { dangerous: { option: 'steal' } });
+  }, (ctx, [ref], opts) => {
+    const claimed = card.claimCard(ctx, ref, { renew: opts.renew, steal: opts.steal }, mutationOptions(opts));
+    const done = mutation(ctx, claimed, opts);
+    if (opts['dry-run']) return done;
+    // Shadow mode logs the lessons this claim would show and changes nothing in its output (#145). The claim has
+    // already happened, so a log that cannot be written is a warning, never a failed claim.
+    try {
+      shadowClaim(ctx, claimed.entity?.id ?? ref);
+    } catch {
+      return withWarnings(done, ['lesson_log_failed']);
+    }
+    return done;
+  }, { dangerous: { option: 'steal' } });
   for (const [name, fn] of [['release', card.releaseCard], ['done', card.doneCard]]) {
     add(`card ${name}`, `${name === 'release' ? 'Release' : 'Complete'} a card.`, ['<ref>'], {},
       (ctx, [ref], opts) => {

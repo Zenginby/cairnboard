@@ -2,7 +2,7 @@ import { platform } from 'node:os';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { CairnError } from '../../core/errors.mjs';
-import { features, loadConfig } from '../../core/config.mjs';
+import { features, lessonsMode, loadConfig, LESSON_MODES } from '../../core/config.mjs';
 import { documentSources } from '../../core/documents.mjs';
 import { normalizeId } from '../../core/ids.mjs';
 import { readChecked, realRoot } from '../../core/paths.mjs';
@@ -59,14 +59,16 @@ const AGENTS_PROJECT = 'agents-project';
 const FEATURED_PROJECT = 'featured-project';
 const AGENTS_ARCHIVE_DAYS = 'agents-archive-days';
 const AGENTS_STALE_DAYS = 'agents-stale-days';
+const LESSONS_MODE = 'lessons-mode';
 const COLUMN_NAME = /^column\.([a-z][a-z0-9-]*)\.(label|hidden)$/u;
 const DOCUMENTS = 'documents';
 const DOCUMENT_NAME = /^documents\.(vault|repo)\.(.+)$/su;
 const UNKNOWN_GET = 'Unknown setting. Use change-trail, change-content, live-updates, mentions, language, '
-  + 'lease-minutes, columns, agents-project, featured-project, agents-archive-days, agents-stale-days or documents.';
+  + 'lease-minutes, columns, agents-project, featured-project, agents-archive-days, agents-stale-days, lessons-mode '
+  + 'or documents.';
 const UNKNOWN_SET = 'Unknown setting. Use change-trail, change-content, live-updates, mentions, language, '
   + 'lease-minutes, column.<key>.label, column.<key>.hidden, columns-order, agents-project, featured-project, '
-  + 'agents-archive-days, agents-stale-days, documents.vault.<name> or documents.repo.<owner/repo>.';
+  + 'agents-archive-days, agents-stale-days, lessons-mode, documents.vault.<name> or documents.repo.<owner/repo>.';
 
 function parseFeature(name, { write = false } = {}) {
   if (name === LANGUAGE) return { cli: name, key: name, language: true };
@@ -85,6 +87,7 @@ function parseFeature(name, { write = false } = {}) {
     return { cli: name, key: 'agentsStaleDays', field: 'agents.staleAfterDays', board: 'days',
       reason: 'stale_days_range' };
   }
+  if (name === LESSONS_MODE) return { cli: name, key: 'lessonsMode', field: 'lessons.mode', board: 'mode' };
   if (!write && name === DOCUMENTS) return { cli: name, key: name, board: 'documents' };
   const source = write ? DOCUMENT_NAME.exec(name) : null;
   if (source) return { cli: name, key: 'documentSource', board: 'document', kind: source[1], name: source[2] };
@@ -136,6 +139,13 @@ function boardChange(feature, input) {
       const folder = input === 'none' ? null : input;
       return { changes: { documentSource: { kind: feature.kind, name: feature.name, folder } }, value: folder };
     }
+    case 'mode': {
+      if (!LESSON_MODES.includes(input)) {
+        throw new CairnError('validation', 'Invalid setting: lessons.mode. Use off or shadow.',
+          { field: 'lessons.mode', reason: 'lessons_mode' });
+      }
+      return { changes: { lessonsMode: input }, value: input };
+    }
     case 'days': {
       const days = /^[0-9]{1,3}$/u.test(input) ? Number(input) : NaN;
       if (!(days >= 0 && days <= ARCHIVE_DAYS_MAX)) {
@@ -155,7 +165,7 @@ function boardText(feature, value) {
   if (feature.board === 'hidden') return value ? 'on' : 'off';
   if (feature.board === 'order') return value.join(',');
   if (feature.board === 'project') return value ?? 'none';
-  if (feature.board === 'days') return String(value);
+  if (feature.board === 'days' || feature.board === 'mode') return String(value);
   if (feature.board === 'document') return value === null ? 'none' : oneLine(stripHidden(value).text);
   return oneLine(stripHidden(String(value)).text);
 }
@@ -198,6 +208,7 @@ function currentSettings(ctx) {
       featuredProject: normalizeId(ctx.config.home?.featuredProject),
       agentsArchiveDays: archiveDays(ctx.config),
       agentsStaleDays: staleDays(ctx.config),
+      lessonsMode: lessonsMode(ctx.config),
       documents: documentSources(ctx.config),
       columns: ctx.config.columns
         .map(({ key, label, role, hidden }) => ({ key, label, role, hidden: hidden === true })),
@@ -278,7 +289,7 @@ export function configCommands() {
             .join('\t');
           return { data: opts.json ? data : settings.documents.map(line).join('\n') || 'none' };
         }
-        if (feature.board === 'project' || feature.board === 'days') {
+        if (feature.board === 'project' || feature.board === 'days' || feature.board === 'mode') {
           const value = settings[feature.key];
           const data = { name: feature.cli, value, revision: settings.revision };
           return { data: opts.json ? data : String(value ?? 'none') };

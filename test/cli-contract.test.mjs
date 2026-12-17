@@ -134,6 +134,13 @@ test('schema needs no data and matches the public snapshot', async (t) => {
       since: { type: 'string', summary: 'Include entries since YYYY-MM-DD.' } },
     mode: 'read', needsData: true, dangerous: false, agentVisible: false,
   });
+  // Additive: `lesson match` (#145), before `lesson list`; agents use it before recording a lesson.
+  expected.commands.splice(expected.commands.findIndex(({ name }) => name === 'lesson list'), 0, {
+    name: 'lesson match', summary: 'Find lessons in notes that already say what a new discovery or pitfall says.',
+    args: ['<text>'], options: { ...expected.commands.find(({ name }) => name === 'home').options,
+      limit: { type: 'string', summary: 'Most lessons to return (1 to 50, default 5).' } },
+    mode: 'read', needsData: true, dangerous: false,
+  });
   assert.deepEqual(response.json.data, expected);
   assert.deepEqual(response.json.data.errors, Object.entries(ERRORS).map(([code, exit]) => ({ code, exit })));
   const commands = response.json.data.commands;
