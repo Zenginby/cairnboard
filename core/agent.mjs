@@ -27,6 +27,16 @@ export function cliInvocation(root, platform = process.platform) {
     throw new CairnError('validation', 'The repository path contains characters that cannot be quoted safely; move the clone.');
   }
   const path = (platform === 'win32' ? win32 : posix).join(root, 'dist', 'cairn.mjs');
+  // Claude Code runs hooks in Git Bash on Windows (PowerShell without it). Inside double quotes Bash turns the `\\` of
+  // a UNC path into `\`, so a UNC path is single-quoted: both shells leave it as it is (#156). A quote that the two
+  // shells escape differently is refused; drive-letter paths keep their double-quoted form.
+  if (platform === 'win32' && /^\\\\/u.test(path)) {
+    if (/['‘’‚‛]/u.test(path)) {
+      throw new CairnError('validation',
+        'The repository path contains characters that cannot be quoted safely; move the clone.');
+    }
+    return `node '${path}'`;
+  }
   return `node "${platform === 'win32' ? path : path.replace(/["$`\\]/gu, '\\$&')}"`;
 }
 
@@ -264,8 +274,9 @@ export function checkAgents({ home = process.env.HOME ?? process.env.USERPROFILE
     }
     const text = readSkill(path);
     const installed = skillVersion(text);
-    const match = text?.match(/^node "((?:\\.|[^"\r\n])*)" /mu);
-    const invocationPath = match && (process.platform === 'win32' ? match[1] : match[1].replace(/\\(["$`\\])/gu, '$1'));
+    const match = text?.match(/^node (?:"((?:\\.|[^"\r\n])*)"|'([^'\r\n]*)') /mu);
+    const invocationPath = match && (match[2] ?? (process.platform === 'win32' ? match[1]
+      : match[1].replace(/\\(["$`\\])/gu, '$1')));
     const invocationOk = !!invocationPath && fs.statSync(invocationPath, { throwIfNoEntry: false })?.isFile() === true;
     return { target, path, installed, current: packageVersion, invocationOk, ok: installed === packageVersion && invocationOk };
   });
@@ -282,7 +293,9 @@ export const HOOKS = {
 const plain = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const safeLine = (line) => oneLine(stripHidden(line).text);
 // The command `cliInvocation` writes for the session hook, from any clone path (quotes and backslashes escaped).
-const INSTALLED_SESSION_HOOK = /^node "(?:[^"\\]|\\.)*[\\/]dist[\\/]cairn\.mjs" context --hook session-start$/u;
+// A UNC clone on Windows is single-quoted instead (#156).
+const INSTALLED_SESSION_HOOK = new RegExp(String.raw`^node (?:"(?:[^"\\]|\\.)*[\\/]dist[\\/]cairn\.mjs"`
+  + String.raw`|'\\\\[^'\r\n]*\\dist\\cairn\.mjs') context --hook session-start$`, 'u');
 const manualSessionHint = 'A manual or customized Claude Code session hook was found. Review it in Claude settings.';
 
 // `CLAUDE_CONFIG_DIR` wins; otherwise `~/.claude`, which may be a symlink to a directory the user owns (as for skills).
@@ -334,7 +347,7 @@ function inspectHooks(groups, spec, command) {
     for (const hook of groupHooks(group)) {
       if (!plain(hook) || typeof hook.command !== 'string') continue;
       if (!session) {
-        if (hook.command.startsWith('node "') && hook.command.endsWith(spec.suffix)) found.push({ group, hook });
+        if (/^node ["']/u.test(hook.command) && hook.command.endsWith(spec.suffix)) found.push({ group, hook });
       } else if (hook.type === 'command' && hook.args === undefined
         && (hook.command === command || INSTALLED_SESSION_HOOK.test(hook.command))) {
         // Only the installer's own form proves ownership: `node "<clone>/dist/cairn.mjs" context --hook

@@ -132,6 +132,10 @@ After moving or updating the CLI, run `cairn agent install --target <target>` fo
 copy into a project's `AGENTS.md`; it does not edit that file.
 Generated skills must fit within 24 KB of UTF-8 text. If a long clone path makes them exceed that
 limit, installation and dry-run fail before changing any skill files; move the clone to a shorter path and rebuild.
+On Windows the path is double-quoted, except for a clone on a network share (`\\server\share\...`), which is
+single-quoted because Claude Code runs hooks in Git Bash, where double quotes would turn the leading `\\` into `\`.
+A clone path with `%`, `!`, `$`, `` ` ``, `^`, or (on a network share) a single quote cannot be quoted for every shell;
+move the clone.
 
 Start an agent session with `cairn context` (see [context packs](wiki.md)). If an installed skill's version differs
 from the package version or its stamp is missing or invalid, stderr recommends `cairn agent install --target <target>`

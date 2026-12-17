@@ -128,6 +128,10 @@ CLI taşındığında veya güncellendiğinde her kurulu yetenek için `cairn ag
 kopyalayabileceğiniz bir parça basar; dosyayı kendisi değiştirmez.
 Üretilen skill UTF-8 olarak en fazla 24 KB olabilir. Uzun klon yolu sınırı aştırırsa kurulum ve
 önizleme hiçbir skill dosyasını değiştirmeden hata verir; klonu daha kısa bir yola taşıyıp yeniden derleyin.
+Windows'ta yol çift tırnak içinde yazılır; ağ paylaşımındaki bir klon (`\\sunucu\paylasim\...`) ise tek tırnak
+içinde yazılır, çünkü Claude Code kancaları Git Bash'te çalıştırır ve çift tırnak baştaki `\\` işaretini `\` yapar.
+`%`, `!`, `$`, `` ` ``, `^` ya da (ağ paylaşımında) tek tırnak içeren bir klon yolu her kabuk için tırnaklanamaz;
+klonu taşıyın.
 
 Ajan oturumuna `cairn context` ile başlayın (bkz. [bağlam paketi](wiki.md)). Kurulu yeteneğin sürümü paket
 sürümünden farklıysa ya da damgası eksik veya geçersizse stderr'deki uyarı o hedef için

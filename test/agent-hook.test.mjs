@@ -320,3 +320,28 @@ test('a combined install reports the current hook and adds the missing hook in o
   assert.equal(fs.readFileSync(settingsOf(home), 'utf8'), bytes);
   assert.equal(fs.readdirSync(join(home, '.claude')).filter((name) => name.endsWith('.bak')).length, 1);
 });
+
+test('hooks installed from a Windows UNC clone are recognised as the installer\'s own and refreshed (#156)', (t) => {
+  const unc = cliInvocation('\\\\server\\share\\cairnboard', 'win32');
+  const earlier = `${cliInvocation('\\\\server\\old\\cairnboard', 'win32')} context --hook session-start`;
+  const group = { matcher: 'startup', hooks: [{ type: 'command', command: earlier, timeout: 20 }] };
+  const f = setup(t, { hooks: { SessionStart: [group] } });
+  const status = (kind) => hookStatus({ home: f.home, invocation: unc, env: {}, kind });
+  assert.deepEqual(status('session'), { installed: true, current: false });
+  const result = installHook({ home: f.home, invocation: unc, io: f.io, kinds: ['write', 'session'] });
+  assert.equal(result.status, 'changed');
+  assert.doesNotMatch(f.err(), /manual or customized/u);
+  const after = read(f.home);
+  assert.deepEqual(after.hooks.SessionStart.flatMap((item) => item.hooks),
+    [{ type: 'command', command: `${unc} context --hook session-start`, timeout: 20 }]);
+  assert.deepEqual(entries(after), [['Write|Edit', `${unc} wiki hook`]]);
+  assert.deepEqual(status('session'), { installed: true, current: true });
+  assert.deepEqual(status('write'), { installed: true, current: true });
+  assert.equal(installHook({ home: f.home, invocation: unc, io: f.io, kinds: ['write', 'session'] }).diff, '');
+  // A drive-letter install from an earlier version is still its own, and a UNC install replaces it.
+  const drive = `${cliInvocation('C:\\acme\\cairnboard', 'win32')} context --hook session-start`;
+  const g = setup(t, { hooks: { SessionStart: [{ matcher: 'startup',
+    hooks: [{ type: 'command', command: drive }] }] } });
+  installHook({ home: g.home, invocation: unc, io: g.io, kinds: ['session'] });
+  assert.deepEqual(sessionEntries(read(g.home)), [['startup|clear|compact', `${unc} context --hook session-start`]]);
+});

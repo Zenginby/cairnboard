@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join, dirname } from 'node:path';
@@ -64,6 +65,30 @@ test('skill has quoted YAML, a first body version marker and full invocations', 
 test('invocation quotes POSIX metacharacters and uses Windows separators', () => {
   assert.equal(cliInvocation('/acme/a"$`\\b', 'linux'), 'node "/acme/a\\"\\$\\`\\\\b/dist/cairn.mjs"');
   assert.equal(cliInvocation('C:\\acme\\Proje Notları', 'win32'), 'node "C:\\acme\\Proje Notları\\dist\\cairn.mjs"');
+});
+
+test('a Windows UNC clone path is single-quoted, so Git Bash and PowerShell pass it unchanged (#156)', () => {
+  const unc = '\\\\server\\share\\Proje Notları';
+  const path = '\\\\server\\share\\Proje Notları\\dist\\cairn.mjs';
+  assert.equal(cliInvocation(unc, 'win32'), `node '${path}'`);
+  assert.equal(cliInvocation('//server/share/acme', 'win32'), "node '\\\\server\\share\\acme\\dist\\cairn.mjs'");
+  assert.equal(cliInvocation('\\\\?\\UNC\\server\\share\\acme', 'win32'),
+    "node '\\\\?\\UNC\\server\\share\\acme\\dist\\cairn.mjs'");
+  // Claude Code runs hooks in Git Bash on Windows: inside double quotes `\\` becomes `\`, inside single quotes nothing
+  // changes. `sh` parses the quotes the same way.
+  const argument = (invocation) => execFileSync('sh', ['-c', `printf '%s' ${invocation.slice('node '.length)}`],
+    { encoding: 'utf8' });
+  if (process.platform !== 'win32') {
+    assert.equal(argument(cliInvocation(unc, 'win32')), path);
+    assert.notEqual(argument(`node "${path}"`), path, 'the double-quoted form loses the leading backslash');
+  }
+  // A quote that bash and PowerShell escape differently is refused, as `%` and `$` are.
+  for (const bad of ["\\\\server\\share\\it's", '\\\\server\\share\\it’s', '\\\\server\\share\\a‘b']) {
+    assert.throws(() => cliInvocation(bad, 'win32'), { code: 'validation' });
+  }
+  // Drive-letter and POSIX paths keep their double-quoted form.
+  assert.equal(cliInvocation("C:\\it's", 'win32'), 'node "C:\\it\'s\\dist\\cairn.mjs"');
+  assert.equal(cliInvocation('/srv/share', 'linux'), 'node "/srv/share/dist/cairn.mjs"');
 });
 
 test('install previews, writes only selected skill folders and reports unchanged', (t) => {
