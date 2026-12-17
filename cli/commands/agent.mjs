@@ -2,8 +2,8 @@ import { platform } from 'node:os';
 import { resolve } from 'node:path';
 import { oneLine } from '../../core/text.mjs';
 import {
-  HOOKS, checkAgents, cliInvocation, hookStatus, prepareHook, prepareInstall, packageVersion,
-  renderAgentsMd, repoRoot, requireStableAgentRoot,
+  HOOKS, checkAgents, cliInvocation, hookStatus, prepareHook, prepareHookRepair, prepareInstall, prepareRefresh,
+  packageVersion, renderAgentsMd, repoRoot, requireStableAgentRoot,
 } from '../../core/agent.mjs';
 import { archiveAgentCards } from '../../core/agent-archive.mjs';
 import { CairnError } from '../../core/errors.mjs';
@@ -90,5 +90,34 @@ export function agentCommands(commands) {
           : `${verb} ${count} ${count === 1 ? 'card' : 'cards'} older than ${days} days`);
         return { data: lines.join('\n') };
       } },
+    { name: 'post-update',
+      summary: 'After an update, refresh unedited agent skills and repoint installed Claude Code hooks.', args: [],
+      options: {}, mode: 'write', actor: false, agentVisible: false, needsData: false, dangerous: false,
+      prepare: (args, opts, io) => {
+        const skills = prepareRefresh({ home: home(io), commands, features: readConfiguredFeatures(opts, io) });
+        const hooks = prepareHookRepair({ home: home(io), invocation: cliInvocation(resolve(repoRoot)), io });
+        return { data: { version: packageVersion, skills: skills.data, hooks: hooks.data },
+          apply: () => { skills.apply(); hooks.apply(); } };
+      },
+      run: (ctx, args, opts, io, plan) => {
+        if (!opts['dry-run']) plan.apply();
+        return { data: plan.data, human: postUpdateHuman };
+      } },
   ];
+}
+
+const KEPT = { edited: 'edited by hand', unsealed: 'installed by an older version' };
+
+/** @param {{ version: string, skills: Array<{ target: string, status: string, reason?: string }>,
+ *   hooks: Array<{ target: string, status: string, reason?: string }> }} data */
+function postUpdateHuman({ version, skills, hooks }) {
+  const lines = [`Cairnboard ${version}`];
+  for (const { target, status, reason } of skills) {
+    if (status === 'kept') {
+      lines.push(`${target}: kept, ${KEPT[reason] ?? reason}; review with cairn agent install --target ${target}`);
+    } else lines.push(`${target}: ${status}${reason ? ` (${reason})` : ''}`);
+  }
+  for (const { target, status, reason } of hooks) lines.push(`${target}: ${status}${reason ? ` (${reason})` : ''}`);
+  if (!skills.length && !hooks.length) lines.push('No agent skills or Claude Code hooks are installed.');
+  return lines.join('\n');
 }

@@ -123,7 +123,16 @@ altında `cairnboard/SKILL.md` yazar.
 Birden çok hedef için `--target` tekrarlanabilir. Üretilen skill, CLI'nin tırnaklanmış tam yolunu içerir.
 `npx` önbelleğinden çalıştırılan `agent install`, `agent check` ve `agent print`, kalıcı bir yol için
 genel kurulum ister.
-CLI taşındığında veya güncellendiğinde her kurulu yetenek için `cairn agent install --target <target>` çalıştırın.
+CLI taşındığında veya güncellendiğinde `cairn post-update` çalıştırın. Komut kurulu her yeteneği yeniden oluşturur ve
+hâlâ Cairnboard'un yazdığı gibi duranların üzerine yazar: her yeteneğin damgasında bir mühür bulunur (`sha256:` ve
+mühür çıkarılmış dosyanın SHA-256 değerinin ilk 16 onaltılık hanesi); mührü artık tutmayan dosya elle düzenlenmiştir.
+Düzenlenmiş yetenekler ve mühürden önce kurulmuş olanlar korunur ve listelenir; bunları farkı gösterip onay isteyen
+`cairn agent install --target <target>` ile gözden geçirin. `post-update`, yeteneği olmayan bir hedef için yetenek
+oluşturmaz. Kurulum yolu veya komut biçimi değiştiyse kurulu Claude Code kancalarını da güncel CLI'a yöneltir ve
+`settings.json` dosyasını `agent install --hooks` gibi yedekler; olmayan, güncel ve elle yazılmış kancalara dokunmaz.
+`--dry-run` önizleme yapar; `--json` her biri `target`, `path` ve `status` (`refreshed`, `unchanged`, `edited` ya da
+`unsealed` gerekçeli `kept`, `repaired` veya `skipped`) içeren `skills` ve `hooks` listelerini döndürür.
+`post-update` onay istemez ve ajan yeteneklerinde yer almaz.
 `agent check` kurulu sürümleri ve yol geçerliliğini bildirir. `agent print`, projenin `AGENTS.md` dosyasına
 kopyalayabileceğiniz bir parça basar; dosyayı kendisi değiştirmez.
 Üretilen skill UTF-8 olarak en fazla 24 KB olabilir. Uzun klon yolu sınırı aştırırsa kurulum ve

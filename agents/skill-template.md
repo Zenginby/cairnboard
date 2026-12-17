@@ -18,7 +18,7 @@ Use `--data "<path>"` to select a data directory when discovery is unavailable. 
 A note without a valid Cairnboard ID has a key such as `n-3f9a0c1d2e4b5a69`, derived from its path. Updates preserve
 the key and any external `id:` value; the key changes if the note moves. Other files without an ID have a temporary
 selector such as `@cards/acme`.
-The command reference describes the available operations and their required arguments; inspect the schema for all optional flags and fields.
+The command reference lists operations and their required arguments; the schema lists all optional flags and fields.
 Use `--pin` or `--unpin` on note add/update (never together). Note and research add/update accept
 `--valid-from YYYY-MM-DD`, `--valid-until YYYY-MM-DD` and `--superseded-by <ref>`. Research add/update also
 accept `--category '<text>'`, a free one-line type of at most 100 characters; an empty value on update removes it.
@@ -94,7 +94,7 @@ After the summary and directly affected pages are saved, mark the research recor
 {{invocation}} research update <research-id> --processed --if-revision <revision> --actor {{actor}} --json
 ```
 
-Keep incomplete sources unprocessed. Deeper synthesis can still wait after this initial processing is complete.
+Keep incomplete sources unprocessed. Deeper synthesis can still wait.
 
 Before writing any page, send the complete proposed text on stdin to the check command with its data-relative target path. Replace `<target-path>` with the actual path so the schema can classify it; inspect `schema` for kinds and canonical fields. For a new concept/tool/query page include a title, tags, updated date and sources. An error returns exit 5: fix the draft and check again. Review warnings too. The check validates a draft without saving it; use note/research add or update to write, preserving the latest revision with `--if-revision` on updates.
 
