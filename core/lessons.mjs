@@ -1,10 +1,13 @@
 import { entries as journalEntries, projectAt, projectId } from './journal.mjs';
-import { ensureFresh, journalNoteTargets, rows, withReadOnlySnapshot } from './index.mjs';
-import { closingLinkTarget, linkTarget, visibleLines, withoutCode } from './links.mjs';
+import { ensureFresh, journalNoteTargets, MAX_SIZE, rows, withReadOnlySnapshot } from './index.mjs';
+import { bodyLinks, closingLinkTarget } from './links.mjs';
+import { parseFile } from './frontmatter.mjs';
+import { markdownCode, parseProjectMarkdown } from './project-links.mjs';
 import { readFile } from './store.mjs';
 import { list as listEntities, resolve } from './entity.mjs';
 import { lessonsMode } from './config.mjs';
-import { checkedPath, openForAppend, readChecked } from './paths.mjs';
+import { dayOf } from './dates.mjs';
+import { checkedPath, openForAppend, openForRead, readChecked } from './paths.mjs';
 import * as fs from './fsx.mjs';
 import { foldTr } from './text.mjs';
 
@@ -70,12 +73,21 @@ const USAGE_LOG = '.cairn/lessons/usage.jsonl';
 
 /** The lessons a note's text holds: `{ id, line, text }`, the first line per id, outside code blocks. */
 export function noteLessons(text) {
+  const { body, bodyStart } = parseFile(text);
+  const tree = parseProjectMarkdown(body);
+  if (!tree) return [];
+  const code = markdownCode(tree).filter((node) => node.type === 'code');
+  const firstLine = text.slice(0, bodyStart).split('\n').length;
   const found = new Map();
-  for (const { content, line } of visibleLines(text)) {
+  let next = 0;
+  for (const [at, content] of body.split(/\r?\n/u).entries()) {
+    const line = at + 1;
+    while (code[next]?.position.end.line < line) next++;
+    if (code[next]?.position.start.line <= line) continue;
     const block = BLOCK.exec(content);
     if (!block || found.has(block[2])) continue;
     const plain = block[1].replace(/^[\t ]*(?:>[\t ]*)*(?:(?:[-+*]|\d{1,9}[.)])[\t ]+)?(?:\[[ xX]\][\t ]+)?/u, '');
-    if (plain.trim()) found.set(block[2], { id: block[2], line, text: plain.trim() });
+    if (plain.trim()) found.set(block[2], { id: block[2], line: firstLine + at, text: plain.trim() });
   }
   return [...found.values()];
 }
@@ -83,11 +95,33 @@ export function noteLessons(text) {
 const tagSet = (value) => new Set((Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : [])
   .filter((tag) => typeof tag === 'string').map((tag) => foldTr(tag.trim().replace(/^#/u, ''))).filter(Boolean));
 
+// The file may have changed since indexing. Bound the read to its opened size plus one byte to detect growth.
+function readNoteText(ctx, path) {
+  let fd;
+  try {
+    fd = openForRead(ctx.root, path);
+    const { size } = fs.fstatSync(fd);
+    if (size > MAX_SIZE) return null;
+    const bytes = Buffer.alloc(size + 1);
+    let length = 0;
+    for (let count; length < bytes.length && (count = fs.readSync(fd, bytes, length, bytes.length - length, null));) {
+      length += count;
+    }
+    return length > size ? null : bytes.toString('utf8', 0, length);
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
 /** Every lesson in the notes, in path and line order: `{ ref, note, id, line, title, text, tags }`. */
 function noteCatalog(ctx) {
   const lessons = [];
   for (const row of rows(ctx, 'note')) {
-    const text = readFile(ctx, row.path)?.text;
+    if (row.error === 'too-large') continue;
+    const text = readNoteText(ctx, row.path);
     if (typeof text !== 'string' || !text.includes('^d-')) continue;
     for (const found of noteLessons(text)) {
       lessons.push({ ref: `${row.path}#^${found.id}`, note: row.path, id: found.id, line: found.line,
@@ -100,8 +134,7 @@ function noteCatalog(ctx) {
 // The lessons an entry links to with `[[note#^d-id]]`, as `<note path>#^<id>`, once each.
 function blockLinks(text, targets) {
   const refs = new Set();
-  for (const match of withoutCode(text).matchAll(/\[\[([^[\]\n]+)\]\]/gu)) {
-    const { targetName, heading } = linkTarget(match[0]);
+  for (const { targetName, heading } of bodyLinks(text)) {
     const id = heading?.startsWith('^') ? heading.slice(1).trim() : null;
     const path = targets.get(targetName);
     if (path && id && LESSON_ID.test(id)) refs.add(`${path}#^${id}`);
@@ -151,11 +184,11 @@ function supportOf(items) {
   const support = new Map();
   for (const item of items) {
     for (const ref of item.lessons) {
-      const seen = support.get(ref) ?? { support: 0, lastSeen: item.date, projects: new Set(), dates: [] };
+      const seen = support.get(ref) ?? { support: 0, lastSeen: item.date, projects: new Set(), entries: [] };
       seen.support++;
       if (item.date > seen.lastSeen) seen.lastSeen = item.date;
       if (item.project) seen.projects.add(item.project);
-      seen.dates.push(item.date);
+      seen.entries.push(item);
       support.set(ref, seen);
     }
   }
@@ -210,24 +243,30 @@ function list(ctx, { project, note, unprocessed = false, since }) {
   const repeats = groups.map((group, at) => ({ group: at + 1,
     entries: group.map((index) => ({ path: items[index].path, line: items[index].line, date: items[index].date })) }));
   const support = supportOf(items);
-  const { byRef: selected, records } = selections(readUsage(ctx));
+  const records = readUsage(ctx);
+  const selected = selections(records);
+  const afterEntries = new Set();
   // With a filter on entries, a lesson none of the remaining entries supports is left out.
   const narrowed = wantedProject !== undefined || unprocessed || since !== undefined;
   const lessons = noteCatalog(ctx).filter((lesson) => wantedNote === undefined || lesson.note === wantedNote)
     .map((lesson) => {
       const seen = support.get(lesson.ref);
       const usage = selected.get(lesson.ref);
+      // Entries linked to the lesson on a later local day than its first selection.
+      const firstDay = usage ? dayOf(new Date(usage.first)) : null;
+      const after = firstDay ? (seen?.entries ?? []).filter((entry) => entry.date > firstDay) : [];
+      for (const entry of after) afterEntries.add(entry);
       return { ref: lesson.ref, note: lesson.note, id: lesson.id, line: lesson.line, title: lesson.title,
         text: lesson.text, support: seen?.support ?? 0, lastSeen: seen?.lastSeen ?? null,
-        projects: [...(seen?.projects ?? [])].sort(), selected: usage?.count ?? 0,
-        // Entries linked to the lesson on a later day than its first selection: the pitfall written again.
-        after: usage ? (seen?.dates ?? []).filter((date) => date > usage.first.slice(0, 10)).length : 0 };
+        projects: [...(seen?.projects ?? [])].sort(), selected: usage?.count ?? 0, after: after.length };
     })
     .filter((lesson) => !narrowed || lesson.support > 0).sort(bySupport);
   const used = lessons.filter((lesson) => lesson.selected > 0);
-  const usage = selected.size ? { selections: records, lessons: used.length,
-    repeated: used.filter((lesson) => lesson.after > 0).length,
-    entries: used.reduce((sum, lesson) => sum + lesson.after, 0) } : null;
+  const usedRefs = new Set(used.map((lesson) => lesson.ref));
+  const usage = selected.size ? {
+    selections: records.filter((record) => record.lessons.some((ref) => usedRefs.has(ref))).length,
+    lessons: used.length, repeated: used.filter((lesson) => lesson.after > 0).length, entries: afterEntries.size,
+  } : null;
   return { items: items.map((item) => ({ repeat: null, ...item })), notes, repeats, lessons, usage };
 }
 
@@ -320,7 +359,15 @@ function logSelection(ctx, record) {
 
 /** The usage log's records, oldest first; unreadable lines are skipped. */
 export function readUsage(ctx) {
-  const text = readChecked(ctx.root, USAGE_LOG, 'utf8');
+  let text;
+  try {
+    text = readChecked(ctx.root, USAGE_LOG, 'utf8');
+  } catch (error) {
+    if (!fs.isFilesystemError(error) && error.code !== 'unsafe_path') throw error;
+    ctx.warnings ??= [];
+    if (!ctx.warnings.includes('lesson_log_unreadable')) ctx.warnings.push('lesson_log_unreadable');
+    return [];
+  }
   if (!text) return [];
   return text.split('\n').flatMap((line) => {
     let record;
@@ -330,18 +377,19 @@ export function readUsage(ctx) {
   });
 }
 
-// Per lesson: how many selections named it and when first; `records` counts the selections.
+// Per lesson: how many selections named it and the timestamp of the earliest selection.
 function selections(records) {
   const byRef = new Map();
   for (const record of records) {
+    const time = Date.parse(record.ts);
     for (const ref of new Set(record.lessons)) {
-      const seen = byRef.get(ref) ?? { count: 0, first: record.ts };
+      const seen = byRef.get(ref) ?? { count: 0, first: time };
       seen.count++;
-      if (record.ts < seen.first) seen.first = record.ts;
+      if (time < seen.first) seen.first = time;
       byRef.set(ref, seen);
     }
   }
-  return { byRef, records: records.length };
+  return byRef;
 }
 
 /**

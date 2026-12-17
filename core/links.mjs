@@ -73,6 +73,10 @@ function matches(text, field, line) {
   }).filter(Boolean);
 }
 
+export function bodyLinks(text) {
+  return matches(withoutCode(text), null, 1);
+}
+
 // `## Topic: Title · label` split on a middle dot with whitespace on both sides, without a regex over the runs.
 function sectionParts(text) {
   const parts = [];
@@ -137,7 +141,7 @@ export function parseLinks(text, options = {}) {
   }
   const body = text.split('\n').map(() => '');
   for (const { content, line } of visibleLines(text)) body[line - 1] = content;
-  links.push(...matches(withoutCode(body.join('\n')), null, 1));
+  links.push(...bodyLinks(body.join('\n')));
   return links;
 }
 

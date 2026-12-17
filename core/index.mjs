@@ -14,7 +14,7 @@ import { linkTarget, parseLinks, parseJournal } from './links.mjs';
 
 const SCHEMA_VERSION = 10;
 const UNREADABLE_FS = new Set(['EACCES', 'EPERM', 'EISDIR', 'ELOOP', 'ENOTDIR', 'EBUSY', 'ERR_FS_FILE_TOO_LARGE']);
-const MAX_SIZE = 5 * 1024 * 1024;
+export const MAX_SIZE = 5 * 1024 * 1024;
 export const SKIPPED_DIRS = new Set(['.cairn', '.git', 'node_modules']);
 const fresh = new WeakMap();
 const readCache = new WeakMap();

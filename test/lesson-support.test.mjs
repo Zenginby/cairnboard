@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, fstatSync, mkdirSync, readFileSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { __setFsHooks } from '../core/fsx.mjs';
 import { noteLessons } from '../core/lessons.mjs';
 import { runCli } from './support/cli.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
+import { snapshot } from './support/vault.mjs';
 
 const clock = fixedClock('2026-11-20T12:00:00Z');
 const USAGE = '.cairn/lessons/usage.jsonl';
@@ -47,6 +49,11 @@ const shadowOn = (root) => {
 const usage = (root) => (existsSync(join(root, USAGE))
   ? readFileSync(join(root, USAGE), 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : []);
 
+function putUsage(root, ...records) {
+  put(root, USAGE, records.map(([ts, ...ids]) => JSON.stringify({ v: 1, ts, mode: 'shadow', source: 'context',
+    lessons: ids.map((id) => `notes/deploy-lessons.md#^d-${id}`) })).join('\n') + '\n');
+}
+
 test('noteLessons reads block ids at the end of a line, outside code, first one per id', () => {
   const text = ['# Lessons', '', '- [ ] Keep it short. ^d-short', '> Quoted lesson ^d-quote', '1. Numbered ^d-n1',
     'No id here', 'Again ^d-short', '```', 'Code ^d-code', '```', 'Upper ^d-Bad', ''].join('\n');
@@ -54,6 +61,19 @@ test('noteLessons reads block ids at the end of a line, outside code, first one 
     { id: 'd-short', line: 3, text: 'Keep it short.' },
     { id: 'd-quote', line: 4, text: 'Quoted lesson' },
     { id: 'd-n1', line: 5, text: 'Numbered' }]);
+});
+
+test('noteLessons skips indented code and fences inside blockquotes and lists', () => {
+  const text = ['---', 'title: Lessons', '---', '',
+    '    Retry the deploy ^d-indented', '',
+    '> ```', '> Retry the deploy ^d-quoted-code', '> ```', '',
+    '1. ```', '   Retry the deploy ^d-list-code', '   ```', '',
+    '   Keep the numbered lesson ^d-continuation', '',
+    '> Keep the quoted lesson ^d-quoted'].join('\r\n');
+  assert.deepEqual(noteLessons(text), [
+    { id: 'd-continuation', line: 15, text: 'Keep the numbered lesson' },
+    { id: 'd-quoted', line: 17, text: 'Keep the quoted lesson' },
+  ]);
 });
 
 test('lesson list counts support per lesson block, each entry once', async (t) => {
@@ -100,6 +120,40 @@ test('lesson match finds existing lessons that say the same thing', async (t) =>
   }
 });
 
+test('lesson list and match skip oversized notes without reading their bodies into memory', async (t) => {
+  const { cli, root } = await setup(t);
+  const path = join(root, 'notes/oversized.md');
+  writeFileSync(path, 'Registry retry budget ^d-oversized\n');
+  truncateSync(path, 5 * 1024 * 1024 + 1);
+  const { ino } = statSync(path);
+  t.after(() => __setFsHooks());
+  __setFsHooks({ readFileSync: (file, ...args) => {
+    if (typeof file === 'number' && fstatSync(file).ino === ino) {
+      throw Object.assign(new Error('File too large for a single buffer.'), { code: 'ERR_FS_FILE_TOO_LARGE' });
+    }
+    return readFileSync(file, ...args);
+  } });
+  const list = await cli(['lesson', 'list', '--json']);
+  assert.equal(list.code, 0, list.stdout + list.stderr);
+  assert.ok(list.json.warnings.includes('too-large'));
+  assert.deepEqual(list.json.data.lessons.map((item) => item.meta.block), ['d-retry-budget', 'd-mirror']);
+  const match = await cli(['lesson', 'match', 'registry retry budget', '--json']);
+  assert.equal(match.code, 0, match.stdout + match.stderr);
+  assert.deepEqual(match.json.data.items.map((item) => item.meta.block), ['d-retry-budget']);
+});
+
+test('an escaped lesson link gives no support even when its note is linked in the same entry', async (t) => {
+  const { cli, root } = await setup(t);
+  put(root, 'journal/2026-11-07.md', [
+    '## Deploy', '- **Lesson:** [[deploy-lessons]] shows \\[[deploy-lessons#^d-mirror]]', '',
+  ].join('\n'));
+  const { items, lessons } = (await cli(['lesson', 'list', '--json'])).json.data;
+  const entry = items.find((item) => item.meta.date === '2026-11-07');
+  assert.deepEqual(entry.meta.notes, ['notes/deploy-lessons.md']);
+  assert.deepEqual(entry.meta.lessons, []);
+  assert.equal(lessons.find((item) => item.meta.block === 'd-mirror').meta.support, 2);
+});
+
 test('lessons-mode is off by default: claim and context log nothing', async (t) => {
   const { cli, root, orbit } = await setup(t);
   const card = (await cli(['card', 'add', '--title', 'Fix registry retry', '--project', orbit.id,
@@ -139,6 +193,23 @@ test('shadow mode logs what claim and context would select and adds nothing to t
   assert.equal(usage(root).length, 2);
 });
 
+test('SessionStart leaves the data folder unchanged in shadow mode', async (t) => {
+  const { cli, root, orbit } = await setup(t);
+  shadowOn(root);
+  assert.equal(existsSync(join(root, USAGE)), false);
+  const checkHook = async () => {
+    const before = snapshot(root);
+    const hook = await cli(['context', '--hook', 'session-start']);
+    assert.equal(hook.code, 0, hook.stderr);
+    assert.equal(hook.json.hookSpecificOutput.hookEventName, 'SessionStart');
+    assert.deepEqual(snapshot(root), before);
+  };
+  await checkHook();
+  assert.equal((await cli(['context', '--project', orbit.id, '--json'])).code, 0);
+  assert.equal(usage(root).length, 1);
+  await checkHook();
+});
+
 test('lesson list reports how often a lesson was written again after it was selected', async (t) => {
   const { cli, root } = await setup(t);
   put(root, USAGE, `${JSON.stringify({ v: 1, ts: '2026-11-04T09:00:00.000Z', actor: 'cli:codex', mode: 'shadow',
@@ -150,6 +221,53 @@ test('lesson list reports how often a lesson was written again after it was sele
   assert.deepEqual(summary, { selections: 1, lessons: 1, repeated: 1, entries: 2 });
   assert.match((await cli(['lesson', 'list'])).stdout,
     /Shadow selections: 1, naming 1 lesson; 1 written again later in 2 entries\./u);
+});
+
+test('lesson list keeps its journal and lessons when the usage log is unreadable', async (t) => {
+  const { cli, root } = await setup(t);
+  const before = (await cli(['lesson', 'list', '--json'])).json.data;
+  putUsage(root, ['2026-11-04T09:00:00Z', 'retry-budget']);
+  t.after(() => __setFsHooks());
+  __setFsHooks({ afterCheck: (path) => {
+    if (path === join(root, USAGE)) throw Object.assign(new Error('Permission denied.'), { code: 'EACCES' });
+  } });
+  const result = await cli(['lesson', 'list', '--json']);
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  assert.deepEqual(result.json.data, before);
+  assert.ok(result.json.warnings.includes('lesson_log_unreadable'));
+});
+
+test('the shadow summary counts only selections naming lessons in the filtered list', async (t) => {
+  const { cli, root, atlas } = await setup(t);
+  putUsage(root, ['2026-11-01T09:00:00Z', 'retry-budget'], ['2026-11-05T09:00:00Z', 'mirror']);
+  const result = await cli(['lesson', 'list', '--project', atlas.id, '--json']);
+  const { lessons, usage: summary } = result.json.data;
+  assert.deepEqual(lessons.map((item) => item.meta.block), ['d-mirror']);
+  assert.deepEqual(summary, { selections: 1, lessons: 1, repeated: 1, entries: 1 });
+  const empty = await cli(['lesson', 'list', '--since', '2026-11-07', '--json']);
+  assert.deepEqual(empty.json.data.usage, { selections: 0, lessons: 0, repeated: 0, entries: 0 });
+});
+
+test('the shadow summary counts a later journal entry linked to two lessons only once', async (t) => {
+  const { cli, root } = await setup(t);
+  putUsage(root, ['2026-11-04T09:00:00Z', 'retry-budget', 'mirror']);
+  const { lessons, usage: summary } = (await cli(['lesson', 'list', '--json'])).json.data;
+  assert.deepEqual(lessons.map((item) => item.meta.after), [2, 2]);
+  assert.deepEqual(summary, { selections: 1, lessons: 2, repeated: 2, entries: 3 });
+});
+
+test('lesson list uses the local day of a selection to count later entries', async (t) => {
+  const { cli, root } = await setup(t);
+  const previous = process.env.TZ;
+  process.env.TZ = 'Etc/GMT-3';
+  t.after(() => {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  });
+  putUsage(root, ['2026-11-04T21:30:00Z', 'retry-budget', 'mirror']);
+  const { lessons, usage: summary } = (await cli(['lesson', 'list', '--json'])).json.data;
+  assert.deepEqual(lessons.map((item) => item.meta.after), [0, 1]);
+  assert.deepEqual(summary, { selections: 1, lessons: 2, repeated: 1, entries: 1 });
 });
 
 test('config set lessons-mode accepts off and shadow only', async (t) => {

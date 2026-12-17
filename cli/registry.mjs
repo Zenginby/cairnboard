@@ -304,7 +304,7 @@ read('context', 'Print the session-start context pack.', [], contextOptions, (ct
       project: opts.project, advanceCursor: !session && !opts['dry-run'], home: io.env.HOME ?? io.env.USERPROFILE,
       session });
     // Shadow mode logs the lessons this context would show and adds none of them (#145); a failed log only warns.
-    if (!opts['dry-run']) {
+    if (!session && !opts['dry-run']) {
       try {
         shadowContext(ctx, opts.project);
       } catch {
