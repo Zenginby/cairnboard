@@ -164,6 +164,8 @@ test('server read layer: researchList sorts newest-first without body, and resea
 
   const single = await read.research(REC_NEW);
   assert.equal(single.ok, true);
+  // The page shows the stored text; the outside-content marker is for agents reading through the CLI (#46).
+  assert.equal(single.data.content.body.includes('untrusted-content'), false);
   assert.equal(single.data.project.id, ALPHA);
   assert.deepEqual(single.data.toc.map((entry) => [entry.level, entry.id, entry.text]), [
     [2, 'sec-first-finding', 'First Finding'], [2, 'sec-second-finding', 'Second Finding'],
