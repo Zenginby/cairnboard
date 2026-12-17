@@ -52,7 +52,8 @@
 .settings-agents .card-field, .settings-home .card-field { flex: 1 1 calc(var(--space-xl) * 6); min-width: 0; }
 .settings-agents .settings-control, .settings-home .settings-control { flex: 1 1 calc(var(--space-xl) * 8); }
 /* The archive day count is a short number, laid out like the claim lease row. */
-.settings-agents .settings-days .settings-control, .settings-agents .settings-days .card-field { flex: none; }
+.settings-agents .settings-days .settings-control, .settings-agents .settings-days .card-field,
+.settings-wiki .settings-days .settings-control, .settings-wiki .settings-days .card-field { flex: none; }
 @media (min-width: 80rem) {
   .settings-page:not([data-settings-tabs]) {
     grid-template-columns: calc(var(--space-xl) * 6) minmax(0, calc(var(--space-md) * 46));
@@ -131,6 +132,7 @@
 .settings-agents .settings-days,
 .settings-home form,
 .settings-board .settings-item,
+.settings-wiki .settings-item,
 .settings-danger form {
   display: flex;
   flex-wrap: wrap;
@@ -146,6 +148,7 @@
 .settings-language .settings-item:last-child form,
 .settings-agents .settings-days:last-child,
 .settings-board .settings-item:last-child,
+.settings-wiki .settings-item:last-child,
 .settings-danger .settings-item:last-child form { padding-bottom: 0; }
 .settings-text { flex: 1 1 calc(var(--space-xl) * 6); min-width: 0; }
 .settings-text h3 { font-size: var(--font-ui-size); font-weight: var(--font-title-weight); }

@@ -76,7 +76,9 @@ node dist/cairn.mjs wiki lint --verify --evidence --code --data "./cairn-data" -
 
 `wiki check` taslağı kaydetmez; hata varsa çıkış 5 döner. `required`, `sources`, `links`, `filename`
 kuralları `config.rules` ciddiyetlerini kullanır; zorunlu alanlar, kaynaklar ve bağlantılar varsayılan
-olarak uyarıdır. `wiki lint` dosyaları onarmadan raporlar; `--strict` hata ya da uyarıda çıkış 5 döndürür.
+olarak uyarıdır. Bunlar ve `lint.staleDays` ile gelen `stale` yaşı `/settings` sayfasındaki Wiki denetimleri
+bölümünden ya da `cairn config set` ile değiştirilir. `wiki lint` dosyaları onarmadan raporlar; `--strict` hata ya
+da uyarıda çıkış 5 döndürür.
 `--verify` ham kaynak özetlerini yeniden hesaplar, `--evidence` alıntı ve sayıları yerel ham metinle
 karşılaştırır, `--code` bağlanmış projede referans verilen kodun değişmesini denetler. Kanıt denetimi
 bir iddianın doğru olduğunu kanıtlamaz. Bulguları inceleyip düzeltmeleri onayladıktan sonra ajana
@@ -92,6 +94,14 @@ bulguda (hedef `older`) sayılarıyla birlikte toplanır. Bağlam paketindeki `u
 ```sh
 node dist/cairn.mjs journal list --unprocessed --data "./cairn-data" --json
 ```
+
+`lesson list` aynı kayıtları kanıtlarıyla (gün, bölüm, proje, bağlı notlar) gösterir; her notun kaç kez ve en son ne
+zaman bağlandığını yazar ve aynı dersin yeniden yazılmış gibi görünen kayıtlarını gruplar; bkz. [CLI](cli.md).
+
+Bir notta yeri olan ders, satırını bir blok kimliğiyle bitirir; örneğin
+`Sayfalamadan önce bir dağıtımı en fazla iki kez yeniden dene. ^d-retry-budget`. Aynı dersle yeniden karşılaşan sonraki
+bir kayıt onu yeniden yazmak yerine `→ [[deploy-lessons#^d-retry-budget]]` ile ona bağlanır; bu bağlantı kaydı da
+işlenmiş sayar. Böyle bir dersi bulmak için `lesson match "<metin>"` çalıştırın.
 
 `mentions`, bir notun adını (başlık, dosya adı ya da takma ad; Türkçe büyük/küçük harf katlamasıyla)
 geçirip ona bağlantı vermeyen sayfaları listeler; kod, var olan wiki bağlantıları ve nota zaten bağlantı

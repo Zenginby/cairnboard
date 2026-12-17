@@ -61,7 +61,7 @@ function commandLine(command, invocation, actor) {
     if (arg === '<project>') return '<project-id>';
     if (arg === '<id>') return '<trash-id>';
     if (arg === '[column]') return '<column>';
-    if (arg === '[text]') return "'<text>'";
+    if (arg === '<text>' || arg === '[text]') return "'<text>'";
     if (arg === '[path]') return '"<path>"';
     if (arg === '[command...]') return 'card list';
     if (arg === '<path|->') return '- --path <target-path>';
