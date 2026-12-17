@@ -122,7 +122,8 @@ test('lesson list shares link resolution across journal days with and without SQ
   t.after(() => __setFsHooks());
   assert.deepEqual(lessonList(fallback), indexed);
   assert.ok(fallback.warnings.includes('index_unavailable'));
-  assert.equal(reads, 1);
+  // One read for the fallback scan, one for the lesson catalog in notes (#145); not one per journal day.
+  assert.equal(reads, 2);
 });
 
 test('lesson list marks entry text as data and escapes a copied marker', async (t) => {
