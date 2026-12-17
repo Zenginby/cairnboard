@@ -105,6 +105,16 @@ Yapılıyor sütununda takılan kartlar `cairn context` çıktısının `stale_c
   `cairn config set agents-stale-days <days>` ile ayarlanır (7 kayıtlı değeri siler), `cairn config get
   agents-stale-days` ile okunur ya da `/settings` sayfasında Ajan projesi kartından değiştirilir.
 
+## Dersler
+
+`lessons.mode` değeri `off` (varsayılan, kaydedilmez) ya da `shadow` olur. Gölge kipte `card claim` ve
+`cairn context`, bir ajana sunacakları notlardaki dersleri `.cairn/lessons/usage.jsonl` dosyasına yazar ve
+çıktılarında hiçbir şeyi değiştirmez; `lesson list` neyin seçildiğini ve sonradan yeniden yazılıp yazılmadığını
+gösterir. Bkz. [CLI](cli.md).
+
+- **CLI**: `cairn config get lessons-mode` kipi yazar; `cairn config set lessons-mode off|shadow` onu özelliklerle
+  aynı yalnız-sahip kuralıyla değiştirir. Henüz web denetimi yoktur.
+
 ## Ana sayfa projesi
 
 `home.featuredProject`, ana sayfanın öne çıkardığı projedir. "Otomatik" (değer yok) seçiliyken ana sayfa en çok açık
@@ -198,10 +208,10 @@ sahte terminalini süren bir araç yanıt verebilir ve `.cairn/config.json` disk
   kapatma işlemleri de `config.change` yazar ve `feature`, `before`, `after` alanlarını kullanır. `config.language` ve
   `config.home` olay adları artık kullanılmaz.
 - `features`, `language`, `home.hiddenProjects`, `home.featuredProject`, `agents.project`, `agents.archiveAfterDays`,
-  `agents.staleAfterDays`, `lint.staleDays`, `rules`, `documents`, `leaseMinutes` ve sütun adı, görünürlüğü veya
-  sırasındaki elle düzenlemeler algılandığında `owner:external` aktörüyle `config.external` yazılır. Özellik
-  değişiklikleri `changed` ve `after`, diğer izlenen ayarlar `fields` ile kaydedilir. Sütun alanları `columns.label`,
-  `columns.hidden` ve `columns.order` adlarını kullanır. Elle sütun eklemek ya da silmek kaydedilen sütun sırasını
-  değiştirir. Sürüm değişmiş ve önceki alan özetleri bulunamıyorsa `unknown: true` listelenen alanların değişmiş
-  olabileceğini belirtir.
+  `agents.staleAfterDays`, `lint.staleDays`, `rules`, `documents`, `leaseMinutes`, `lessons.mode` ve sütun adı,
+  görünürlüğü veya sırasındaki elle düzenlemeler algılandığında `owner:external` aktörüyle `config.external` yazılır.
+  Özellik değişiklikleri `changed` ve `after`, diğer izlenen ayarlar `fields` ile kaydedilir. Sütun alanları
+  `columns.label`, `columns.hidden` ve `columns.order` adlarını kullanır. Elle sütun eklemek ya da silmek kaydedilen
+  sütun sırasını değiştirir. Sürüm değişmiş ve önceki alan özetleri bulunamıyorsa `unknown: true` listelenen
+  alanların değişmiş olabileceğini belirtir.
 - Gölge deposunu temizlemek `shadow.clear` olayı yazar.

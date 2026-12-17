@@ -98,6 +98,11 @@ node dist/cairn.mjs journal list --unprocessed --data "./cairn-data" --json
 `lesson list` aynı kayıtları kanıtlarıyla (gün, bölüm, proje, bağlı notlar) gösterir; her notun kaç kez ve en son ne
 zaman bağlandığını yazar ve aynı dersin yeniden yazılmış gibi görünen kayıtlarını gruplar; bkz. [CLI](cli.md).
 
+Bir notta yeri olan ders, satırını bir blok kimliğiyle bitirir; örneğin
+`Sayfalamadan önce bir dağıtımı en fazla iki kez yeniden dene. ^d-retry-budget`. Aynı dersle yeniden karşılaşan sonraki
+bir kayıt onu yeniden yazmak yerine `→ [[deploy-lessons#^d-retry-budget]]` ile ona bağlanır; bu bağlantı kaydı da
+işlenmiş sayar. Böyle bir dersi bulmak için `lesson match "<metin>"` çalıştırın.
+
 `mentions`, bir notun adını (başlık, dosya adı ya da takma ad; Türkçe büyük/küçük harf katlamasıyla)
 geçirip ona bağlantı vermeyen sayfaları listeler; kod, var olan wiki bağlantıları ve nota zaten bağlantı
 veren sayfalar atlanır. Kesme işaretinden sonraki ek anma sayılır (`Acme'de`), bitişik ek sayılmaz.

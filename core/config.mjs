@@ -10,6 +10,12 @@ const version = 1;
 const invalid = () => new CairnError('validation', 'Invalid configuration.');
 const featureNames = ['changeTrail', 'changeContent', 'liveUpdates', 'mentions'];
 export const extensionNames = ['pomodoro'];
+// `lessons.mode`: what card claim and context do with the lessons they would select (#145). `off` selects nothing;
+// `shadow` writes the selection to the usage log without adding it to the output.
+export const LESSON_MODES = Object.freeze(['off', 'shadow']);
+
+/** The configured lesson mode; `off` when unset. */
+export const lessonsMode = (config) => config?.lessons?.mode ?? 'off';
 
 export function features(config) {
   const values = config.features;
@@ -94,6 +100,9 @@ export function validate(config) {
   if (home && typeof home === 'object' && !Array.isArray(home) && home.hiddenProjects !== undefined
     && (!Array.isArray(home.hiddenProjects) || home.hiddenProjects.length > HOME_PROJECTS_MAX
       || home.hiddenProjects.some((id) => typeof id !== 'string' || id.length > HOME_ID_MAX))) throw invalid();
+  const { lessons } = config;
+  if (lessons !== undefined && (!lessons || typeof lessons !== 'object' || Array.isArray(lessons)
+    || (lessons.mode !== undefined && !LESSON_MODES.includes(lessons.mode)))) throw invalid();
   resolveSchema(config);
   validateLint(config.lint);
   validateRules(config.rules);

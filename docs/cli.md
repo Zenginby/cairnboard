@@ -141,7 +141,7 @@ targets with `target`, `installed` (null for an unknown version), and `current` 
 `cairn context --hook session-start` prints Claude Code SessionStart JSON with the context and warnings in
 `hookSpecificOutput.additionalContext`. The flag selects the hook's JSON format even when `--json` is also supplied.
 The context is limited to 9,000 characters. When the data folder is missing or unreadable, or the CLI runtime is
-unsupported, the command exits 0 with no output. The hook runs without an actor and leaves cursors untouched.
+unsupported, the command exits 0 with no output. The hook runs without an actor and leaves the data folder untouched.
 For `my_cards`, run `cairn context --actor <name>`. `cairn agent install --hooks` installs both hooks. Use
 `--hooks write` or `--hooks session` to install a single hook.
 
@@ -236,6 +236,29 @@ Entry text is marked like outside content.
 `--compact` prints one line per entry (day, type, project, `path:line`, repeat group, section title) without the
 text. The command is not listed in the generated agent skill, which is at its 24 KB limit; agents find it with
 `cairn help`.
+
+A lesson can also live in a note: a line that ends with a block id ` ^d-<id>` (lowercase letters, digits and
+dashes, unique in the note). Code blocks and notes larger than 5 MiB are skipped. A journal entry supports the lesson
+with a link such as `→ [[note#^d-<id>]]`. Escaped links are ignored, and each entry counts once per lesson.
+`lesson list` shows each lesson's support, the newest day it was seen and the projects of those entries.
+
+`cairn lesson match '<text>'` finds lessons in notes that already say what a new discovery or pitfall says, so the
+entry can link to the lesson instead of writing it again. The score is the share of the shorter word set found in the
+other; a lesson must share at least two words with the text (or every word of a one-word text). `--limit` takes 1 to
+50 (default 5). Lesson text is marked like outside content. Agents run it before they record a pitfall or lesson.
+
+`lessons.mode` decides whether lessons are offered to agents. It is `off` by default; `shadow` only measures:
+`card claim` and `cairn context` choose the lessons they would show, write them to `.cairn/lessons/usage.jsonl`
+(time, actor, source, card or project, lesson refs) and add nothing to their output. `--dry-run` and the SessionStart
+hook skip logging. A failed write gives the warning `lesson_log_failed` without failing the command. A claim chooses up
+to five supported lessons that match the card: two points if one of the lesson's entries belongs to the card's
+project, one for each tag the note shares with the card and one for each title word in the lesson, ties broken by
+support. The context chooses the three best-supported lessons of each project. Both stop before 1200 characters
+(each lesson counts at most 300). `lesson list` reports how often each lesson was chosen and how many entries linked
+to it after the local day of its first selection. The summary counts selections that name at least one listed lesson
+and counts each later journal entry once. If the log is unreadable, `lesson list` still shows the journal and lessons
+with a `lesson_log_unreadable` warning. Set the mode with `cairn config set lessons-mode off|shadow` (owner only;
+see [settings](settings.md)).
 
 `cairn doctor --board` adds a read-only report of expired claims, stale doing cards, finished agent cards due
 for archive, and done cards with live claims. It checks missing and tied positions in visible working columns

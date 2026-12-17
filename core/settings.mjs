@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import * as fs from './fsx.mjs';
-import { extensionNames, extensions, features, validate, HOME_PROJECTS_MAX } from './config.mjs';
+import {
+  extensionNames, extensions, features, lessonsMode, validate, HOME_PROJECTS_MAX, LESSON_MODES,
+} from './config.mjs';
 import { normalizeId } from './ids.mjs';
 import { resolve as resolveEntity } from './entity.mjs';
 import { CairnError } from './errors.mjs';
@@ -34,7 +36,7 @@ const plain = (value) => value !== null && typeof value === 'object'
 // The audited field names, sorted: events, the pending record and the stored digests all use exactly these.
 const FIELD_NAMES = Object.freeze(['agents.archiveAfterDays', 'agents.project', 'agents.staleAfterDays',
   'columns.hidden', 'columns.label', 'columns.order', 'documents', 'extensions', 'home.featuredProject',
-  'home.hiddenProjects', 'language', 'leaseMinutes', 'lint.staleDays', 'rules']);
+  'home.hiddenProjects', 'language', 'leaseMinutes', 'lessons.mode', 'lint.staleDays', 'rules']);
 const ROLES = ['todo', 'doing', 'done'];
 
 // The raw stored value of a project setting (`agents.project`, `home.featuredProject`), null when absent or when the
@@ -95,6 +97,7 @@ function digests(config) {
     'home.hiddenProjects': home && typeof home === 'object' && !Array.isArray(home) ? home.hiddenProjects ?? [] : [],
     language: config.language,
     leaseMinutes: config.leaseMinutes,
+    'lessons.mode': projectView(config, 'lessons', 'mode'),
     'lint.staleDays': projectView(config, 'lint', 'staleDays'),
     rules: plain(config.rules) ? Object.entries(config.rules).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
       : config.rules ?? null,
@@ -335,6 +338,7 @@ export function readSettings(ctx, { stats = true } = {}) {
       featuredProject: normalizeId(storedProject(disk.config, 'home', 'featuredProject')),
       agentsArchiveDays: archiveDays(disk.config),
       agentsStaleDays: staleDays(disk.config),
+      lessonsMode: lessonsMode(disk.config),
       wikiStaleDays: wikiStaleDays(disk.config),
       wikiRules: wikiRules(disk.config),
       documents: documentSources(disk.config),
@@ -658,6 +662,23 @@ const FIELDS = Object.freeze({
       return { ...config, agents: { ...current, staleAfterDays: days } };
     },
   }),
+  lessonsMode: Object.freeze({
+    parse(input) {
+      if (!LESSON_MODES.includes(input)) throw refuse('lessons.mode', 'lessons_mode');
+      return input;
+    },
+    // The default is not stored: `off` removes the property.
+    apply(ctx, config, mode) {
+      const current = plain(config.lessons) ? config.lessons : {};
+      if (mode === 'off') {
+        if (!Object.hasOwn(current, 'mode')) return config;
+        const { mode: removed, ...rest } = current;
+        return { ...config, lessons: rest };
+      }
+      if (current.mode === mode) return config;
+      return { ...config, lessons: { ...current, mode } };
+    },
+  }),
   wikiStaleDays: Object.freeze({
     parse(input) {
       if (!Number.isInteger(input) || input < 0 || input > WIKI_STALE_DAYS_MAX) {
@@ -752,7 +773,8 @@ export function previewConfig(config, changes) {
 /**
  * The one guarded writer for `extensions`, `language`, `leaseMinutes`, `columns` (labels, hidden flags, order),
  * `homeProjects`, `agentsProject`, `featuredProject` (a project id or null), `agentsArchiveDays` (0 to 365;
- * 0 removes it), `agentsStaleDays`, `wikiStaleDays` (0 to 3650; 180 removes it) and `wikiRules`.
+ * 0 removes it), `agentsStaleDays`, `wikiStaleDays` (0 to 3650; 180 removes it), `wikiRules` and `lessonsMode`
+ * (`off` or `shadow`).
  * The event names the changed fields and never carries a value. An intent record is stored before the file is
  * replaced, so a write whose event could not be appended is completed by the next locked read or write.
  * @param {*} ctx @param {{ changes: *, expectedRevision: string, actor?: string }} options

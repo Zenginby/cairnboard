@@ -2,7 +2,7 @@ import { platform } from 'node:os';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { CairnError } from '../../core/errors.mjs';
-import { features, loadConfig } from '../../core/config.mjs';
+import { features, lessonsMode, loadConfig, LESSON_MODES } from '../../core/config.mjs';
 import { documentSources } from '../../core/documents.mjs';
 import { normalizeId } from '../../core/ids.mjs';
 import { readChecked, realRoot } from '../../core/paths.mjs';
@@ -59,6 +59,7 @@ const AGENTS_PROJECT = 'agents-project';
 const FEATURED_PROJECT = 'featured-project';
 const AGENTS_ARCHIVE_DAYS = 'agents-archive-days';
 const AGENTS_STALE_DAYS = 'agents-stale-days';
+const LESSONS_MODE = 'lessons-mode';
 const WIKI_STALE_DAYS = 'wiki-stale-days';
 const WIKI_RULES = 'wiki-rules';
 const WIKI_RULE = /^wiki-rule\.(required|sources|links|filename)$/u;
@@ -68,11 +69,11 @@ const DOCUMENTS = 'documents';
 const DOCUMENT_NAME = /^documents\.(vault|repo)\.(.+)$/su;
 const UNKNOWN_GET = 'Unknown setting. Use change-trail, change-content, live-updates, mentions, language, '
   + 'lease-minutes, columns, agents-project, featured-project, agents-archive-days, agents-stale-days, '
-  + 'wiki-stale-days, wiki-rules or documents.';
+  + 'wiki-stale-days, wiki-rules, lessons-mode or documents.';
 const UNKNOWN_SET = 'Unknown setting. Use change-trail, change-content, live-updates, mentions, language, '
   + 'lease-minutes, column.<key>.label, column.<key>.hidden, columns-order, agents-project, featured-project, '
-  + 'agents-archive-days, agents-stale-days, wiki-stale-days, wiki-rule.<rule>, documents.vault.<name> or '
-  + 'documents.repo.<owner/repo>.';
+  + 'agents-archive-days, agents-stale-days, wiki-stale-days, wiki-rule.<rule>, lessons-mode, documents.vault.<name> '
+  + 'or documents.repo.<owner/repo>.';
 
 function parseFeature(name, { write = false } = {}) {
   if (name === LANGUAGE) return { cli: name, key: name, language: true };
@@ -91,6 +92,7 @@ function parseFeature(name, { write = false } = {}) {
     return { cli: name, key: 'agentsStaleDays', field: 'agents.staleAfterDays', board: 'days',
       reason: 'stale_days_range', max: ARCHIVE_DAYS_MAX };
   }
+  if (name === LESSONS_MODE) return { cli: name, key: 'lessonsMode', field: 'lessons.mode', board: 'mode' };
   if (name === WIKI_STALE_DAYS) {
     return { cli: name, key: 'wikiStaleDays', field: 'lint.staleDays', board: 'days',
       reason: 'wiki_stale_days_range', max: WIKI_STALE_DAYS_MAX };
@@ -149,6 +151,13 @@ function boardChange(feature, input) {
       const folder = input === 'none' ? null : input;
       return { changes: { documentSource: { kind: feature.kind, name: feature.name, folder } }, value: folder };
     }
+    case 'mode': {
+      if (!LESSON_MODES.includes(input)) {
+        throw new CairnError('validation', 'Invalid setting: lessons.mode. Use off or shadow.',
+          { field: 'lessons.mode', reason: 'lessons_mode' });
+      }
+      return { changes: { lessonsMode: input }, value: input };
+    }
     case 'rule': {
       if (!RULE_VALUES.includes(input)) {
         throw new CairnError('validation', 'Invalid rule severity. Use error, warn, off or default.');
@@ -175,7 +184,7 @@ function boardText(feature, value) {
   if (feature.board === 'hidden') return value ? 'on' : 'off';
   if (feature.board === 'order') return value.join(',');
   if (feature.board === 'project') return value ?? 'none';
-  if (feature.board === 'days') return String(value);
+  if (feature.board === 'days' || feature.board === 'mode') return String(value);
   if (feature.board === 'rule') return value ?? 'default';
   if (feature.board === 'document') return value === null ? 'none' : oneLine(stripHidden(value).text);
   return oneLine(stripHidden(String(value)).text);
@@ -221,6 +230,7 @@ function currentSettings(ctx) {
       featuredProject: normalizeId(ctx.config.home?.featuredProject),
       agentsArchiveDays: archiveDays(ctx.config),
       agentsStaleDays: staleDays(ctx.config),
+      lessonsMode: lessonsMode(ctx.config),
       wikiStaleDays: wikiStaleDays(ctx.config),
       wikiRules: wikiRules(ctx.config),
       documents: documentSources(ctx.config),
@@ -307,7 +317,7 @@ export function configCommands() {
             .join('\t');
           return { data: opts.json ? data : settings.documents.map(line).join('\n') || 'none' };
         }
-        if (feature.board === 'project' || feature.board === 'days') {
+        if (feature.board === 'project' || feature.board === 'days' || feature.board === 'mode') {
           const value = settings[feature.key];
           const data = { name: feature.cli, value, revision: settings.revision };
           return { data: opts.json ? data : String(value ?? 'none') };

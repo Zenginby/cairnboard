@@ -41,7 +41,7 @@ test('feature defaults and validation preserve the existing format', (t) => {
   const defaults = { changeTrail: true, changeContent: true, liveUpdates: true, mentions: true };
   assert.deepEqual(features({}), defaults);
   assert.deepEqual(readSettings(ctx), { features: defaults, extensions: { pomodoro: false },
-    language: 'en', leaseMinutes: 120,
+    language: 'en', leaseMinutes: 120, lessonsMode: 'off',
     agentsProject: null, featuredProject: null, agentsArchiveDays: 0, agentsStaleDays: 7, documents: [],
     wikiStaleDays: 180, wikiRules: [['required', 'warn'], ['sources', 'warn'], ['links', 'warn'], ['filename', 'off']]
       .map(([name, severity]) => ({ name, stored: null, severity, default: severity })),

@@ -26,7 +26,8 @@ import { readStdin, readStdinBytes } from './body.mjs';
 import { evaluateHook, hookOutput, sessionHookOutput } from '../core/hook.mjs';
 import { mentions, linkMention } from '../core/mentions.mjs';
 import { prepareChanges, runChanges } from './commands/changes.mjs';
-import { runLessons } from './commands/lessons.mjs';
+import { runLessonMatch, runLessons } from './commands/lessons.mjs';
+import { shadowContext } from '../core/lessons.mjs';
 import { configCommands, readConfiguredFeatures } from './commands/config.mjs';
 import { docsCommands, searchDocItems } from './commands/docs.mjs';
 import { runStart, serverHome } from './commands/start.mjs';
@@ -131,7 +132,7 @@ export const HELP_GROUPS = [
   ['Wiki and research', ['wiki index', 'wiki lint', 'wiki check', 'note list', 'note show', 'note add',
     'note update', 'note rm', 'research list', 'research show', 'research add', 'research update', 'research rm',
     'ingest', 'search', 'mentions']],
-  ['Journal', ['journal list', 'journal show', 'journal add', 'lesson list']],
+  ['Journal', ['journal list', 'journal show', 'journal add', 'lesson match', 'lesson list']],
   ['Agents', ['context', 'agent check', 'agent print', 'agent archive']],
   ['Settings and data', ['config', 'config get', 'config set', 'config clear-shadow', 'changes', 'trash list',
     'trash restore', 'undo', 'schema']],
@@ -298,9 +299,20 @@ commands.at(-1).hidden = true;
 read('context', 'Print the session-start context pack.', [], contextOptions, (ctx, args, opts, io) => {
   if (opts.budget !== undefined && !/^\d+$/u.test(opts.budget)) throw new CairnError('validation', 'Invalid budget.');
   const session = opts.hook === 'session-start';
-  const assemble = () => buildContext(ctx, { budget: opts.budget === undefined ? undefined : Number(opts.budget),
-    project: opts.project, advanceCursor: !session && !opts['dry-run'], home: io.env.HOME ?? io.env.USERPROFILE,
-    session });
+  const assemble = () => {
+    const built = buildContext(ctx, { budget: opts.budget === undefined ? undefined : Number(opts.budget),
+      project: opts.project, advanceCursor: !session && !opts['dry-run'], home: io.env.HOME ?? io.env.USERPROFILE,
+      session });
+    // Shadow mode logs the lessons this context would show and adds none of them (#145); a failed log only warns.
+    if (!session && !opts['dry-run']) {
+      try {
+        shadowContext(ctx, opts.project);
+      } catch {
+        built.warnings.push('lesson_log_failed');
+      }
+    }
+    return built;
+  };
   const { warnings, ...pack } = session ? index.withReadOnlySnapshot(ctx, assemble) : assemble();
   const data = clean(pack, session ? {} : opts);
   if (opts.json && !session) return { data, warnings };
@@ -362,6 +374,10 @@ const withSections = (item) => (typeof item.body === 'string'
   ? { ...item, data: { ...item.data, sections: journal.sections(item.body) } } : item);
 read('journal show', 'Show a journal day or reference.', ['<date|ref>'], {}, (ctx, [ref], opts) => result(ctx,
   [withSections(ref.startsWith('@') ? entity.resolve(ctx, 'journal', ref) : journal.show(ctx, ref))], opts, false));
+
+read('lesson match', 'Find lessons in notes that already say what a new discovery or pitfall says.', ['<text>'], {
+  limit: string('Most lessons to return (1 to 50, default 5).'),
+}, runLessonMatch);
 
 read('lesson list', 'List discoveries, pitfalls and lessons with their evidence and possible repeats.', [], {
   note: string('Only entries that link to this note (id or @path).'),
