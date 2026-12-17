@@ -43,7 +43,7 @@ import { boolean, commonOptions, contextOptions, readOptions, string } from './o
  * }} Command */
 
 const fields = {
-  project: ['id', 'title', 'created', 'updated', 'status', 'tone', 'aliases'],
+  project: ['id', 'title', 'created', 'updated', 'status', 'tone', 'aliases', 'evidence'],
   card: ['id', 'title', 'created', 'updated', 'project', 'column', 'position', 'priority', 'tags', 'assignee',
     'claimed', 'lease', 'done', 'now', 'next', 'needs'],
   note: ['id', 'title', 'created', 'updated', 'kind', 'project', 'tags', 'pinned', 'source', 'superseded_by', 'valid_from', 'valid_until', 'code'],

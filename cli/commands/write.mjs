@@ -97,6 +97,13 @@ function patchFields(ctx, type, opts) {
     const value = opts.category.trim();
     patch.category = value === '' ? undefined : value;
   }
+  // A project can require evidence on checked Acceptance items before `card done` (#142); off removes the field.
+  if (type === 'project' && opts.evidence !== undefined) {
+    if (!['required', 'off'].includes(opts.evidence)) {
+      throw new CairnError('validation', 'Invalid project evidence. Use required or off.');
+    }
+    patch.evidence = opts.evidence === 'required' ? 'required' : undefined;
+  }
   if (opts.unpin) patch.pinned = false;
   if (patch.tone !== undefined) {
     if (!/^[1-8]$/u.test(patch.tone)) throw new CairnError('validation', 'Invalid project tone.');
@@ -241,7 +248,9 @@ export function writeCommands({ string, boolean }) {
   for (const type of ['project', 'card', 'note', 'research']) {
     const options = { title: string('Set the title.'), ...bodyOptions,
       ...(type === 'project' ? { status: string('Set active, paused or archived.'), tone: string('Set tone from 1 to 8.'),
-        alias: multiple('Add an alias; repeat for multiple aliases.') } : { tag: multiple('Set tags; repeat for multiple tags.') }),
+        alias: multiple('Add an alias; repeat for multiple aliases.'),
+        evidence: string('Require evidence on checked acceptance items before card done: required or off.') }
+        : { tag: multiple('Set tags; repeat for multiple tags.') }),
       ...(type === 'card' ? { column: string('Set the column key.'), priority: string('Set urgent, important or low.'),
         now: string('Set the one-line "now" status; an empty value removes it.'),
         next: string('Set the one-line "next" status; an empty value removes it.'),
@@ -320,9 +329,12 @@ export function writeCommands({ string, boolean }) {
     if (text !== undefined && (opts.body !== undefined || opts['body-file'] !== undefined)) throw new CairnError('usage', 'Specify comment text once.');
     return mutation(ctx, card.commentCard(ctx, ref, (await readBody(opts, io)) ?? text, mutationOptions(opts)), opts);
   });
-  add('card check', 'Check or uncheck an acceptance item.', ['<ref>', '<n>'], { uncheck: boolean('Uncheck the item.') }, (ctx, [ref, n], opts) => {
+  add('card check', 'Check or uncheck an acceptance item.', ['<ref>', '<n>'], { uncheck: boolean('Uncheck the item.'),
+    evidence: string('Record where the item can be checked: a URL, a [[wiki link]] or a card, note or journal ref.'),
+  }, (ctx, [ref, n], opts) => {
     if (!/^[1-9]\d*$/u.test(n) || !Number.isSafeInteger(Number(n))) throw new CairnError('usage', 'Acceptance item must be a positive integer.');
-    return mutation(ctx, card.checkCard(ctx, ref, Number(n), { uncheck: opts.uncheck }, mutationOptions(opts)), opts);
+    return mutation(ctx, card.checkCard(ctx, ref, Number(n), { uncheck: opts.uncheck, evidence: opts.evidence },
+      mutationOptions(opts)), opts);
   });
   add('journal add', 'Append a journal job with ordered items.', [], {
     title: string('Set the job title.'), label: string('Set the job label.'), date: string('Use YYYY-MM-DD; defaults to today.'),

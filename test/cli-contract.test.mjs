@@ -141,6 +141,14 @@ test('schema needs no data and matches the public snapshot', async (t) => {
       limit: { type: 'string', summary: 'Most lessons to return (1 to 50, default 5).' } },
     mode: 'read', needsData: true, dangerous: false,
   });
+  // Additive: acceptance evidence (#142), a project field and options on project add/update and card check.
+  expected.fields.project.push('evidence');
+  for (const name of ['project add', 'project update']) {
+    expected.commands.find((item) => item.name === name).options.evidence = { type: 'string',
+      summary: 'Require evidence on checked acceptance items before card done: required or off.' };
+  }
+  expected.commands.find((item) => item.name === 'card check').options.evidence = { type: 'string',
+    summary: 'Record where the item can be checked: a URL, a [[wiki link]] or a card, note or journal ref.' };
   assert.deepEqual(response.json.data, expected);
   assert.deepEqual(response.json.data.errors, Object.entries(ERRORS).map(([code, exit]) => ({ code, exit })));
   const commands = response.json.data.commands;

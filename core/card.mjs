@@ -1,13 +1,15 @@
 import { CairnError } from './errors.mjs';
 import * as entity from './entity.mjs';
 import { retryWhileLocked } from './lock.mjs';
-import { parseFile, setFields, appendToSection, setAcceptance, acceptanceCounts } from './frontmatter.mjs';
+import { parseFile, setFields, appendToSection, setAcceptance, acceptanceCounts, acceptanceItems }
+  from './frontmatter.mjs';
 import { physicalPatch } from './schema.mjs';
 import { extract } from './extract.mjs';
 import { ensureFresh, findById } from './index.mjs';
 import { newId } from './ids.mjs';
 import { keyBetween } from './position.mjs';
-import { oneLine } from './text.mjs';
+import { oneLine, stripHidden } from './text.mjs';
+import { linkTarget } from './links.mjs';
 import { revision, write } from './store.mjs';
 
 const invalid = (message) => new CairnError('validation', message);
@@ -205,13 +207,95 @@ export function commentCard(ctx, ref, text, opts = {}) {
   }), opts);
 }
 
-export function checkCard(ctx, ref, n, { uncheck = false } = {}, opts = {}) {
-  return mutate(ctx, ref, 'card.check', (text) => ({ text: setAcceptance(text, n, !uncheck) }), opts, false, true);
+const EVIDENCE_MAX = 1000;
+const EVIDENCE_TYPES = ['card', 'note', 'research', 'journal', 'project'];
+const WIKI_EVIDENCE = /^\[\[[^[\]\r\n]*\]\]$/u;
+export const EVIDENCE_HINT = 'Evidence must be an http(s) URL, a [[wiki link]], or a card, note, research, journal '
+  + 'or project reference.';
+
+export function hasEvidence(value) {
+  return Boolean(value && (!WIKI_EVIDENCE.test(value) || linkTarget(stripHidden(value).text).targetName));
+}
+
+function isEvidenceUrl(value) {
+  return /^https?:\/\/\S+$/iu.test(value) && URL.canParse(value);
+}
+
+/**
+ * The stored form of an evidence reference (#142): a URL or a wiki link as given, or an entity reference that
+ * resolves, stored by its id (or its `@path` when it has none). Throws `validation` for anything else.
+ */
+export function evidenceRef(ctx, value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!text || /[\r\n]/u.test(text) || text.length > EVIDENCE_MAX) throw invalid(EVIDENCE_HINT);
+  if (isEvidenceUrl(text)) return text;
+  if (WIKI_EVIDENCE.test(text)) {
+    if (hasEvidence(text)) return text;
+    throw invalid(EVIDENCE_HINT);
+  }
+  for (const type of EVIDENCE_TYPES) {
+    try {
+      const found = entity.resolve(ctx, type, text);
+      return found.id ?? found.ref;
+    } catch (error) {
+      if (error?.code !== 'not_found' && error?.code !== 'validation') throw error;
+    }
+  }
+  throw invalid(EVIDENCE_HINT);
+}
+
+export function checkCard(ctx, ref, n, { uncheck = false, evidence = undefined } = {}, opts = {}) {
+  if (evidence !== undefined && uncheck) throw invalid('Evidence goes with a checked item; leave out --uncheck.');
+  const stored = evidence === undefined ? undefined : evidenceRef(ctx, evidence);
+  let items;
+  const changed = mutate(ctx, ref, 'card.check', (text) => {
+    const checked = setAcceptance(text, n, !uncheck, stored);
+    items = acceptanceItems(parseFile(checked).body);
+    return { text: checked };
+  }, opts, false, true);
+  return { ...changed, entity: { ...changed.entity, acceptanceItems: items } };
+}
+
+/** Where a stored URL or entity selector points. Wiki links are handled by the renderer's wiki resolver. */
+export function evidenceTarget(ctx, value) {
+  if (typeof value !== 'string') return null;
+  if (isEvidenceUrl(value)) return { type: 'url', href: value };
+  if (!value.startsWith('@') && !/^[\p{L}\p{N}._-]+$/u.test(value)) return null;
+  for (const type of EVIDENCE_TYPES) {
+    try {
+      const found = entity.resolve(ctx, type, value);
+      if ((found.id ?? found.ref) === value) return found;
+    } catch (error) {
+      if (error?.code === 'unsafe_path') return null;
+      if (error?.code !== 'not_found' && error?.code !== 'validation') throw error;
+    }
+  }
+  return null;
+}
+
+/** Whether the card's project asks for evidence on every checked Acceptance item before `card done`. */
+export function evidenceRequired(ctx, card) {
+  const project = card.data?.project;
+  if (typeof project !== 'string' || !project) return false;
+  try {
+    return entity.resolve(ctx, 'project', project).data?.evidence === 'required';
+  } catch {
+    return false;
+  }
 }
 
 export function doneCard(ctx, ref, opts = {}) {
-  return mutate(ctx, ref, 'card.done', (text) => {
+  return mutate(ctx, ref, 'card.done', (text, current) => {
     const column = columnFor(ctx.config, 'done');
+    if (evidenceRequired(ctx, current)) {
+      const missing = acceptanceItems(parseFile(text).body).flatMap((item, index) =>
+        item.checked && !hasEvidence(item.evidence) ? [index + 1] : []);
+      if (missing.length) {
+        throw new CairnError('validation', `The project requires evidence on checked Acceptance items; item${
+          missing.length === 1 ? '' : 's'} ${missing.join(', ')} ha${missing.length === 1 ? 's' : 've'} none. `
+          + 'Add it with card check <card> <n> --evidence <url|ref>.', { reason: 'evidence_required', items: missing });
+      }
+    }
     const { done, total } = acceptanceCounts(parseFile(text).body);
     return { patch: { column: column.key, done: ctx.clock.now().toISOString(), lease: undefined },
       warnings: done < total ? [`acceptance_open:${total - done}/${total}`] : [] };
