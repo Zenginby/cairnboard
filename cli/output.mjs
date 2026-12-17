@@ -1,6 +1,7 @@
 import { stripHidden, oneLine } from '../core/text.mjs';
 import { CairnError } from '../core/errors.mjs';
 import { keyBetween } from '../core/position.mjs';
+import { wrapUntrusted } from '../core/untrusted.mjs';
 
 export const actorPattern = /^[a-z0-9][a-z0-9._-]{0,31}$/u;
 
@@ -65,7 +66,10 @@ export function bounded(text, maxBytes, warnings) {
   return text.slice(0, end);
 }
 
-export function toJson(entity, { raw = false, maxBytes = 65536, columns = [], warnings = [] } = {}) {
+const OUTSIDE_TYPES = new Set(['research', 'raw']);
+
+export function toJson(entity,
+  { raw = false, maxBytes = 65536, columns = [], warnings = [], markOutside = true } = {}) {
   const meta = {}, content = {};
   for (const [field, value] of Object.entries(entity.data ?? {})) {
     if (field === 'id' || field === 'title') continue;
@@ -77,8 +81,14 @@ export function toJson(entity, { raw = false, maxBytes = 65536, columns = [], wa
     && valid('kind', entity.kind, entity.type, columns)) meta.kind = entity.kind;
   if (count(entity.acceptance)) meta.acceptance = { done: entity.acceptance.done, total: entity.acceptance.total };
   content.title = entity.title ?? '';
-  if (typeof entity.body === 'string') content.body = bounded(clean(entity.body, { raw }), maxBytes, warnings);
-  if (typeof entity.snippet === 'string') content.snippet = bounded(clean(entity.snippet, { raw }), maxBytes, warnings);
+  // Raw sources and research records are outside content (#46): their text is marked as data for the agent. The web
+  // interface renders the stored text itself and turns this off.
+  const mark = markOutside && OUTSIDE_TYPES.has(entity.type)
+    ? (text) => wrapUntrusted(text, clean(entity.path ?? entity.ref ?? '', { raw })) : (text) => text;
+  if (typeof entity.body === 'string') content.body = mark(bounded(clean(entity.body, { raw }), maxBytes, warnings));
+  if (typeof entity.snippet === 'string') {
+    content.snippet = mark(bounded(clean(entity.snippet, { raw }), maxBytes, warnings));
+  }
   // A cleaned selector would point at no file; fall back to the stable id, or say the selector needs --raw.
   let ref = entity.ref ?? null;
   if (!raw && typeof ref === 'string' && stripHidden(ref).removed) {

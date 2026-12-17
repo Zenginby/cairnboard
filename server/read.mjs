@@ -155,7 +155,8 @@ export function createRead({ open, render = createRenderPool().render }) {
     const missing = () => new EntityNotFoundError();
     let view;
     // Only the lookup decides "not found"; a not_found raised later is an internal failure, as in the API.
-    try { view = showView(ctx, type, ref); } catch (error) {
+    // The page renders the stored text, so outside content is not wrapped for agents here (#46).
+    try { view = showView(ctx, type, ref, { markOutside: false }); } catch (error) {
       if (error instanceof CairnError && error.code === 'not_found') throw missing();
       throw error;
     }
@@ -565,7 +566,7 @@ function researchSortTime(item) {
 export function researchListResult(ctx) {
   const titles = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
   const projects = projectMap(ctx);
-  const { data, warnings } = result(ctx, entity.list(ctx, 'research'), {}, true);
+  const { data, warnings } = result(ctx, entity.list(ctx, 'research'), { markOutside: false }, true);
   const items = data.items
     .map((item) => {
       const category = typeof item.content.category === 'string' ? cleanLine(item.content.category) : '';
