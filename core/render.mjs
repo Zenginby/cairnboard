@@ -56,7 +56,7 @@ function allowedLink(href, docs = false) {
       return !decoded.startsWith('//') && !/[\\\p{Cc}]/u.test(decoded);
     } catch { return false; }
   }
-  if (/^(?:https?:\/\/|mailto:)/u.test(href)) {
+  if (/^(?:https?:\/\/|mailto:)/iu.test(href)) {
     try { return ['http:', 'https:', 'mailto:'].includes(new URL(href).protocol); } catch { return false; }
   }
   if (!/^obsidian:\/\/open\?[^#]+$/u.test(href)) return false;
@@ -78,7 +78,8 @@ function wikiHref(resolved, heading) {
     ?? (resolved.type === 'note' && isNoteKey(resolved.id) ? resolved.id : null)
     ?? (resolved.type === 'journal' && /^\d{4}-\d{2}-\d{2}$/u.test(resolved.id) ? resolved.id : null);
   if (!id) return null;
-  return `/${routes[resolved.type]}/${id}${heading ? `#${slugify(heading)}` : ''}`;
+  const fragment = resolved.type === 'journal' ? resolved.job : heading && slugify(heading);
+  return `/${routes[resolved.type]}/${id}${fragment ? `#${fragment}` : ''}`;
 }
 
 // Visit text only; link labels must not acquire nested anchors, and code is never traversed.
@@ -116,6 +117,25 @@ function wikiLinks() {
       if (start < node.value.length) nodes.push({ type: 'text', value: node.value.slice(start) });
       return nodes;
     });
+  };
+}
+
+// Evidence is a child list item in both tight and loose Markdown lists. Use its source line so ordinary
+// list items are unaffected, and build the full link before HTML sanitizing and link checks.
+function acceptanceLinks() {
+  return (tree, file) => {
+    const links = file.data.evidenceLinks;
+    if (!links.size) return;
+    function walk(node) {
+      const link = node.type === 'listItem' && links.get(node.position?.start.line);
+      const paragraph = link && node.children[0];
+      if (paragraph?.type === 'paragraph' && paragraph.position.start.line === paragraph.position.end.line) {
+        paragraph.children = [{ type: 'text', value: 'Evidence: ' },
+          { type: 'link', url: link.href, children: [{ type: 'text', value: link.label }] }];
+      }
+      for (const child of node.children ?? []) walk(child);
+    }
+    walk(tree);
   };
 }
 
@@ -167,7 +187,7 @@ function safeLinks() {
         if (!allowedLink(child.properties.href, Boolean(file.data.docLinks))) {
           return { type: 'text', value: textOf(child) };
         }
-        if (/^https?:/u.test(child.properties.href)) child.properties.rel = ['noopener', 'noreferrer'];
+        if (/^https?:/iu.test(child.properties.href)) child.properties.rel = ['noopener', 'noreferrer'];
         return child;
       });
     }
@@ -279,7 +299,7 @@ function docLinks() {
   };
 }
 
-const processor = unified().use(remarkParse).use(remarkGfm).use(wikiLinks).use(callouts)
+const processor = unified().use(remarkParse).use(remarkGfm).use(wikiLinks).use(acceptanceLinks).use(callouts)
   .use(remarkRehype).use(imageLinks).use(taskLabels).use(rehypeSanitize, schema).use(docLinks).use(safeLinks)
   .use(headingAnchors)
   .use(rehypeStringify).freeze();
@@ -297,10 +317,12 @@ export function renderMarkdown(markdown, options = {}) {
 /**
  * With `headings`, each h2 and h3 gets an id and the result carries `toc`, a list of `{ id, level, text }`.
  * @param {string} markdown
- * @param {{ resolveLink?: (target: *) => *, headings?: boolean, docLinks?: *, obsidian?: boolean }} [options]
+ * @param {{ resolveLink?: (target: *) => *, headings?: boolean, docLinks?: *, obsidian?: boolean,
+ * evidenceLinks?: Array<[number, { href: string, label: string }]> }} [options]
  */
 function render(markdown, options = {}) {
-  const { resolveLink = () => null, headings = false, docLinks: links = null, obsidian = false } = options;
+  const { resolveLink = () => null, headings = false, docLinks: links = null, obsidian = false,
+    evidenceLinks = [] } = options;
   if (Buffer.byteLength(markdown, 'utf8') > MAX_INPUT) return { html: null, tooLarge: true };
   // Obsidian `%%comments%%` are hidden in Obsidian's reading view; hide them here too.
   const visible = stripHidden(markdown).text;
@@ -321,7 +343,7 @@ function render(markdown, options = {}) {
   const digest = createHash('sha256').update(cleaned).update('\0').update(RENDER_POLICY)
     .update('\0').update(JSON.stringify([...resolutions])).update('\0').update(JSON.stringify([...acceptance]))
     .update('\0').update(headings ? 'headings' : '').update('\0').update(obsidian ? 'obsidian' : '')
-    .update('\0').update(JSON.stringify(links)).digest('hex');
+    .update('\0').update(JSON.stringify(links)).update('\0').update(JSON.stringify(evidenceLinks)).digest('hex');
   const answer = ({ html, toc }) => (headings ? { html, toc: toc.map((entry) => ({ ...entry })) } : { html });
   const hit = cache.get(digest);
   if (hit) {
@@ -330,7 +352,8 @@ function render(markdown, options = {}) {
     return answer(hit);
   }
   const toc = [];
-  const data = { resolutions, acceptance, obsidian, docLinks: links, ...(headings ? { toc } : {}) };
+  const data = { resolutions, acceptance, obsidian, docLinks: links, evidenceLinks: new Map(evidenceLinks),
+    ...(headings ? { toc } : {}) };
   const html = processor.stringify(processor.runSync(tree, { data }));
   const bytes = Buffer.byteLength(html, 'utf8');
   if (bytes <= MAX_HTML) {

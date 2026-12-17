@@ -18,12 +18,12 @@ default to on when omitted from `.cairn/config.json`:
   `feature_disabled`, `help` labels it `(disabled)` and `agent install` omits it from the agent skill. Previous links
   stay intact.
 
-On `/settings` the cards follow a fixed order: Appearance, Language, Board, Agents project, Home project, Features,
-Extensions, Change trail store and Dangerous actions. Choose a section from the vertical tabs or from **Settings
-section** on a small screen. Links such as `/settings#settings-board` open that section, and saving a change opens
-the relevant section with its confirmation. Without JavaScript, the server-rendered cards stay stacked with links to
-each section.
-The Settings dialog in the top bar shows the same sections and tabs; picking a tab there keeps the current page address.
+On `/settings` the cards follow a fixed order: Appearance, Language, Board, Agents project, Home project, Wiki checks,
+Features, Extensions, Change trail store and Dangerous actions. Choose a section from the vertical tabs or from
+**Settings section** on a small screen. Links such as `/settings#settings-board` open that section, and saving a change
+opens the relevant section with its confirmation. Without JavaScript, the server-rendered cards stay stacked with links
+to each section. The Settings dialog in the top bar shows the same sections and tabs; picking a tab there keeps the
+current page address.
 
 The `/settings` header shows the Cairnboard version and marks each installed agent skill as current or outdated.
 A skill with a different or unknown version shows `cairn agent install --target <target>` to run in your terminal.
@@ -101,6 +101,15 @@ Cards that stall in a doing column are listed in the `stale_cards` section of `c
   with `cairn config set agents-stale-days <days>` (7 removes the stored value), read it with
   `cairn config get agents-stale-days`, or change it under Agents project on `/settings`.
 
+## Lessons
+
+`lessons.mode` is `off` (the default, not stored) or `shadow`. In shadow mode `card claim` and `cairn context` log
+the lessons from notes they would offer an agent to `.cairn/lessons/usage.jsonl` and change nothing in their output;
+`lesson list` reports what was chosen and whether it was written again later. See [the CLI](cli.md).
+
+- **CLI**: `cairn config get lessons-mode` prints the mode; `cairn config set lessons-mode off|shadow` changes it,
+  under the same owner-only rule as the features. There is no web control yet.
+
 ## Home project
 
 `home.featuredProject` is the project Home features. With "Automatic" (no value) Home features the active project
@@ -110,6 +119,26 @@ with the most open cards. The agents project cannot be featured.
   all is chosen on Home itself.
 - **CLI**: `cairn config get featured-project` prints the id or `none`; `cairn config set featured-project <id>|none`
   changes it, with the same exact-id rule.
+
+## Wiki checks
+
+The Wiki checks card holds the wiki settings that `wiki lint` and `wiki check` read from `.cairn/config.json`:
+
+- `lint.staleDays` is the age, in days, of a page's `updated` date after which `wiki lint` reports it as `stale`. It
+  is a whole number from 0 to 3650; with no value it is 180, and 0 turns the report off. Saving 180 removes the stored
+  value. Other `lint` keys are kept.
+- `rules` holds the severity of each write rule that `wiki check` and agent writes apply: `required`, `sources`,
+  `links` and `filename`. Pick `error` (the write is refused), `warn`, `off`, or Default to remove the stored value.
+  Required fields, sources and links warn by default. `filename` is off by default; with the `tr-wiki` schema its
+  default is `info`, which `wiki check` treats as off and `cairn config get wiki-rules` prints as `info`.
+- **Web**: change the stale days or a rule's severity under Wiki checks on `/settings` and save. Each save checks the
+  config revision, so a change made elsewhere first is refused with a conflict instead of being overwritten.
+- **CLI**: `cairn config get wiki-stale-days` prints the days and `cairn config set wiki-stale-days <days>` changes
+  them. `cairn config get wiki-rules` lists each rule with its severity, marked `default` when nothing is stored.
+  `cairn config set wiki-rule.<rule> error|warn|off|default` changes one rule.
+
+Editing `.cairn/config.json` by hand still works; the page and the CLI show what the file holds. A hand-written
+`lint.staleDays` above 3650 is still read, but the page and the CLI only save values up to 3650.
 
 ## Document sources
 
@@ -163,14 +192,15 @@ its own pseudo-terminal could respond, and `.cairn/config.json` can be edited on
 
 ## Settings events
 
-- Changes to language, Board, agents project, featured Home project, archive days and stalled days from the web or CLI,
-  changes to document sources from the CLI, and changes to Home project visibility from the web, log `config.change`.
-  Its `fields` array contains only the changed field names. Feature toggles also log `config.change`, using `feature`,
-  `before`, and `after`. The former `config.language` and `config.home` event names are retired.
+- Changes to language, Board, agents project, featured Home project, archive days, stalled days and wiki checks from the
+  web or CLI, changes to document sources from the CLI, and changes to Home project visibility from the web, log
+  `config.change`. Its `fields` array contains only the changed field names. Feature toggles also log `config.change`,
+  using `feature`, `before`, and `after`. The former `config.language` and `config.home` event names are retired.
 - Detected hand edits to `features`, `language`, `home.hiddenProjects`, `home.featuredProject`, `agents.project`,
-  `agents.archiveAfterDays`, `agents.staleAfterDays`, `documents`, `leaseMinutes`, and column names, visibility, or
-  order log `config.external` with actor `owner:external`. Feature changes use `changed` and `after`, while other
-  tracked settings use `fields`. The column field names are `columns.label`, `columns.hidden`, and `columns.order`.
-  Adding or removing a column by hand affects the recorded column order. If the revision changed and the previous
-  field digests are unavailable, `unknown: true` marks the listed fields as possibly changed.
+  `agents.archiveAfterDays`, `agents.staleAfterDays`, `lint.staleDays`, `rules`, `documents`, `leaseMinutes`,
+  `lessons.mode`, and column names, visibility, or order log `config.external` with actor `owner:external`. Feature
+  changes use `changed` and `after`, while other tracked settings use `fields`. The column field names are
+  `columns.label`, `columns.hidden`, and
+  `columns.order`. Adding or removing a column by hand affects the recorded column order. If the revision changed and
+  the previous field digests are unavailable, `unknown: true` marks the listed fields as possibly changed.
 - Clearing the shadow store logs `shadow.clear`.

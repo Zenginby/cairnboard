@@ -21,7 +21,8 @@ export function changesView({ changes }) {
 }
 
 export function outputOptions(ctx, opts, warnings) {
-  return { raw: opts.raw, maxBytes: opts['max-bytes'], columns: ctx.config.columns, warnings };
+  return { raw: opts.raw, maxBytes: opts['max-bytes'], columns: ctx.config.columns, warnings,
+    markOutside: opts.markOutside !== false };
 }
 
 export function result(ctx, items, opts, many = true) {

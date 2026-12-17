@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
 import { Writable } from 'node:stream';
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync,
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync,
   writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -22,7 +22,8 @@ import { acceptanceItems } from '../core/frontmatter.mjs';
 import { cardControls } from '../server/card-controls.mjs';
 import { CairnError } from '../core/errors.mjs';
 import { resolve, update } from '../core/entity.mjs';
-import { addCard, claimCard, commentCard, listCards, releaseCard } from '../core/card.mjs';
+import { addCard, checkCard, claimCard, commentCard, listCards, releaseCard } from '../core/card.mjs';
+import { addEntry } from '../core/journal.mjs';
 import * as project from '../core/project.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
 import { integrationUnavailable, missingAppBuild } from './support/live.mjs';
@@ -1101,4 +1102,74 @@ test('the built agent board shows each card\'s time spent and last comment (#43)
   assert.match(card, /class="chip elapsed-chip" title="Çalışma süresi"/u);
   assert.match(card, /<time datetime="PT0H0M">0 dk\.<\/time>/u);
   assert.match(card, /<dt>Son yorum<\/dt><dd>reader: halfway &lt;there&gt;<\/dd>/u);
+});
+
+test('the card page links evidence and marks checked items without it (#142)', async (t) => {
+  const f = fixture(t);
+  const proof = addCard(f.openWrite(), { title: 'Proof' }).entity;
+  const owner = project.create(f.openWrite(), { title: 'Orbit' }).entity;
+  const body = `## Acceptance\n\n- [x] Linked\n  - Evidence: ${proof.id}\n- [x] Bare\n- [ ] Open\n`
+    + '- [x] Web\n  - Evidence: https://x.test/pr/1\n';
+  const card = addCard(f.openWrite(), { title: 'Ship it', project: owner.id }, body).entity;
+  const view = f.cards.view(null, card.id);
+  assert.deepEqual(view.items.map(({ missing }) => missing), [false, true, false, false]);
+  const { data } = await createRead({ open: f.open }).card(card.id);
+  const controls = cardControls(data.content.html, view.items, { missingLabel: 'kanıt yok' });
+  assert.match(controls.html, new RegExp(`<li>Evidence: <a href="/cards/${proof.id}">${proof.id}</a></li>`, 'u'));
+  assert.equal((controls.html.match(/<span class="card-evidence-missing">kanıt yok<\/span>/gu) ?? []).length, 1);
+  assert.match(controls.html, /form="card-check-2"[^>]*>.*?<\/button><span class="card-evidence-missing">/u);
+  // Without evidence anywhere and no requirement, nothing is marked; the requirement turns the marks on.
+  const plain = addCard(f.openWrite(), { title: 'Plain', project: owner.id }, '## Acceptance\n\n- [x] Done\n').entity;
+  assert.equal(f.cards.view(null, plain.id).items[0].missing, false);
+  update(f.openWrite(), 'project', owner.id, { evidence: 'required' });
+  assert.equal(f.cards.view(null, plain.id).items[0].missing, true);
+});
+
+test('the card page links a journal path and an idless note selector', async (t) => {
+  const f = fixture(t), ctx = f.openWrite();
+  addEntry(ctx, { date: '2026-11-20', title: 'Release', entries: [{ type: null, text: 'Published' }] });
+  mkdirSync(join(f.dataDir, 'notes'), { recursive: true });
+  writeFileSync(join(f.dataDir, 'notes', 'release.md'), '# Release notes\n');
+  const note = resolve(ctx, 'note', '@notes/release');
+  assert.equal(note.id, null);
+  const card = addCard(ctx, { title: 'Ship it' }, '## Acceptance\n\n- [ ] One\n- [ ] Two\n').entity;
+  checkCard(ctx, card.id, 1, { evidence: '@journal/2026-11-20' });
+  checkCard(ctx, card.id, 2, { evidence: note.ref });
+
+  const read = createRead({ open: f.open });
+  const { data } = await read.card(card.id);
+  assert.ok(data.content.html.includes('<a href="/journal/2026-11-20">@journal/2026-11-20</a>'));
+  assert.ok(data.content.html.includes(`<a href="/notes/${note.ref}">${note.ref}</a>`));
+  assert.equal((await read.journalDay('2026-11-20')).data.jobs[0].title, 'Release');
+  assert.equal((await read.note(note.ref)).data.content.title, 'Release notes');
+});
+
+test('a journal wiki link lands on the job named in the evidence', async (t) => {
+  const f = fixture(t), ctx = f.openWrite(), date = '2026-11-20';
+  addEntry(ctx, { date, title: 'Prepare', entries: [{ type: null, text: 'Review' }] });
+  addEntry(ctx, { date, title: 'Ship it', label: 'Release', entries: [{ type: null, text: 'Published' }] });
+  const card = addCard(ctx, { title: 'Release' }, '## Acceptance\n\n- [ ] Done\n').entity;
+  checkCard(ctx, card.id, 1, { evidence: `[[${date}#Ship it]]` });
+
+  const read = createRead({ open: f.open });
+  const { data: day } = await read.journalDay(date);
+  const { data } = await read.card(card.id);
+  const job = day.jobs.find(({ title }) => title === 'Ship it');
+  assert.equal(job.id, 'job-2');
+  assert.ok(data.content.html.includes(`href="/journal/${date}#${job.id}"`));
+});
+
+test('the card page links evidence inside a loose list and preserves the full evidence URL', async (t) => {
+  const f = fixture(t), ctx = f.openWrite();
+  const proof = addCard(ctx, { title: 'Proof' }).entity;
+  const url = 'https://example.com/artifact.';
+  const body = '## Acceptance\n\n- [ ] One\nlazy\n continued\n\ttabbed\n  - Detail\n\n  - More detail\n- [ ] Two\n';
+  const card = addCard(ctx, { title: 'Ship it' }, body).entity;
+  checkCard(ctx, card.id, 1, { evidence: proof.id });
+  checkCard(ctx, card.id, 2, { evidence: url });
+
+  const { data } = await createRead({ open: f.open }).card(card.id);
+  assert.match(data.content.html, /> One\nlazy\ncontinued\n[\t ]*tabbed\n<ul>/u);
+  assert.ok(data.content.html.includes(`<li>\n<p>Evidence: <a href="/cards/${proof.id}">${proof.id}</a></p>\n</li>`));
+  assert.ok(data.content.html.includes(`<a href="${url}" rel="noopener noreferrer">${url}</a>`));
 });

@@ -37,7 +37,7 @@ test('skill has quoted YAML, a first body version marker and full invocations', 
     assert.deepEqual(Object.keys(doc.toJS()), ['name', 'description']);
     assert.equal(doc.toJS().name, 'cairnboard');
     assert.match(frontmatter, /description: ".*"/u);
-    assert.ok(body.startsWith('<!-- cairnboard-skill 1.2.3 -->\n'));
+    assert.match(body, /^<!-- cairnboard-skill 1\.2\.3 sha256:[0-9a-f]{16} -->\n/u);
     assert.ok(Buffer.byteLength(body) <= 24 * 1024);
     assert.doesNotMatch(skill, /^cairn /mu);
     for (const command of commands.filter(({ hidden, agentVisible }) => !hidden && agentVisible !== false)) {

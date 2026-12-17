@@ -1,6 +1,8 @@
 import { parseFile } from './frontmatter.mjs';
 import { foldTr } from './text.mjs';
 
+const CLOSING_LINK = /→\s*(\[\[[^[\]\n]+\]\])\s*$/u;
+
 export function* visibleLines(text) {
   const file = parseFile(text);
   let fence = null;
@@ -53,6 +55,11 @@ export function linkTarget(expr) {
   return { targetName: target.trim().replace(/\.md$/iu, '').normalize('NFC'), heading: heading.length ? heading.join('#').trim() : null };
 }
 
+export function closingLinkTarget(text) {
+  const match = withoutCode(text).match(CLOSING_LINK);
+  return match ? linkTarget(match[1]).targetName : null;
+}
+
 // Targets exclude `[` so an unclosed `[[` stops at the next one; line numbers are counted forward, never by
 // re-reading the text before each match. Both keep a hostile line linear.
 function matches(text, field, line) {
@@ -64,6 +71,10 @@ function matches(text, field, line) {
     const { targetName, heading } = linkTarget(match[0]);
     return targetName ? { field, expr: match[0], targetName, heading, line } : null;
   }).filter(Boolean);
+}
+
+export function bodyLinks(text) {
+  return matches(withoutCode(text), null, 1);
 }
 
 // `## Topic: Title · label` split on a middle dot with whitespace on both sides, without a regex over the runs.
@@ -80,7 +91,7 @@ function sectionParts(text) {
   return parts;
 }
 
-function sectionTitle(content) {
+export function sectionTitle(content) {
   if (!content.startsWith('##') || (content[2] !== ' ' && content[2] !== '\t')) return null;
   const text = content.slice(3).trim();
   return text || null;
@@ -130,7 +141,7 @@ export function parseLinks(text, options = {}) {
   }
   const body = text.split('\n').map(() => '');
   for (const { content, line } of visibleLines(text)) body[line - 1] = content;
-  links.push(...matches(withoutCode(body.join('\n')), null, 1));
+  links.push(...bodyLinks(body.join('\n')));
   return links;
 }
 
@@ -173,7 +184,7 @@ export function parseJournal(text, entryTypes) {
   for (const entry of entries) {
     const visible = withoutCode(entry.text);
     entry.links = matches(visible, null, entry.line).map((link) => link.targetName);
-    entry.processed = ['discovery', 'pitfall', 'lesson'].includes(entry.type) && /→\s*\[\[[^[\]\n]+\]\]\s*$/u.test(visible);
+    entry.processed = ['discovery', 'pitfall', 'lesson'].includes(entry.type) && CLOSING_LINK.test(visible);
   }
   return entries;
 }

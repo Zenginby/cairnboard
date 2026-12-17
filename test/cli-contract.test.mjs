@@ -70,12 +70,12 @@ test('schema needs no data and matches the public snapshot', async (t) => {
     { name: 'config', summary: 'Show feature settings, shadow size and last change.', args: [], options: common,
       mode: 'read', needsData: true, dangerous: false },
     { name: 'config get',
-      summary: 'Get one feature setting, the language, the claim lease, the board columns, a project setting, '
-        + 'the archive days or the document sources.',
+      summary: 'Get one setting: a feature, the language, the claim lease, the board columns, a project, '
+        + 'archive days, wiki checks or document sources.',
       args: ['<feature>'], options: common, mode: 'read', needsData: true, dangerous: false },
     { name: 'config set',
-      summary: 'Enable or disable a feature, or set the language, the claim lease, a board column '
-        + 'or a project setting.',
+      summary: 'Enable or disable a feature, or set the language, the claim lease, a board column, '
+        + 'a project setting or a wiki check setting.',
       args: ['<feature>', '<value>'], options: common,
       mode: 'write', needsData: true, dangerous: false, actor: false, agentVisible: false },
     { name: 'config clear-shadow',
@@ -94,6 +94,11 @@ test('schema needs no data and matches the public snapshot', async (t) => {
     options: { ...common, days: { type: 'string',
       summary: 'Archive after this many days, 0 to 365 (default: the setting; 0 is off).' } },
     mode: 'write', needsData: true, dangerous: false });
+  // Additive: the command that refreshes agent skills and Claude Code hooks after an update (#69).
+  expected.commands.splice(expected.commands.findIndex(({ name }) => name === 'agent archive') + 1, 0, {
+    name: 'post-update',
+    summary: 'After an update, refresh unedited agent skills and repoint installed Claude Code hooks.', args: [],
+    options: common, mode: 'write', needsData: false, dangerous: false, actor: false, agentVisible: false });
   // Additive: a card's one-line status fields (now, next, needs) and their add and update options.
   expected.fields.card.push('now', 'next', 'needs');
   for (const name of ['card add', 'card update']) {
@@ -125,6 +130,30 @@ test('schema needs no data and matches the public snapshot', async (t) => {
     summary: 'Use session-start for Claude Code hook JSON. Missing or unreadable data produces no output.' };
   expected.commands.find(({ name }) => name === 'agent install').options.hooks = { type: 'string', optionalValue: true,
     summary: 'Add both Claude Code hooks. Use write for the wiki check or session for the board context.' };
+  // Additive: `lesson list` (#144), after the journal reads; left out of the agent skill.
+  expected.commands.splice(expected.commands.findIndex(({ name }) => name === 'search'), 0, {
+    name: 'lesson list', summary: 'List discoveries, pitfalls and lessons with their evidence and possible repeats.',
+    args: [], options: { ...expected.commands.find(({ name }) => name === 'home').options,
+      note: { type: 'string', summary: 'Only entries that link to this note (id or @path).' },
+      unprocessed: { type: 'boolean', summary: 'Only entries not yet linked to a note with a closing arrow.' },
+      since: { type: 'string', summary: 'Include entries since YYYY-MM-DD.' } },
+    mode: 'read', needsData: true, dangerous: false, agentVisible: false,
+  });
+  // Additive: `lesson match` (#145), before `lesson list`; agents use it before recording a lesson.
+  expected.commands.splice(expected.commands.findIndex(({ name }) => name === 'lesson list'), 0, {
+    name: 'lesson match', summary: 'Find lessons in notes that already say what a new discovery or pitfall says.',
+    args: ['<text>'], options: { ...expected.commands.find(({ name }) => name === 'home').options,
+      limit: { type: 'string', summary: 'Most lessons to return (1 to 50, default 5).' } },
+    mode: 'read', needsData: true, dangerous: false,
+  });
+  // Additive: acceptance evidence (#142), a project field and options on project add/update and card check.
+  expected.fields.project.push('evidence');
+  for (const name of ['project add', 'project update']) {
+    expected.commands.find((item) => item.name === name).options.evidence = { type: 'string',
+      summary: 'Require evidence on checked acceptance items before card done: required or off.' };
+  }
+  expected.commands.find((item) => item.name === 'card check').options.evidence = { type: 'string',
+    summary: 'Record where the item can be checked: a URL, a [[wiki link]] or a card, note or journal ref.' };
   assert.deepEqual(response.json.data, expected);
   assert.deepEqual(response.json.data.errors, Object.entries(ERRORS).map(([code, exit]) => ({ code, exit })));
   const commands = response.json.data.commands;

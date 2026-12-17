@@ -18,7 +18,7 @@ Use `--data "<path>"` to select a data directory when discovery is unavailable. 
 A note without a valid Cairnboard ID has a key such as `n-3f9a0c1d2e4b5a69`, derived from its path. Updates preserve
 the key and any external `id:` value; the key changes if the note moves. Other files without an ID have a temporary
 selector such as `@cards/acme`.
-The command reference describes the available operations and their required arguments; inspect the schema for all optional flags and fields.
+The command reference lists operations and their required arguments; the schema lists all optional flags and fields.
 Use `--pin` or `--unpin` on note add/update (never together). Note and research add/update accept
 `--valid-from YYYY-MM-DD`, `--valid-until YYYY-MM-DD` and `--superseded-by <ref>`. Research add/update also
 accept `--category '<text>'`, a free one-line type of at most 100 characters; an empty value on update removes it.
@@ -33,11 +33,7 @@ with `card claim <card-id> --renew` and the full invocation and actor shown here
 ```sh
 {{invocation}} card list --unassigned --column-role todo --compact --json
 {{invocation}} card claim <card-id> --actor {{actor}} --json
-{{invocation}} card show <card-id> --json
-{{invocation}} card comment <card-id> '<text>' --actor {{actor}} --json
-{{invocation}} card check <card-id> <n> --actor {{actor}} --json
 {{invocation}} card done <card-id> --if-revision <revision> --actor {{actor}} --json
-{{invocation}} journal add --title '<text>' --label '<text>' --date <date> --item '<text>' --actor {{actor}} --json
 ```
 
 When a plan is accepted, record it as an open card linked to its project, with a one-line `now` (and `next`
@@ -66,7 +62,11 @@ that holds coding agents' own cards and notes, or `none`), `agents-archive-days`
 updated more than `agents-archive-days` ago (none when that is 0 or unset) into the archive column; preview it with
 `agent archive --dry-run --actor {{actor}} --json` and run it for real only when the user asks.
 
-Use `card check` to mark each acceptance item; never rewrite the whole body to change a checkbox. Read the latest revision after the last write, then pass it to done. Unchecked acceptance items produce warnings rather than blocking completion. Release a task when abandoning it. Another agent's claim cannot be released, moved, checked or completed until its lease expires; then claim it. `undo` reverts only your own latest operation.
+Use `card check` to mark each acceptance item, with `--evidence <url-or-ref>` naming the PR, commit, journal entry or
+card that proves it; never rewrite the whole body to change a checkbox. Read the latest revision after the last write,
+then pass it to done. Unchecked items only warn; a project that requires evidence stops done on a checked item without
+it. Release a task when abandoning it. Another agent's claim cannot be released, moved, checked or completed until its
+lease expires; then claim it. `undo` reverts only your own latest operation.
 
 ## Wiki
 
@@ -94,7 +94,7 @@ After the summary and directly affected pages are saved, mark the research recor
 {{invocation}} research update <research-id> --processed --if-revision <revision> --actor {{actor}} --json
 ```
 
-Keep incomplete sources unprocessed. Deeper synthesis can still wait after this initial processing is complete.
+Keep incomplete sources unprocessed. Deeper synthesis can still wait.
 
 Before writing any page, send the complete proposed text on stdin to the check command with its data-relative target path. Replace `<target-path>` with the actual path so the schema can classify it; inspect `schema` for kinds and canonical fields. For a new concept/tool/query page include a title, tags, updated date and sources. An error returns exit 5: fix the draft and check again. Review warnings too. The check validates a draft without saving it; use note/research add or update to write, preserving the latest revision with `--if-revision` on updates.
 
@@ -111,6 +111,8 @@ After saving a note, list pages that name it without linking to it. Add a link w
 <!-- /feature:mentions -->
 
 Keep conflicting claims with their sources and dates and flag them with `> [!WARNING] Conflict`; never silently erase one side. For information that changes over time, retain the former value with a struck-through date range or use `valid_from` / `valid_until` on the applicable pages; use `superseded_by` when a page replaces another. Journal items use `--decision`, `--discovery`, `--pitfall` or `--lesson` for reusable findings, and `--item` for ordinary progress. Link a processed lesson to the page that now explains it.
+Before recording a pitfall or lesson, run `lesson match '<text>'`: if a lesson already says it, end the item with
+`→ [[<note>#^<block-id>]]` instead of a new lesson. A new lesson in a note ends with ` ^d-<short-id>`, unique there.
 
 Report wiki health findings before making repairs; fix them only after the user approves the proposed corrections. `wiki lint` reports without changing Markdown; add `--strict` to return exit 5 for errors or warnings, `--verify` to recompute raw digests, `--evidence` to compare claims with local raw sources and `--code` to check linked code for drift. These checks assist review; they do not prove a claim is true.
 

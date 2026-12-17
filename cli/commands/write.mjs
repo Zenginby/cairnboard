@@ -25,9 +25,19 @@ import { ingest, MAX_INPUT } from '../../core/ingest.mjs';
 import { lockName, withLock } from '../../core/lock.mjs';
 import { readShadow, recordShadow, shadowEntry } from '../../core/shadow.mjs';
 import { autoArchiveAgentCards, isFinishedAgentCard } from '../../core/agent-archive.mjs';
+import { unwrapUntrusted } from '../../core/untrusted.mjs';
+import { shadowClaim } from '../../core/lessons.mjs';
 
 // Card status lines (one line each): what happens now, what comes next, what the owner is needed for.
 const CARD_LINES = ['now', 'next', 'needs'];
+// A research body read back with its outside-content marker (#46) is stored without it.
+async function entityBody(type, opts, io) {
+  const body = await readBody(opts, io);
+  if (type !== 'research' || typeof body !== 'string') return { body, warnings: [] };
+  const { text, removed } = unwrapUntrusted(body);
+  return { body: text, warnings: removed ? ['untrusted_marker_removed'] : [] };
+}
+
 const mutationOptions = (opts) => ({ ifRevision: opts['if-revision'], dryRun: opts['dry-run'] === true });
 const environment = (io) => ({ home: io.env.HOME ?? io.env.USERPROFILE, env: io.env,
   platform: platform(), clock: io.clock });
@@ -45,6 +55,9 @@ function archiveAfterDone(ctx, changed, opts) {
   if (isFinishedAgentCard(ctx, item)) autoArchiveAgentCards({ ...ctx, warnings: [] });
   return changed;
 }
+
+const withWarnings = (done, warnings) => (warnings.length
+  ? { ...done, warnings: [...done.warnings, ...warnings] } : done);
 
 function mutation(ctx, changed, opts, preview) {
   const warnings = [...(changed.warnings ?? [])];
@@ -83,6 +96,13 @@ function patchFields(ctx, type, opts) {
     if (typeof opts.category !== 'string') throw new CairnError('validation', 'Invalid research category.');
     const value = opts.category.trim();
     patch.category = value === '' ? undefined : value;
+  }
+  // A project can require evidence on checked Acceptance items before `card done` (#142); off removes the field.
+  if (type === 'project' && opts.evidence !== undefined) {
+    if (!['required', 'off'].includes(opts.evidence)) {
+      throw new CairnError('validation', 'Invalid project evidence. Use required or off.');
+    }
+    patch.evidence = opts.evidence === 'required' ? 'required' : undefined;
   }
   if (opts.unpin) patch.pinned = false;
   if (patch.tone !== undefined) {
@@ -228,7 +248,9 @@ export function writeCommands({ string, boolean }) {
   for (const type of ['project', 'card', 'note', 'research']) {
     const options = { title: string('Set the title.'), ...bodyOptions,
       ...(type === 'project' ? { status: string('Set active, paused or archived.'), tone: string('Set tone from 1 to 8.'),
-        alias: multiple('Add an alias; repeat for multiple aliases.') } : { tag: multiple('Set tags; repeat for multiple tags.') }),
+        alias: multiple('Add an alias; repeat for multiple aliases.'),
+        evidence: string('Require evidence on checked acceptance items before card done: required or off.') }
+        : { tag: multiple('Set tags; repeat for multiple tags.') }),
       ...(type === 'card' ? { column: string('Set the column key.'), priority: string('Set urgent, important or low.'),
         now: string('Set the one-line "now" status; an empty value removes it.'),
         next: string('Set the one-line "next" status; an empty value removes it.'),
@@ -247,7 +269,7 @@ export function writeCommands({ string, boolean }) {
     const addOptions = type === 'card' ? { ...options, before: string('Place before this card in the column.'),
       after: string('Place after this card in the column.') } : options;
     add(`${type} add`, `Create a ${type}.`, [], addOptions, async (ctx, args, opts, io) => {
-      const body = await readBody(opts, io);
+      const { body, warnings } = await entityBody(type, opts, io);
       if (opts.project === undefined && opts.linkedProjectError) throw opts.linkedProjectError;
       if (type === 'research' && typeof opts.category === 'string' && !opts.category.trim()) {
         throw new CairnError('validation', 'Research category must be one line of at most 100 characters.');
@@ -256,16 +278,16 @@ export function writeCommands({ string, boolean }) {
       const changed = type === 'card'
         ? card.addCard(ctx, fields, body ?? '', mutationOptions(opts), { before: opts.before, after: opts.after })
         : entity.create(ctx, type, fields, body ?? '', mutationOptions(opts));
-      return mutation(ctx, changed, opts);
+      return withWarnings(mutation(ctx, changed, opts), warnings);
     });
     add(`${type} update`, `Update a ${type}.`, ['<ref>'], options, async (ctx, [ref], opts, io) => {
-      const body = await readBody(opts, io), patch = patchFields(ctx, type, opts);
+      const { body, warnings } = await entityBody(type, opts, io), patch = patchFields(ctx, type, opts);
       const before = entity.resolve(ctx, type, ref);
       const changed = entity.update(ctx, type, ref, patch, { ...mutationOptions(opts), body });
       if (type === 'card' && patch.column !== undefined) archiveAfterDone(ctx, changed, opts);
-      return mutation(ctx, changed, opts, { ...before, title: patch.title ?? before.title,
+      return withWarnings(mutation(ctx, changed, opts, { ...before, title: patch.title ?? before.title,
         data: { ...before.data, ...patch, updated: ctx.clock.now().toISOString() },
-        ...(body === undefined ? {} : { body, acceptance: acceptanceCounts(body) }) });
+        ...(body === undefined ? {} : { body, acceptance: acceptanceCounts(body) }) }), warnings);
     });
     add(`${type} rm`, `Move a ${type} to trash.`, ['<ref>'], {}, (ctx, [ref], opts) => {
       const before = entity.resolve(ctx, type, ref);
@@ -283,8 +305,19 @@ export function writeCommands({ string, boolean }) {
   });
   add('card claim', 'Claim a card or renew its lease.', ['<ref>'], {
     renew: boolean('Renew your current lease.'), steal: boolean('Take an unexpired claim with confirmation.'),
-  }, (ctx, [ref], opts) => mutation(ctx, card.claimCard(ctx, ref, { renew: opts.renew, steal: opts.steal }, mutationOptions(opts)), opts),
-  { dangerous: { option: 'steal' } });
+  }, (ctx, [ref], opts) => {
+    const claimed = card.claimCard(ctx, ref, { renew: opts.renew, steal: opts.steal }, mutationOptions(opts));
+    const done = mutation(ctx, claimed, opts);
+    if (opts['dry-run']) return done;
+    // Shadow mode logs the lessons this claim would show and changes nothing in its output (#145). The claim has
+    // already happened, so a log that cannot be written is a warning, never a failed claim.
+    try {
+      shadowClaim(ctx, claimed.entity?.id ?? ref);
+    } catch {
+      return withWarnings(done, ['lesson_log_failed']);
+    }
+    return done;
+  }, { dangerous: { option: 'steal' } });
   for (const [name, fn] of [['release', card.releaseCard], ['done', card.doneCard]]) {
     add(`card ${name}`, `${name === 'release' ? 'Release' : 'Complete'} a card.`, ['<ref>'], {},
       (ctx, [ref], opts) => {
@@ -296,9 +329,12 @@ export function writeCommands({ string, boolean }) {
     if (text !== undefined && (opts.body !== undefined || opts['body-file'] !== undefined)) throw new CairnError('usage', 'Specify comment text once.');
     return mutation(ctx, card.commentCard(ctx, ref, (await readBody(opts, io)) ?? text, mutationOptions(opts)), opts);
   });
-  add('card check', 'Check or uncheck an acceptance item.', ['<ref>', '<n>'], { uncheck: boolean('Uncheck the item.') }, (ctx, [ref, n], opts) => {
+  add('card check', 'Check or uncheck an acceptance item.', ['<ref>', '<n>'], { uncheck: boolean('Uncheck the item.'),
+    evidence: string('Record where the item can be checked: a URL, a [[wiki link]] or a card, note or journal ref.'),
+  }, (ctx, [ref, n], opts) => {
     if (!/^[1-9]\d*$/u.test(n) || !Number.isSafeInteger(Number(n))) throw new CairnError('usage', 'Acceptance item must be a positive integer.');
-    return mutation(ctx, card.checkCard(ctx, ref, Number(n), { uncheck: opts.uncheck }, mutationOptions(opts)), opts);
+    return mutation(ctx, card.checkCard(ctx, ref, Number(n), { uncheck: opts.uncheck, evidence: opts.evidence },
+      mutationOptions(opts)), opts);
   });
   add('journal add', 'Append a journal job with ordered items.', [], {
     title: string('Set the job title.'), label: string('Set the job label.'), date: string('Use YYYY-MM-DD; defaults to today.'),

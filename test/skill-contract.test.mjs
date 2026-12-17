@@ -68,8 +68,11 @@ test('every fenced skill command succeeds with real fixtures and dry-run', async
   let count = 0;
   for (const [, block] of skill.matchAll(/```[^\n]*\n([\s\S]*?)```/gu)) {
     for (const line of block.trim().split('\n')) {
-      const args = split(line);
+      const lessonText = 'The registry timed out';
+      const isLessonMatch = line.startsWith(`${invocation} lesson match `);
+      const args = split(isLessonMatch ? line.replace('<text>', lessonText) : line);
       assert.deepEqual(args.splice(0, prefix.length), prefix, line);
+      if (isLessonMatch) assert.deepEqual(args, ['lesson', 'match', lessonText, '--json']);
       const filled = args.map((arg) => Object.hasOwn(values, arg) ? values[arg] : arg);
       assert.ok(filled.every((arg) => typeof arg === 'string' && !/<[^>]+>/u.test(arg)), line);
       const command = [...commands].reverse().find(({ name }) => name.split(' ').every((word, i) => filled[i] === word));

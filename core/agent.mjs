@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { basename, dirname, isAbsolute, join, posix, resolve, sep, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as fs from './fsx.mjs';
@@ -13,6 +14,11 @@ const skillTemplate = typeof __CAIRN_SKILL__ === 'undefined'
 const agentsTemplate = typeof __CAIRN_AGENTS__ === 'undefined'
   ? fs.readFileSync(new URL('../agents/agents-md-template.md', import.meta.url), 'utf8') : __CAIRN_AGENTS__;
 const MAX_SKILL_BYTES = 24 * 1024;
+// The stamp after the front matter. `post-update` may overwrite a skill only while its seal (the first 16 hex digits of
+// the SHA-256 of the file with the seal removed) still matches, so a hand-edited skill is never replaced silently.
+const STAMP = new RegExp(String.raw`^(\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n<!-- cairnboard-skill [^\s<>]+)`
+  + String.raw`(?: sha256:([0-9a-f]{16}))?( -->\r?\n)`, 'u');
+const digest = (text) => createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 16);
 
 export const TARGETS = {
   claude: { path: '~/.claude/skills/cairnboard/SKILL.md', actor: 'claude' },
@@ -70,7 +76,7 @@ function commandLine(command, invocation, actor) {
     if (arg === '<project>') return '<project-id>';
     if (arg === '<id>') return '<trash-id>';
     if (arg === '[column]') return '<column>';
-    if (arg === '[text]') return "'<text>'";
+    if (arg === '<text>' || arg === '[text]') return "'<text>'";
     if (arg === '[path]') return '"<path>"';
     if (arg === '[command...]') return 'card list';
     if (arg === '<path|->') return '- --path <target-path>';
@@ -104,9 +110,10 @@ export function renderSkill({ version, invocation, actor, commands, features = u
       .replace(/\r?\n<!-- feature:mentions -->[\s\S]*?<!-- \/feature:mentions -->\r?\n/gu, '')
       .replace(/<!-- feature:mentions -->[\s\S]*?<!-- \/feature:mentions -->/gu, '')
     : skillTemplate.replace(/<!-- \/?feature:mentions -->\r?\n?/gu, '');
-  const text = fill(template, { version, invocation, actor: name, reference,
+  const plain = fill(template, { version, invocation, actor: name, reference,
     actorGuide: actor ? `Use \`--actor ${actor}\` for every write.`
       : 'Replace `<actor>` with your own tool name: codex, gemini, cursor, antigravity. Pass it as `--actor` on every write.' });
+  const text = plain.replace(STAMP, (match, head, seal, tail) => `${head} sha256:${digest(plain)}${tail}`);
   if (Buffer.byteLength(text, 'utf8') > MAX_SKILL_BYTES) {
     throw new CairnError('validation', 'The generated skill exceeds 24 KB; move the clone to a shorter path and rebuild before installing.');
   }
@@ -215,23 +222,59 @@ export function prepareInstall({ home, repoRoot: root = repoRoot, targets, comma
     stderr?.write(`${target}: ${safe(path)} (${status})\n`);
     if (status === 'changed') writeDiff(stderr, before, text, safe);
   }
-  const apply = () => {
-    for (const { target, path, before, text, status } of plans) {
-      if (status === 'unchanged') continue;
-      // A re-pointed agent root symlink must not move the write away from the reviewed path.
-      const recheck = () => {
-        if (targetPath(home, target) !== path) throw new CairnError('conflict', 'Agent target moved during installation.');
-      };
-      recheck();
-      fs.mkdirSync(dirname(path), { recursive: true });
-      recheck();
-      fs.writeFileAtomic(path, text, () => {
-        recheck();
-        if (readSkill(path) !== before) throw new CairnError('conflict', 'Agent skill changed during installation.');
-      });
-    }
-  };
+  const apply = () => writeSkills(home, plans.filter(({ status }) => status !== 'unchanged'));
   return { data: plans.map(({ target, path, status }) => ({ target, path, status })), apply };
+}
+
+function writeSkills(home, plans) {
+  for (const { target, path, before, text } of plans) {
+    // A re-pointed agent root symlink must not move the write away from the reviewed path.
+    const recheck = () => {
+      if (targetPath(home, target) !== path) {
+        throw new CairnError('conflict', 'Agent target moved during installation.');
+      }
+    };
+    recheck();
+    fs.mkdirSync(dirname(path), { recursive: true });
+    recheck();
+    fs.writeFileAtomic(path, text, () => {
+      recheck();
+      if (readSkill(path) !== before) throw new CairnError('conflict', 'Agent skill changed during installation.');
+    });
+  }
+}
+
+// After an update: re-render every skill that is already installed. A skill whose seal still matches was not edited by
+// hand and is overwritten; an edited or unsealed one (installed before seals existed) is kept and reported, so the user
+// can review it with `agent install`. No skill is created for a target that has none.
+export function prepareRefresh({ home, repoRoot: root = repoRoot, commands, features = undefined }) {
+  requireStableAgentRoot(root);
+  if (!fs.statSync(join(root, 'dist/cairn.mjs'), { throwIfNoEntry: false })?.isFile()) {
+    throw new CairnError('validation', 'Build the CLI first: npm run build:cli');
+  }
+  const plans = [];
+  for (const target of Object.keys(TARGETS)) {
+    let path = null, before;
+    try {
+      path = targetPath(home, target);
+      before = readSkill(path);
+    } catch (error) {
+      if (error?.code !== 'unsafe_path' && !fs.isFilesystemError(error)) throw error;
+      plans.push({ target, path, status: 'skipped', reason: error.code });
+      continue;
+    }
+    if (before === null) continue;
+    const text = renderSkill({
+      version: packageVersion, invocation: cliInvocation(resolve(root)), actor: TARGETS[target].actor,
+      commands, features,
+    });
+    const seal = skillSeal(before);
+    if (before === text) plans.push({ target, path, status: 'unchanged' });
+    else if (seal === 'intact') plans.push({ target, path, before, text, status: 'refreshed' });
+    else plans.push({ target, path, status: 'kept', reason: seal });
+  }
+  const apply = () => writeSkills(home, plans.filter(({ status }) => status === 'refreshed'));
+  return { data: plans.map(({ before, text, ...plan }) => plan), apply };
 }
 
 export function installAgent(options) {
@@ -240,8 +283,15 @@ export function installAgent(options) {
   return plan.data;
 }
 
+/** `intact` when the seal matches, `edited` when it does not, `unsealed` without a stamp or with an unsealed one. */
+export function skillSeal(text) {
+  const match = text?.match(STAMP);
+  if (!match?.[2]) return 'unsealed';
+  return digest(text.replace(STAMP, '$1$3')) === match[2] ? 'intact' : 'edited';
+}
+
 function skillVersion(text) {
-  const stamp = text?.match(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n<!-- cairnboard-skill ([^\s<>]+) -->\r?\n/u)?.[1];
+  const stamp = text?.match(STAMP)?.[1].match(/<!-- cairnboard-skill ([^\s<>]+)$/u)?.[1];
   return stamp && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u.test(stamp) ? stamp : null;
 }
 
@@ -432,6 +482,22 @@ function backupSettings(path, stamp, text) {
   }
 }
 
+function writeHookSettings({ home, env, path, before, text, clock = { now: () => new Date() } }) {
+  const recheck = () => {
+    if (settingsPath(home, env) !== path) {
+      throw new CairnError('conflict', 'Claude settings moved during installation.');
+    }
+    if (readSkill(path) !== before) throw new CairnError('conflict', 'Claude settings changed during installation.');
+  };
+  recheck();
+  fs.mkdirSync(dirname(path), { recursive: true });
+  if (before !== null) {
+    const stamp = clock.now().toISOString().replace(/\D/gu, '').slice(0, 14);
+    backupSettings(path, stamp, before);
+  }
+  fs.writeFileAtomic(path, text, recheck);
+}
+
 /**
  * @param {{ home: string, invocation: string, dryRun?: boolean, kinds?: string[],
  *   io?: { env?: NodeJS.ProcessEnv, stderr?: { write: (text: string) => unknown },
@@ -456,19 +522,7 @@ export function prepareHook({ home, invocation, io = {}, dryRun = false, kinds =
   io.stderr?.write(preview + diff);
   const apply = () => {
     if (status === 'unchanged' || dryRun) return;
-    const recheck = () => {
-      if (settingsPath(home, env) !== path) throw new CairnError('conflict', 'Claude settings moved during installation.');
-    };
-    recheck();
-    fs.mkdirSync(dirname(path), { recursive: true });
-    if (before !== null) {
-      const stamp = (io.clock ?? { now: () => new Date() }).now().toISOString().replace(/\D/gu, '').slice(0, 14);
-      backupSettings(path, stamp, before);
-    }
-    fs.writeFileAtomic(path, text, () => {
-      recheck();
-      if (readSkill(path) !== before) throw new CairnError('conflict', 'Claude settings changed during installation.');
-    });
+    writeHookSettings({ home, env, path, before, text, clock: io.clock });
   };
   return { path, diff, status, data, apply };
 }
@@ -477,4 +531,58 @@ export function installHook(options) {
   const plan = prepareHook(options);
   plan.apply();
   return { path: plan.path, diff: plan.diff, status: plan.status };
+}
+
+function isInstallerHook(group, { matcher, suffix }) {
+  const [hook] = groupHooks(group);
+  if (group.matcher !== matcher || Object.keys(group).length !== 2 || groupHooks(group).length !== 1
+    || !plain(hook) || hook.type !== 'command' || Object.keys(hook).length !== 2
+    || typeof hook.command !== 'string' || !hook.command.endsWith(suffix)) return false;
+
+  // Reconstruct the command with the installer's quoting and entry point, without relying on the old path existing.
+  const invocation = hook.command.slice(0, -suffix.length);
+  const quoted = /^node "((?:[^"\\\r\n]|\\[^\r\n])*)"$/u.exec(invocation)?.[1];
+  if (!quoted) return false;
+  const windows = !posix.isAbsolute(quoted);
+  const paths = windows ? win32 : posix;
+  const path = windows ? quoted : quoted.replace(/\\(["$`\\])/gu, '$1');
+  if (!paths.isAbsolute(path) || (windows && /[%!$`^]/u.test(path))) return false;
+  return invocation === cliInvocation(paths.dirname(paths.dirname(path)), windows ? 'win32' : 'linux');
+}
+
+// Plan from one settings snapshot. Automatic repair changes only the command in an installer-shaped group.
+/** @param {{ home: string, invocation: string, io?: { env?: NodeJS.ProcessEnv,
+ *   clock?: { now: () => Date } } }} options */
+export function prepareHookRepair({ home, invocation, io = {} }) {
+  const env = io.env ?? {};
+  let path, snapshot;
+  try {
+    path = settingsPath(home, env);
+    snapshot = readSettings(path, Object.keys(HOOKS));
+  } catch (error) {
+    return { data: [{ target: 'claude-hooks', path: null, status: 'skipped', reason: error?.code ?? 'error' }],
+      apply: () => {} };
+  }
+  const { text: before, settings } = snapshot;
+  const data = [];
+  for (const spec of Object.values(HOOKS)) {
+    const { target, event, suffix } = spec;
+    const groups = settings.hooks?.[event] ?? [];
+    const command = invocation + suffix;
+    if (groups.some((group) => groupHooks(group).some((hook) =>
+      hook?.type === 'command' && hook.command === command && hook.args === undefined))) {
+      data.push({ target, path, status: 'unchanged' });
+      continue;
+    }
+    const owned = groups.filter((group) => isInstallerHook(group, spec));
+    if (owned.length !== 1 || (event === 'SessionStart' && inspectHooks(groups, spec, command).manual)) continue;
+    owned[0].hooks[0].command = command;
+    data.push({ target, path, status: 'repaired' });
+  }
+  const changed = data.some(({ status }) => status === 'repaired');
+  const apply = () => {
+    if (!changed) return;
+    writeHookSettings({ home, env, path, before, text: `${JSON.stringify(settings, null, 2)}\n`, clock: io.clock });
+  };
+  return { data, apply };
 }

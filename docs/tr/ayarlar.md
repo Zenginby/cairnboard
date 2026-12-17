@@ -18,11 +18,11 @@ kapatabilir. `.cairn/config.json` içinde yazılmayan özellik varsayılan olara
   `feature_disabled` hatası verir, `help` komutu `(disabled)` gösterir ve `agent install` ajanın skill belgesinden
   çıkarır. Önceki bağlantılara dokunulmaz.
 
-`/settings` sayfasındaki kartlar sabit bir sıradadır: Görünüm, Dil, Pano, Ajan projesi, Ana sayfa projesi,
-Özellikler, Değişiklik izi deposu ve Tehlikeli işlemler. Bölümü dikey sekmelerden, dar ekranda **Ayarlar bölümü**
-listesinden seç. `/settings#settings-board` gibi bağlantılar ilgili bölümü açar. Bir değişiklik kaydedildiğinde onay
-iletisiyle birlikte ilgili bölüm açılır. JavaScript kapalıyken sunucunun hazırladığı kartlar alt alta kalır ve bölüm
-bağlantıları çalışır. Üst çubuktaki Ayarlar penceresi de aynı bölümleri sekmelerle gösterir; orada sekme seçmek
+`/settings` sayfasındaki kartlar sabit bir sıradadır: Görünüm, Dil, Pano, Ajan projesi, Ana sayfa projesi, Wiki
+denetimleri, Özellikler, Değişiklik izi deposu ve Tehlikeli işlemler. Bölümü dikey sekmelerden, dar ekranda **Ayarlar
+bölümü** listesinden seç. `/settings#settings-board` gibi bağlantılar ilgili bölümü açar. Bir değişiklik kaydedildiğinde
+onay iletisiyle birlikte ilgili bölüm açılır. JavaScript kapalıyken sunucunun hazırladığı kartlar alt alta kalır ve
+bölüm bağlantıları çalışır. Üst çubuktaki Ayarlar penceresi de aynı bölümleri sekmelerle gösterir; orada sekme seçmek
 sayfanın adresini değiştirmez.
 
 `/settings` başlığının altında Cairnboard sürümü ve her kurulu ajan yeteneğinin sürüm bilgisi görünür. Yetenekler
@@ -105,6 +105,16 @@ Yapılıyor sütununda takılan kartlar `cairn context` çıktısının `stale_c
   `cairn config set agents-stale-days <days>` ile ayarlanır (7 kayıtlı değeri siler), `cairn config get
   agents-stale-days` ile okunur ya da `/settings` sayfasında Ajan projesi kartından değiştirilir.
 
+## Dersler
+
+`lessons.mode` değeri `off` (varsayılan, kaydedilmez) ya da `shadow` olur. Gölge kipte `card claim` ve
+`cairn context`, bir ajana sunacakları notlardaki dersleri `.cairn/lessons/usage.jsonl` dosyasına yazar ve
+çıktılarında hiçbir şeyi değiştirmez; `lesson list` neyin seçildiğini ve sonradan yeniden yazılıp yazılmadığını
+gösterir. Bkz. [CLI](cli.md).
+
+- **CLI**: `cairn config get lessons-mode` kipi yazar; `cairn config set lessons-mode off|shadow` onu özelliklerle
+  aynı yalnız-sahip kuralıyla değiştirir. Henüz web denetimi yoktur.
+
 ## Ana sayfa projesi
 
 `home.featuredProject`, ana sayfanın öne çıkardığı projedir. "Otomatik" (değer yok) seçiliyken ana sayfa en çok açık
@@ -114,6 +124,29 @@ kartı olan etkin projeyi öne çıkarır. Ajan projesi öne çıkarılamaz.
   sayfanın hangi projeleri listelediği ana sayfanın kendisinden seçilir.
 - **CLI**: `cairn config get featured-project` kimliği ya da `none` yazar; `cairn config set featured-project
   <id>|none` aynı tam kimlik kuralıyla değiştirir.
+
+## Wiki denetimleri
+
+Wiki denetimleri kartı, `wiki lint` ve `wiki check` komutlarının `.cairn/config.json` dosyasından okuduğu wiki
+ayarlarını toplar:
+
+- `lint.staleDays`, bir sayfanın `updated` tarihi bu kadar günden eskiyse `wiki lint` komutunun onu `stale` olarak
+  bildirdiği gün sayısıdır. 0 ile 3650 arasında bir tam sayıdır; değer yoksa 180'dir, 0 bildirimi kapatır. 180
+  kaydetmek kayıtlı değeri siler. Diğer `lint` anahtarlarına dokunulmaz.
+- `rules`, `wiki check` ve ajan yazımlarının uyguladığı yazım kurallarının ciddiyetini tutar: `required`, `sources`,
+  `links` ve `filename`. `error` (yazım reddedilir), `warn`, `off` ya da kayıtlı değeri silen Varsayılan seçilebilir.
+  Zorunlu alanlar, kaynaklar ve bağlantılar varsayılan olarak uyarır. `filename` varsayılan olarak kapalıdır;
+  `tr-wiki` şemasında varsayılanı `info` olur, `wiki check` bunu kapalı sayar ve `cairn config get wiki-rules` `info`
+  olarak yazar.
+- **Web**: `/settings` sayfasındaki Wiki denetimleri bölümünden gün sayısını ya da bir kuralın ciddiyetini değiştirip
+  kaydedin. Her kayıt yapılandırma sürümünü denetler; başka yerden önce yapılmış bir değişiklik ezilmez, çakışma
+  olarak reddedilir.
+- **CLI**: `cairn config get wiki-stale-days` gün sayısını yazar, `cairn config set wiki-stale-days <days>`
+  değiştirir. `cairn config get wiki-rules` her kuralı ciddiyetiyle listeler; kayıtlı değer yoksa satır `default` ile
+  işaretlenir. `cairn config set wiki-rule.<rule> error|warn|off|default` tek bir kuralı değiştirir.
+
+`.cairn/config.json` dosyasını elle düzenlemek çalışmaya devam eder; sayfa ve CLI dosyada ne varsa onu gösterir. Elle
+yazılmış 3650'den büyük bir `lint.staleDays` yine okunur, ancak sayfa ve CLI en çok 3650 kaydeder.
 
 ## Belge kaynakları
 
@@ -169,15 +202,16 @@ sahte terminalini süren bir araç yanıt verebilir ve `.cairn/config.json` disk
 
 ## Ayar olayları
 
-- Dil, pano, ajan projesi, öne çıkan ana sayfa projesi, arşiv gün sayısı ve takılı gün sayısı ayarlarını web veya
-  CLI üzerinden, belge kaynaklarını CLI üzerinden, ana sayfadaki proje görünürlüğünü web üzerinden değiştirmek
-  `config.change` olayı yazar. Olayın `fields` dizisi yalnız değişen alan adlarını taşır. Özellik açma ve kapatma
-  işlemleri de `config.change` yazar ve `feature`, `before`, `after` alanlarını kullanır. `config.language` ve
+- Dil, pano, ajan projesi, öne çıkan ana sayfa projesi, arşiv gün sayısı, takılı gün sayısı ve wiki denetimleri
+  ayarlarını web veya CLI üzerinden, belge kaynaklarını CLI üzerinden, ana sayfadaki proje görünürlüğünü web üzerinden
+  değiştirmek `config.change` olayı yazar. Olayın `fields` dizisi yalnız değişen alan adlarını taşır. Özellik açma ve
+  kapatma işlemleri de `config.change` yazar ve `feature`, `before`, `after` alanlarını kullanır. `config.language` ve
   `config.home` olay adları artık kullanılmaz.
 - `features`, `language`, `home.hiddenProjects`, `home.featuredProject`, `agents.project`, `agents.archiveAfterDays`,
-  `agents.staleAfterDays`, `documents`, `leaseMinutes` ve sütun adı, görünürlüğü veya sırasındaki elle düzenlemeler
-  algılandığında `owner:external` aktörüyle `config.external` yazılır. Özellik değişiklikleri `changed` ve `after`,
-  diğer izlenen ayarlar `fields` ile kaydedilir. Sütun alanları `columns.label`, `columns.hidden` ve `columns.order`
-  adlarını kullanır. Elle sütun eklemek ya da silmek kaydedilen sütun sırasını değiştirir. Sürüm değişmiş ve önceki alan
-  özetleri bulunamıyorsa `unknown: true` listelenen alanların değişmiş olabileceğini belirtir.
+  `agents.staleAfterDays`, `lint.staleDays`, `rules`, `documents`, `leaseMinutes`, `lessons.mode` ve sütun adı,
+  görünürlüğü veya sırasındaki elle düzenlemeler algılandığında `owner:external` aktörüyle `config.external` yazılır.
+  Özellik değişiklikleri `changed` ve `after`, diğer izlenen ayarlar `fields` ile kaydedilir. Sütun alanları
+  `columns.label`, `columns.hidden` ve `columns.order` adlarını kullanır. Elle sütun eklemek ya da silmek kaydedilen
+  sütun sırasını değiştirir. Sürüm değişmiş ve önceki alan özetleri bulunamıyorsa `unknown: true` listelenen
+  alanların değişmiş olabileceğini belirtir.
 - Gölge deposunu temizlemek `shadow.clear` olayı yazar.
