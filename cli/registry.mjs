@@ -12,7 +12,7 @@ import { boardHuman, checkHuman, clean, homeHuman, linkHuman, lintHuman, openHum
 import { outputOptions, result, showView, homeView, boardView } from './views.mjs';
 import { writeCommands } from './commands/write.mjs';
 import { agentCommands } from './commands/agent.mjs';
-import { packageVersion } from '../core/agent.mjs';
+import { packageVersion, skillRefreshCommands } from '../core/agent.mjs';
 import { checkBoard, checkData } from '../core/doctor.mjs';
 import { boardHealthCounts } from '../core/board-health.mjs';
 import { wikiIndex, formatCatalog } from '../core/wiki.mjs';
@@ -320,7 +320,7 @@ read('context', 'Print the session-start context pack.', [], contextOptions, (ct
   let notice = '';
   if (outdated.length) {
     const version = (installed) => installed ?? 'unknown version';
-    const command = `cairn agent install ${outdated.map(({ target }) => `--target ${target}`).join(' ')}`;
+    const command = skillRefreshCommands(outdated).join(' and ');
     const list = outdated.map(({ target, installed }) => `${target} ${version(installed)}`).join(', ');
     const summary = outdated.length === 1
       ? `Agent skill for ${outdated[0].target} is ${version(outdated[0].installed)}`

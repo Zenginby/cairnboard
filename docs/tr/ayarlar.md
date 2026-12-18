@@ -26,8 +26,9 @@ bölüm bağlantıları çalışır. Üst çubuktaki Ayarlar penceresi de aynı 
 sayfanın adresini değiştirmez.
 
 `/settings` başlığının altında Cairnboard sürümü ve her kurulu ajan yeteneğinin sürüm bilgisi görünür. Yetenekler
-güncel ya da eski olarak işaretlenir. Sürüm farklıysa veya bilinmiyorsa terminalde
-`cairn agent install --target <target>` komutunu çalıştır.
+güncel ya da eski olarak işaretlenir. Sürüm farklıysa veya bilinmiyorsa terminalde çalıştırılacak komut görünür:
+yetenek Cairnboard'un yazdığı gibiyse `cairn post-update`, elle düzenlendiyse gözden geçirmek için
+`cairn agent install --target <target>`.
 
 ## Eklentiler
 

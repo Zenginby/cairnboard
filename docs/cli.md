@@ -147,6 +147,13 @@ The generated skill contains the quoted full CLI path. On Windows, a clone on a 
 (UNC path) is written with forward slashes, `//server/share/...`, which Git Bash and PowerShell both pass to Node
 unchanged. For a stable path, `agent install`, `agent check`,
 and `agent print` require a global install when run from the `npx` cache.
+`agent check` reports installed versions and path validity. `agent print` prints a fragment you can
+copy into a project's `AGENTS.md` without editing the file.
+Generated skills must fit within 24 KB of UTF-8 text. If a long clone path makes them exceed that
+limit, installation and dry-run fail before changing any skill files. Move the clone to a shorter path and rebuild.
+
+## What happens to agent skills on update
+
 After moving or updating the CLI, run `cairn post-update`. It re-renders every installed skill and overwrites the
 ones still as Cairnboard wrote them: each skill's stamp carries a seal (`sha256:` and the first 16 hex digits of the
 SHA-256 of the file without the seal), and a file whose seal no longer matches was edited by hand. Edited skills, and
@@ -158,16 +165,13 @@ It backs up `settings.json` before writing, preserves manual and customized hook
 `unchanged`. A settings change after the file is read causes the repair to report a conflict. `--dry-run` previews.
 `--json` returns `skills` and `hooks` with each `target`, `path` and `status` (`refreshed`, `unchanged`, `repaired`,
 `skipped`, or `kept` with a `reason` of `edited` or `unsealed`). `post-update` runs without confirmation and is omitted
-from agent skills.
-`agent check` reports installed versions and path validity. `agent print` prints a fragment you can
-copy into a project's `AGENTS.md`; it does not edit that file.
-Generated skills must fit within 24 KB of UTF-8 text. If a long clone path makes them exceed that
-limit, installation and dry-run fail before changing any skill files; move the clone to a shorter path and rebuild.
+from agent skills. Restart running agent sessions to load the refreshed skills.
 
 Start an agent session with `cairn context` (see [context packs](wiki.md)). If an installed skill's version differs
-from the package version or its stamp is missing or invalid, stderr recommends `cairn agent install --target <target>`
-for that skill. With `--json`, `warnings` contains `agent_skill_outdated` and `data.outdatedSkills` lists the affected
-targets with `target`, `installed` (null for an unknown version), and `current` (the package version).
+from the package version or its stamp is missing or invalid, stderr recommends `cairn post-update` for skills with
+intact seals and `cairn agent install --target <target>` for edited, unsealed or unstamped skills. With `--json`,
+`warnings` contains `agent_skill_outdated` and `data.outdatedSkills` lists each `target`, `installed` (null for an
+unknown version), `current` (the package version), and `refresh` (`post-update` or `agent-install`).
 
 `cairn context --hook session-start` prints Claude Code SessionStart JSON with the context and warnings in
 `hookSpecificOutput.additionalContext`. The flag selects the hook's JSON format even when `--json` is also supplied.
@@ -175,6 +179,8 @@ The context is limited to 9,000 characters. When the data folder is missing or u
 unsupported, the command exits 0 with no output. The hook runs without an actor and leaves the data folder untouched.
 For `my_cards`, run `cairn context --actor <name>`. `cairn agent install --hooks` installs both hooks. Use
 `--hooks write` or `--hooks session` to install a single hook.
+
+## Project and board commands
 
 Run this from a separate project's Git repository. Replace `<project-id>` with the ID returned by
 `project add` and set `CAIRN_DATA` to the data folder if needed:

@@ -13,6 +13,7 @@ import { toJson } from '../cli/output.mjs';
 import { revision } from '../core/store.mjs';
 import { PRESETS } from '../core/presets.mjs';
 import { CairnError, ERRORS } from '../core/errors.mjs';
+import { TARGETS, packageVersion, renderSkill } from '../core/agent.mjs';
 
 function fixture(t, initialized = true) {
   const home = tempDir(t), data = tempDir(t), cwd = tempDir(t);
@@ -880,4 +881,30 @@ test('doctor prints readable check lines without --json and keeps the JSON envel
   assert.throws(() => JSON.parse(mixed.stdout));
   assert.match(mixed.stdout, /^ok    config: Configuration is valid\.$/mu);
   assert.match(mixed.stdout, /^fail  unknown_column: .*absent/mu);
+});
+
+test('mixed stale skills keep the context warning code and report the matching commands', async (t) => {
+  const f = fixture(t);
+  for (const target of ['claude', 'agents']) {
+    const path = join(f.home, TARGETS[target].path.slice(2));
+    const skill = renderSkill({ version: '0.0.1', invocation: 'node "/install/dist/cairn.mjs"',
+      actor: TARGETS[target].actor, commands });
+    fs.mkdirSync(dirname(path), { recursive: true });
+    fs.writeFileSync(path, target === 'claude' ? skill : `${skill}My edit.\n`);
+  }
+  const command = 'cairn post-update and cairn agent install --target agents';
+  const plain = await f.run(['context']);
+  assert.equal(plain.code, 0);
+  assert.ok(plain.stderr.endsWith(`; run ${command}.\n`), plain.stderr);
+  const context = await f.run(['context', '--json']);
+  assert.equal(context.code, 0);
+  assert.equal(context.stderr, '');
+  assert.deepEqual(context.json.warnings, ['agent_skill_outdated']);
+  assert.deepEqual(context.json.data.outdatedSkills, [
+    { target: 'claude', installed: '0.0.1', current: packageVersion, refresh: 'post-update' },
+    { target: 'agents', installed: '0.0.1', current: packageVersion, refresh: 'agent-install' },
+  ]);
+  const doctor = await f.run(['doctor']);
+  assert.equal(doctor.code, 5);
+  assert.ok(doctor.stdout.split('\n').includes(`fail  agent: Run ${command}.`), doctor.stdout);
 });
