@@ -429,13 +429,15 @@ function jobLines(body) {
 function jobParts(lines) {
   const kept = [];
   let marked = false;
+  let code = false;
   for (const content of lines) {
     if (!marked && content.trim()) {
       marked = true;
       if (/^<!--[\t ]*cairn:project[\t ]/u.test(content)) continue;
     }
-    // A keyed entry's start and end comments (#78) render as nothing and are not items.
-    if (journal.isKeyMark(content)) continue;
+    if (/^ {0,3}(`{3,}|~{3,})/u.test(content)) code = !code;
+    // A keyed entry's start and end comments (#78) render as nothing and are not items; inside code they are text.
+    if (!code && journal.isKeyMark(content)) continue;
     kept.push(content);
   }
   const items = [];

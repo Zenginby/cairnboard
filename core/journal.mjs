@@ -28,6 +28,22 @@ const keyEnd = (key) => `<!-- /cairn:key ${key} -->`;
 /** Whether a line is a keyed entry's start or end comment, which readers hide like the project mark. */
 export const isKeyMark = (content) => KEY_START.test(content) || KEY_END.test(content);
 
+// A fence opener or closer as visibleLines reads it: [marker, rest] or null.
+const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/u;
+
+// The fence still open after these lines, or null.
+function openFence(lines, fence = null) {
+  for (const content of lines) {
+    const marker = content.match(FENCE);
+    if (fence) {
+      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = null;
+    } else if (marker && (marker[1][0] === '~' || !marker[2].includes('`'))) {
+      fence = marker[1];
+    }
+  }
+  return fence;
+}
+
 /**
  * The keyed block for `key` in a journal file's text, outside fenced blocks: `start` is the offset of its start line,
  * `inner` and `innerEnd` bound the item lines between the two comments. Null when the key is not there.
@@ -42,7 +58,7 @@ function keyBlock(text, key) {
     const end = text.indexOf('\n', at);
     const next = end < 0 ? text.length : end + 1;
     const content = text.slice(at, end < 0 ? text.length : end).replace(/\r$/u, '');
-    const marker = content.match(/^ {0,3}(`{3,}|~{3,})(.*)$/u);
+    const marker = content.match(FENCE);
     if (fence) {
       if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = null;
     } else if (marker && (marker[1][0] === '~' || !marker[2].includes('`'))) {
@@ -61,6 +77,8 @@ function keyBlock(text, key) {
     }
     at = next;
   }
+  // Everything after an unclosed fence reads as code, so a key written there could not be found again.
+  if (fence) throw invalid('Journal day has an unclosed code block; a keyed entry cannot be found in it safely.');
   if (open) throw invalid('Journal key block is not closed.');
   return found;
 }
@@ -186,6 +204,9 @@ export function addEntry(ctx, { date = localDate(ctx), title, label, entries, pr
     const body = text.replace(/\r\n|\r/gu, '\n').replace(/\n/gu, '\n  ');
     return `- ${type === null ? '' : `**${name}:** `}${body}`;
   });
+  if (key !== undefined && openFence(lines.flatMap((value) => value.split('\n')))) {
+    throw invalid('Journal items with a key must close every code block they open.');
+  }
   const path = destination(ctx.schema, 'journal', null, date);
   if (isRawPath(ctx.schema, path)) throw invalid('Raw sources cannot be journals.');
   const heading = title + (label === undefined ? '' : ` · ${label}`);

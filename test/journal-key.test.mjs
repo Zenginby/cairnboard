@@ -79,6 +79,23 @@ test('a journal key is scoped to its day and its job, and checks its markers', (
   assert.throws(() => addEntry(ctx, { date: '2026-11-03', title: 'Deploy', key: 'twice', entries: [] }),
     { code: 'validation', message: 'Journal key appears more than once.' });
 
+  // An item that leaves a code block open would hide every later key, so a keyed add refuses it, and a day that
+  // already ends inside an open code block takes no keyed entry.
+  assert.throws(() => add(ctx, { key: 'k9', entries: [{ type: null, text: 'x\n```\nfoo' }] }),
+    { code: 'validation', message: 'Journal items with a key must close every code block they open.' });
+  add(ctx, { title: 'Loose', entries: [{ type: null, text: 'x\n```\nfoo' }] });
+  const open = day(ctx);
+  assert.throws(() => add(ctx, { title: 'Later', key: 'k9', entries: [{ type: null, text: 'y' }] }),
+    {
+      code: 'validation',
+      message: 'Journal day has an unclosed code block; a keyed entry cannot be found in it safely.',
+    });
+  assert.equal(day(ctx), open);
+  // A closed code block in an item is fine, and its retry still finds the key.
+  const closed = { date: '2026-11-05', title: 'Code', key: 'k8', entries: [{ type: null, text: 'a\n```js\nb\n```' }] };
+  assert.equal(addEntry(ctx, closed).keyed, 'added');
+  assert.equal(addEntry(ctx, closed).keyed, 'unchanged');
+
   // Markers inside a fenced block are text, not keys.
   fs.writeFileSync(path, '---\ndate: 2026-11-03\n---\n## Deploy\n```\n<!-- cairn:key fenced -->\n```\n');
   const fenced = addEntry(ctx, { date: '2026-11-03', title: 'Deploy', key: 'fenced',

@@ -164,8 +164,8 @@ that day, the new items replace the ones between the comments, in place, instead
 same items changes no byte. A key is 1 to 128 letters, digits, dots, colons, dashes or underscores, starting with a
 letter or digit; it is unique within its day and stays in its job, so the same key with another `--title` or `--label`
 is refused. With `--json`, `data.keyed` is `added`, `updated` or `unchanged`. A start comment without its end, or the
-same key twice in a day, is refused rather than guessed. The comments render as nothing in the web interface and in
-Obsidian's reading view.
+same key twice in a day, is refused rather than guessed, and so is a keyed entry in a day with an unclosed code block.
+The comments render as nothing in the web interface and in Obsidian's reading view.
 
 ```sh
 cairn journal add --title "Nightly sync" --key sync-2026-11-01 --item "3 cards moved" --actor script --json
@@ -173,13 +173,17 @@ cairn journal add --title "Nightly sync" --key sync-2026-11-01 --item "3 cards m
 
 `cairn journal export --to <folder> [--since YYYY-MM-DD]` writes one Markdown file per journal day, named
 `YYYY-MM-DD.md`, into a folder outside the data folder, for example a daily-notes folder in an Obsidian vault. The
-export is one way: each file is the day's journal file with `cairnboard: journal-export` added to its frontmatter, and
-the journal stays the only place to edit. A relative `--to` is resolved from the current folder; the folder is created
-when missing. On the next run, files that carry the mark are rewritten when the day changed and left untouched
-otherwise. A file without the mark, a folder or a symbolic link with a day's name is never overwritten: it is
-reported as `skipped` with the warning `journal_export_skipped`. Files of days removed from the journal stay.
-`--dry-run` reports what would be written. The command only reads the data folder, needs no actor and is not
-listed in the generated agent skill.
+export is one way: each file is the day's journal file with two fields added to its frontmatter,
+`cairnboard: journal-export` and `cairnboard-rev`, the first 16 hex digits of the SHA-256 of the file as written. The
+journal stays the only place to edit. A relative `--to` is resolved from the current folder; the folder is created
+when missing, and files are written readable by others (mode 644). On the next run, a file that carries the mark and
+still matches its `cairnboard-rev` is rewritten when the day changed and left untouched otherwise. Anything else with
+a day's name is never overwritten and is reported as `skipped` with the warning `journal_export_skipped`: a marked
+file that was edited (`edited`; delete it to export the day again), a file without the mark (`not_generated`), or a
+folder or symbolic link (`not_a_file`). Files of days removed from the journal stay. When two journal files carry the
+same date, the one named after the date is exported and the warning `journal_export_duplicate_date` is given.
+`--dry-run` reports what would be written. The command only reads the data folder, needs no actor and is not listed
+in the generated agent skill.
 
 ## What happens to agent skills on update
 

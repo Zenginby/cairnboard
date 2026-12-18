@@ -28,7 +28,9 @@ test('journal export writes one marked Markdown file per day and updates only it
   const first = exportJournal(ctx, { to: vault });
   assert.deepEqual(statuses(first), { '2026-11-01.md': 'created', '2026-11-02.md': 'created' });
   const text = fs.readFileSync(join(vault, '2026-11-01.md'), 'utf8');
-  assert.match(text, /^---\ndate: 2026-11-01\nsummary: A day\ncairnboard: journal-export\n---\n/u);
+  assert.match(text,
+    /^---\ndate: 2026-11-01\nsummary: A day\ncairnboard: journal-export\ncairnboard-rev: [0-9a-f]{16}\n---\n/u);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(join(vault, '2026-11-01.md')).mode & 0o777, 0o644);
   assert.ok(text.endsWith('## Work\n\n- **Decision:** First\n'));
 
   // A second run with nothing new touches nothing.
@@ -49,6 +51,15 @@ test('journal export writes one marked Markdown file per day and updates only it
   assert.equal(fs.readFileSync(join(vault, '2026-11-03.md'), 'utf8'), '# My own note\n');
   assert.ok(fs.readFileSync(join(vault, '2026-11-01.md'), 'utf8').includes('- Later\n'));
 
+  // A marked file edited in the other app is not overwritten either.
+  fs.appendFileSync(join(vault, '2026-11-02.md'), '- Added in the vault\n');
+  addEntry(ctx, { date: '2026-11-02', title: 'Work', entries: [{ type: null, text: 'Newer' }] });
+  const edited = exportJournal(ctx, { to: vault });
+  assert.equal(edited.files.find(({ file }) => file === '2026-11-02.md').reason, 'edited');
+  assert.ok(fs.readFileSync(join(vault, '2026-11-02.md'), 'utf8').endsWith('- Added in the vault\n'));
+  fs.rmSync(join(vault, '2026-11-02.md'));
+  assert.equal(statuses(exportJournal(ctx, { to: vault }))['2026-11-02.md'], 'created');
+
   // --since leaves earlier days out; dry-run reports and writes nothing.
   assert.deepEqual(Object.keys(statuses(exportJournal(ctx, { to: vault, since: '2026-11-02' }))),
     ['2026-11-02.md', '2026-11-03.md']);
@@ -62,7 +73,7 @@ test('journal export writes one marked Markdown file per day and updates only it
 });
 
 test('journal export refuses a folder inside the data folder, a bad date and unsafe targets', (t) => {
-  const { ctx } = fixture(t);
+  const { ctx, root, home, clock } = fixture(t);
   addEntry(ctx, { date: '2026-11-01', title: 'Work', entries: [{ type: null, text: 'One' }] });
   assert.throws(() => exportJournal(ctx, { to: ctx.root }), { code: 'validation' });
   assert.throws(() => exportJournal(ctx, { to: join(ctx.root, 'exported') }), { code: 'validation' });
@@ -77,6 +88,18 @@ test('journal export refuses a folder inside the data folder, a bad date and uns
   const file = join(vault, 'file.txt');
   fs.writeFileSync(file, '');
   assert.throws(() => exportJournal(ctx, { to: file }), { code: 'validation' });
+  assert.throws(() => exportJournal(ctx, { to: join(file, 'sub') }), { code: 'validation' });
+
+  // Two journal files for one date: the first is exported and the second is reported.
+  fs.writeFileSync(join(ctx.root, 'journal/extra.md'), '---\ndate: 2026-11-01\n---\n## Other\n- Two\n');
+  // A new process opens a new context, which notices the file written behind this one's back.
+  const later = openContext({ mode: 'write', dataDir: root, home, env: {}, clock });
+  later.config.language = 'en';
+  const other = tempDir(t);
+  const twice = exportJournal(later, { to: other });
+  assert.equal(twice.files.length, 1);
+  assert.ok(fs.readFileSync(join(other, '2026-11-01.md'), 'utf8').includes('- One\n'));
+  assert.ok(twice.warnings.includes('journal_export_duplicate_date'));
 });
 
 test('journal export reads journals under a custom schema folder', (t) => {
