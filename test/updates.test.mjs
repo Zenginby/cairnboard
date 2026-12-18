@@ -2,14 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { runStart } from '../cli/commands/start.mjs';
 import { packageVersion } from '../core/agent.mjs';
 import { stateDir } from '../core/roots.mjs';
-import { cleanMain, installType, readUpdate, updateAvailable, updateCommands, writeUpdate,
-  LATEST_SPEC } from '../core/updates.mjs';
+import { cleanMain, installType, npmCliPath, readUpdate, updateAvailable, updateCommands, updateNpm,
+  writeUpdate } from '../core/updates.mjs';
 import { createUpdates } from '../server/updates.mjs';
 import { tempDir } from './support/env.mjs';
 
@@ -61,14 +61,90 @@ test('checks return cached status immediately, share a request, and cache failur
   assert.equal(calls, 3);
 });
 
-test('only global installs and git checkouts have an update command', () => {
-  assert.equal(installType('/lib/node_modules/cairnboard/', false), 'global');
-  assert.equal(installType('C:\\cache\\_npx\\a\\node_modules\\cairnboard', false), 'npx');
-  assert.equal(installType('/tmp/cairnboard', false), 'unknown');
-  assert.equal(installType('/lib/node_modules/cairnboard', true), 'linked');
+test('a registry body above 64 KiB aborts the request and caches an error', async (t) => {
+  const dir = tempDir(t), now = Date.now();
+  let signal;
+  const updates = createUpdates({ dir, now: () => now, fetch: async (_url, options) => {
+    signal = options.signal;
+    const body = new ReadableStream({ start(stream) {
+      stream.enqueue(Buffer.from(JSON.stringify({ version: '99.0.0' }).padEnd(64 * 1024)));
+      stream.enqueue(Buffer.from(' '));
+      stream.close();
+    } });
+    return new Response(body);
+  } });
+  await updates.check();
+  assert.ok(signal.aborted);
+  assert.deepEqual(readUpdate(dir, 'check'), { checkedAt: new Date(now).toISOString(), latest: null, error: true });
+});
+
+test('a cache write failure limits background attempts to once an hour', async (t) => {
+  const dir = join(tempDir(t), 'state');
+  writeFileSync(dir, '');
+  let now = Date.UTC(2026, 0, 1), calls = 0;
+  const updates = createUpdates({ dir, now: () => now, fetch: async () => {
+    calls++;
+    return Response.json({ version: '99.0.0' });
+  } });
+  updates.status({});
+  await updates.check();
+  assert.equal(calls, 1);
+  assert.deepEqual(updates.status({}), { checkedAt: new Date(now).toISOString(), latest: null,
+    error: true, available: false });
+  now += 3_600_000 - 1;
+  updates.status({});
+  assert.equal(calls, 1);
+  now++;
+  rmSync(dir);
+  updates.status({});
+  await updates.check();
+  assert.equal(calls, 2);
+  assert.ok(updates.status({}).available);
+  assert.equal(calls, 2);
+});
+
+test('only the actual global install is eligible among node_modules installations', (t) => {
+  const home = tempDir(t), modules = join(home, 'global', 'node_modules');
+  const global = join(modules, 'cairnboard'), local = join(home, 'project', 'node_modules', 'cairnboard');
+  for (const dir of [global, local]) mkdirSync(dir, { recursive: true });
+  const alias = join(home, 'alias');
+  symlinkSync(global, alias, 'junction');
+  assert.equal(installType(global, () => modules), 'global');
+  assert.equal(installType(alias, () => modules), 'global');
+  assert.equal(installType(local, () => modules), 'unknown');
+  assert.equal(installType(global), 'unknown');
+  const cached = 'C:\\cache\\_npx\\a\\node_modules\\cairnboard';
+  assert.equal(installType(cached, () => assert.fail('unexpected probe')), 'npx');
   assert.deepEqual(updateCommands('linked'), [['git', 'pull', '--ff-only'], ['npm', 'ci'],
     ['npm', 'run', 'build:cli'], ['npm', 'run', 'build:app']]);
   for (const type of ['npx', 'unknown']) assert.deepEqual(updateCommands(type), []);
+});
+
+test('resolves npm beside Node and probes its global root once without a shell', (t) => {
+  assert.equal(npmCliPath('/prefix/bin/node', 'linux'), '/prefix/lib/node_modules/npm/bin/npm-cli.js');
+  assert.equal(npmCliPath('C:\\Node\\node.exe', 'win32'), 'C:\\Node\\node_modules\\npm\\bin\\npm-cli.js');
+  const home = tempDir(t);
+  const node = join(home, 'bin', process.platform === 'win32' ? 'node.exe' : 'node');
+  const cli = npmCliPath(node), modules = join(home, 'global');
+  const missing = updateNpm({ home, node, spawnSync: () => assert.fail('npm is missing') });
+  assert.equal(missing.cli, null);
+  assert.equal(missing.globalRoot(), null);
+  mkdirSync(dirname(cli), { recursive: true });
+  writeFileSync(cli, '');
+  let calls = 0;
+  const npm = updateNpm({ home, node, spawnSync(command, args, options) {
+    calls++;
+    assert.equal(command, node);
+    assert.deepEqual(args, [cli, 'root', '-g']);
+    assert.equal(options.cwd, home);
+    assert.equal(options.shell, false);
+    assert.equal(options.timeout, 2000);
+    return { status: 0, stdout: modules + '\n' };
+  } });
+  assert.equal(npm.cli, cli);
+  assert.equal(npm.globalRoot(), modules);
+  assert.equal(npm.globalRoot(), modules);
+  assert.equal(calls, 1);
 });
 
 test('linked updates require a clean main checkout, including untracked files', (t) => {
@@ -78,7 +154,8 @@ test('linked updates require a clean main checkout, including untracked files', 
   assert.equal(installType(root), 'linked');
   assert.ok(cleanMain(root, spawnSync));
   const dir = tempDir(t);
-  const updates = createUpdates({ dir, root, spawnSync, shutdown() {}, fetch: async () => Response.error() });
+  const updates = createUpdates({ dir, root, spawnSync, npm: { cli: 'npm-cli.js' },
+    shutdown() {}, fetch: async () => Response.error() });
   writeUpdate(dir, 'check', { checkedAt: new Date().toISOString(), latest: '99.0.0' });
   git('switch', '-q', '-c', 'topic');
   assert.equal(updates.request({}), false);
@@ -91,17 +168,23 @@ test('linked updates require a clean main checkout, including untracked files', 
 });
 
 // Simulate the server and updater without starting a listener, contacting npm or replacing the real installation.
-async function launchFixture(t, { exit = 75, request = {}, failure = false, interrupt = false } = {}) {
+async function launchFixture(t, { exit = 75, request = {}, failure = false, interrupt = false,
+  unchanged = false, manifest = 'valid', hasNpm = true } = {}) {
   const home = tempDir(t), root = join(home, 'node_modules/cairnboard');
   mkdirSync(join(root, 'dist/app/server'), { recursive: true });
   writeFileSync(join(root, 'dist/app/server/entry.mjs'), '');
-  writeFileSync(join(root, 'package.json'), JSON.stringify({ version: packageVersion }));
-  const env = { HOME: home }, dir = stateDir({ home, env });
+  const packageFile = join(root, 'package.json');
+  if (manifest !== 'missing') {
+    writeFileSync(packageFile, manifest === 'valid' ? JSON.stringify({ version: packageVersion }) : manifest);
+  }
+  const npm = { cli: hasNpm ? join(home, 'npm-cli.js') : null, globalRoot: () => dirname(root) };
+  const env = { HOME: home, GIT_TERMINAL_PROMPT: '1', GIT_SSH_COMMAND: 'custom-ssh' };
+  const dir = stateDir({ home, env });
   const calls = [], stdout = new PassThrough(), stderr = new PassThrough();
   const launch = (command, args, options) => {
     calls.push({ command, args, options });
     const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(),
-      kill: () => {} });
+      exitCode: null, signalCode: null, kill: () => assert.notEqual(interrupt, 'exited', 'child already exited') });
     queueMicrotask(() => {
       if (args[0] === join(root, 'server/start.mjs')) {
         if (calls.length === 1 && request && exit === 75) {
@@ -110,19 +193,24 @@ async function launchFixture(t, { exit = 75, request = {}, failure = false, inte
         }
         child.emit('exit', calls.length === 1 ? exit : 0);
       } else {
+        if (interrupt === 'exited') child.exitCode = 0;
         if (interrupt) process.emit('SIGINT');
         if (failure) child.stderr.write('x'.repeat(5000) + '\n\x1b[31mfailed\x1b[0m');
-        else child.stdout.write(args.includes('post-update') ? 'skills refreshed\n' : 'installed\n');
+        else if (args.includes('post-update')) child.stdout.write('skills refreshed\n');
+        else {
+          if (!unchanged) writeFileSync(packageFile, JSON.stringify({ version: '99.0.0' }));
+          child.stdout.write('installed\n');
+        }
         child.emit('close', failure ? 1 : 0);
       }
     });
     return child;
   };
-  const result = await runStart(null, [], { data: home }, { env, cwd: home, stdout, stderr }, { root, launch });
+  const result = await runStart(null, [], { data: home }, { env, cwd: home, stdout, stderr }, { root, launch, npm });
   assert.equal(readUpdate(dir, 'request'), null);
   assert.equal(calls[0].options.env.CAIRN_SUPERVISED, '1');
   assert.ok(calls.every(({ options }) => options.shell === false));
-  return { calls, root, exit: result.exit, result: readUpdate(dir, 'result'), stdout };
+  return { calls, home, root, npm, exit: result.exit, result: readUpdate(dir, 'result'), stdout, stderr };
 }
 
 test('start passes exit codes through and needs a request as well as exit 75', async (t) => {
@@ -144,14 +232,32 @@ test('start discards stale, mismatched or invalid requests without executing a c
   }
 });
 
+test('start skips a requested update without npm or a readable manifest', async (t) => {
+  const withoutNpm = await launchFixture(t, { hasNpm: false });
+  assert.equal(withoutNpm.exit, 75);
+  assert.equal(withoutNpm.calls.length, 1);
+  for (const manifest of ['missing', '{', '{}']) {
+    const { calls, exit, stderr } = await launchFixture(t, { manifest });
+    assert.equal(exit, 75);
+    assert.equal(calls.length, 1);
+    assert.match(stderr.read().toString(), /^Cannot read [^\n]+\n$/u);
+  }
+});
+
 test('start runs the new CLI after installation, records the summary and restarts without opening', async (t) => {
-  const { calls, root, exit, result, stdout } = await launchFixture(t);
+  const { calls, home, root, npm, exit, result, stdout } = await launchFixture(t);
   assert.equal(exit, 0);
-  assert.equal(calls[1].command, process.platform === 'win32' ? 'npm.cmd' : 'npm');
-  assert.deepEqual(calls[1].args, ['install', '-g', LATEST_SPEC]);
+  assert.equal(calls[1].command, process.execPath);
+  assert.deepEqual(calls[1].args, [npm.cli, 'install', '-g', ['cairnboard', '99.0.0'].join('@')]);
   assert.equal(calls[2].command, process.execPath);
   assert.deepEqual(calls[2].args, [join(root, 'cli/cairn.mjs'), 'post-update']);
   assert.deepEqual(calls[3].args, [join(root, 'server/start.mjs'), '--no-open']);
+  for (const { options } of calls.slice(1, 3)) {
+    assert.equal(options.cwd, home);
+    assert.deepEqual(options.stdio, ['ignore', 'pipe', 'pipe']);
+    assert.equal(options.env.GIT_TERMINAL_PROMPT, '0');
+    assert.equal(options.env.GIT_SSH_COMMAND, 'ssh -o BatchMode=yes');
+  }
   assert.equal(stdout.read().toString(), 'installed\nskills refreshed\n');
   assert.equal(result.ok, true);
   assert.equal(result.output, 'installed');
@@ -168,8 +274,22 @@ test('a failed install skips post-update, records a bounded clean tail and resta
   assert.equal(calls[2].args.at(-1), '--no-open');
 });
 
+test('an unchanged installed version counts as a failure and skips post-update', async (t) => {
+  const { calls, result } = await launchFixture(t, { unchanged: true });
+  assert.equal(result.ok, false);
+  assert.match(result.output, /Installed version stayed at/u);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2].args.at(-1), '--no-open');
+});
+
 test('Ctrl-C during install stops the loop before post-update or restart', async (t) => {
   const run = await launchFixture(t, { interrupt: true });
+  assert.equal(run.exit, 130);
+  assert.equal(run.calls.length, 2);
+});
+
+test('a signal after the updater exits does not signal the exited child', async (t) => {
+  const run = await launchFixture(t, { interrupt: 'exited' });
   assert.equal(run.exit, 130);
   assert.equal(run.calls.length, 2);
 });

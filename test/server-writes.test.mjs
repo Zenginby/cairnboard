@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
 import { Writable } from 'node:stream';
@@ -169,4 +170,34 @@ test('route tables are validated when the server starts', () => {
   assert.throws(() => createWrites({ key, port, routes: [{ path: '/x', form: 'a b', back, run }] }), TypeError);
   assert.throws(() => createWrites({ key, port, routes: [{ path: '/x', form: 'x', back }] }), TypeError);
   assert.throws(() => createWrites({ key, port, routes: [{ path: '/x', form: 'x', run }] }), TypeError);
+});
+
+test('an accepted write runs its completion callback once even if the client disconnects', async () => {
+  for (const first of ['finish', 'close', 'closed before response']) {
+    let completions = 0;
+    const cookie = mintCookie(key, port);
+    const req = new IncomingMessage(new Socket());
+    Object.assign(req, { method: 'POST', url: '/install', headers: {
+      cookie: `${cookieName(port)}=${cookie}`, 'content-type': 'application/x-www-form-urlencoded',
+    } });
+    req.push(new URLSearchParams({ csrf: csrfToken(key, port, cookie, 'install') }).toString());
+    req.push(null);
+    const res = Object.assign(new EventEmitter(), {
+      closed: first === 'closed before response',
+      writeHead() {},
+      end() {
+        assert.equal(completions, 0);
+        this.emit(first);
+      },
+    });
+    const { handle } = createWrites({ key, port, routes: [{
+      path: '/install', form: 'install', back: { href: '/', label: 'error.home' },
+      run: () => ({ status: 202, title: 'settings.updates', message: 'settings.updates.updating',
+        afterFinish() { completions++; } }),
+    }] });
+    assert.equal(await handle(req, res), true);
+    res.emit('finish');
+    res.emit('close');
+    assert.equal(completions, 1, first);
+  }
 });

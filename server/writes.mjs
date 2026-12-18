@@ -167,12 +167,22 @@ export function createWrites({ key, port, routes, now = Date.now, limit = 5 }) {
     if (typeof result !== 'string') {
       if (Number.isSafeInteger(result?.status) && typeof result.title === 'string'
         && typeof result.message === 'string') {
+        // Wait for the response when possible. A disconnected client must still complete the handoff.
+        if (result.afterFinish) {
+          const complete = () => {
+            res.off('finish', complete).off('close', complete);
+            result.afterFinish();
+          };
+          if (res.destroyed || res.closed || res.writableFinished) {
+            complete();
+            return true;
+          }
+          res.once('finish', complete).once('close', complete);
+        }
         if (typeof result.view?.url === 'string' && typeof render === 'function'
           && await render({ ...result.view, status: result.status, title: result.title, message: result.message })) {
           return true;
         }
-        // An accepted update must reach the browser before the listener shuts down.
-        if (result.afterFinish) res.once('finish', result.afterFinish);
         return page(result);
       }
       console.error(new TypeError('A write route returned neither an address nor a page.'));

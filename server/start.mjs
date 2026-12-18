@@ -65,12 +65,12 @@ async function start() {
     return readWatcher;
   });
   const events = createEvents(watcher);
-  const updates = createUpdates({ spawnSync, shutdown: process.env.CAIRN_SUPERVISED === '1' ? () => {
+  const home = process.env.HOME || process.env.USERPROFILE;
+  const updates = createUpdates({ spawnSync, home, shutdown: process.env.CAIRN_SUPERVISED === '1' ? () => {
     process.exitCode = 75;
     shutdown();
   } : undefined });
-  const settings = createSettings({ key, port, updates, open: openRead,
-    home: process.env.HOME || process.env.USERPROFILE,
+  const settings = createSettings({ key, port, updates, open: openRead, home,
     openWrite: () => openContext({ mode: 'write', actor: 'web:owner' }) });
   const cards = createCards({ key, port, open: openRead,
     openWrite: () => openContext({ mode: 'write', actor: 'web:owner' }) });

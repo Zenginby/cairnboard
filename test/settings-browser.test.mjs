@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
@@ -58,7 +58,9 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   const options = { dataDir, home, env: {}, clock };
   const open = () => openContext({ mode: 'read', ...options });
   const openWrite = () => openContext({ mode: 'write', ...options, actor: 'web:owner' });
-  const updates = createUpdates({ dir: home, root: join(home, 'node_modules/cairnboard'),
+  const globalRoot = join(home, 'node_modules'), root = join(globalRoot, 'cairnboard');
+  mkdirSync(root, { recursive: true });
+  const updates = createUpdates({ dir: home, root, npm: { cli: 'npm-cli.js', globalRoot: () => globalRoot },
     fetch: async () => Response.json({ version: '99.0.0' }),
     shutdown: () => writeUpdate(home, 'result', { ok: true, postUpdate: 'skills refreshed' }) });
   const settings = createSettings({ key, port, open, openWrite, home, updates });
@@ -70,6 +72,11 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   const app = createApp({ root: repo, handler, guard: createGuard({ port, key, instance, writable }),
     writes: settings.handle,
     api: createApi({ open, live: settings.liveUpdates, updates, events: { handle(req, res, path) {
+      if (path === '/api/reconcile') {
+        res.writeHead(204);
+        res.end();
+        return true;
+      }
       if (path !== '/api/events') return false;
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       res.write('retry: 2000\n\n');

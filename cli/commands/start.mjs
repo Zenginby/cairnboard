@@ -5,7 +5,7 @@ import { constants, homedir, userInfo } from 'node:os';
 import { join, resolve } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { cleanMain, installType, readUpdate, updateAvailable, updateCommands,
-  writeUpdate } from '../../core/updates.mjs';
+  updateNpm, validVersion, writeUpdate } from '../../core/updates.mjs';
 import { repoRoot } from '../../core/agent.mjs';
 import { loadConfig } from '../../core/config.mjs';
 import { CairnError } from '../../core/errors.mjs';
@@ -42,7 +42,7 @@ function initDefault(path, settings, language, stdout) {
   }
 }
 
-export async function runStart(ctx, args, opts, io, { root = repoRoot, launch = spawn } = {}) {
+export async function runStart(ctx, args, opts, io, { root = repoRoot, launch = spawn, npm } = {}) {
   if (opts.json || opts['dry-run']) throw new CairnError('usage', 'Start does not support --json or --dry-run.');
   if (opts.language !== undefined && !['en', 'tr'].includes(opts.language)) {
     throw new CairnError('usage', '--language must be en or tr.');
@@ -78,6 +78,10 @@ export async function runStart(ctx, args, opts, io, { root = repoRoot, launch = 
     }
   };
   const stop = (signal) => {
+    if (!child || child.exitCode !== null || child.signalCode !== null) {
+      stopped ||= 128 + constants.signals[signal];
+      return;
+    }
     if (stopped) process.exit(stopped); // The exit handler kills the active process group.
     stopped = 128 + constants.signals[signal];
     if (!detached && signal === 'SIGINT') return; // Windows delivers it to the child too.
@@ -102,15 +106,31 @@ export async function runStart(ctx, args, opts, io, { root = repoRoot, launch = 
       if (exit !== 75) return { data: null, stdout: '', exit };
       const request = readUpdate(dir, 'request', { consume: true });
       const at = Date.parse(request?.requestedAt);
-      const type = installType(root);
-      // This launcher can outlive several versions. Validate against the installation on disk each time.
-      if (stopped || !(at >= started && at <= Date.now()) || request?.type !== type || !updateCommands(type).length
-        || request.from !== JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version
-        || !updateAvailable(request.from, request.to)) return { data: null, stdout: '', exit: stopped || exit };
+      const skipped = () => ({ data: null, stdout: '', exit: stopped || exit });
+      if (stopped || !(at >= started && at <= Date.now()) || !validVersion(request?.to)
+        || !updateAvailable(request.from, request.to)) return skipped();
+      npm ??= updateNpm({ spawnSync, home, env });
+      const type = installType(root, npm.globalRoot);
+      const commands = updateCommands(type, request.to);
+      if (!npm.cli || request.type !== type || !commands.length) return skipped();
+      // The launcher can outlive the version it started with.
+      try {
+        if (request.from !== installedVersion(root)) return skipped();
+      } catch {
+        io.stderr.write('Cannot read the installed version from package.json. Update skipped.\n');
+        return skipped();
+      }
       updating = true;
-      const result = await install(request, root, io, (command, args) => {
+      const updateEnv = { ...env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' };
+      const cwd = type === 'global' ? home : root;
+      const result = await install(request, commands, root, io, (command, args) => {
         if (stopped) throw new Error('Update interrupted.');
-        child = launch(command, args, { cwd: root, env, stdio: ['inherit', 'pipe', 'pipe'], detached, shell: false });
+        if (command === 'npm') {
+          command = process.execPath;
+          args = [npm.cli, ...args];
+        }
+        child = launch(command, args, { cwd, env: updateEnv, stdio: ['ignore', 'pipe', 'pipe'],
+          detached, shell: false });
         return child;
       });
       try {
@@ -131,12 +151,18 @@ export async function runStart(ctx, args, opts, io, { root = repoRoot, launch = 
   }
 }
 
+function installedVersion(root) {
+  const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))?.version;
+  if (!validVersion(version)) throw new Error('Invalid version in package.json.');
+  return version;
+}
+
 // Tee both streams to the terminal and keep only the last 4 KiB for Settings.
-async function install({ from, to, type }, root, io, launch) {
+async function install({ from, to, type }, commands, root, io, launch) {
   let output = Buffer.alloc(0), installed = '', postUpdate = '', ok = false;
   const tail = () => oneLine(clean(stripVTControlCharacters(output.toString('utf8')))).trim();
   async function run([command, ...args]) {
-    const child = launch(command === 'npm' && process.platform === 'win32' ? 'npm.cmd' : command, args);
+    const child = launch(command, args);
     for (const stream of ['stdout', 'stderr']) {
       child[stream].on('data', (chunk) => {
         io[stream].write(chunk);
@@ -148,7 +174,8 @@ async function install({ from, to, type }, root, io, launch) {
   }
   try {
     if (type === 'linked' && !cleanMain(root, spawnSync)) throw new Error('Update needs a clean main branch.');
-    for (const command of updateCommands(type)) await run(command);
+    for (const command of commands) await run(command);
+    if (installedVersion(root) === from) throw new Error(`Installed version stayed at ${from}.`);
     installed = tail();
     output = Buffer.alloc(0);
     await run([process.execPath, join(root, 'cli/cairn.mjs'), 'post-update']);

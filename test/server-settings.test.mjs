@@ -723,8 +723,9 @@ test('the built pages are in the new language right after the language POST, wit
 
 test('update writes share the guard, CSRF and rate limit and recheck eligibility', async (t) => {
   const dir = tempDir(t), root = join(dir, 'node_modules/cairnboard');
+  mkdirSync(root, { recursive: true });
   let checks = 0, stops = 0;
-  const options = { dir, root, fetch: async () => {
+  const options = { dir, root, npm: { cli: 'npm-cli.js', globalRoot: () => dirname(root) }, fetch: async () => {
     checks++;
     return Response.json({ version: '99.0.0' });
   } };
@@ -742,6 +743,10 @@ test('update writes share the guard, CSRF and rate limit and recheck eligibility
   assert.equal((await install()).status, 409, 'already current');
   cached('99.0.0');
   assert.equal((await send(fixture(t, { updates: createUpdates(options) }), 'install')).status, 409);
+  const withoutNpm = createUpdates({ ...options, npm: { cli: null, globalRoot: () => null }, shutdown() {} });
+  assert.equal((await send(fixture(t, { updates: withoutNpm }), 'install')).status, 409);
+  assert.deepEqual(withoutNpm.view({}).commands, [`npm install -g ${['cairnboard', '99.0.0'].join('@')}`]);
+  assert.equal(withoutNpm.view({}).canInstall, false);
   assert.equal((await install({ body: '' })).status, 403);
   assert.equal((await install({ headers: { origin: 'https://example.org' } })).status, 403);
   assert.equal((await install({ headers: { cookie: '' } })).status, 401);
@@ -771,7 +776,9 @@ test('Settings and notifications share update availability and only Settings con
   if (!built) return integrationUnavailable(t, missingAppBuild);
   const { handler } = await import('../dist/app/server/entry.mjs');
   const dir = tempDir(t), checkedAt = new Date().toISOString();
-  const updates = createUpdates({ dir, root: join(dir, 'node_modules/cairnboard'), shutdown() {},
+  const root = join(dir, 'node_modules/cairnboard');
+  mkdirSync(root, { recursive: true });
+  const updates = createUpdates({ dir, root, npm: { cli: 'npm-cli.js', globalRoot: () => dirname(root) }, shutdown() {},
     fetch: async () => Response.json({ version: '99.0.0' }) });
   const f = fixture(t, { updates, handler });
   const get = (path) => call(f.app, { path, headers: { cookie: `${cookieName(port)}=${f.session()}` } });
