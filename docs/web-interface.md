@@ -75,6 +75,10 @@ nothing. Tag a card with `cairn card update <ref> --tag failed` or `--tag waitin
 so repeat the card's other tags); tell agents in a project's `AGENTS.md` when to do so.
 Use **Clear read** to hide read items in this browser until they leave the list and return.
 
+**Updates.** The bell lists new Cairnboard versions separately from cards. Select a version to open
+[Settings → Updates](settings.md#updates), check again, read the release notes or install the update.
+Keep the tab open while the server restarts. Use `cairn open` if it cannot reconnect.
+
 **Pomodoro timer.** Off by default; turn it on under Settings → Extensions. A timer button then sits above the Quick
 note button and shows the time of day, or the phase and time left while a timer is set. Clicking it opens a panel (not
 a dialog: the page stays usable) to pick the lengths (25/5, 50/10 or your own), link a card from a To do or Doing

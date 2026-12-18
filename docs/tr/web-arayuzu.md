@@ -67,6 +67,11 @@ her yeni öğe için sistem bildirimi gelir: gizli sekme dakikada bir sorar, kap
 diğer etiketlerini de verin); ajanlara bunu ne zaman yapacaklarını projenin `AGENTS.md` dosyasında söyleyin.
 **Okunanları temizle** ile okunan öğeleri listeden çıkıp geri dönene kadar bu tarayıcıda gizleyebilirsin.
 
+**Güncellemeler.** Zil yeni Cairnboard sürümlerini kartlardan ayrı gösterir. Sürümü seçerek
+[Ayarlar → Güncellemeler](ayarlar.md#güncellemeler) bölümünü açabilir, yeniden denetleyebilir, sürüm
+notlarını okuyabilir veya güncellemeyi kurabilirsin. Sunucu yeniden başlarken sekmeyi açık tut.
+Bağlantı kurulamazsa `cairn open` komutunu çalıştır.
+
 **Pomodoro sayacı.** Varsayılan olarak kapalıdır; Ayarlar → Eklentiler'den açılır. Açıkken Hızlı not düğmesinin
 üstünde bir sayaç düğmesi durur: sayaç kurulu değilken saati, kuruluyken aşamayı ve kalan süreyi gösterir.
 Tıklayınca açılan panel sayfayı kilitlemez; buradan süreleri (25/5, 50/10 ya da özel) seçer, Yapılacak ya da

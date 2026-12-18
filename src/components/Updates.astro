@@ -1,0 +1,43 @@
+---
+import { t, uiLanguage } from '../i18n/index.mjs';
+import { relativeTime } from './relative-time.mjs';
+
+const { view } = Astro.props;
+const { running, latest, checkedAt, error, type, commands, canInstall } = view.updates;
+const when = relativeTime(checkedAt, { locale: uiLanguage() });
+---
+<ul class="settings-list">
+  <li class="settings-item settings-info">
+    <div class="settings-text">
+      <h3>{t('settings.updates.running', { version: running })}</h3>
+      {view.features.updateCheck && <>
+        {latest && <p class="panel-subtitle">
+          {t('settings.updates.latest', { version: latest })} ·{' '}
+          <a class="action-link" href={`https://github.com/Zenginby/cairnboard/releases/tag/v${latest}`}
+            rel="noreferrer">{t('settings.updates.notes')}</a>
+        </p>}
+        <p class="panel-subtitle">
+          {when ? <>{t(error ? 'settings.updates.error' : 'settings.updates.checked')}{' '}
+            <time datetime={when.iso}>{when.full}</time></> : t('settings.updates.pending')}
+        </p>
+        <form method="post" action="/settings/updates/check">
+          <input type="hidden" name="csrf" value={view.csrf} />
+          <button type="submit" class="action-link">{t('settings.updates.check')}</button>
+        </form>
+      </>}
+    </div>
+  </li>
+  <li class="settings-item settings-info">
+    {type === 'linked' && <p class="panel-subtitle">{t('settings.updates.linked')}</p>}
+    {type === 'npx' ? <p class="panel-subtitle">{t('settings.updates.npx')}</p>
+      : canInstall ? <form method="post" action="/settings/updates/install" data-install
+        data-updating={t('settings.updates.updating')} data-refused={t('settings.updates.refused')}>
+        <input type="hidden" name="csrf" value={view.csrf} />
+        <button type="submit" class="action-link">{t('settings.updates.install', { version: latest })}</button>
+        <p class="panel-subtitle" role="status"></p>
+      </form> : commands && <>
+        <p class="panel-subtitle">{t('settings.updates.manual')}</p>
+        {commands.map((command) => <p><code>{command}</code></p>)}
+      </>}
+  </li>
+</ul>

@@ -2,7 +2,7 @@
 
 [← README](../../README.tr.md)
 
-Sahip web arayüzündeki `/settings` sayfasından ya da `cairn config` komutuyla dört isteğe bağlı özelliği açıp
+Sahip web arayüzündeki `/settings` sayfasından ya da `cairn config` komutuyla beş isteğe bağlı özelliği açıp
 kapatabilir. `.cairn/config.json` içinde yazılmayan özellik varsayılan olarak açık sayılır:
 
 - **Değişiklik izi (`change-trail` / `changeTrail`)**: dış Markdown düzenlemelerini (kim, ne zaman, hangi dosya)
@@ -17,10 +17,14 @@ kapatabilir. `.cairn/config.json` içinde yazılmayan özellik varsayılan olara
 - **Bağlantısız anmalar (`mentions`)**: bağlantısız not anmalarını bulur ve bağlar. Kapalıyken `mentions`
   `feature_disabled` hatası verir, `help` komutu `(disabled)` gösterir ve `agent install` ajanın skill belgesinden
   çıkarır. Önceki bağlantılara dokunulmaz.
+- **Güncellemeleri denetle (`update-check` / `updateCheck`)** yeni Cairnboard sürümünü npm üzerinden denetler.
+  İstekleri engellemek için Güncellemeler bölümünden kapat ya da sunucuyu başlatmadan önce
+  `cairn config set update-check off` komutunu çalıştır.
 
 `/settings` sayfasındaki kartlar sabit bir sıradadır: Görünüm, Dil, Pano, Ajan projesi, Ana sayfa projesi, Wiki
-denetimleri, Özellikler, Değişiklik izi deposu ve Tehlikeli işlemler. Bölümü dikey sekmelerden, dar ekranda **Ayarlar
-bölümü** listesinden seç. `/settings#settings-board` gibi bağlantılar ilgili bölümü açar. Bir değişiklik kaydedildiğinde
+denetimleri, Özellikler, Eklentiler, Güncellemeler, Değişiklik izi deposu ve Tehlikeli işlemler.
+Bölümü dikey sekmelerden, dar ekranda **Ayarlar bölümü** listesinden seç.
+`/settings#settings-board` gibi bağlantılar ilgili bölümü açar. Bir değişiklik kaydedildiğinde
 onay iletisiyle birlikte ilgili bölüm açılır. JavaScript kapalıyken sunucunun hazırladığı kartlar alt alta kalır ve
 bölüm bağlantıları çalışır. Üst çubuktaki Ayarlar penceresi de aynı bölümleri sekmelerle gösterir; orada sekme seçmek
 sayfanın adresini değiştirmez.
@@ -29,6 +33,17 @@ sayfanın adresini değiştirmez.
 güncel ya da eski olarak işaretlenir. Sürüm farklıysa veya bilinmiyorsa terminalde çalıştırılacak komut görünür:
 yetenek Cairnboard'un yazdığı gibiyse `cairn post-update`, elle düzenlendiyse gözden geçirmek için
 `cairn agent install --target <target>`.
+
+## Güncellemeler
+
+Sunucu arka planda günde en fazla bir kez `https://registry.npmjs.org/cairnboard/latest` adresine sorar.
+Pano verilerini veya çerezleri göndermez. Sürümü ya da başarısız denetimi yerel durum klasöründe saklar.
+**Şimdi denetle** ile beklemeden tekrar sorgulayabilirsin. Kurmadan önce sürüm notlarını inceleyebilirsin.
+
+`cairn start` ile başlattığında yeni sürüm varsa genel npm kurulumunda veya `main` dalındaki temiz bir git
+deposunda güncelleyip yeniden başlatabilirsin. Diğer kurulumlarda terminal komutlarını görürsün.
+npx ile son sürümü kullanmak için yeniden başlat. Sonuç Ayarlar'da bir kez görünür.
+Tarayıcı tekrar oturum açmanı isterse `cairn open` komutunu çalıştır.
 
 ## Eklentiler
 

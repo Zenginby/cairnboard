@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
@@ -9,6 +9,8 @@ import { createApp } from '../server/app.mjs';
 import { createApi } from '../server/api.mjs';
 import { createGuard } from '../server/guard.mjs';
 import { createSettings } from '../server/settings.mjs';
+import { createUpdates } from '../server/updates.mjs';
+import { writeUpdate } from '../core/updates.mjs';
 import { createWrites } from '../server/writes.mjs';
 import { loginUrl, siteHost } from '../server/session.mjs';
 import { openContext } from '../core/context.mjs';
@@ -56,7 +58,12 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   const options = { dataDir, home, env: {}, clock };
   const open = () => openContext({ mode: 'read', ...options });
   const openWrite = () => openContext({ mode: 'write', ...options, actor: 'web:owner' });
-  const settings = createSettings({ key, port, open, openWrite, home });
+  const globalRoot = join(home, 'node_modules'), root = join(globalRoot, 'cairnboard');
+  mkdirSync(root, { recursive: true });
+  const updates = createUpdates({ dir: home, root, npm: { cli: 'npm-cli.js', globalRoot: () => globalRoot },
+    fetch: async () => Response.json({ version: '99.0.0' }),
+    shutdown: () => writeUpdate(home, 'result', { ok: true, postUpdate: 'skills refreshed' }) });
+  const settings = createSettings({ key, port, open, openWrite, home, updates });
   const { handler } = await import('../dist/app/server/entry.mjs');
   const empty = { data: { pinned: [], recentNotes: [], openCards: [], projects: [], featuredProject: null,
     journal: null }, warnings: [] };
@@ -64,8 +71,17 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   const { writable } = createWrites({ key, port, routes: settings.routes });
   const app = createApp({ root: repo, handler, guard: createGuard({ port, key, instance, writable }),
     writes: settings.handle,
-    api: createApi({ open, live: settings.liveUpdates, events: { handle(req, res) { res.writeHead(200,
-      { 'Content-Type': 'text/event-stream' }); res.write('retry: 2000\n\n'); return true; } } }),
+    api: createApi({ open, live: settings.liveUpdates, updates, events: { handle(req, res, path) {
+      if (path === '/api/reconcile') {
+        res.writeHead(204);
+        res.end();
+        return true;
+      }
+      if (path !== '/api/events') return false;
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.write('retry: 2000\n\n');
+      return true;
+    } } }),
     locals: { settings, cairn: { home: async () => empty } } });
   server.on('request', app);
 
@@ -85,7 +101,7 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   await gear.click();
   await dialog.locator('[data-settings-panel]').waitFor();
   assert.equal(page.url(), `${origin}/`, 'opening Settings keeps Home in the address bar');
-  assert.equal(await dialog.locator('.settings-row').count(), 6, 'four Features rows and two Extensions rows');
+  assert.equal(await dialog.locator('.settings-row').count(), 7, 'four features, two extensions and the update check');
   assert.equal(await page.locator('main .settings-nav').count(), 0, 'Home has no section list of its own');
   // The window shows the page's sections as vertical tabs, Appearance first.
   const dialogTabs = dialog.getByRole('tablist', { name: 'Ayar bölümleri' });
@@ -494,7 +510,7 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   assert.equal(await fallback.locator('html').getAttribute('lang'), 'tr');
   assert.equal(await fallback.getByRole('tablist').count(), 0);
   assert.equal(await fallback.getByLabel('Ayarlar bölümü', { exact: true }).isVisible(), false);
-  for (const section of ['language', 'board', 'agents', 'home', 'features', 'shadow', 'danger']) {
+  for (const section of ['language', 'board', 'agents', 'home', 'features', 'updates', 'shadow', 'danger']) {
     assert.equal(await fallback.locator(`#settings-${section}`).isVisible(), true, section);
   }
   await fallback.getByRole('link', { name: 'Dil', exact: true }).click();
@@ -527,6 +543,16 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   await english;
   assert.equal(await page.locator('html').getAttribute('lang'), 'en', 'no restart: the reloaded shell is English');
   assert.equal(await page.title(), 'Home · Cairnboard');
+  // A fake install leaves the listener up. Polling must still reload the same URL and show the result just once.
+  await page.locator('[data-notify-toggle]').click();
+  await page.locator('[data-notify-source="updates"]').getByText('Cairnboard 99.0.0 is available').click();
+  await page.waitForURL(`${origin}/settings#settings-updates`);
+  await page.getByRole('button', { name: 'Check now' }).click();
+  await page.getByRole('button', { name: 'Update to 99.0.0 and restart' }).click();
+  await page.locator('.update-result').waitFor();
+  assert.match(await page.locator('.update-result').innerText(), /skills refreshed/u);
+  await page.reload();
+  assert.equal(await page.locator('.update-result').count(), 0);
   await page.goto(`${origin}/no-such-page`);
   assert.match(await page.locator('h1').innerText(), /Page not found/u);
   assert.deepEqual(errors.filter((text) => !/status of (?:400|404)/u.test(text)), [], 'no CSP or other console errors');

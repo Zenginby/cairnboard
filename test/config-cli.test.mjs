@@ -62,6 +62,7 @@ test('cairn config and config get report defaults and validate feature names', a
     changeContent: true,
     liveUpdates: true,
     mentions: true,
+    updateCheck: true,
   });
   assert.deepEqual(all.json.data.shadow, { blobs: 0, bytes: 0 });
   assert.equal(all.json.data.lastChange, null);
@@ -71,6 +72,8 @@ test('cairn config and config get report defaults and validate feature names', a
   assert.equal(human.code, 0, human.stderr);
   assert.match(human.stdout, /^change-trail: on$/mu);
   assert.match(human.stdout, /^live-updates: on$/mu);
+  assert.match(human.stdout, /^update-check: on$/mu);
+  assert.equal((await f.run(['config', 'get', 'update-check'])).stdout, 'on\n');
   assert.match(human.stdout, /^shadow: 0 blobs, 0 bytes$/mu);
 
   const got = await f.run(['config', 'get', 'live-updates']);

@@ -2476,7 +2476,7 @@ a.notify-link:hover { background: var(--color-surface-inset); }
   font-size: var(--font-caption-size);
   font-weight: var(--font-caption-weight);
 }
-.notify-kind-review { background: var(--color-doing-bg); color: var(--color-doing); }
+.notify-kind-review, .notify-kind-update { background: var(--color-doing-bg); color: var(--color-doing); }
 .notify-kind-finished { background: var(--color-done-bg); color: var(--color-done); }
 .notify-kind-failed { background: var(--color-danger-bg); color: var(--color-danger); }
 .notify-kind-waiting { background: var(--color-warning-bg); color: var(--color-warning); }

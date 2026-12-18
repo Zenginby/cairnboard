@@ -13,7 +13,7 @@ import { BODY_LIMIT, createWrites } from './writes.mjs';
 import { useLanguage } from '../src/i18n/index.mjs';
 
 export { BODY_LIMIT };
-export const FEATURES = Object.freeze(['changeTrail', 'changeContent', 'liveUpdates', 'mentions']);
+export const FEATURES = Object.freeze(['changeTrail', 'changeContent', 'liveUpdates', 'mentions', 'updateCheck']);
 const REVISION = /^[0-9a-f]{16}$/u;
 const settingsBack = (section) => ({ href: `/settings#settings-${section}`, label: 'settings.back' });
 const HOME = Object.freeze({ href: '/', label: 'error.home' });
@@ -176,15 +176,29 @@ function exists(ctx, id) {
 
 /**
  * @param {{ key: Buffer, port: number, open: () => any, openWrite: () => any,
+ *   updates?: ReturnType<typeof import('./updates.mjs').createUpdates>,
  *   home?: string, now?: () => number, limit?: number, switchLanguage?: (language: string) => void }} options
  * `switchLanguage` moves the running interface to a saved language; the default sets it for the whole process.
  * `open` returns a read context, `openWrite` a write context acting as the web owner; both may throw.
  * `routes` goes into the server's write table; `handle` serves them alone (tests, or a server with no other writes).
  */
-export function createSettings({ key, port, open, openWrite, home, now = Date.now, limit = 5,
+export function createSettings({ key, port, open, openWrite, home, updates, now = Date.now, limit = 5,
   switchLanguage = useLanguage }) {
   const name = cookieName(port);
   const routes = [
+    { path: '/settings/updates/check', form: 'settings', back: settingsBack('updates'), failure,
+      async run({ values }) {
+        if (!exactly(values, []) || !updates || !features(open().config).updateCheck) return BAD;
+        await updates.check();
+        return '/settings#settings-updates';
+      } },
+    { path: '/settings/updates/install', form: 'settings', back: settingsBack('updates'), failure,
+      run({ values }) {
+        if (!exactly(values, [])) return BAD;
+        const afterFinish = updates?.request(open().config);
+        if (!afterFinish) return { status: 409, title: 'settings.updates', message: 'settings.updates.refused' };
+        return { status: 202, title: 'settings.updates', message: 'settings.updates.updating', afterFinish };
+      } },
     { path: '/settings/feature', form: 'settings', back: settingsBack('features'), failure,
       run({ values }) {
         if (!only(values, ['name', 'value', 'revision']) || Object.keys(values).length !== 3
@@ -304,7 +318,7 @@ export function createSettings({ key, port, open, openWrite, home, now = Date.no
   const { handle } = createWrites({ key, port, routes, now, limit });
 
   /** What the Settings page shows. `cookie` is the request's Cookie header; the token only ever goes to its owner. */
-  function view(cookieHeader) {
+  function view(cookieHeader, { showResult = true } = {}) {
     const session = readCookie(cookieHeader ?? undefined, name);
     const csrf = session ? csrfToken(key, port, session) : '';
     const invalid = (error) => ({ state: 'invalid', detail: error.message, csrf });
@@ -343,6 +357,7 @@ export function createSettings({ key, port, open, openWrite, home, now = Date.no
     // `{ id, missing }`, the stored id (or null) and whether no such project exists. `featuredOptions`: `projects`
     // without the agents project, which Home never features.
     return { state: 'ready', csrf, ...settings, columns, projects, agentsProject, featuredProject,
+      updates: updates?.view(settings, showResult) ?? { running: packageVersion },
       featuredOptions: projects.filter((item) => normalizeId(item.id) !== agentsProject.id) };
   }
 

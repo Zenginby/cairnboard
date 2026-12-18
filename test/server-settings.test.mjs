@@ -11,6 +11,8 @@ import { createApi } from '../server/api.mjs';
 import { createCards } from '../server/cards.mjs';
 import { createGuard, guard } from '../server/guard.mjs';
 import { createSettings } from '../server/settings.mjs';
+import { createUpdates } from '../server/updates.mjs';
+import { readUpdate, writeUpdate } from '../core/updates.mjs';
 import { createWrites } from '../server/writes.mjs';
 import { cookieName, csrfToken, mintCookie, siteHost, verifyCsrf } from '../server/session.mjs';
 import { openContext } from '../core/context.mjs';
@@ -51,7 +53,7 @@ async function call(app, { method = 'GET', path = '/', headers = {}, body, lengt
   return { status: res.statusCode, headers: res.getHeaders(), body: output.slice(output.indexOf('\r\n\r\n') + 4) };
 }
 
-function fixture(t, { handler, cairn, switchLanguage, locals = {} } = {}) {
+function fixture(t, { handler, cairn, updates, switchLanguage, locals = {} } = {}) {
   const dataDir = tempDir(t), home = tempDir(t), clock = fixedClock('2026-11-08T12:00:00Z');
   seedDataDir(dataDir, { home, env: {}, clock });
   const options = { dataDir, home, env: {}, clock };
@@ -60,13 +62,16 @@ function fixture(t, { handler, cairn, switchLanguage, locals = {} } = {}) {
   let time = 1_900_000_000_000;
   // Each test that changes the language gets the file's language back, whatever it left behind.
   t.after(() => { process.env.CAIRN_LANGUAGE = 'tr'; });
-  const settings = createSettings({ key, port, open, openWrite, now: () => time, switchLanguage });
+  const settings = createSettings({ key, port, open, openWrite, updates, now: () => time, switchLanguage });
   // The server's write table, as in server/start.mjs: the baseline guard alone knows only the feature paths.
   const { writable } = createWrites({ key, port, routes: settings.routes });
   const app = createApp({ root: repo, guard: createGuard({ port, key, instance, writable }), writes: settings.handle,
     handler: handler ?? ((req, res, next) => next()),
-    api: createApi({ open, live: settings.liveUpdates,
-      events: { handle(req, res) { res.writeHead(200); res.end('stream'); return true; } } }),
+    api: createApi({ open, updates, live: settings.liveUpdates,
+      events: { handle(req, res, path) {
+        if (path !== '/api/events') return false;
+        res.writeHead(200); res.end('stream'); return true;
+      } } }),
     locals: { settings, cairn: cairn ?? { home: async () => ({ data: { pinned: [], recentNotes: [], openCards: [],
       projects: [],
       featuredProject: null, journal: null }, warnings: [] }) }, ...locals } });
@@ -283,7 +288,7 @@ test('two tabs changing settings: the second gets 409 and the file stays valid',
   assert.equal(second.status, 409);
   assert.match(second.body, /sayfayı yenile/u);
   assert.deepEqual(features(loadConfig(f.dataDir)),
-    { changeTrail: true, changeContent: true, liveUpdates: true, mentions: false });
+    { changeTrail: true, changeContent: true, liveUpdates: true, mentions: false, updateCheck: true });
   assert.equal((await f.post({ name: 'changeTrail', value: 'off' })).status, 303, 'with the fresh revision it works');
 });
 
@@ -350,10 +355,11 @@ test('the built Settings page shows the forms, reflects the state and drops the 
     + ' aria-current="page">', 'u');
   assert.match(page.body, settingsButton);
   assert.doesNotMatch(page.body, /<div class="app-tabs">[^]*?href="\/settings"[^]*?<\/nav>/u);
-  assert.equal([...page.body.matchAll(/<form method="post" action="\/settings\/feature"/gu)].length, 4);
+  assert.equal([...page.body.matchAll(/<form method="post" action="\/settings\/feature"/gu)].length, 5);
   assert.match(page.body, /<div class="settings" data-settings-panel>/u);
   const sections = ['settings-look', 'settings-language', 'settings-board', 'settings-agents', 'settings-home',
-    'settings-wiki', 'settings-features', 'settings-extensions', 'settings-shadow', 'settings-danger'];
+    'settings-wiki', 'settings-features', 'settings-extensions', 'settings-updates', 'settings-shadow',
+    'settings-danger'];
   for (const id of sections) {
     assert.equal([...page.body.matchAll(new RegExp(`id="${id}"`, 'gu'))].length, 1, 'unique section id');
   }
@@ -376,7 +382,7 @@ test('the built Settings page shows the forms, reflects the state and drops the 
   assert.equal(byAction('/settings/language').length, 1, 'the dialog keeps the language form');
   assert.equal(byAction('/settings/clear-shadow').length, 1, 'and the clear form');
   assert.deepEqual(byAction('/settings/feature').map((form) => form[2].match(/name="name" value="([^"]+)"/u)[1]),
-    ['changeTrail', 'changeContent', 'liveUpdates', 'mentions'], 'and the four feature forms');
+    ['changeTrail', 'changeContent', 'liveUpdates', 'mentions', 'updateCheck'], 'and the five feature forms');
   assert.match(clearForm[2], /<button type="submit" class="action-link">/u, 'clear remains secondary');
   // The language card sits above the features, with both choices, the stored one checked and its two notes.
   assert.ok(page.body.indexOf('id="settings-language"') < page.body.indexOf('id="settings-features"'));
@@ -392,8 +398,8 @@ test('the built Settings page shows the forms, reflects the state and drops the 
   assert.match(page.body, /<h2 id="settings-features-title">Özellikler<\/h2>/u);
   assert.match(page.body, /<h2 id="settings-shadow-title">Değişiklik izi deposu<\/h2>/u);
   assert.match(page.body, /<h2 id="settings-danger-title">Tehlikeli işlemler<\/h2>/u);
-  assert.equal([...page.body.matchAll(/<li class="settings-row">/gu)].length, 6);
-  assert.equal([...page.body.matchAll(/role="switch" aria-checked="true"/gu)].length, 4);
+  assert.equal([...page.body.matchAll(/<li class="settings-row">/gu)].length, 7);
+  assert.equal([...page.body.matchAll(/role="switch" aria-checked="true"/gu)].length, 5);
   assert.doesNotMatch(page.body, /class="panel settings-row"/u);
   assert.match(home.body, /<dialog class="settings-dialog" data-settings-dialog/u);
   assert.match(home.body, /<svg class="settings-icon"[^]*?<path fill-rule="evenodd"/u);
@@ -713,4 +719,87 @@ test('the built pages are in the new language right after the language POST, wit
   await check('en');
   assert.deepEqual(readEvents(f.open()).map((event) => [event.op, event.fields]),
     [['config.change', ['language']], ['config.change', ['language']]]);
+});
+
+test('update writes share the guard, CSRF and rate limit and recheck eligibility', async (t) => {
+  const dir = tempDir(t), root = join(dir, 'node_modules/cairnboard');
+  mkdirSync(root, { recursive: true });
+  let checks = 0, stops = 0;
+  const options = { dir, root, npm: { cli: 'npm-cli.js', globalRoot: () => dirname(root) }, fetch: async () => {
+    checks++;
+    return Response.json({ version: '99.0.0' });
+  } };
+  const updates = createUpdates({ ...options, shutdown: () => { stops++; } });
+  const f = fixture(t, { updates });
+  const send = (target, action, extra = {}) => {
+    const cookie = target.session();
+    return target.post(null, { path: `/settings/updates/${action}`, cookie,
+      body: target.form({ csrf: csrfToken(key, port, cookie) }), ...extra });
+  };
+  const install = (extra) => send(f, 'install', extra);
+  assert.equal((await install()).status, 409, 'no cached update');
+  const cached = (latest) => writeUpdate(dir, 'check', { checkedAt: new Date().toISOString(), latest });
+  cached(packageVersion);
+  assert.equal((await install()).status, 409, 'already current');
+  cached('99.0.0');
+  assert.equal((await send(fixture(t, { updates: createUpdates(options) }), 'install')).status, 409);
+  const withoutNpm = createUpdates({ ...options, npm: { cli: null, globalRoot: () => null }, shutdown() {} });
+  assert.equal((await send(fixture(t, { updates: withoutNpm }), 'install')).status, 409);
+  assert.deepEqual(withoutNpm.view({}).commands, [`npm install -g ${['cairnboard', '99.0.0'].join('@')}`]);
+  assert.equal(withoutNpm.view({}).canInstall, false);
+  assert.equal((await install({ body: '' })).status, 403);
+  assert.equal((await install({ headers: { origin: 'https://example.org' } })).status, 403);
+  assert.equal((await install({ headers: { cookie: '' } })).status, 401);
+  assert.equal((await f.post({ command: 'npm' }, { path: '/settings/updates/install' })).status, 400);
+  assert.equal((await f.post({ name: 'updateCheck', value: 'off' })).status, 303);
+  assert.equal((await install()).status, 409);
+  assert.equal((await send(f, 'check')).status, 400);
+  assert.equal(checks, 0);
+  assert.equal(stops, 0);
+  assert.equal(readUpdate(dir, 'request'), null);
+  assert.equal((await f.post({ name: 'updateCheck', value: 'on' })).status, 303);
+  const checked = await send(f, 'check');
+  assert.equal(checked.headers.location, '/settings#settings-updates');
+  assert.equal(checks, 1, 'a manual check bypasses the daily cache');
+  const cookie = f.session();
+  for (let i = 0; i < 5; i++) assert.equal((await install({ cookie, body: '' })).status, 403);
+  assert.equal((await install({ cookie, body: '' })).status, 429);
+  assert.equal((await install()).status, 202);
+  assert.equal(stops, 1);
+  const { requestedAt, ...request } = readUpdate(dir, 'request');
+  assert.ok(Number.isFinite(Date.parse(requestedAt)));
+  assert.deepEqual(request, { from: packageVersion, to: '99.0.0', type: 'global' });
+  assert.equal((await install()).status, 409, 'one handoff only');
+});
+
+test('Settings and notifications share update availability and only Settings consumes the result', async (t) => {
+  if (!built) return integrationUnavailable(t, missingAppBuild);
+  const { handler } = await import('../dist/app/server/entry.mjs');
+  const dir = tempDir(t), checkedAt = new Date().toISOString();
+  const root = join(dir, 'node_modules/cairnboard');
+  mkdirSync(root, { recursive: true });
+  const updates = createUpdates({ dir, root, npm: { cli: 'npm-cli.js', globalRoot: () => dirname(root) }, shutdown() {},
+    fetch: async () => Response.json({ version: '99.0.0' }) });
+  const f = fixture(t, { updates, handler });
+  const get = (path) => call(f.app, { path, headers: { cookie: `${cookieName(port)}=${f.session()}` } });
+  const items = async () => JSON.parse((await get('/api/notifications')).body).data.items;
+  writeUpdate(dir, 'check', { checkedAt, latest: packageVersion });
+  assert.deepEqual(await items(), []);
+  writeUpdate(dir, 'check', { checkedAt, latest: '99.0.0' });
+  writeUpdate(dir, 'result', { ok: false, output: '<failure>' });
+  assert.deepEqual(await items(), [{ kind: 'update', key: 'update:99.0.0', version: '99.0.0',
+    at: checkedAt, href: '/settings#settings-updates' }]);
+  const background = await call(f.app, { path: '/settings', headers: { accept: '*/*',
+    cookie: `${cookieName(port)}=${f.session()}` } });
+  assert.doesNotMatch(background.body, /&lt;failure&gt;/u);
+  const page = await get('/settings');
+  assert.match(page.body, /releases\/tag\/v99\.0\.0/u);
+  assert.match(page.body, /action="\/settings\/updates\/install"/u);
+  assert.match(page.body, /&lt;failure&gt;/u);
+  assert.doesNotMatch((await get('/settings')).body, /&lt;failure&gt;/u);
+  writeUpdate(dir, 'result', { ok: true, postUpdate: 'skills refreshed' });
+  assert.match((await get('/settings')).body, /skills refreshed/u);
+  assert.equal((await f.post({ name: 'updateCheck', value: 'off' })).status, 303);
+  assert.deepEqual(await items(), []);
+  assert.doesNotMatch((await get('/settings')).body, /action="\/settings\/updates\//u);
 });

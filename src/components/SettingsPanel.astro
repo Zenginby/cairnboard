@@ -1,4 +1,5 @@
 ---
+import Updates from './Updates.astro';
 import { t } from '../i18n/index.mjs';
 
 const { view, requested } = Astro.props;
@@ -6,13 +7,14 @@ const names = ['changeTrail', 'changeContent', 'liveUpdates', 'mentions'];
 const languages = ['en', 'tr'];
 const extensionNames = Object.keys(view.extensions ?? {});
 const savedExtension = extensionNames.find((name) => requested === `extension-${name}`);
-const saved = savedExtension ?? ([...names, 'shadow', 'language', 'board', 'agents', 'home', 'wiki'].includes(requested)
-  ? requested : null);
+const saved = savedExtension ?? ([...names, 'updateCheck', 'shadow', 'language', 'board', 'agents', 'home', 'wiki']
+  .includes(requested) ? requested : null);
 const savedSection = savedExtension ? 'extensions'
-  : names.includes(saved) ? 'features' : saved === 'shadow' ? 'danger' : saved;
+  : saved === 'updateCheck' ? 'updates' : names.includes(saved) ? 'features' : saved === 'shadow' ? 'danger' : saved;
 const switchSections = [
   { section: 'features', route: '/settings/feature', names, values: view.features },
   { section: 'extensions', route: '/settings/extension', names: extensionNames, values: view.extensions },
+  { section: 'updates', route: '/settings/feature', names: ['updateCheck'], values: view.features },
 ];
 const label = (name) => t(`settings.${name}`);
 const board = (name) => t(`settings.board.${name}`);
@@ -40,6 +42,11 @@ const lastState = lastAfter.every(Boolean) ? t('settings.on') : t('settings.off'
 ---
 <div class="settings" data-settings-panel>
   {ready ? <>
+    {view.updates?.result && <p class="settings-saved panel update-result" role="status">
+      {view.updates.result.ok ? t('settings.updates.success', { version: view.updates.running })
+        : t('settings.updates.failed')}
+      {' '}{view.updates.result.ok ? view.updates.result.postUpdate : view.updates.result.output}
+    </p>}
     {saved && <p class="settings-saved panel" role="status" data-settings-saved-for={`settings-${savedSection}`}>
       {t('settings.saved')}: {saved === 'shadow' ? t('settings.shadowTitle') : label(saved)}
     </p>}
@@ -298,6 +305,7 @@ const lastState = lastAfter.every(Boolean) ? t('settings.on') : t('settings.off'
           </li>;
         })}
       </ul>
+      {section === 'updates' && <Updates view={view} />}
     </section>)}
     <section id="settings-shadow" class="panel settings-shadow" aria-labelledby="settings-shadow-title">
       <h2 id="settings-shadow-title">{t('settings.shadowTitle')}</h2>

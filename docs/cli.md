@@ -23,6 +23,10 @@ the initial language. Use `--data` to select an initialized folder, or `--no-ope
 Run `cairn open` to open the running server later.
 If `~/Cairn` already exists without a Cairnboard configuration, choose an initialized folder with `--data`.
 
+`cairn start` supervises updates requested from [Settings](settings.md#updates). It waits for the server to
+stop, runs the installation in your terminal, runs the new CLI's `post-update` on success, and restarts the server
+without opening another tab. A failed command also triggers a restart attempt. Ctrl-C stops the launcher.
+
 Initialize another data folder (quote paths containing spaces):
 
 ```sh

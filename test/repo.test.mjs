@@ -16,7 +16,7 @@ test('package.json is publishable, ESM, MIT, Node >= 24.24.0 with exactly pinned
   assert.ok(!Object.hasOwn(p.scripts, 'prepack'));
   // Names only: a new package needs a test change, a version update from Dependabot does not (#160).
   assert.deepEqual(Object.keys(p.dependencies).sort(), ['@astrojs/node', 'astro', 'chokidar', 'rehype-sanitize',
-    'rehype-stringify', 'remark-gfm', 'remark-parse', 'remark-rehype', 'unified', 'yaml']);
+    'rehype-stringify', 'remark-gfm', 'remark-parse', 'remark-rehype', 'semver', 'unified', 'yaml']);
   assert.deepEqual(Object.keys(p.devDependencies).sort(), ['@google/design.md', '@types/node', 'axe-core', 'esbuild',
     'playwright-core', 'typescript']);
   for (const version of [...Object.values(p.dependencies), ...Object.values(p.devDependencies)]) {

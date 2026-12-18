@@ -38,8 +38,7 @@ if (root && toggle && panel) {
   const badge = root.querySelector('[data-notify-badge]');
   const status = root.querySelector('[data-notify-status]');
   const retry = root.querySelector('[data-notify-retry]');
-  const group = root.querySelector('[data-notify-source="cards"]');
-  const list = root.querySelector('[data-notify-list]');
+  const groups = root.querySelectorAll('[data-notify-source]');
   const clear = root.querySelector('[data-notify-clear]');
   const close = root.querySelector('[data-notify-close]');
   let items = null, failed = false, loading, again = false, pollTimer, lastFocus = 0;
@@ -65,6 +64,9 @@ if (root && toggle && panel) {
     toggle.title = label;
   }
 
+  const itemTitle = (item) => item.kind === 'update' ? texts.update.replace('{version}', item.version)
+    : item.card?.title ?? '';
+
   function itemNode(item) {
     const li = document.createElement('li');
     li.className = 'notify-item';
@@ -86,7 +88,7 @@ if (root && toggle && panel) {
     }
     const title = document.createElement('span');
     title.className = 'notify-title';
-    title.textContent = item.card?.title ?? '';
+    title.textContent = itemTitle(item);
     const meta = document.createElement('span');
     meta.className = 'notify-meta';
     const parts = [item.card?.project, item.card?.column].filter(Boolean);
@@ -110,7 +112,7 @@ if (root && toggle && panel) {
     retry.hidden = !(failed && items === null);
     if (items === null) {
       status.textContent = failed ? texts.error : texts.loading;
-      group.hidden = true;
+      for (const group of groups) group.hidden = true;
       return;
     }
     const cleared = readKeys(CLEARED);
@@ -119,8 +121,12 @@ if (root && toggle && panel) {
     clear.hidden = !isOpen() || !visible.some((item) => !fresh.has(item.key));
     if (clear.hidden && clearFocused) close.focus();
     status.textContent = visible.length ? '' : items.length ? texts.emptyCleared : texts.empty;
-    group.hidden = visible.length === 0;
-    list.replaceChildren(...visible.map(itemNode));
+    for (const group of groups) {
+      const source = group.dataset.notifySource;
+      const entries = visible.filter((item) => (item.kind === 'update' ? 'updates' : 'cards') === source);
+      group.hidden = entries.length === 0;
+      group.querySelector('[data-notify-list]').replaceChildren(...entries.map(itemNode));
+    }
   }
 
   function markRead() {
@@ -145,7 +151,7 @@ if (root && toggle && panel) {
     if (!added.length || !browserNotificationsOn() || (isOpen() && document.visibilityState === 'visible')) return;
     const individuals = added.length > 3 ? 2 : added.length;
     for (const item of added.slice(0, individuals)) {
-      showBrowserNotification(kinds[item.kind] ?? item.kind, { body: item.card?.title ?? '', tag: item.key }, () => {
+      showBrowserNotification(kinds[item.kind] ?? item.kind, { body: itemTitle(item), tag: item.key }, () => {
         if (item.href) location.assign(item.href);
       });
     }

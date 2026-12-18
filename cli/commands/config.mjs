@@ -21,6 +21,7 @@ const FEATURES = [
   ['change-content', 'changeContent'],
   ['live-updates', 'liveUpdates'],
   ['mentions', 'mentions'],
+  ['update-check', 'updateCheck'],
 ];
 const cliToKey = new Map(FEATURES);
 const keyToCli = new Map(FEATURES.map(([cli, key]) => [key, cli]));
@@ -67,13 +68,13 @@ const RULE_VALUES = ['error', 'warn', 'off', 'default'];
 const COLUMN_NAME = /^column\.([a-z][a-z0-9-]*)\.(label|hidden)$/u;
 const DOCUMENTS = 'documents';
 const DOCUMENT_NAME = /^documents\.(vault|repo)\.(.+)$/su;
-const UNKNOWN_GET = 'Unknown setting. Use change-trail, change-content, live-updates, mentions, language, '
-  + 'lease-minutes, columns, agents-project, featured-project, agents-archive-days, agents-stale-days, '
+const UNKNOWN_GET = 'Unknown setting. Use change-trail, change-content, live-updates, mentions, update-check, '
+  + 'language, lease-minutes, columns, agents-project, featured-project, agents-archive-days, agents-stale-days, '
   + 'wiki-stale-days, wiki-rules, lessons-mode or documents.';
-const UNKNOWN_SET = 'Unknown setting. Use change-trail, change-content, live-updates, mentions, language, '
-  + 'lease-minutes, column.<key>.label, column.<key>.hidden, columns-order, agents-project, featured-project, '
-  + 'agents-archive-days, agents-stale-days, wiki-stale-days, wiki-rule.<rule>, lessons-mode, documents.vault.<name> '
-  + 'or documents.repo.<owner/repo>.';
+const UNKNOWN_SET = 'Unknown setting. Use change-trail, change-content, live-updates, mentions, update-check, '
+  + 'language, lease-minutes, column.<key>.label, column.<key>.hidden, columns-order, agents-project, '
+  + 'featured-project, agents-archive-days, agents-stale-days, wiki-stale-days, wiki-rule.<rule>, lessons-mode, '
+  + 'documents.vault.<name> or documents.repo.<owner/repo>.';
 
 function parseFeature(name, { write = false } = {}) {
   if (name === LANGUAGE) return { cli: name, key: name, language: true };

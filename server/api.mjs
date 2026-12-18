@@ -22,7 +22,7 @@ function send(req, res, status, envelope) {
   res.end(req.method === 'HEAD' ? undefined : body);
 }
 
-export function createApi({ open, events, render = createRenderPool().render, live }) {
+export function createApi({ open, events, render = createRenderPool().render, live, updates }) {
   return async (req, res, path) => {
     if (!path?.startsWith('/api/') && !req.url.split('?')[0].startsWith('/api/')) return false;
     // Live updates switched off in the settings: the stream does not exist, so an old tab's script gives up on the 404.
@@ -55,7 +55,7 @@ export function createApi({ open, events, render = createRenderPool().render, li
         send(req, res, 200, okEnvelope(searchView(ctx, search, projectMap(ctx)), ctx.warnings));
         return true;
       } else if (path === '/api/board') view = boardView(ctx);
-      else if (path === '/api/notifications') view = { data: notificationsView(ctx) };
+      else if (path === '/api/notifications') view = { data: notificationsView(ctx, updates?.status(ctx.config)) };
       else {
         const type = match[1] === 'cards' ? 'card' : 'note', id = normalizeId(match[2]) ?? match[2];
         phase = 'lookup';

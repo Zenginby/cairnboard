@@ -300,7 +300,7 @@ function agentActivity(ctx, card, finished, now, { comments = true } = {}) {
 // `key` is the kind and the card ref: a card that leaves the list and comes back is new again. `total` counts every
 // item before the cap, so the browser forgets a seen key only when the list it got was complete.
 const NOTIFICATIONS_MAX = 50;
-export function notificationsView(ctx) {
+export function notificationsView(ctx, update = null) {
   const agents = agentProject(ctx);
   const projects = new Map();
   for (const project of entity.list(ctx, 'project')) {
@@ -326,6 +326,9 @@ export function notificationsView(ctx) {
         column: line(column.label) } });
   }
   items.sort((a, b) => (time(b.at) || 0) - (time(a.at) || 0) || compare(a.key, b.key));
+  // Reserve a place even when more than 50 cards are waiting.
+  if (update?.available) items.unshift({ key: `update:${update.latest}`, kind: 'update', version: update.latest,
+    at: update.checkedAt, href: '/settings#settings-updates' });
   return { items: items.slice(0, NOTIFICATIONS_MAX), total: items.length };
 }
 

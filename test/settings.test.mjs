@@ -38,7 +38,7 @@ function fixture(t) {
 
 test('feature defaults and validation preserve the existing format', (t) => {
   const { ctx, editConfig } = fixture(t);
-  const defaults = { changeTrail: true, changeContent: true, liveUpdates: true, mentions: true };
+  const defaults = { changeTrail: true, changeContent: true, liveUpdates: true, mentions: true, updateCheck: true };
   assert.deepEqual(features({}), defaults);
   assert.deepEqual(readSettings(ctx), { features: defaults, extensions: { pomodoro: false, focusWorkspace: false },
     language: 'en', leaseMinutes: 120, lessonsMode: 'off',
@@ -85,6 +85,23 @@ test('a state file from before extensions stays valid', (t) => {
   assert.deepEqual(readSettings(fresh).extensions, { pomodoro: false, focusWorkspace: false });
   assert.ok(!fresh.warnings.includes('settings_state_rebuilt'));
   assert.deepEqual(readEvents(ctx), []);
+});
+
+test('old feature snapshots default updateCheck on without reporting an external toggle', (t) => {
+  const { ctx, open, put, editConfig } = fixture(t);
+  readSettings(ctx);
+  const path = '.cairn/settings-state.json';
+  const state = JSON.parse(fs.readFileSync(join(ctx.root, path), 'utf8'));
+  delete state.features.updateCheck;
+  put(path, JSON.stringify(state));
+  editConfig({ features: {} });
+  const fresh = open();
+  assert.equal(readSettings(fresh).features.updateCheck, true);
+  assert.ok(!fresh.warnings.includes('settings_state_rebuilt'));
+  assert.deepEqual(readEvents(ctx), []);
+  editConfig({ features: { updateCheck: false } });
+  assert.equal(readSettings(open()).features.updateCheck, false);
+  assert.deepEqual(readEvents(ctx).at(-1).changed, ['updateCheck']);
 });
 
 test('a one-key extensions digest does not report drift on an unrelated hand edit', (t) => {
@@ -177,7 +194,7 @@ test('the language write is conditional, audited by code only and is not seen as
   assert.match(tx, /^s-/u);
   assert.deepEqual(logged, { v: 1, ts: ctx.clock.now().toISOString(), actor: 'web:owner', op: 'config.change',
     target: '.cairn/config.json', rev: changed.revision, fields: ['language'],
-    features: { changeTrail: true, changeContent: true, liveUpdates: true, mentions: false } });
+    features: { changeTrail: true, changeContent: true, liveUpdates: true, mentions: false, updateCheck: true } });
 
   // Our own write keeps the stored revision in step: neither a drift check nor a read logs a hand edit.
   assert.equal(checkConfigDrift(open()), false);
@@ -355,10 +372,10 @@ test('all feature values round-trip independently, including content while the t
   const { ctx, set } = fixture(t);
   for (const name of Object.keys(features({}))) set(name, false);
   assert.deepEqual(readSettings(ctx).features,
-    { changeTrail: false, changeContent: false, liveUpdates: false, mentions: false });
+    { changeTrail: false, changeContent: false, liveUpdates: false, mentions: false, updateCheck: false });
   set('changeTrail', true);
   assert.equal(readSettings(ctx).features.changeContent, false);
-  for (const name of ['changeContent', 'liveUpdates', 'mentions']) set(name, true);
+  for (const name of ['changeContent', 'liveUpdates', 'mentions', 'updateCheck']) set(name, true);
   assert.deepEqual(readSettings(ctx).features, features({}));
 });
 
