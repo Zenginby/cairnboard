@@ -462,6 +462,12 @@ test('the built card form has its session token, selected column and active proj
     assert.match(board.body, /<a class="quick-fab" href="\/cards\/new" data-new-card-fab aria-keyshortcuts="C">/u);
     assert.ok(board.body.includes('data-quick-note-fab'));
     assert.match(board.body, /<dialog[^>]*data-card-dialog[^>]*data-card-board/u);
+    // The dialog can be widened for long Markdown and tables (#157); it starts narrow until the browser remembers.
+    const wide = board.body.match(/<button[^>]*data-card-dialog-wide[^>]*>([^<]*)<\/button>/u);
+    assert.ok(wide, 'the card dialog has a Wide view button');
+    assert.match(wide[0], /type="button"/u);
+    assert.match(wide[0], /aria-pressed="false"/u);
+    assert.equal(wide[1].trim(), 'Geniş görünüm');
     const home = await call(f.app, { path: '/', headers });
     assert.ok(home.body.includes('data-new-card-fab'));
     assert.match(home.body, /<dialog[^>]*data-card-dialog/u);

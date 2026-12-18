@@ -390,6 +390,7 @@
   "card.dialogError": "The card could not be opened.",
   "card.cancel": "Cancel",
   "card.dialogProject": "Go to project",
+  "card.dialogWide": "Wide view",
   "card.dialogDiscard": "Discard unsaved changes?",
   "card.dialogSaveError": "Could not save.",
   "card.dialogAdded": "Card added: {title}",

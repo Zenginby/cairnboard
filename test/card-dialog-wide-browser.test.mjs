@@ -1,0 +1,135 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+import { createApp } from '../server/app.mjs';
+import { createApi } from '../server/api.mjs';
+import { createCards } from '../server/cards.mjs';
+import { createWrites } from '../server/writes.mjs';
+import { createGuard } from '../server/guard.mjs';
+import { createRead } from '../server/read.mjs';
+import { createRenderPool } from '../server/render-pool.mjs';
+import { loginUrl, siteHost } from '../server/session.mjs';
+import { initDataDir } from '../core/roots.mjs';
+import { openContext } from '../core/context.mjs';
+import { addCard } from '../core/card.mjs';
+import { resolveBrowser } from '../scripts/lib/design-check/config.mjs';
+import { fixedClock, tempDir } from './support/env.mjs';
+import { liveCleanup, liveUnavailable, integrationUnavailable } from './support/live.mjs';
+// The pages below are asserted in Turkish. The interface falls back to English, so this file sets the language
+// explicitly, the way the server does at start.
+process.env.CAIRN_LANGUAGE = 'tr';
+
+const repo = fileURLToPath(new URL('../', import.meta.url));
+const key = Buffer.alloc(32, 7), instance = 'run-dddddddddddddddd';
+
+// #157: long Markdown in the card dialog. A wide table scrolls inside itself, and the dialog can be widened;
+// the choice is remembered in this browser.
+test('the card dialog widens on request, remembers it and scrolls a wide table inside the table', async (t) => {
+  const cleanup = liveCleanup(t);
+  if (!existsSync(join(repo, 'dist/app/server/entry.mjs'))) {
+    return integrationUnavailable(t, 'Astro output missing; run npm run build:app.');
+  }
+  let browser;
+  try {
+    const { executablePath } = resolveBrowser('chromium', { downloadedPath: chromium.executablePath() });
+    browser = await chromium.launch({ executablePath, headless: true, timeout: 15_000,
+      args: ['--no-proxy-server', '--host-resolver-rules=MAP *.cairnboard.localhost 127.0.0.1'] });
+  } catch (error) {
+    return integrationUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
+  }
+  cleanup(() => browser.close());
+  const server = createServer();
+  cleanup(() => { server.closeAllConnections(); return new Promise((done) => server.close(done)); });
+  try {
+    await new Promise((done, reject) => server.once('error', reject).listen(0, '127.0.0.1', done));
+  } catch (error) {
+    if (!['EPERM', 'EACCES'].includes(error.code)) throw error;
+    return liveUnavailable(t, 'Loopback listen unavailable');
+  }
+  const port = server.address().port;
+  const dataDir = tempDir(t), home = tempDir(t), clock = fixedClock('2026-12-18T12:00:00Z');
+  initDataDir(dataDir, { home, env: {}, clock });
+  const options = { dataDir, home, env: {}, clock };
+  const open = () => openContext({ mode: 'read', ...options });
+  const openWrite = () => openContext({ mode: 'write', actor: 'web:owner', ...options });
+  const columns = Array.from({ length: 9 }, (_, n) => `Column ${n + 1}`);
+  const table = [
+    `| ${columns.join(' | ')} |`,
+    `| ${columns.map(() => '---').join(' | ')} |`,
+    `| ${columns.map((_, n) => `a long cell value number ${n + 1}`).join(' | ')} |`,
+  ].join('\n');
+  const id = addCard(openWrite(), { title: 'Weekly summary', column: 'todo' },
+    `Summary of the week.\n\n${table}\n`).entity.id;
+  const cards = createCards({ key, port, open, openWrite });
+  const writes = createWrites({ key, port, routes: cards.routes, limit: 100 });
+  const pool = createRenderPool();
+  cleanup(() => pool.close());
+  const { handler } = await import('../dist/app/server/entry.mjs');
+  server.on('request', createApp({ root: repo, handler,
+    guard: createGuard({ key, port, instance, writable: writes.writable }), writes: writes.handle,
+    api: createApi({ open, events: { handle(_req, res) {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.write('retry: 2000\n\n');
+      return true;
+    } } }),
+    locals: { cards, cairn: createRead({ open, render: pool.render }) },
+  }));
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  cleanup(() => context.close());
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const origin = `http://${siteHost(key)}:${port}`;
+  await page.goto(loginUrl(port, key, instance));
+  await page.waitForURL(`${origin}/`);
+  await page.goto(`${origin}/board`);
+  const dialog = page.locator('[data-card-dialog]');
+  const toggle = dialog.locator('[data-card-dialog-wide]');
+  const openCard = async () => {
+    await page.locator(`[data-card-id="${id}"] a.board-card`).click();
+    await dialog.locator('[data-card-panel-edit]').waitFor();
+  };
+  // Layout width: the opening animation scales the dialog, which getBoundingClientRect would include.
+  const width = () => dialog.evaluate((element) => element.offsetWidth);
+
+  await openCard();
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+  const narrow = await width();
+  // The table scrolls inside itself; the dialog body never scrolls sideways.
+  const overflow = () => dialog.evaluate((element) => {
+    const body = element.querySelector('[data-card-dialog-body]');
+    const grid = element.querySelector('.document-body table');
+    return { table: grid.scrollWidth > grid.clientWidth, body: body.scrollWidth > body.clientWidth };
+  });
+  assert.deepEqual(await overflow(), { table: true, body: false });
+
+  await toggle.click();
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  // The dialog widens without moving focus away from the toggle.
+  await page.waitForFunction((before) => document.querySelector('[data-card-dialog]').offsetWidth > before + 200,
+    narrow);
+  // The text column grows with it, so a wide table gets the extra room.
+  assert.ok(await dialog.evaluate((element) => element.querySelector('.document').offsetWidth) > narrow);
+  assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-card-dialog-wide')), true);
+  assert.equal((await overflow()).body, false);
+
+  // The choice is remembered after a reload, and turning it off goes back to the narrow dialog.
+  await dialog.locator('[data-card-dialog-close]').click();
+  await page.reload();
+  await openCard();
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  assert.ok(await width() > narrow + 200);
+  await toggle.click();
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+  await page.waitForFunction((before) => document.querySelector('[data-card-dialog]').offsetWidth === before,
+    narrow);
+
+  // On a narrow screen both widths are the same, so the toggle is not offered.
+  await page.setViewportSize({ width: 560, height: 800 });
+  assert.equal(await toggle.isVisible(), false);
+  assert.deepEqual(errors, []);
+});

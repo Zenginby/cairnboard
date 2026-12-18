@@ -660,6 +660,12 @@ a, button { -webkit-tap-highlight-color: transparent; }
 }
 .action-link.action-primary:disabled { opacity: 0.6; cursor: progress; }
 .card-dialog { width: min(calc(var(--space-content-max) * 0.62), calc(100vw - var(--space-md) * 2)); }
+/* Wide view (#157): the dialog and its text column take the full content width, for long Markdown and tables.
+   The narrow dialog is .settings-dialog's width (settings.css); below 39rem both widths match, so the toggle hides. */
+.card-dialog[data-wide] { width: min(var(--space-content-max), calc(100vw - var(--space-md) * 2)); }
+.card-dialog[data-wide] .document { max-width: none; }
+.card-dialog-wide[aria-pressed="true"] { background: var(--color-text); color: var(--color-surface); }
+@media (max-width: 39rem) { .card-dialog-wide { display: none; } }
 /* Inside the dialog the card reads as one column without its page box; moving is done by dragging on the board. */
 .card-dialog .document-layout, .card-dialog .document-layout.has-sidebar { grid-template-columns: minmax(0, 1fr); }
 .card-dialog .document-layout.has-sidebar .document { grid-column: auto; grid-row: auto; }

@@ -394,6 +394,7 @@
   "card.dialogError": "Kart açılamadı.",
   "card.cancel": "Vazgeç",
   "card.dialogProject": "Projeye git",
+  "card.dialogWide": "Geniş görünüm",
   "card.dialogDiscard": "Kaydedilmemiş değişiklikler silinsin mi?",
   "card.dialogSaveError": "Kaydedilemedi.",
   "card.dialogAdded": "Kart eklendi: {title}",
