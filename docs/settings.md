@@ -204,3 +204,13 @@ its own pseudo-terminal could respond, and `.cairn/config.json` can be edited on
   `columns.order`. Adding or removing a column by hand affects the recorded column order. If the revision changed and
   the previous field digests are unavailable, `unknown: true` marks the listed fields as possibly changed.
 - Clearing the shadow store logs `shadow.clear`.
+
+## Pomodoro workspace
+
+The **Pomodoro workspace** switch under **Extensions** enables `/pomodoro` and stores
+`extensions.focusWorkspace`. It is off by default. While enabled it replaces the compact floating timer with a
+navigation tab and a full workspace; the existing Pomodoro extension preference is kept.
+Starting a workspace focus stops a running compact timer, including in other open tabs. Turning the workspace off
+cancels its timer and restores the compact timer when that extension is enabled.
+
+See [Pomodoro workspace](pomodoro-workspace.md) for daily plans, task targets, alerts and privacy.

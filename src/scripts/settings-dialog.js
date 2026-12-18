@@ -1,4 +1,5 @@
 // The page remains the no-script fallback; its shared panel and section list are imported into this native dialog.
+import { disableWorkspace } from './focus-sync.js';
 import { settingsTabList } from './settings-tab-list.js';
 
 const dialog = document.querySelector('[data-settings-dialog]');
@@ -141,10 +142,15 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
       if (options.method === 'POST' && response.redirected && returned.pathname === '/settings'
         && returned.searchParams.has('saved')) {
         changed = true;
-        if (!dialog.open) return;
+        if (!dialog.open && focusName !== 'focusWorkspace') return;
       }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const off = page.querySelector('[data-focus-off]');
+      if (off && options.method === 'POST' && response.redirected
+        && returned.searchParams.get('saved') === 'extension-focusWorkspace') {
+        await disableWorkspace(off.dataset.scope);
+      }
       const panel = page.querySelector('[data-settings-panel]');
       if (!panel) throw new Error('Settings panel missing');
       if (id !== sequence || !dialog.open) return;

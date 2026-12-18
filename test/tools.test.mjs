@@ -218,6 +218,7 @@ test('/tools browser smoke: filters, axe and console clean, 375px without sidewa
   const pool = createRenderPool();
   t.after(() => pool.close());
   const { handler } = await import('../dist/app/server/entry.mjs');
+  let workspace = false;
   server.on('request', createApp({
     root, handler, guard: createGuard({ port, key, instance }),
     api: createApi({ open, events: { handle(_req, res) {
@@ -225,7 +226,8 @@ test('/tools browser smoke: filters, axe and console clean, 375px without sidewa
       res.write('retry: 2000\n\n');
       return true;
     } } }),
-    locals: { cairn: createRead({ open, render: pool.render }) },
+    locals: { cairn: createRead({ open, render: pool.render }),
+      settings: { focusWorkspace: () => ({ enabled: workspace, scope: '0'.repeat(64) }) } },
   }));
 
   const origin = `http://${siteHost(key)}:${port}`;
@@ -240,18 +242,25 @@ test('/tools browser smoke: filters, axe and console clean, 375px without sidewa
   assert.equal((await page.goto(`${origin}/tools`))?.status(), 200);
 
   assert.equal(await page.locator('[data-tools-empty-filtered]').isVisible(), false, 'no "no matches" note at first');
-  // Measure with Inter loaded: before it swaps in, a wider fallback font (DejaVu Sans on Linux) pushes the tabs over.
-  await page.evaluate(() => document.fonts.ready.then(() => true));
-  for (const width of [1280, 1366, 1440, 1600]) {
-    await page.setViewportSize({ width, height: 900 });
-    const overlap = await page.evaluate(() => {
-      const tabs = document.querySelector('.app-tabs').getBoundingClientRect();
-      const search = document.querySelector('.shell-search').getBoundingClientRect();
-      return tabs.right > search.left && tabs.left < search.right && tabs.bottom > search.top;
-    });
-    const fonts = await page.evaluate(() => [...document.fonts].map((face) => `${face.family} ${face.status}`)
-      .join(', '));
-    assert.equal(overlap, false, `six tabs do not run into the search field at ${width}px; fonts: ${fonts}`);
+  for (const count of [7, 8]) {
+    if (count === 8) {
+      workspace = true;
+      await page.reload();
+    }
+    assert.equal(await page.locator('.app-shell').getAttribute('data-tab-count'), String(count));
+    // Measure with Inter loaded: before it swaps in, a wider fallback font (DejaVu Sans on Linux) pushes the tabs over.
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    for (const width of [1280, 1366, 1440, 1600]) {
+      await page.setViewportSize({ width, height: 900 });
+      const overlap = await page.evaluate(() => {
+        const tabs = document.querySelector('.app-tabs').getBoundingClientRect();
+        const search = document.querySelector('.shell-search').getBoundingClientRect();
+        return tabs.right > search.left && tabs.left < search.right && tabs.bottom > search.top;
+      });
+      const fonts = await page.evaluate(() => [...document.fonts].map((face) => `${face.family} ${face.status}`)
+        .join(', '));
+      assert.equal(overlap, false, `${count} tabs do not run into the search field at ${width}px; fonts: ${fonts}`);
+    }
   }
   await page.setViewportSize({ width: 1280, height: 900 });
   const summary = page.locator('[data-tools-summary]');

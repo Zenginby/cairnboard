@@ -40,7 +40,7 @@ test('feature defaults and validation preserve the existing format', (t) => {
   const { ctx, editConfig } = fixture(t);
   const defaults = { changeTrail: true, changeContent: true, liveUpdates: true, mentions: true };
   assert.deepEqual(features({}), defaults);
-  assert.deepEqual(readSettings(ctx), { features: defaults, extensions: { pomodoro: false },
+  assert.deepEqual(readSettings(ctx), { features: defaults, extensions: { pomodoro: false, focusWorkspace: false },
     language: 'en', leaseMinutes: 120, lessonsMode: 'off',
     agentsProject: null, featuredProject: null, agentsArchiveDays: 0, agentsStaleDays: 7, documents: [],
     wikiStaleDays: 180, wikiRules: [['required', 'warn'], ['sources', 'warn'], ['links', 'warn'], ['filename', 'off']]
@@ -82,9 +82,24 @@ test('a state file from before extensions stays valid', (t) => {
   delete state.fields.extensions;
   put(path, JSON.stringify(state));
   const fresh = open();
-  assert.deepEqual(readSettings(fresh).extensions, { pomodoro: false });
+  assert.deepEqual(readSettings(fresh).extensions, { pomodoro: false, focusWorkspace: false });
   assert.ok(!fresh.warnings.includes('settings_state_rebuilt'));
   assert.deepEqual(readEvents(ctx), []);
+});
+
+test('a one-key extensions digest does not report drift on an unrelated hand edit', (t) => {
+  const { ctx, open, put, editConfig } = fixture(t);
+  readSettings(ctx);
+  const path = '.cairn/settings-state.json';
+  const state = JSON.parse(fs.readFileSync(join(ctx.root, path), 'utf8'));
+  state.fields.extensions = revision(JSON.stringify({ pomodoro: false }));
+  put(path, JSON.stringify(state));
+  editConfig({ leaseMinutes: ctx.config.leaseMinutes + 1 });
+  readSettings(open());
+  assert.deepEqual(readEvents(ctx).at(-1).fields, ['leaseMinutes']);
+  editConfig({ extensions: { focusWorkspace: true } });
+  readSettings(open());
+  assert.deepEqual(readEvents(ctx).at(-1).fields, ['extensions']);
 });
 
 test('a hand edit of extensions is seen as an external change', (t) => {

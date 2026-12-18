@@ -1,0 +1,17 @@
+---
+import { t } from '../i18n/index.mjs';
+const { enabled, scope, csrf = '' } = Astro.props;
+---
+{scope && (enabled ? <div hidden data-focus-runtime data-scope={scope} data-csrf={csrf}
+  data-focus={t('focus.phase.focus')} data-short-break={t('focus.phase.shortBreak')}
+  data-long-break={t('focus.phase.longBreak')} data-done={t('focus.done')}
+  data-notification-body={t('focus.notificationBody')} data-comment-text={t('focus.commentText')}
+  data-comment-saved={t('focus.commentSaved')} data-comment-failed={t('focus.commentFailed')}
+  data-notification-failed={t('focus.notificationFailed')} data-title={t('focus.title')}
+  data-sound-tested={t('focus.soundTested')} data-sound-blocked={t('focus.soundBlocked')}
+  data-sound-muted={t('focus.soundMuted')} data-notification-tested={t('focus.notificationTested')}
+  data-refresh-failed={t('focus.refreshFailed')}
+  data-storage-failed={t('focus.storageFailed')} data-disabled={t('focus.disabled')}
+/> : <div hidden data-focus-off data-scope={scope} />)}
+{enabled && <script src="../scripts/focus-runtime.js"></script>}
+{!enabled && scope && <script src="../scripts/focus-off.js"></script>}

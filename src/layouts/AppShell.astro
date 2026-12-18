@@ -8,6 +8,7 @@ import GlassChoice from '../components/GlassChoice.astro';
 import PinnedRail from '../components/PinnedRail.astro';
 import Notifications from '../components/Notifications.astro';
 import PomodoroTimer from '../components/PomodoroTimer.astro';
+import FocusRuntime from '../components/FocusRuntime.astro';
 import favicon from '../assets/favicon.svg?url';
 import themeBoot from '../scripts/theme-boot.js?url';
 import liveScript from '../scripts/live-updates.js?url';
@@ -20,14 +21,18 @@ const language = uiLanguage();
 // `newCardFab`: the floating "New card" button beside the quick-note one (hidden with it), also opening that dialog;
 // `newCardProject`: the project a page belongs to, preselected in that form.
 const { title = t('shell.home'), current, surface = false, live = '', searchPage = false,
-  cardDialog = false, quickNoteFab = true, newCardFab = true, newCardProject = '' } = Astro.props;
+  cardDialog = false, quickNoteFab = true, newCardFab = true, newCardProject = '',
+  showPinned = true, focusSettings = false } = Astro.props;
 const showNewCard = quickNoteFab && newCardFab;
+const focusContext = (await Astro.locals.settings?.focusWorkspace?.()) ?? { enabled: false, scope: '' };
+const focusCsrf = focusContext.enabled
+  ? Astro.locals.cards?.token?.(Astro.request.headers.get('cookie') ?? '') ?? '' : '';
 // Settings > Extensions > Pomodoro: off unless the setting reads on; without the timer the page has no trace of it.
 let showPomodoro = false;
 let pomodoroToken = '';
 if (quickNoteFab) {
   try {
-    showPomodoro = (await Astro.locals.settings?.extensions?.())?.pomodoro === true;
+    showPomodoro = (await Astro.locals.settings?.extensions?.())?.pomodoro === true && !focusContext.enabled;
     // Only the timer carries the card form token, for the comment on its linked card.
     if (showPomodoro) {
       try {
@@ -50,11 +55,12 @@ const tabs = [
 ];
 // Tools is an optional screen fed by machine snapshots (`.cairn/tools/`); without one there is no tab.
 if (await Astro.locals.cairn?.hasTools?.()) tabs.push({ href: '/tools', label: 'tools.title' });
+if (focusContext.enabled) tabs.push({ href: '/pomodoro', label: 'focus.title' });
 // Settings > Live updates: when off the page carries no script, no status line and no live region; unknown means on.
 const liveUpdates = (await Astro.locals.settings?.liveUpdates?.()) ?? true;
 let pinned = null;
 try {
-  if (typeof Astro.locals.cairn?.pinnedNotes === 'function') {
+  if (showPinned && typeof Astro.locals.cairn?.pinnedNotes === 'function') {
     const result = await Astro.locals.cairn.pinnedNotes();
     pinned = Array.isArray(result?.data?.items) ? result.data.items : null;
   }
@@ -115,8 +121,12 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
           <kbd class="search-key" data-shortcut aria-hidden="true">⌘K</kbd>
         </a>
         {/* Settings and the agent board are round icon buttons beside search, not tabs. */}
-        <a class="shell-icon" href="/settings" data-settings-open
-          aria-label={t('shell.settings')} title={t('shell.settings')}
+        <a class="shell-icon" href="/settings" data-settings-open={focusSettings ? undefined : ''}
+          data-focus-settings-open={focusSettings ? '' : undefined}
+          aria-label={t(focusSettings ? 'focus.settings' : 'shell.settings')}
+          title={t(focusSettings ? 'focus.settings' : 'shell.settings')}
+          aria-haspopup={focusSettings ? 'dialog' : undefined}
+          aria-controls={focusSettings ? 'focus-settings-dialog' : undefined}
           aria-current={current === '/settings' ? 'page' : undefined}>
           <svg class="settings-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path fill-rule="evenodd" d="M21.408 13.320
@@ -155,7 +165,9 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
       </div>
       <nav class="app-navigation" aria-label={t('shell.navigation')}>
         <div class="app-tabs">
-          {tabs.map(({ href, label }) => <a href={href} aria-current={current === href ? 'page' : undefined}>{t(label)}</a>)}
+          {tabs.map(({ href, label }) => <a href={href} aria-current={current === href ? 'page' : undefined}>
+            {t(label)}{href === '/pomodoro' && <span data-focus-nav-clock hidden />}
+          </a>)}
         </div>
       </nav>
     </header>
@@ -349,5 +361,6 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
     <script src="../scripts/card-dialog.js"></script>
     <script src="../scripts/note-view.js"></script>
     <script src="../scripts/pinned-rail.js"></script>
+    <FocusRuntime enabled={focusContext.enabled} scope={focusContext.scope} csrf={focusCsrf} />
   </body>
 </html>

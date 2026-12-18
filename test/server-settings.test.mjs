@@ -133,7 +133,7 @@ test('extension route switches pomodoro on and off', async (t) => {
     assert.equal(response.status, 303);
     assert.equal(response.headers.location, '/settings?saved=extension-pomodoro');
     assert.deepEqual(loadConfig(f.dataDir).extensions, { pomodoro: value === 'on' });
-    assert.deepEqual(f.settings.extensions(), { pomodoro: value === 'on' });
+    assert.deepEqual(f.settings.extensions(), { focusWorkspace: false, pomodoro: value === 'on' });
   }
   assert.deepEqual(readEvents(f.open()).map(({ op, fields, actor }) => [op, fields, actor]),
     Array.from({ length: 2 }, () => ['config.change', ['extensions'], 'web:owner']));
@@ -154,7 +154,7 @@ test('extension route refuses unknown names, extra fields and stale revisions', 
 test('extensions() is off when the folder cannot be read', () => {
   const open = () => { throw new Error('unreadable'); };
   const settings = createSettings({ key, port, open, openWrite: open });
-  assert.deepEqual(settings.extensions(), { pomodoro: false });
+  assert.deepEqual(settings.extensions(), { pomodoro: false, focusWorkspace: false });
 });
 
 test('cards.token supplies the card form token without reading the folder', () => {
@@ -391,7 +391,7 @@ test('the built Settings page shows the forms, reflects the state and drops the 
   assert.match(page.body, /<h2 id="settings-features-title">Özellikler<\/h2>/u);
   assert.match(page.body, /<h2 id="settings-shadow-title">Değişiklik izi deposu<\/h2>/u);
   assert.match(page.body, /<h2 id="settings-danger-title">Tehlikeli işlemler<\/h2>/u);
-  assert.equal([...page.body.matchAll(/<li class="settings-row">/gu)].length, 5);
+  assert.equal([...page.body.matchAll(/<li class="settings-row">/gu)].length, 6);
   assert.equal([...page.body.matchAll(/role="switch" aria-checked="true"/gu)].length, 4);
   assert.doesNotMatch(page.body, /class="panel settings-row"/u);
   assert.match(home.body, /<dialog class="settings-dialog" data-settings-dialog/u);
@@ -420,7 +420,7 @@ test('the built Settings page shows the forms, reflects the state and drops the 
   const content = off.body.match(/<button[^>]*aria-label="Ne değişti: Kapat"[^>]*>/u)[0];
   assert.match(content, /\bdisabled\b/u);
   assert.match(off.body, /data-state="off"/u);
-  assert.equal([...off.body.matchAll(/role="switch" aria-checked="false"/gu)].length, 3);
+  assert.equal([...off.body.matchAll(/role="switch" aria-checked="false"/gu)].length, 4);
   assert.doesNotMatch(off.body, /live-updates|data-live-status|data-live=/u);
   const homeOff = await call(f.app, { path: '/', headers });
   assert.equal(homeOff.status, 200);

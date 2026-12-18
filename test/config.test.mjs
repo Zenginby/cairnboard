@@ -51,7 +51,7 @@ test('config loads only valid schema and rejects future versions distinctly', (t
 });
 
 test('extensions default to off', () => {
-  assert.deepEqual(extensions({}), { pomodoro: false });
+  assert.deepEqual(extensions({}), { pomodoro: false, focusWorkspace: false });
 });
 
 test('extensions reject unknown names and non-booleans', () => {

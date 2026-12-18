@@ -112,6 +112,10 @@ spacing:
   header-height-wide: 68px
   nav-height: 48px
   search-width: 240px
+  focus-dial: 360px
+  focus-column: 380px
+  focus-table: 420px
+  focus-dial-stroke: 6px
 components:
   glass-box:
     backgroundColor: "{colors.glass-surface}"

@@ -20,6 +20,8 @@ import { readEvents } from '../core/events.mjs';
 import { renderMarkdown } from '../core/render.mjs';
 import { acceptanceItems } from '../core/frontmatter.mjs';
 import { cardControls } from '../server/card-controls.mjs';
+import { createHmac } from 'node:crypto';
+import { readSettings, setConfig } from '../core/settings.mjs';
 import { CairnError } from '../core/errors.mjs';
 import { resolve, update } from '../core/entity.mjs';
 import { addCard, checkCard, claimCard, commentCard, listCards, releaseCard } from '../core/card.mjs';
@@ -54,7 +56,7 @@ async function call(app, { method = 'GET', path, headers = {}, body }) {
   return { status: res.statusCode, headers: res.getHeaders(), body: output.slice(output.indexOf('\r\n\r\n') + 4) };
 }
 
-function fixture(t, { handler, sourceDir } = {}) {
+function fixture(t, { handler, sourceDir, writeFolder } = {}) {
   const dataDir = tempDir(t), home = tempDir(t), clock = fixedClock('2026-11-08T12:00:00Z');
   if (sourceDir) cpSync(sourceDir, dataDir, { recursive: true });
   else seedDataDir(dataDir, { home, env: {}, clock });
@@ -64,7 +66,7 @@ function fixture(t, { handler, sourceDir } = {}) {
   const openWrite = () => {
     writeCalls += 1;
     if (writeError) throw writeError;
-    return openContext({ mode: 'write', ...options, actor: 'web:owner' });
+    return openContext({ mode: 'write', ...options, dataDir: writeFolder?.() ?? dataDir, actor: 'web:owner' });
   };
   const cards = createCards({ key, port, open, openWrite });
   const settings = createSettings({ key, port, open, openWrite });
@@ -566,6 +568,52 @@ test('editing saves mapped fields and the complete Markdown, clears empty option
   assert.equal(f.current().data.project, undefined);
 });
 
+test('Pomodoro completion checks the folder and feature, uses the done role and requires CSRF', async (t) => {
+  const f = actionFixture(t);
+  const scope = createHmac('sha256', key).update('pomodoro:v1|' + f.open().root).digest('hex');
+  const writes = f.writeCalls();
+  assert.equal((await f.send('/complete', { scope })).status, 409, 'the feature must be enabled');
+  assert.equal(f.writeCalls(), writes);
+  setConfig(f.openWrite(), { changes: { extensions: { focusWorkspace: true } },
+    expectedRevision: readSettings(f.open()).revision });
+  const enabledWrites = f.writeCalls();
+  const before = f.stored();
+  assert.equal((await f.send('/complete', { scope: '0'.repeat(64) })).status, 409);
+  assert.equal((await f.send('/complete', { scope }, { token: 'invalid' })).status, 403);
+  assert.equal((await f.send('/complete', { scope, column: 'done' })).status, 400);
+  assert.equal(f.writeCalls(), enabledWrites, 'refusals never open a write context');
+  assert.deepEqual(f.stored(), before);
+  assert.equal((await f.send('/comment', { scope: '', text: 'Focus' })).status, 409);
+  assert.equal((await f.send('/comment', { scope, text: 'Focus' })).status, 303);
+  assert.equal(readEvents(f.open()).at(-1).op, 'card.comment');
+  const body = f.current().body;
+  const response = await f.send('/complete', { scope });
+  assert.equal(response.status, 303);
+  const target = f.open().config.columns.find((column) => column.role === 'done' && column.hidden !== true);
+  assert.equal(f.current().data.column, target.key);
+  assert.equal(f.current().body, body);
+  assert.equal(readEvents(f.open()).at(-1).op, 'card.move');
+  const saved = f.stored();
+  assert.equal((await f.send('/complete', { scope })).status, 303);
+  assert.deepEqual(f.stored(), saved, 'repeating an acknowledged completion does not modify the card again');
+});
+
+test('scoped completion and comment refuse a folder switch when opening for write', async (t) => {
+  let folder;
+  const f = actionFixture(t, { writeFolder: () => folder });
+  const other = actionFixture(t);
+  for (const source of [f, other]) {
+    setConfig(source.openWrite(), { changes: { extensions: { focusWorkspace: true } },
+      expectedRevision: readSettings(source.open()).revision });
+  }
+  const scope = createHmac('sha256', key).update('pomodoro:v1|' + f.open().root).digest('hex');
+  folder = other.dataDir;
+  const before = other.stored();
+  assert.equal((await f.send('/complete', { scope })).status, 409);
+  assert.equal((await f.send('/comment', { scope, text: 'Focus' })).status, 409);
+  assert.deepEqual(other.stored(), before);
+});
+
 test('moving appends to the target column; checking and commenting preserve the other content', async (t) => {
   const f = actionFixture(t);
   const column = f.open().config.columns[0].key;
@@ -748,7 +796,8 @@ test('all actions refuse an uninitialised data folder before opening a write con
   const values = [
     { title: 'Reading plan', project: '', priority: '', now: '', next: '', needs: '', body: '',
       revision: 'a'.repeat(16) },
-    { column: 'todo' }, {}, {}, { revision: 'a'.repeat(16) }, { n: '1', checked: 'on', mark: 'a'.repeat(16) },
+    { column: 'todo' }, { scope: 'a'.repeat(64) }, {}, {},
+    { revision: 'a'.repeat(16) }, { n: '1', checked: 'on', mark: 'a'.repeat(16) },
     { text: 'A thought' },
   ];
   for (const [index, route] of cards.routes.slice(1).entries()) {

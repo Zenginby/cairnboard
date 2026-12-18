@@ -1,0 +1,221 @@
+---
+import AppShell from '../layouts/AppShell.astro';
+import PageState from '../components/PageState.astro';
+import { t, uiLanguage } from '../i18n/index.mjs';
+import '../styles/focus-workspace.css';
+
+const context = (await Astro.locals.settings?.focusWorkspace?.()) ?? { enabled: false, scope: '' };
+if (!context.enabled) return Astro.redirect('/settings#settings-extensions');
+let board = null;
+try { board = await Astro.locals.cairn.board({ scope: 'owner' }); } catch { Astro.response.status = 503; }
+const tasks = (board?.data?.columns ?? [])
+  .filter((column) => ['todo', 'doing'].includes(column.role) && column.hidden !== true)
+  .flatMap((column) => column.cards.filter((card) => /^c-[0-9a-hjkmnp-tv-z]{6}$/u.test(card.id))
+    .map((card) => ({ id: card.id, title: card.content?.title || card.id, role: column.role,
+      status: column.label, priority: ['urgent', 'important', 'low'].includes(card.meta?.priority)
+        ? card.meta.priority : 'none',
+      projectId: card.project?.id || 'unassigned', project: card.project?.title || t('focus.unassigned') })));
+const projects = [...new Map(tasks.map((task) => [task.projectId, task.project])).entries()];
+const closedTasks = (board?.data?.columns ?? []).filter((column) => column.role === 'done')
+  .flatMap((column) => column.cards.map((card) => ({ id: card.id, title: card.content?.title || card.id,
+    project: card.project?.title || t('focus.unassigned') })));
+const phases = ['focus', 'shortBreak', 'longBreak'];
+const colors = Array.from({ length: 8 }, (_, index) => index + 1);
+const copyKeys = ['finishAt', 'start', 'startBreak', 'resume', 'taskCount',
+  'invalid', 'disabled', 'storageFailed', 'notificationFailed',
+  'soundOff', 'soundReady', 'soundBlocked', 'soundMuted', 'soundUnsupported',
+  'planSummary', 'planProgress', 'planMoved', 'planRemoved', 'addToday', 'removeToday', 'planTarget',
+  'targetReached', 'planFinished', 'completeCard', 'confirmComplete', 'confirmActiveComplete', 'cardCompleted',
+  'cardCompleteFailed', 'unavailable'];
+---
+<AppShell title={t('focus.title')} current="/pomodoro" quickNoteFab={false} showPinned={false}
+  focusSettings={Boolean(board)}>
+  {board ? <div class="focus-workspace" data-focus-workspace data-scope={context.scope} data-lang={uiLanguage()}>
+    <div hidden data-focus-copy {...Object.fromEntries(copyKeys.map((key) =>
+      ['data-' + key.replace(/[A-Z]/gu, (letter) => '-' + letter.toLowerCase()), t('focus.' + key)]))}
+      data-idle={t('focus.status.idle')} data-running={t('focus.status.running')}
+      data-paused={t('focus.status.paused')} data-complete={t('focus.status.complete')}
+      data-focus={t('focus.phase.focus')} data-short-break={t('focus.phase.shortBreak')}
+      data-long-break={t('focus.phase.longBreak')}
+      data-permission-granted={t('focus.permission.granted')} data-permission-denied={t('focus.permission.denied')}
+      data-permission-default={t('focus.permission.default')}
+      data-permission-unsupported={t('focus.permission.unsupported')} />
+    <h1 class="sr-only">{t('focus.title')}</h1>
+    <div hidden>{closedTasks.map((task) => <span data-focus-closed-task data-task-id={task.id}
+      data-title={task.title} data-project={task.project} data-status="done" />)}</div>
+    <p class="focus-warning" data-focus-warning role="status" hidden />
+    <div class="focus-sound-warning" data-focus-sound-warning hidden>
+      <p data-focus-sound-warning-text role="status" />
+      <button class="action-link" type="button" data-focus-unlock-sound>{t('focus.testSound')}</button>
+    </div>
+    <div class="focus-columns">
+      <section class="focus-plan panel" data-focus-plan aria-label={t('focus.planLabel')}>
+        <p class="focus-plan-summary" data-focus-plan-summary />
+        <ol class="focus-plan-list" data-focus-plan-list aria-label={t('focus.planLabel')} />
+        <p class="focus-plan-empty" data-focus-plan-empty>{t('focus.planEmpty')}</p>
+        <p class="sr-only" role="status" aria-live="polite" data-focus-plan-announcement />
+        <template data-focus-plan-template>
+          <li class="focus-plan-item">
+            <div class="focus-plan-task"><button class="focus-task-select" type="button" data-plan-select
+              aria-pressed="false" /><p data-plan-project />
+              <span class="focus-plan-status" data-plan-status hidden /></div>
+            <label class="focus-plan-target">{t('focus.planTarget')}
+              <input type="number" min="1" max="24" step="1" value="1" data-plan-target /></label>
+            <p class="focus-plan-progress" data-plan-progress />
+            <div class="focus-plan-actions">
+              <button type="button" data-plan-complete aria-label={t('focus.completeCard')}
+                title={t('focus.completeCard')}>✓</button>
+              <button type="button" data-plan-up aria-label={t('focus.planUp')} title={t('focus.planUp')}>↑</button>
+              <button type="button" data-plan-remove aria-label={t('focus.removeToday')}
+                title={t('focus.removeToday')}>×</button>
+            </div>
+          </li>
+        </template>
+      </section>
+      <section class="focus-timer panel" aria-label={t('focus.title')}>
+        <div class="focus-phases" role="group" aria-label={t('focus.lengths')}>
+          {phases.map((phase) => <button type="button" data-focus-phase={phase}
+            aria-pressed={String(phase === 'focus')}>{t('focus.phase.' + phase)}</button>)}
+        </div>
+        <p class="sr-only" data-focus-status>{t('focus.status.idle')}</p>
+        <div class="focus-dial" data-focus-dial role="slider" tabindex="0" aria-label={t('focus.dial')}
+          aria-valuemin="1" aria-valuemax="180" aria-valuenow="25" aria-describedby="focus-dial-hint">
+          <svg class="focus-art" viewBox="0 0 320 320" aria-hidden="true">
+            <g class="focus-hour-layers">
+              <circle class="focus-dial-face" cx="160" cy="160" r="110" />
+              {[0, 1, 2].map((turn) => <path class="focus-sector" data-focus-sector={turn} />)}
+            </g>
+            {Array.from({ length: 60 }, (_, i) => <line class:list={['focus-tick', { major: i % 5 === 0 }]}
+              x1="160" y1={i % 5 === 0 ? 19 : 24} x2="160" y2="31" transform={'rotate(' + i * 6 + ' 160 160)'} />)}
+            {Array.from({ length: 12 }, (_, i) => {
+              const angle = i * Math.PI / 6;
+              return <text class="focus-mark" x={160 + Math.sin(angle) * 125}
+                y={160 - Math.cos(angle) * 125} text-anchor="middle" dominant-baseline="central">{i * 5}</text>;
+            })}
+            <g class="focus-hand" data-focus-hand>
+              <line x1="160" y1="174" x2="160" y2="60" />
+              <circle cx="160" cy="160" r="10" />
+              <circle class="focus-hand-cap" cx="160" cy="160" r="5" />
+            </g>
+          </svg>
+        </div>
+        <output class="focus-clock" data-focus-clock role="timer" aria-live="off">25:00</output>
+        <p class="focus-end-time" data-focus-end hidden />
+        <p class="sr-only" id="focus-dial-hint">{t('focus.dialHint')}</p>
+        <div class="focus-duration-control">
+          <label for="focus-minutes">{t('focus.minutes')}</label>
+          <input id="focus-minutes" data-focus-minutes type="number" min="1" max="180" step="1" value="25" />
+          <div class="focus-presets" role="group" aria-label={t('focus.dial')}>
+            {[25, 40, 50].map((minutes) => <button type="button" data-focus-preset={minutes}>{minutes}</button>)}
+          </div>
+        </div>
+        <div class="focus-controls">
+          <button class="focus-start" type="button" data-focus-start>{t('focus.start')}</button>
+          <button class="focus-secondary" type="button" data-focus-pause hidden>{t('focus.pause')}</button>
+          <button class="focus-secondary" type="button" data-focus-resume hidden>{t('focus.resume')}</button>
+          <button class="focus-secondary" type="button" data-focus-skip-break hidden>{t('focus.skipBreak')}</button>
+          <button class="focus-reset" type="button" data-focus-reset>{t('focus.reset')}</button>
+        </div>
+      </section>
+      <section class="focus-tasks panel" data-focus-tasks aria-label={t('focus.allTasks')}>
+        <h2 class="sr-only">{t('focus.allTasks')}</h2>
+        <div class="focus-filters">
+          <label class="focus-search">{t('focus.search')}<input type="search" data-focus-search /></label>
+          <label>{t('focus.project')}<select data-focus-filter="project">
+            <option value="">{t('focus.allProjects')}</option>
+            {projects.map(([id, title]) => <option value={id}>{title}</option>)}
+          </select></label>
+          <label>{t('focus.status')}<select data-focus-filter="status">
+            <option value="">{t('focus.allStatuses')}</option>
+            <option value="todo">{t('focus.todo')}</option><option value="doing">{t('focus.doing')}</option>
+          </select></label>
+          <label>{t('focus.priority')}<select data-focus-filter="priority">
+            <option value="">{t('focus.allPriorities')}</option>
+            {['urgent', 'important', 'low', 'none'].map((priority) =>
+              <option value={priority}>{t('focus.' + priority)}</option>)}
+          </select></label>
+        </div>
+        <div class="focus-table-tools">
+          <label>{t('focus.sort')}<select data-focus-sort>
+            {['priority', 'title', 'project', 'status'].map((sort) =>
+              <option value={sort}>{t(sort === 'title' ? 'focus.titleColumn' : 'focus.' + sort)}</option>)}
+          </select></label>
+          <button class="action-link" type="button" data-focus-reverse aria-label={t('focus.reverse')}>↑↓</button>
+          <label class="focus-check"><input type="checkbox" data-focus-show-hidden />{t('focus.showHidden')}</label>
+        </div>
+        <details class="focus-projects">
+          <summary>{t('focus.projectVisibility')}</summary>
+          <div>{projects.filter(([id]) => id !== 'unassigned').map(([id, title]) =>
+            <label class="focus-check"><input type="checkbox" data-focus-project={id} checked />{title}</label>)}</div>
+        </details>
+        <div class="focus-table-wrap">
+          <table class="focus-table">
+            <thead><tr>
+              <th scope="col">{t('focus.titleColumn')}</th><th scope="col">{t('focus.project')}</th>
+              <th scope="col">{t('focus.status')}</th><th scope="col">{t('focus.priority')}</th>
+            </tr></thead>
+            <tbody>
+              {tasks.map((task) => <tr data-focus-task data-task-id={task.id} data-title={task.title}
+                data-project-id={task.projectId} data-project={task.project} data-status={task.role}
+                data-priority={task.priority}>
+                <th scope="row"><div class="focus-task-choice">
+                  <label class="focus-add-today" title={t('focus.addToday')}>
+                    <input type="checkbox" data-focus-add-today={task.id}
+                      aria-label={t('focus.addToday') + ': ' + task.title} />
+                  </label>
+                  <button type="button" class="focus-task-select" data-focus-select={task.id}
+                  aria-pressed="false"><span class="focus-task-dot" aria-hidden="true" />
+                    {task.title}</button></div></th>
+                <td>{task.project}</td>
+                <td><span class={'focus-state focus-state-' + task.role}>{task.status}</span></td>
+                <td>{t('focus.' + task.priority)}</td>
+              </tr>)}
+            </tbody>
+          </table>
+          <div class="focus-empty" data-focus-empty hidden><p>{t('focus.empty')}</p>
+            <button class="action-link" type="button" data-focus-clear-filters>{t('focus.clearFilters')}</button></div>
+        </div>
+        <p class="focus-count" role="status" data-focus-count />
+      </section>
+    </div>
+    <dialog class="focus-settings-dialog" id="focus-settings-dialog"
+      data-focus-settings aria-labelledby="focus-settings-title">
+      <header><h2 id="focus-settings-title">{t('focus.settings')}</h2>
+        <button class="action-link" type="button" data-focus-settings-close>{t('focus.closeSettings')}</button></header>
+      <fieldset><legend>{t('focus.lengths')}</legend>
+        {Object.entries({ focusMinutes: [1, 180], breakMinutes: [1, 60], longBreakMinutes: [1, 90],
+          longBreakEvery: [2, 12] }).map(([key, [min, max]]) => <label>{t('focus.' + key)}
+            <input type="number" min={min} max={max} step="1" data-focus-pref={key} /></label>)}
+        {['autoBreak', 'autoFocus'].map((key) => <label class="focus-check">
+          <input type="checkbox" data-focus-pref={key} />{t('focus.' + key)}</label>)}
+      </fieldset>
+      <fieldset><legend>{t('focus.appearance')}</legend>
+        {['dialColor', 'handColor'].map((key) => <label>{t('focus.' + key)}
+          <select data-focus-pref={key}>{colors.map((n) =>
+            <option value={'tone-' + n}>{t('projectForm.toneLabel', { n })}</option>)}</select></label>)}
+        <label class="focus-check"><input type="checkbox" data-focus-pref="hideTasks" />
+          {t('focus.hideTasks')}</label>
+        <label>{t('focus.motion')}<select data-focus-pref="motion">
+          {['system', 'less', 'full'].map((mode) => <option value={mode}>{t('focus.motion.' + mode)}</option>)}
+        </select></label><p class="panel-subtitle">{t('focus.motionHint')}</p>
+      </fieldset>
+      <fieldset><legend>{t('focus.alerts')}</legend>
+        <label class="focus-check"><input type="checkbox" data-focus-pref="sound" />{t('focus.sound')}</label>
+        <label>{t('focus.volume')}<input type="range" min="0" max="1" step="0.05" data-focus-pref="volume" /></label>
+        <p class="panel-subtitle" role="status" data-focus-sound-status />
+        <button class="action-link" type="button" data-focus-test-sound>{t('focus.testSound')}</button>
+        <label class="focus-check"><input type="checkbox" data-focus-pref="notifications" />
+          {t('focus.notifications')}</label>
+        <p class="panel-subtitle" data-focus-permission />
+        <p class="panel-subtitle">{t('focus.notificationHelp')}</p>
+        <button class="action-link" type="button" data-focus-test-notification>{t('focus.testNotification')}</button>
+      </fieldset>
+      <fieldset><legend>{t('focus.titleColumn')}</legend>
+        <label class="focus-check"><input type="checkbox" data-focus-pref="comment" />{t('focus.comment')}</label>
+      </fieldset>
+      <a class="action-link" href="/settings">{t('focus.generalSettings')}</a>
+      <p class="panel-subtitle">{t('focus.privacy')}</p>
+    </dialog>
+  </div> : <PageState title="state.errorTitle" message="state.errorMessage" />}
+</AppShell>
+<script src="../scripts/focus-workspace.js"></script>
