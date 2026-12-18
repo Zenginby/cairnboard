@@ -848,7 +848,10 @@ a, button { -webkit-tap-highlight-color: transparent; }
   width: max-content; border: var(--space-hairline) solid var(--color-line); border-radius: var(--radius-sm);
   border-collapse: separate; border-spacing: 0; font-size: var(--font-small-size);
 }
+/* A table set to `display: block` lays its rows out in the box's width, so many columns would squeeze into one
+   word each. A minimum cell width keeps cells readable; the table then scrolls sideways instead (#157). */
 .document-body :is(th, td) {
+  min-width: calc(var(--space-md) * 8);
   padding: var(--space-sm) var(--space-12); border-bottom: var(--space-hairline) solid var(--color-line);
   text-align: start; vertical-align: top;
 }

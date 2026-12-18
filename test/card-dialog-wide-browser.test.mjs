@@ -106,6 +106,9 @@ test('the card dialog widens on request, remembers it and scrolls a wide table i
     return { table: grid.scrollWidth > grid.clientWidth, body: body.scrollWidth > body.clientWidth };
   });
   assert.deepEqual(await overflow(), { table: true, body: false });
+  // Cells keep a readable width instead of squeezing every column to one word.
+  assert.ok(await dialog.evaluate((element) => Math.min(...[...element.querySelectorAll('.document-body th')]
+    .map((cell) => cell.offsetWidth))) >= 128);
 
   await toggle.click();
   assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
