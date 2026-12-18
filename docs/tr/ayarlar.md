@@ -32,9 +32,14 @@ sayfanın adresini değiştirmez.
 ## Güncellemeler
 
 Güncellemeler bölümü, Ayarlar sayfasında ve penceresinde çalışan Cairnboard sürümünü ve her kurulu ajan
-yeteneğinin güncel mi eski mi olduğunu gösterir. Sürüm farklıysa veya bilinmiyorsa ve yetenek Cairnboard'un
-yazdığı gibiyse `cairn post-update` komutunu çalıştır. Elle düzenlenen yeteneği gözden geçirmek için
-`cairn agent install --target <target>` komutunu çalıştır.
+yeteneğinin güncel mi eski mi olduğunu gösterir. Eski bir yeteneği **Yenile** düğmesiyle Cairnboard’u
+yeniden başlatmadan tek başına güncelleyebilirsin. Mührü sağlamsa tek tıklama yeterli. Dosyayı düzenlediysen
+veya mührü yoksa önce onayın istenir. Onayladığında mevcut dosya aynı klasöre `SKILL.md.bak-<zaman damgası>`
+adıyla yedeklenir, ardından yeni yetenek kurulur. Ayarlar açıkken dosya değiştiyse Ayarları yeniden yükle
+ve yeteneği tekrar gözden geçir.
+
+Terminalde mührü sağlam yetenekler için `cairn post-update` komutunu, tek bir yetenekteki değişiklikleri
+gözden geçirmek için `cairn agent install --target <target>` komutunu kullan.
 
 Sunucu arka planda günde en fazla bir kez `https://registry.npmjs.org/cairnboard/latest` adresine sorar.
 Pano verilerini veya çerezleri göndermez. Sürümü ya da başarısız denetimi yerel durum klasöründe saklar.

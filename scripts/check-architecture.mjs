@@ -68,6 +68,11 @@ export const IMPORT_EXCEPTIONS = Object.freeze([
   }),
   Object.freeze({
     from: 'server/settings.mjs',
+    to: 'cli/registry.mjs',
+    reason: 'Settings renders installed agent skills from the same command list as post-update.',
+  }),
+  Object.freeze({
+    from: 'server/settings.mjs',
     to: 'src/i18n/index.mjs',
     reason: 'Saving the language setting updates the active UI language via useLanguage.',
   }),

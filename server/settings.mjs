@@ -2,7 +2,8 @@
 // body size, CSRF token) live in writes.mjs; a route here checks only its own fields.
 import { createHmac } from 'node:crypto';
 import { CairnError } from '../core/errors.mjs';
-import { installedAgentSkills, packageVersion } from '../core/agent.mjs';
+import { commands } from '../cli/registry.mjs';
+import { installedAgentSkills, packageVersion, refreshAgentSkill, TARGETS } from '../core/agent.mjs';
 import { extensionNames, extensions as readExtensions, features, HOME_PROJECTS_MAX } from '../core/config.mjs';
 import { clearShadow, LANGUAGES, previewConfig, readSettings, setConfig, setFeature, setHomeProjects,
   setLanguage } from '../core/settings.mjs';
@@ -67,6 +68,18 @@ function failure(error) {
     return { status: 409, title: 'settings.invalidTitle', message: 'settings.invalidWrite' };
   }
   return null;
+}
+
+function skillFailure(error) {
+  if (error.code === 'conflict') {
+    return { status: 409, title: 'settings.updates', message: 'settings.versions.changed' };
+  }
+  if (error.code === 'not_found') return refused('settings.versions.missing');
+  if (error.code === 'unsafe_path') return refused('settings.versions.unsafe');
+  if (error.code === 'usage') return refused('settings.versions.unstable');
+  if (error.details?.reason === 'cli_missing') return refused('settings.versions.build');
+  if (error.code === 'validation') return refused('settings.versions.failed');
+  return failure(error);
 }
 
 /** A board write's refusal: a known reason code first, then the settings wording above. */
@@ -191,6 +204,18 @@ export function createSettings({ key, port, open, openWrite, home, updates, now 
         if (!exactly(values, []) || !updates || !features(open().config).updateCheck) return BAD;
         await updates.check();
         return '/settings#settings-updates';
+      } },
+    { path: '/settings/updates/skill', form: 'settings', back: settingsBack('updates'), failure: skillFailure,
+      run({ values }) {
+        const { target, fingerprint, confirm } = values;
+        const confirmed = confirm === 'yes';
+        if (!exactly(values, confirmed ? ['target', 'fingerprint', 'confirm'] : ['target', 'fingerprint'])
+          || !/^[0-9a-f]{64}$/u.test(fingerprint)) return BAD;
+        if (!Object.hasOwn(TARGETS, target)) return refused('settings.versions.target');
+        const result = refreshAgentSkill({ home, target, fingerprint, confirmed, commands,
+          features: features(open().config) });
+        if (result === 'confirm') return `/settings?confirmSkill=${fingerprint}#settings-updates`;
+        return '/settings?saved=updates#settings-updates';
       } },
     { path: '/settings/updates/install', form: 'settings', back: settingsBack('updates'), failure,
       run({ values }) {
@@ -358,8 +383,9 @@ export function createSettings({ key, port, open, openWrite, home, updates, now 
     // without the agents project, which Home never features.
     return { state: 'ready', csrf, ...settings, columns, projects, agentsProject, featuredProject,
       updates: updates?.view(settings, showResult) ?? { running: packageVersion },
-      agentSkills: installedAgentSkills(home).map(({ target, installed, current, refresh }) => ({
-        target, version: installed, outdated: installed !== current, ...(refresh ? { refresh } : {}),
+      agentSkills: installedAgentSkills(home, { fingerprint: true })
+        .map(({ target, installed, current, refresh, fingerprint }) => ({
+        target, version: installed, outdated: installed !== current, ...(refresh ? { refresh, fingerprint } : {}),
       })),
       featuredOptions: projects.filter((item) => normalizeId(item.id) !== agentsProject.id) };
   }
