@@ -48,7 +48,8 @@ bir dal, bir taslak PR ve oturum sonunda bir rapor.
      (`git push` için de aynı).
    - Aynı değişkenlerle `npm run dev:doctor` çalıştır: `gitleaks` ve `denylist` satırları `ok` olmalı (bulut kimliğinde
      `git-identity` FAIL verebilir; bu adımın konusu değildir).
-5. Tarayıcı isteyen testler için `npx playwright-core install chromium` (ya da `CAIRN_BROWSER_PATH`).
+5. Tarayıcı isteyen testler için `npx playwright-core install chromium` (ya da `CAIRN_BROWSER_PATH`) bir kez dene.
+   Bulut ortamında çoğu zaman Chromium kurulamaz; olmazsa uğraşma, tarayıcı testleri atlanır ve CI'da koşar.
 6. `npm test` bir kez çalıştır. `main` zaten kırmızıysa işe başlamadan raporla.
 7. `gh auth status` ile push ve PR yetkin olduğunu doğrula; yoksa dur ve söyle. Token'ı hiçbir dosyaya yazma.
 
@@ -79,7 +80,10 @@ bir dal, bir taslak PR ve oturum sonunda bir rapor.
   ve sıradakine geç.
 - Her issue bitince kodu yazmayan ayrı bir alt ajana inceleme yaptır: ona sonucunu değil diff'i ver. Doğrulanan
   bulguları düzelt.
-- Arayüz değişikliğinde sunucuyu başlatıp ekranı tarayıcıyla doğrula; ekran görüntüsünü PR'a ekle.
+- Arayüz değişikliğinde tarayıcı testini yaz ve PR'da CI'ın yeşil olduğunu doğrula (tarayıcı testleri CI'da
+  zorunludur). Tarayıcın varsa sunucuyu başlatıp ekranı doğrula ve ekran görüntüsünü PR'a ekle. Yoksa ekran
+  görüntüsü ve gözle kontrol bakımcıya kalır: durum bloğunun `Senden` satırına `ekran yerelde doğrulanacak`
+  ve hangi sayfada neye bakılacağını yaz. Ekran görüntüsü alınamıyor diye işi bırakma.
 - Bütçe sınırlı: tam test paketini gereksiz tekrar koşma, büyük çıktıları süz. Bir issue iki denemede
   ilerlemiyorsa bırak, nedenini rapora yaz.
 
