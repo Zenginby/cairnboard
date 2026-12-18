@@ -277,7 +277,8 @@ export function restoreInto(snapshot, target, { root } = {}) {
 
 // Loads the snapshot's settings in a scratch folder, so a replace never writes settings this version cannot read.
 function checkConfig(read, entries) {
-  const scratch = fs.mkdtempSync(join(tmpdir(), 'cairn-restore-'));
+  // Real path: on macOS the temp folder sits behind a symbolic link, which checked paths refuse.
+  const scratch = realRoot(fs.mkdtempSync(join(tmpdir(), 'cairn-restore-')));
   try {
     const config = entries.find((entry) => entry.path === '.cairn/config.json');
     writeNew(join(scratch, '.cairn', 'config.json'), read(config));
