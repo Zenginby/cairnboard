@@ -434,6 +434,8 @@ function jobParts(lines) {
       marked = true;
       if (/^<!--[\t ]*cairn:project[\t ]/u.test(content)) continue;
     }
+    // A keyed entry's start and end comments (#78) render as nothing and are not items.
+    if (journal.isKeyMark(content)) continue;
     kept.push(content);
   }
   const items = [];

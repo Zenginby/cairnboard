@@ -156,6 +156,31 @@ copy into a project's `AGENTS.md` without editing the file.
 Generated skills must fit within 24 KB of UTF-8 text. If a long clone path makes them exceed that
 limit, installation and dry-run fail before changing any skill files. Move the clone to a shorter path and rebuild.
 
+## Journal retries and export
+
+`cairn journal add --key <key>` makes a retried call safe. The items go between two comment lines,
+`<!-- cairn:key <key> -->` and `<!-- /cairn:key <key> -->`, under the job's heading. When the same key is already in
+that day, the new items replace the ones between the comments, in place, instead of being added again. A retry with the
+same items changes no byte. A key is 1 to 128 letters, digits, dots, colons, dashes or underscores, starting with a
+letter or digit; it is unique within its day and stays in its job, so the same key with another `--title` or `--label`
+is refused. With `--json`, `data.keyed` is `added`, `updated` or `unchanged`. A start comment without its end, or the
+same key twice in a day, is refused rather than guessed. The comments render as nothing in the web interface and in
+Obsidian's reading view.
+
+```sh
+cairn journal add --title "Nightly sync" --key sync-2026-11-01 --item "3 cards moved" --actor script --json
+```
+
+`cairn journal export --to <folder> [--since YYYY-MM-DD]` writes one Markdown file per journal day, named
+`YYYY-MM-DD.md`, into a folder outside the data folder, for example a daily-notes folder in an Obsidian vault. The
+export is one way: each file is the day's journal file with `cairnboard: journal-export` added to its frontmatter, and
+the journal stays the only place to edit. A relative `--to` is resolved from the current folder; the folder is created
+when missing. On the next run, files that carry the mark are rewritten when the day changed and left untouched
+otherwise. A file without the mark, a folder or a symbolic link with a day's name is never overwritten: it is
+reported as `skipped` with the warning `journal_export_skipped`. Files of days removed from the journal stay.
+`--dry-run` reports what would be written. The command only reads the data folder, needs no actor and is not
+listed in the generated agent skill.
+
 ## What happens to agent skills on update
 
 After moving or updating the CLI, run `cairn post-update`. It re-renders every installed skill and overwrites the
