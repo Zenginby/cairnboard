@@ -29,19 +29,22 @@ onay iletisiyle birlikte ilgili bölüm açılır. JavaScript kapalıyken sunucu
 bölüm bağlantıları çalışır. Üst çubuktaki Ayarlar penceresi de aynı bölümleri sekmelerle gösterir; orada sekme seçmek
 sayfanın adresini değiştirmez.
 
-`/settings` başlığının altında Cairnboard sürümü ve her kurulu ajan yeteneğinin sürüm bilgisi görünür. Yetenekler
-güncel ya da eski olarak işaretlenir. Sürüm farklıysa veya bilinmiyorsa terminalde çalıştırılacak komut görünür:
-yetenek Cairnboard'un yazdığı gibiyse `cairn post-update`, elle düzenlendiyse gözden geçirmek için
-`cairn agent install --target <target>`.
-
 ## Güncellemeler
+
+Güncellemeler bölümü, Ayarlar sayfasında ve penceresinde çalışan Cairnboard sürümünü ve her kurulu ajan
+yeteneğinin güncel mi eski mi olduğunu gösterir. Sürüm farklıysa veya bilinmiyorsa ve yetenek Cairnboard'un
+yazdığı gibiyse `cairn post-update` komutunu çalıştır. Elle düzenlenen yeteneği gözden geçirmek için
+`cairn agent install --target <target>` komutunu çalıştır.
 
 Sunucu arka planda günde en fazla bir kez `https://registry.npmjs.org/cairnboard/latest` adresine sorar.
 Pano verilerini veya çerezleri göndermez. Sürümü ya da başarısız denetimi yerel durum klasöründe saklar.
 **Şimdi denetle** ile beklemeden tekrar sorgulayabilirsin. Kurmadan önce sürüm notlarını inceleyebilirsin.
 
 `cairn start` ile başlattığında yeni sürüm varsa genel npm kurulumunda veya `main` dalındaki temiz bir git
-deposunda güncelleyip yeniden başlatabilirsin. Diğer kurulumlarda terminal komutlarını görürsün.
+deposunda güncelleyip yeniden başlatabilirsin. Yeni sürüm varsa ve genel npm kurulumunu veya bağlı depoyu
+elle güncelliyorsan sunucuyu durdur, listelenen kurulum komutlarını ve `cairn post-update` komutunu çalıştır,
+ardından `cairn start` ile sunucuyu yeniden başlat. Cairnboard kurulum türünü belirleyemezse kurulumda
+kullandığın araçla güncelle, ardından `cairn post-update` komutunu çalıştır.
 npx ile son sürümü kullanmak için yeniden başlat. Sonuç Ayarlar'da bir kez görünür.
 Tarayıcı tekrar oturum açmanı isterse `cairn open` komutunu çalıştır.
 

@@ -76,10 +76,10 @@ export function createUpdates({ dir = stateDir(), root = repoRoot, now = Date.no
   function view(config, showResult) {
     const cached = status(config);
     const type = installType(root, npm.globalRoot);
-    const commands = updateCommands(type === 'unknown' ? 'global' : type, cached?.latest);
-    const canInstall = Boolean(shutdown && npm.cli && cached?.available && type !== 'unknown'
-      && commands.length && !requested);
-    return { ...cached, running: packageVersion, type, commands: commands.map((args) => args.join(' ')), canInstall,
+    const install = cached?.available ? updateCommands(type, cached.latest) : [];
+    const commands = install.length ? [...install.map((args) => args.join(' ')), 'cairn post-update'] : [];
+    const canInstall = Boolean(shutdown && npm.cli && install.length && !requested);
+    return { ...cached, running: packageVersion, type, commands, canInstall,
       result: showResult ? readUpdate(dir, 'result', { consume: true }) : null };
   }
 

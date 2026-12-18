@@ -326,7 +326,7 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
     const panelId = `${id}-panel`;
     await page.locator(`#${panelId}[role="tabpanel"]:visible`).waitFor();
     assert.deepEqual(await panels.evaluateAll((elements) => elements.map((element) => element.id)), [panelId]);
-    assert.equal(await page.locator('.screen-heading .settings-versions').isVisible(), true);
+    assert.equal(await page.getByRole('heading', { level: 1, name: 'Ayarlar' }).isVisible(), true);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth
       <= document.documentElement.clientWidth), true, 'no horizontal page overflow');
   };

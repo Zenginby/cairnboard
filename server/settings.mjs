@@ -358,6 +358,9 @@ export function createSettings({ key, port, open, openWrite, home, updates, now 
     // without the agents project, which Home never features.
     return { state: 'ready', csrf, ...settings, columns, projects, agentsProject, featuredProject,
       updates: updates?.view(settings, showResult) ?? { running: packageVersion },
+      agentSkills: installedAgentSkills(home).map(({ target, installed, current, refresh }) => ({
+        target, version: installed, outdated: installed !== current, ...(refresh ? { refresh } : {}),
+      })),
       featuredOptions: projects.filter((item) => normalizeId(item.id) !== agentsProject.id) };
   }
 
@@ -388,12 +391,5 @@ export function createSettings({ key, port, open, openWrite, home, updates, now 
     } catch { return { enabled: false, scope: '' }; }
   }
 
-  const versions = () => ({
-    appVersion: packageVersion,
-    agentSkills: installedAgentSkills(home).map(({ target, installed, current, refresh }) => ({
-      target, version: installed, outdated: installed !== current, ...(refresh ? { refresh } : {}),
-    })),
-  });
-
-  return { handle, routes, view, versions, homeForm, liveUpdates, extensions, focusWorkspace };
+  return { handle, routes, view, homeForm, liveUpdates, extensions, focusWorkspace };
 }
