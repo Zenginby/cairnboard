@@ -344,9 +344,48 @@ need an actor). `undo` reverts only the caller's own latest operation. Another a
 `card release`, `move`, `check` and `done`.
 
 Confirmation is a speed bump, not a security boundary. `project rm`, `card claim --steal`, `link`,
-`init --set-default` and `agent install` refuse to run when a known coding-agent shell is detected
+`init --set-default`, `agent install` and `restore --replace` refuse to run when a known coding-agent shell is detected
 (`CLAUDECODE`, `CODEX_SANDBOX`, `GEMINI_CLI`, …) and otherwise ask for `yes` on a terminal; an agent that
 drives its own pseudo-terminal could still answer. Run these commands yourself. `init` records the default
 data folder only once; `--set-default` replaces it. Reads do not modify Markdown.
 External edits are checked immediately before rename; a very short race window remains between
 that check and rename.
+
+## Backup and restore
+
+The data folder is plain files, so any copy is a backup. `backup` makes a checked one:
+
+```sh
+cairn backup
+cairn backup --to /path/to/backups --keep 10
+cairn backup list
+cairn restore snapshot-2026-11-01T120000Z
+cairn restore snapshot-2026-11-01T120000Z --from /path/to/backups --to ~/Cairn-restored
+```
+
+`backup` writes a dated snapshot folder, `snapshot-YYYY-MM-DDTHHMMSSZ` in UTC. It holds `data/`, a copy of the
+Markdown, raw sources, attachments, settings (`.cairn/config.json`), history, events, trash and the shadow trail, and
+`cairn-backup.json`, which lists every file with its size and SHA-256. The search index (`.cairn/index.db`), locks,
+unfinished writes, agent read cursors, earlier backups, a `.git` folder and temporary `.tmp-*` files are left out; the
+index is rebuilt on the next read. Symbolic links are skipped with a `backup_skipped:<path>` warning. Without `--to`,
+snapshots go to `.cairn/backup/` in the data folder, which only protects against bad edits, not against losing the
+folder: pass `--to` with a folder outside the data folder (on another disk or a synced folder) for that. A `--to`
+inside the data folder is refused. `--keep <n>` then removes the oldest snapshots in that folder beyond `n`; folders
+named otherwise, such as the format-migration backups in `.cairn/backup/`, are never removed. `backup` refuses while a
+write is unfinished; run any write command to recover it first. Writes that land while a backup runs may be in it or
+not, so take a backup when agents are idle.
+
+`backup list` shows the snapshots in `.cairn/backup/` or in `--from <folder>`, newest first. `restore <snapshot>`
+takes a snapshot name (looked up there) or a path to a snapshot folder. It checks every file against the manifest
+before writing anything, then restores into a new folder beside the data folder
+(`<data folder>-restored-<time>`) or into `--to <folder>`, which must not exist or be empty. The live data folder is
+not touched and the new folder is not made the default: open it with `--data`, or move it into place yourself.
+`restore --replace` instead writes the snapshot over the live data folder and removes files the snapshot does not
+have; it needs an actor and confirmation on a terminal, and saves the current state as a snapshot in
+`.cairn/backup/` first. The replace itself is not recorded in history, so `undo` does not reverse it; restore that
+snapshot instead.
+
+To keep the data folder in a private Git repository, commit it as it is: `.cairn/.gitignore`, written by `init`,
+already keeps the index, history, shadow trail, agent cursors, unfinished writes, trash, locks and `.cairn/backup/`
+out of Git. Commit the Markdown folders, `raw/` and `.cairn/config.json`; `.cairn/events/` is optional. Git keeps
+file history but not Cairnboard's undo history or trash, which a `backup` does keep.

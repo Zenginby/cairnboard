@@ -340,9 +340,48 @@ kullanın (yazmalarda aktör gerekir). `undo` yalnız çağıranın kendi son i�
 aktörün süresi dolmamış sahiplenmesi `card release`, `move`, `check` ve `done` komutlarını engeller.
 
 Onay bir güvenlik sınırı değil, yavaşlatıcıdır. `project rm`, `card claim --steal`, `link`,
-`init --set-default` ve `agent install`, bilinen bir kodlama ajanı kabuğu algılanınca (`CLAUDECODE`,
-`CODEX_SANDBOX`, `GEMINI_CLI`, …) çalışmayı reddeder; aksi halde terminalde `yes` ister. Kendi sahte
+`init --set-default`, `agent install` ve `restore --replace`, bilinen bir kodlama ajanı kabuğu algılanınca
+(`CLAUDECODE`, `CODEX_SANDBOX`, `GEMINI_CLI`, …) çalışmayı reddeder; aksi halde terminalde `yes` ister. Kendi sahte
 terminalini süren bir ajan yine de yanıt verebilir; bu komutları kendiniz çalıştırın. `init` varsayılan
 veri klasörünü yalnız bir kez kaydeder; `--set-default` onu değiştirir.
 Okumalar Markdown'ı değiştirmez. Dış düzenlemeler rename'den hemen önce yeniden denetlenir;
 bu denetim ile rename arasında çok kısa bir yarış penceresi kalır.
+
+## Yedekleme ve geri yükleme
+
+Veri klasörü düz dosyalardan oluşur; her kopya bir yedektir. `backup` denetlenebilir bir yedek alır:
+
+```sh
+cairn backup
+cairn backup --to /path/to/backups --keep 10
+cairn backup list
+cairn restore snapshot-2026-11-01T120000Z
+cairn restore snapshot-2026-11-01T120000Z --from /path/to/backups --to ~/Cairn-restored
+```
+
+`backup`, UTC saatiyle `snapshot-YYYY-MM-DDTHHMMSSZ` adında tarihli bir anlık görüntü klasörü yazar. İçinde
+`data/` (Markdown, ham kaynaklar, ekler, ayarlar (`.cairn/config.json`), geçmiş, olaylar, çöp ve gölge izinin
+kopyası) ve her dosyayı boyutu ve SHA-256 değeriyle listeleyen `cairn-backup.json` bulunur. Arama dizini
+(`.cairn/index.db`), kilitler, yarım kalmış yazmalar, ajan okuma imleçleri, önceki yedekler, `.git` klasörü ve geçici
+`.tmp-*` dosyaları alınmaz; dizin bir sonraki okumada yeniden kurulur. Sembolik bağlantılar `backup_skipped:<yol>`
+uyarısıyla atlanır. `--to` verilmezse anlık görüntüler veri klasöründeki `.cairn/backup/` altına yazılır; bu yalnız
+hatalı düzenlemelere karşı korur, klasörün kaybına karşı korumaz. Bunun için veri klasörü dışında (başka bir diskte ya
+da eşitlenen bir klasörde) bir `--to` verin. Veri klasörü içindeki bir `--to` reddedilir. `--keep <n>`, o klasörde
+en yeni `n` anlık görüntü dışındakileri siler; başka adlı klasörlere, örneğin `.cairn/backup/` içindeki biçim geçişi
+yedeklerine dokunmaz. Yarım kalmış bir yazma varken `backup` çalışmaz; önce herhangi bir yazma komutuyla onu
+kurtarın. Yedek sürerken gelen yazmalar yedeğe girebilir ya da girmeyebilir; yedeği ajanlar boştayken alın.
+
+`backup list`, `.cairn/backup/` ya da `--from <klasör>` içindeki anlık görüntüleri en yeniden eskiye listeler.
+`restore <anlık görüntü>` bir ad (orada aranır) ya da bir anlık görüntü klasörünün yolunu alır. Hiçbir şey yazmadan önce
+her dosyayı manifest ile karşılaştırır, sonra veri klasörünün yanında yeni bir klasöre
+(`<veri klasörü>-restored-<zaman>`) ya da var olmayan veya boş bir `--to <klasör>` içine geri yükler. Canlı veri
+klasörüne dokunulmaz ve yeni klasör varsayılan yapılmaz: `--data` ile açın ya da kendiniz yerine taşıyın.
+`restore --replace` ise anlık görüntüyü canlı veri klasörünün üzerine yazar ve anlık görüntüde olmayan dosyaları
+siler; aktör ve terminalde onay ister, önce mevcut durumu `.cairn/backup/` içine bir anlık görüntü olarak kaydeder.
+Değiştirme işlemi geçmişe yazılmaz, bu yüzden `undo` onu geri almaz; o anlık görüntüyü geri yükleyin.
+
+Veri klasörünü özel bir Git deposunda tutmak için olduğu gibi commit edin: `init`'in yazdığı `.cairn/.gitignore`
+dizini, geçmişi, gölge izini, ajan imleçlerini, yarım yazmaları, çöpü, kilitleri ve `.cairn/backup/` klasörünü zaten
+Git dışında tutar. Markdown klasörlerini, `raw/` klasörünü ve `.cairn/config.json` dosyasını commit edin;
+`.cairn/events/` isteğe bağlıdır. Git dosya geçmişini tutar ama Cairnboard'un geri alma geçmişini ve çöpünü tutmaz;
+`backup` bunları da alır.

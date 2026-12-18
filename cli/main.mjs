@@ -131,11 +131,13 @@ function errorHint(error, opts) {
 
 // The prompt names what will change and where, so a human can tell what an agent asked for.
 function describe(command, args, opts, io) {
-  const words = [command.name, ...args, ...(command.writeOption ? [`--${command.writeOption}`, opts[command.writeOption]] : [])]
+  const value = command.writeOption && opts[command.writeOption];
+  const flag = value === true ? [`--${command.writeOption}`] : value ? [`--${command.writeOption}`, value] : [];
+  const words = [command.name, ...args, ...flag]
     .map((part) => oneLine(clean(part))).join(' ');
   const env = { ...io.env, ...(io.env.CAIRN_DATA ? { CAIRN_DATA: resolve(io.cwd, io.env.CAIRN_DATA) } : {}) };
   const where = command.name === 'init' && args[0] ? resolve(io.cwd, args[0])
-    : command.needsData || command.name === 'init'
+    : command.needsData || ['init', 'restore'].includes(command.name)
       ? findDataDir({ flag: opts.data && resolve(io.cwd, opts.data), env, home: io.env.HOME ?? io.env.USERPROFILE, platform: platform() }).path
       : null;
   return where ? `${words} (data: ${oneLine(clean(where))})` : words;

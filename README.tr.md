@@ -29,7 +29,8 @@ ilerlemesini yazar ve yaptığını günlüğe kaydeder. Cairnboard ajan başlat
 ## Neden Cairnboard
 
 - **Düz dosyalar.** Kartlar, notlar ve günlük günleri ön bilgili (frontmatter) Markdown dosyalarıdır. Her
-  düzenleyicide ya da Obsidian'da açılır, Git ile yedeklenir.
+  düzenleyicide ya da Obsidian'da açılır, Git ya da `cairn backup` ile yedeklenir
+  ([CLI](docs/tr/cli.md#yedekleme-ve-geri-yükleme)).
 - **Ajanlar için yapıldı.** Sürüm numarası, kira süresi ve çıkış kodlarıyla sürümlü bir `--json` çıktısı; ajan
   kartı alır, kabul ölçütlerini işaretler ve sizin düzenlemelerinizi ezmeden kapatır.
 - **Birçok proje tek yerde.** Pano, geri bağlantılı wiki, günlük ve ayrı bir ajan panosu.

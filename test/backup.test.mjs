@@ -1,0 +1,248 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { dirname, join } from 'node:path';
+import * as fs from '../core/fsx.mjs';
+import { tempDir, fixedClock, seedDataDir } from './support/env.mjs';
+import { runCli } from './support/cli.mjs';
+
+function fixture(t) {
+  const home = tempDir(t), parent = tempDir(t), cwd = tempDir(t);
+  const data = join(parent, 'data');
+  fs.mkdirSync(data);
+  const clock = fixedClock('2026-11-01T12:00:00Z');
+  seedDataDir(data, { home, env: {}, clock });
+  const put = (path, text) => {
+    fs.mkdirSync(dirname(join(data, path)), { recursive: true });
+    fs.writeFileSync(join(data, path), text);
+  };
+  const run = (args, extra) => runCli(args, { home, data, cwd, clock, ...extra });
+  return { home, parent, data, cwd, clock, put, run };
+}
+
+// Every regular file under `root`, as sorted posix paths.
+function files(root, prefix = '') {
+  return fs.readdirSync(join(root, prefix), { withFileTypes: true }).flatMap((entry) => {
+    const path = prefix ? `${prefix}/${entry.name}` : entry.name;
+    return entry.isDirectory() ? files(root, path) : entry.isFile() ? [path] : [];
+  }).sort();
+}
+
+async function seeded(t) {
+  const f = fixture(t);
+  assert.equal((await f.run(['card', 'add', '--title', 'Water the plants', '--actor', 'acme', '--json'])).code, 0);
+  assert.equal((await f.run(['ingest', '--title', 'Field notes', '--body', '-', '--actor', 'acme', '--json'],
+    { stdin: 'Seen at example.com\n' })).code, 0);
+  f.put('notes/plain.md', '# Plain\n');
+  f.put('attachments/photo.bin', Buffer.from([0, 1, 2, 255]));
+  return f;
+}
+
+const backup = async (f, args = []) => {
+  const response = await f.run(['backup', ...args, '--json']);
+  assert.equal(response.code, 0, response.stdout + response.stderr);
+  return response.json.data;
+};
+
+test('backup writes a dated snapshot of data, settings and history, without index or temporary files', async (t) => {
+  const f = await seeded(t);
+  f.put('.cairn/locks/f-0000000000000000.lock', '{}');
+  f.put('.cairn/pending/t-unfinished.tmp', 'x');
+  f.put('.cairn/agents/cursors.json', '{}');
+  f.put('cards/.tmp-0123456789abcdef', 'half-written');
+  f.put('.git/HEAD', 'ref: refs/heads/main\n');
+  f.put('.cairn/backup/migration-v0/config.json', '{}');
+  assert.ok(fs.existsSync(join(f.data, '.cairn/index.db')));
+
+  const data = await backup(f);
+  assert.equal(data.name, 'snapshot-2026-11-01T120000Z');
+  assert.equal(data.path, join(f.data, '.cairn/backup', data.name));
+  assert.equal(data.created, '2026-11-01T12:00:00.000Z');
+  assert.deepEqual(data.removed, []);
+
+  const saved = files(join(data.path, 'data'));
+  for (const path of ['.cairn/config.json', '.cairn/.gitignore', 'cards/water-the-plants.md', 'notes/plain.md',
+    'research/field-notes.md', 'attachments/photo.bin']) assert.ok(saved.includes(path), path);
+  assert.ok(saved.some((path) => path.startsWith('raw/')), 'raw source');
+  assert.ok(saved.some((path) => path.startsWith('.cairn/history/')), 'history');
+  assert.ok(saved.some((path) => path.startsWith('.cairn/events/')), 'events');
+  for (const path of saved) {
+    assert.doesNotMatch(path, /^\.cairn\/(?:index\.db|locks\/|pending\/|backup\/|agents\/)|^\.git\//u, path);
+    assert.doesNotMatch(path, /(?:^|\/)\.tmp-/u, path);
+  }
+  assert.deepEqual(fs.readFileSync(join(data.path, 'data/attachments/photo.bin')), Buffer.from([0, 1, 2, 255]));
+
+  const manifest = JSON.parse(fs.readFileSync(join(data.path, 'cairn-backup.json'), 'utf8'));
+  assert.equal(manifest.format, 1);
+  assert.equal(manifest.created, '2026-11-01T12:00:00.000Z');
+  assert.deepEqual(manifest.files.map(({ path }) => path).sort(), saved);
+  assert.equal(data.files, saved.length);
+  assert.equal(data.bytes, manifest.files.reduce((sum, { size }) => sum + size, 0));
+  assert.ok(manifest.files.every(({ sha256 }) => /^[0-9a-f]{64}$/u.test(sha256)));
+  // Nothing half-written is left beside the snapshot.
+  assert.deepEqual(fs.readdirSync(join(f.data, '.cairn/backup')).sort(), ['migration-v0', data.name]);
+
+  const human = await f.run(['backup']);
+  assert.equal(human.code, 0, human.stderr);
+  assert.match(human.stdout, /^Saved snapshot-2026-11-01T120000Z-2 \(\d+ files, .+\) in /u);
+});
+
+test('backup --to writes outside the data folder and refuses a folder inside it', async (t) => {
+  const f = await seeded(t);
+  const target = join(f.parent, 'backups');
+  const data = await backup(f, ['--to', target]);
+  assert.equal(data.path, join(target, 'snapshot-2026-11-01T120000Z'));
+  assert.ok(fs.existsSync(join(data.path, 'data/cards/water-the-plants.md')));
+
+  for (const inside of [join(f.data, 'backups'), f.data, join(f.data, '.cairn/backup')]) {
+    const refused = await f.run(['backup', '--to', inside, '--json']);
+    assert.equal(refused.code, 5, inside);
+    assert.equal(refused.json.error.code, 'validation');
+  }
+  assert.ok(!fs.existsSync(join(f.data, 'backups')));
+});
+
+test('backup refuses while a write is unfinished', async (t) => {
+  const f = await seeded(t);
+  f.put('.cairn/pending/t-unfinished.json', '{}');
+  const response = await f.run(['backup', '--json']);
+  assert.equal(response.code, 4);
+  assert.equal(response.json.error.code, 'conflict');
+  assert.deepEqual(fs.readdirSync(join(f.data, '.cairn/backup')), []);
+});
+
+test('backup skips symbolic links and says so', { skip: process.platform === 'win32' }, async (t) => {
+  const f = await seeded(t);
+  const outside = join(f.parent, 'outside.md');
+  fs.writeFileSync(outside, 'secret');
+  fs.symlinkSync(outside, join(f.data, 'notes/link.md'));
+  const response = await f.run(['backup', '--json']);
+  assert.equal(response.code, 0, response.stdout);
+  assert.deepEqual(response.json.warnings, ['backup_skipped:notes/link.md']);
+  assert.ok(!fs.existsSync(join(response.json.data.path, 'data/notes/link.md')));
+});
+
+test('backup list shows snapshots newest first and --keep removes the oldest', async (t) => {
+  const f = await seeded(t);
+  f.put('.cairn/backup/migration-v0/config.json', '{}');
+  const first = await backup(f);
+  f.clock.advance(60_000);
+  const second = await backup(f);
+  f.clock.advance(60_000);
+  const third = await backup(f, ['--keep', '2']);
+  assert.deepEqual(third.removed, [first.name]);
+  assert.ok(!fs.existsSync(first.path));
+  assert.ok(fs.existsSync(join(f.data, '.cairn/backup/migration-v0')), 'migration backups are not snapshots');
+
+  const list = await f.run(['backup', 'list', '--json']);
+  assert.equal(list.code, 0, list.stdout);
+  assert.equal(list.json.data.dir, join(f.data, '.cairn/backup'));
+  assert.deepEqual(list.json.data.items.map(({ name }) => name), [third.name, second.name]);
+  assert.deepEqual(Object.keys(list.json.data.items[0]), ['name', 'path', 'created', 'files', 'bytes']);
+  const human = await f.run(['backup', 'list']);
+  assert.match(human.stdout.split('\n')[0],
+    /^snapshot-2026-11-01T120200Z {2}2026-11-01T12:02:00\.000Z {2}\d+ files {2}/u);
+
+  for (const keep of ['0', 'x', '1.5']) {
+    const invalid = await f.run(['backup', '--keep', keep, '--json']);
+    assert.equal(invalid.code, 5, keep);
+  }
+
+  const outside = join(f.parent, 'backups');
+  await backup(f, ['--to', outside]);
+  const elsewhere = await f.run(['backup', 'list', '--from', outside, '--json', '--data', join(f.parent, 'missing')]);
+  assert.equal(elsewhere.code, 0, elsewhere.stdout);
+  assert.equal(elsewhere.json.data.items.length, 1);
+  const empty = await f.run(['backup', 'list', '--from', join(f.parent, 'none')]);
+  assert.equal(empty.code, 0);
+  assert.match(empty.stdout, /^No snapshots in /u);
+});
+
+test('restore writes a snapshot into a new folder and leaves the live folder alone', async (t) => {
+  const f = await seeded(t);
+  const snapshot = await backup(f);
+  f.put('cards/later.md', '---\ntitle: Later\n---\n');
+  const live = files(f.data);
+
+  const response = await f.run(['restore', snapshot.name, '--json']);
+  assert.equal(response.code, 0, response.stdout + response.stderr);
+  const target = join(f.parent, snapshot.name.replace('snapshot-', 'data-restored-'));
+  assert.deepEqual(response.json.data, { snapshot: snapshot.name, path: target, files: snapshot.files,
+    bytes: snapshot.bytes, replaced: false, before: null });
+  assert.deepEqual(files(f.data), live);
+  assert.equal(fs.readFileSync(join(target, 'cards/water-the-plants.md'), 'utf8'),
+    fs.readFileSync(join(f.data, 'cards/water-the-plants.md'), 'utf8'));
+  assert.ok(!fs.existsSync(join(target, 'cards/later.md')));
+  for (const dir of ['locks', 'pending', 'trash', 'backup']) assert.ok(fs.existsSync(join(target, '.cairn', dir)), dir);
+
+  const status = await f.run(['card', 'list', '--json', '--data', target]);
+  assert.equal(status.code, 0, status.stdout);
+  assert.deepEqual(status.json.data.items.map(({ content }) => content.title), ['Water the plants']);
+
+  // A path to the snapshot folder works without a data folder.
+  const other = join(f.parent, 'copy');
+  const byPath = await f.run(['restore', snapshot.path, '--to', other, '--json', '--data', join(f.parent, 'missing')]);
+  assert.equal(byPath.code, 0, byPath.stdout);
+  assert.equal(byPath.json.data.path, other);
+
+  const human = await f.run(['restore', snapshot.name, '--to', join(f.parent, 'third')]);
+  assert.equal(human.code, 0, human.stderr);
+  assert.match(human.stdout, /^Restored snapshot-2026-11-01T120000Z into .+third/u);
+});
+
+test('restore refuses a non-empty target, an unknown snapshot and a changed file', async (t) => {
+  const f = await seeded(t);
+  const snapshot = await backup(f);
+  const busy = join(f.parent, 'busy');
+  fs.mkdirSync(busy);
+  fs.writeFileSync(join(busy, 'keep.md'), 'mine');
+  const occupied = await f.run(['restore', snapshot.name, '--to', busy, '--json']);
+  assert.equal(occupied.code, 4);
+  assert.deepEqual(fs.readdirSync(busy), ['keep.md']);
+
+  const missing = await f.run(['restore', 'snapshot-1999-01-01T000000Z', '--json']);
+  assert.equal(missing.code, 3);
+
+  const both = await f.run(['restore', snapshot.name, '--to', join(f.parent, 'x'), '--replace', '--actor', 'acme',
+    '--json']);
+  assert.equal(both.code, 2);
+
+  fs.appendFileSync(join(snapshot.path, 'data/cards/water-the-plants.md'), 'changed');
+  const target = join(f.parent, 'tampered');
+  const changed = await f.run(['restore', snapshot.name, '--to', target, '--json']);
+  assert.equal(changed.code, 5);
+  assert.match(changed.json.error.message, /cards\/water-the-plants\.md/u);
+  assert.ok(!fs.existsSync(target));
+  assert.deepEqual(fs.readdirSync(f.parent).filter((name) => name.startsWith('.tmp-')), []);
+});
+
+test('restore --replace needs confirmation and an actor, and saves the current state first', async (t) => {
+  const f = await seeded(t);
+  const snapshot = await backup(f);
+  f.put('cards/later.md', '---\ntitle: Later\n---\n');
+  f.put('notes/plain.md', '# Edited\n');
+
+  const declined = await f.run(['restore', snapshot.name, '--replace', '--actor', 'acme', '--json']);
+  assert.equal(declined.code, 7);
+  const agent = await f.run(['restore', snapshot.name, '--replace', '--actor', 'acme', '--json'],
+    { isTTY: true, stdin: 'yes\n', env: { CLAUDECODE: '1' } });
+  assert.equal(agent.code, 7);
+  const anonymous = await f.run(['restore', snapshot.name, '--replace', '--json'], { isTTY: true, stdin: 'yes\n' });
+  assert.equal(anonymous.code, 2);
+  assert.ok(fs.existsSync(join(f.data, 'cards/later.md')));
+
+  f.clock.advance(60_000);
+  const response = await f.run(['restore', snapshot.name, '--replace', '--actor', 'acme', '--json'],
+    { isTTY: true, stdin: 'yes\n' });
+  assert.equal(response.code, 0, response.stdout + response.stderr);
+  assert.equal(response.json.data.replaced, true);
+  assert.equal(response.json.data.path, f.data);
+  assert.equal(response.json.data.before, 'snapshot-2026-11-01T120100Z');
+  assert.ok(!fs.existsSync(join(f.data, 'cards/later.md')));
+  assert.equal(fs.readFileSync(join(f.data, 'notes/plain.md'), 'utf8'), '# Plain\n');
+  const before = join(f.data, '.cairn/backup', response.json.data.before, 'data');
+  assert.ok(fs.existsSync(join(before, 'cards/later.md')));
+  assert.equal(fs.readFileSync(join(before, 'notes/plain.md'), 'utf8'), '# Edited\n');
+
+  const list = await f.run(['card', 'list', '--json']);
+  assert.deepEqual(list.json.data.items.map(({ content }) => content.title), ['Water the plants']);
+});

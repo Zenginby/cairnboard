@@ -31,6 +31,7 @@ import { shadowContext } from '../core/lessons.mjs';
 import { configCommands, readConfiguredFeatures } from './commands/config.mjs';
 import { docsCommands, searchDocItems } from './commands/docs.mjs';
 import { runStart, serverHome } from './commands/start.mjs';
+import { backupCommands } from './commands/backup.mjs';
 import { boolean, commonOptions, contextOptions, readOptions, string } from './options.mjs';
 
 /** @typedef {{ data: unknown, warnings?: string[], exit?: number, stdout?: string }} Result */
@@ -135,7 +136,7 @@ export const HELP_GROUPS = [
   ['Journal', ['journal list', 'journal show', 'journal add', 'lesson match', 'lesson list']],
   ['Agents', ['context', 'agent check', 'agent print', 'agent archive', 'post-update']],
   ['Settings and data', ['config', 'config get', 'config set', 'config clear-shadow', 'changes', 'trash list',
-    'trash restore', 'undo', 'schema']],
+    'trash restore', 'undo', 'backup', 'backup list', 'restore', 'schema']],
 ];
 
 /** @param {Array<{ name: string }>} items @returns {Array<[string, Array<{ name: string }>]>} */
@@ -449,6 +450,7 @@ read('trash list', 'List recoverable trash items.', [], {}, (ctx, args, opts) =>
 commands.push(...writeCommands({ string, boolean }));
 commands.push(...agentCommands(commands));
 commands.push(...configCommands());
+commands.push(...backupCommands({ string, boolean }));
 
 read('doctor', 'Inspect data without migration or recovery.', [], {
   board: boolean('Report board health and suggest fixes without applying them.'),
