@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { EventEmitter } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -201,7 +201,11 @@ async function launchFixture(t, { exit = 75, request = {}, failure = false, inte
           if (!unchanged) writeFileSync(packageFile, JSON.stringify({ version: '99.0.0' }));
           child.stdout.write('installed\n');
         }
-        child.emit('close', failure ? 1 : 0);
+        // Like a real child, close only after both pipes have delivered their data.
+        child.stdout.end();
+        child.stderr.end();
+        Promise.all([once(child.stdout, 'end'), once(child.stderr, 'end')])
+          .then(() => child.emit('close', failure ? 1 : 0));
       }
     });
     return child;
