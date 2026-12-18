@@ -155,6 +155,17 @@ test('schema needs no data and matches the public snapshot', async (t) => {
   }
   expected.commands.find((item) => item.name === 'card check').options.evidence = { type: 'string',
     summary: 'Record where the item can be checked: a URL, a [[wiki link]] or a card, note or journal ref.' };
+  // Additive (#78): `journal add --key` and `journal export`, after the journal reads; left out of the agent skill.
+  expected.commands.find((item) => item.name === 'journal add').options.key = { type: 'string',
+    summary: 'Replace the items added earlier that day with this key instead of adding them again.' };
+  expected.commands.splice(expected.commands.findIndex(({ name }) => name === 'lesson match'), 0, {
+    name: 'journal export', summary: 'Write one Markdown file per journal day into a folder outside the data folder.',
+    args: [], options: { ...expected.commands.find(({ name }) => name === 'home').options,
+      to: { type: 'string',
+        summary: 'Write the files into this folder; created when missing, relative to the current folder.' },
+      since: { type: 'string', summary: 'Export days since YYYY-MM-DD.' } },
+    mode: 'read', needsData: true, dangerous: false, agentVisible: false,
+  });
   assert.deepEqual(response.json.data, expected);
   assert.deepEqual(response.json.data.errors, Object.entries(ERRORS).map(([code, exit]) => ({ code, exit })));
   const commands = response.json.data.commands;
