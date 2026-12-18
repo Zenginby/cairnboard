@@ -119,7 +119,7 @@
   "settings.versions.unknown": "unknown version",
   "settings.versions.current": "current",
   "settings.versions.outdated": "outdated",
-  "settings.versions.run": "run",
+  "settings.versions.run": "run {command}",
   "settings.sections": "Settings sections",
   "settings.features": "Features",
   "settings.features.about": "Switch workspace trackers and helpers on or off.",

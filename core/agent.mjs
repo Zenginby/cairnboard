@@ -290,6 +290,16 @@ export function skillSeal(text) {
   return digest(text.replace(STAMP, '$1$3')) === match[2] ? 'intact' : 'edited';
 }
 
+const skillRefresh = (text) => skillSeal(text) === 'intact' ? 'post-update' : 'agent-install';
+
+export function skillRefreshCommands(skills) {
+  const commands = [];
+  if (skills.some(({ refresh }) => refresh === 'post-update')) commands.push('cairn post-update');
+  const manual = skills.filter(({ refresh }) => refresh === 'agent-install');
+  if (manual.length) commands.push(`cairn agent install ${manual.map(({ target }) => `--target ${target}`).join(' ')}`);
+  return commands;
+}
+
 function skillVersion(text) {
   const stamp = text?.match(STAMP)?.[1].match(/<!-- cairnboard-skill ([^\s<>]+)$/u)?.[1];
   return stamp && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u.test(stamp) ? stamp : null;
@@ -304,10 +314,15 @@ export function installedAgentSkills(home) {
       const path = targetPath(home, target);
       const fd = openForRead(dirname(path), basename(path));
       try {
-        // The stamp is near the top. Version checks need neither the rest of an oversized file nor the CLI path.
+        // Version checks only need the stamp. Checking a stale, sealed skill needs the whole file.
         const bytes = fs.readSync(fd, buffer, 0, buffer.length, 0);
-        const installed = skillVersion(buffer.toString('utf8', 0, bytes));
-        skills.push({ target, installed, current: packageVersion });
+        const text = buffer.toString('utf8', 0, bytes);
+        const installed = skillVersion(text);
+        const skill = { target, installed, current: packageVersion };
+        if (installed !== packageVersion) {
+          const full = bytes === buffer.length && text.match(STAMP)?.[2] ? fs.readFileSync(fd, 'utf8') : text;
+          skills.push({ ...skill, refresh: skillRefresh(full) });
+        } else skills.push(skill);
       } finally {
         fs.closeSync(fd);
       }
@@ -318,7 +333,7 @@ export function installedAgentSkills(home) {
   return skills;
 }
 
-export function checkAgents({ home = process.env.HOME ?? process.env.USERPROFILE } = {}) {
+export function checkAgents({ home = process.env.HOME ?? process.env.USERPROFILE, includeRefresh = false } = {}) {
   return Object.keys(TARGETS).map((target) => {
     let path;
     try { path = targetPath(home, target); }
@@ -332,7 +347,9 @@ export function checkAgents({ home = process.env.HOME ?? process.env.USERPROFILE
     const match = text?.match(/^node "((?:\\.|[^"\r\n])*)" /mu);
     const invocationPath = match && (process.platform === 'win32' ? match[1] : match[1].replace(/\\(["$`\\])/gu, '$1'));
     const invocationOk = !!invocationPath && fs.statSync(invocationPath, { throwIfNoEntry: false })?.isFile() === true;
-    return { target, path, installed, current: packageVersion, invocationOk, ok: installed === packageVersion && invocationOk };
+    const ok = installed === packageVersion && invocationOk;
+    return { target, path, installed, current: packageVersion, invocationOk, ok,
+      ...(includeRefresh && text !== null && !ok ? { refresh: skillRefresh(text) } : {}) };
   });
 }
 

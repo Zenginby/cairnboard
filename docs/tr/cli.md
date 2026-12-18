@@ -143,6 +143,13 @@ Windows'ta ağ paylaşımındaki (UNC yolu) bir klon, Git Bash ile PowerShell'in
 `//sunucu/paylasim/...` biçiminde, düz eğik çizgiyle yazılır.
 `npx` önbelleğinden çalıştırılan `agent install`, `agent check` ve `agent print`, kalıcı bir yol için
 genel kurulum ister.
+`agent check` kurulu sürümleri ve yol geçerliliğini bildirir. `agent print`, projenin `AGENTS.md` dosyasına
+kopyalayabileceğiniz bir parça basar.
+Üretilen skill UTF-8 olarak en fazla 24 KB olabilir. Uzun klon yolu sınırı aştırırsa kurulum ve
+önizleme hiçbir skill dosyasını değiştirmeden hata verir. Klonu daha kısa bir yola taşıyıp yeniden derleyin.
+
+## Güncellemede ajan yeteneklerine ne olur?
+
 CLI taşındığında veya güncellendiğinde `cairn post-update` çalıştırın. Komut kurulu her yeteneği yeniden oluşturur ve
 hâlâ Cairnboard'un yazdığı gibi duranların üzerine yazar: her yeteneğin damgasında bir mühür bulunur (`sha256:` ve
 mühür çıkarılmış dosyanın SHA-256 değerinin ilk 16 onaltılık hanesi); mührü artık tutmayan dosya elle düzenlenmiştir.
@@ -154,17 +161,15 @@ güncel CLI'a yöneltir. Yazmadan önce `settings.json` dosyasını yedekler, el
 korur ve güncel kancaları `unchanged` olarak bildirir. Ayarlar okunduktan sonra değişirse onarım çakışma bildirir.
 `--dry-run` önizleme yapar; `--json` her biri `target`, `path` ve `status` (`refreshed`, `unchanged`, `edited` ya da
 `unsealed` gerekçeli `kept`, `repaired` veya `skipped`) içeren `skills` ve `hooks` listelerini döndürür.
-`post-update` onay istemez ve ajan yeteneklerinde yer almaz.
-`agent check` kurulu sürümleri ve yol geçerliliğini bildirir. `agent print`, projenin `AGENTS.md` dosyasına
-kopyalayabileceğiniz bir parça basar; dosyayı kendisi değiştirmez.
-Üretilen skill UTF-8 olarak en fazla 24 KB olabilir. Uzun klon yolu sınırı aştırırsa kurulum ve
-önizleme hiçbir skill dosyasını değiştirmeden hata verir; klonu daha kısa bir yola taşıyıp yeniden derleyin.
+`post-update` onay istemez ve ajan yeteneklerinde yer almaz. Yenilenen yetenekleri yüklemek için açık ajan
+oturumlarını yeniden başlatın.
 
 Ajan oturumuna `cairn context` ile başlayın (bkz. [bağlam paketi](wiki.md)). Kurulu yeteneğin sürümü paket
-sürümünden farklıysa ya da damgası eksik veya geçersizse stderr'deki uyarı o hedef için
-`cairn agent install --target <target>` komutunu önerir. `--json` çıktısında
-`warnings` dizisine `agent_skill_outdated` eklenir. `data.outdatedSkills` etkilenen hedefleri `target`,
-`installed` (sürüm bilinmiyorsa `null`) ve `current` (paket sürümü) alanlarıyla listeler.
+sürümünden farklıysa ya da damgası eksik veya geçersizse stderr'deki uyarı mührü tutan yetenekler için
+`cairn post-update`, elle düzenlenmiş, mühürsüz veya damgasız yetenekler için `cairn agent install --target <target>`
+komutunu önerir. `--json` çıktısında `warnings` dizisine `agent_skill_outdated` eklenir.
+`data.outdatedSkills` her hedefi `target`, `installed` (sürüm bilinmiyorsa `null`), `current` (paket sürümü)
+ve `refresh` (`post-update` veya `agent-install`) alanlarıyla listeler.
 
 `cairn context --hook session-start` Claude Code SessionStart JSON'u basar. Bağlam ve uyarılar
 `hookSpecificOutput.additionalContext` alanında yer alır. `--json` da verilirse kancanın JSON biçimi kullanılır.
@@ -172,6 +177,8 @@ Bağlam 9.000 karakterle sınırlıdır. Veri klasörü yoksa, okunamıyorsa vey
 vermeden 0 ile çıkar. Kanca aktörsüz çalışır ve veri klasörüne yazmaz. `my_cards` için `cairn context --actor <ad>`
 çalıştırın. `cairn agent install --hooks` iki kancayı da kurar. Tek kanca için `--hooks write` veya `--hooks session`
 kullanın.
+
+## Proje ve pano komutları
 
 Ayrı bir projenin Git deposunda aşağıdakini çalıştırın.
 `<project-id>` yerine `project add` sonucundaki kimliği yazın; gerekirse `CAIRN_DATA` değişkenini

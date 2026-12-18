@@ -77,8 +77,7 @@ Start each session with the wake-up, projects and recent decisions. Read the rel
 {{invocation}} wiki index --json
 ```
 
-Relay `agent_skill_outdated` and suggest `cairn agent install --target <target>`
-for each target in `data.outdatedSkills`.
+If JSON reports `agent_skill_outdated`, run `context --dry-run` without `--json` and relay its warning.
 
 Capture first, compile later. When a source arrives, pass its UTF-8 text on stdin to ingest. A URL is citation metadata only; Cairnboard never fetches it. The result names the raw file and an unprocessed research record; ingestion does not write a summary for you. If `duplicate` is true, reuse the returned record.
 

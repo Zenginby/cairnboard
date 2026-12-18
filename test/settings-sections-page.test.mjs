@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { openContext } from '../core/context.mjs';
-import { packageVersion, TARGETS } from '../core/agent.mjs';
+import { packageVersion, renderSkill, TARGETS } from '../core/agent.mjs';
 import { initDataDir } from '../core/roots.mjs';
 import { revision } from '../core/store.mjs';
 import { createApp } from '../server/app.mjs';
@@ -93,19 +93,21 @@ test('Settings shows the app and installed skill versions in both languages', { 
   for (const [target, version] of stamps) {
     const path = join(f.home, TARGETS[target].path.slice(2));
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, `---\nname: cairnboard\n---\n<!-- cairnboard-skill ${version} -->\n`);
+    writeFileSync(path, target === 'claude' ? renderSkill({ version, invocation: 'node "/install/dist/cairn.mjs"',
+      actor: 'claude', commands: [] }) : `---\nname: cairnboard\n---\n<!-- cairnboard-skill ${version} -->\n`);
   }
-  const command = (target) => `<code>cairn agent install --target ${target}</code>`;
+  const refresh = '<code>cairn post-update</code>';
+  const install = '<code>cairn agent install --target antigravity-cli</code>';
   const badge = (status, label) => `<span class="chip status-${status}">${label}</span>`;
   assert.equal(await versions(), `Cairnboard ${packageVersion} · Agent skills: claude ${oldVersion}`
-    + ` ${badge('warning', 'outdated')} (run ${command('claude')}) · agents ${packageVersion}`
+    + ` ${badge('warning', 'outdated')} (run ${refresh}) · agents ${packageVersion}`
     + ` ${badge('done', 'current')} · antigravity-cli unknown version`
-    + ` ${badge('warning', 'outdated')} (run ${command('antigravity-cli')})`);
+    + ` ${badge('warning', 'outdated')} (run ${install})`);
   process.env.CAIRN_LANGUAGE = 'tr';
   assert.equal(await versions(), `Cairnboard ${packageVersion} · Ajan yetenekleri: claude ${oldVersion}`
-    + ` ${badge('warning', 'eski sürüm')} (çalıştır ${command('claude')}) · agents ${packageVersion}`
+    + ` ${badge('warning', 'eski sürüm')} (${refresh} komutunu çalıştır) · agents ${packageVersion}`
     + ` ${badge('done', 'güncel')} · antigravity-cli sürüm bilinmiyor`
-    + ` ${badge('warning', 'eski sürüm')} (çalıştır ${command('antigravity-cli')})`);
+    + ` ${badge('warning', 'eski sürüm')} (${install} komutunu çalıştır)`);
 });
 
 test('Settings sections follow the documented order, with the section list outside the shared panel', { skip },

@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import * as fs from '../core/fsx.mjs';
 import {
   TARGETS, checkAgents, cliInvocation, installAgent, packageVersion, prepareHookRepair, prepareRefresh, renderSkill,
-  repoRoot, skillSeal,
+  installedAgentSkills, repoRoot, skillSeal,
 } from '../core/agent.mjs';
 import { commands } from '../cli/registry.mjs';
 import { ensureCliBuild } from './support/cli-build.mjs';
@@ -76,6 +76,10 @@ test('refresh overwrites unedited skills, keeps edited and unsealed ones and cre
     { target: 'agents', path: agents, status: 'kept', reason: 'edited' },
     { target: 'antigravity-cli', path: antigravity, status: 'kept', reason: 'unsealed' },
   ]);
+  const refreshHints = () => installedAgentSkills(f.home).map(({ target, refresh }) => [target, refresh]);
+  assert.deepEqual(refreshHints(), [
+    ['claude', 'post-update'], ['agents', 'agent-install'], ['antigravity-cli', 'agent-install'],
+  ]);
   assert.match(fs.readFileSync(claude, 'utf8'), /cairnboard-skill 0\.0\.1 /u, 'planning writes nothing');
   plan.apply();
   const current = renderSkill({ version: packageVersion, invocation: cliInvocation(resolve(f.repoRoot)),
@@ -83,6 +87,9 @@ test('refresh overwrites unedited skills, keeps edited and unsealed ones and cre
   assert.equal(fs.readFileSync(claude, 'utf8'), current);
   assert.equal(fs.readFileSync(agents, 'utf8'), edited);
   assert.equal(fs.readFileSync(antigravity, 'utf8'), legacy);
+  assert.deepEqual(refreshHints(), [
+    ['claude', undefined], ['agents', 'agent-install'], ['antigravity-cli', 'agent-install'],
+  ]);
   assert.deepEqual(prepareRefresh(f).data.map(({ status }) => status), ['unchanged', 'kept', 'kept']);
 });
 

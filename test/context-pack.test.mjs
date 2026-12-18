@@ -15,7 +15,8 @@ import { appendEvent, readEvents } from '../core/events.mjs';
 import { withLock } from '../core/lock.mjs';
 import { readSettings, setFeature } from '../core/settings.mjs';
 import { revision } from '../core/store.mjs';
-import { TARGETS, packageVersion } from '../core/agent.mjs';
+import { TARGETS, packageVersion, renderSkill } from '../core/agent.mjs';
+import { commands } from '../cli/registry.mjs';
 
 const clock = () => fixedClock('2026-11-01T12:00:00Z');
 const names = (pack) => pack.sections.map((section) => section.name);
@@ -48,6 +49,8 @@ async function full(t) {
 }
 
 const stamp = (version) => `---\nname: cairnboard\n---\n<!-- cairnboard-skill ${version} -->\n`;
+const sealedOld = (target) => renderSkill({ version: `${packageVersion}-old`,
+  invocation: 'node "/install/dist/cairn.mjs"', actor: TARGETS[target].actor, commands });
 
 function writeSkill(home, target, text) {
   const path = join(home, TARGETS[target].path.slice(2));
@@ -66,8 +69,8 @@ test('context warns about mismatched and missing stamps even if another skill ca
   assert.equal(json.code, 0, json.stdout);
   assert.deepEqual(json.json.warnings, ['agent_skill_outdated']);
   assert.deepEqual(json.json.data.outdatedSkills, [
-    { target: 'agents', installed: oldVersion, current: packageVersion },
-    { target: 'antigravity-cli', installed: null, current: packageVersion },
+    { target: 'agents', installed: oldVersion, current: packageVersion, refresh: 'agent-install' },
+    { target: 'antigravity-cli', installed: null, current: packageVersion, refresh: 'agent-install' },
   ]);
 
   const plain = await runCli(['context'], opts);
@@ -83,15 +86,16 @@ test('context keeps the single-target skill warning when only one skill is out o
   const { home, opts } = await full(t);
   const oldVersion = `${packageVersion}-old`;
   writeSkill(home, 'claude', stamp(packageVersion));
-  writeSkill(home, 'agents', stamp(oldVersion));
 
-  const plain = await runCli(['context'], opts);
-  assert.equal(plain.code, 0, plain.stderr);
-  assert.equal(
-    plain.stderr,
-    `warning: Agent skill for agents is ${oldVersion}, Cairnboard is ${packageVersion};`
-      + ' run cairn agent install --target agents.\n',
-  );
+  const old = sealedOld('agents');
+  for (const [skill, command] of [[old, 'cairn post-update'], [`${old}My edit.\n`,
+    'cairn agent install --target agents']]) {
+    writeSkill(home, 'agents', skill);
+    const plain = await runCli(['context'], opts);
+    assert.equal(plain.code, 0, plain.stderr);
+    assert.equal(plain.stderr, `warning: Agent skill for agents is ${oldVersion}, Cairnboard is ${packageVersion};`
+      + ` run ${command}.\n`);
+  }
 });
 
 test('context reports stamps with hidden or control characters as unknown', async (t) => {
@@ -102,8 +106,8 @@ test('context reports stamps with hidden or control characters as unknown', asyn
   const json = await runCli(['context', '--json', '--raw'], opts);
   assert.equal(json.code, 0, json.stdout);
   assert.deepEqual(json.json.data.outdatedSkills, [
-    { target: 'claude', installed: null, current: packageVersion },
-    { target: 'agents', installed: null, current: packageVersion },
+    { target: 'claude', installed: null, current: packageVersion, refresh: 'agent-install' },
+    { target: 'agents', installed: null, current: packageVersion, refresh: 'agent-install' },
   ]);
   const plain = await runCli(['context'], opts);
   assert.equal(plain.code, 0, plain.stderr);
@@ -145,15 +149,17 @@ test('context --hook session-start prints Claude Code SessionStart JSON with war
   assert.ok(Buffer.byteLength(hook.stdout) < 8 * 1024);
   const json = await runCli([...args, '--json'], opts);
   assert.deepEqual(json.json, hook.json);
-  writeSkill(home, 'agents', stamp(`${packageVersion}-old`));
+  writeSkill(home, 'claude', sealedOld('claude'));
+  writeSkill(home, 'agents', `${sealedOld('agents')}My edit.\n`);
   writeFileSync(join(data, '.cairn/pending/fixture.json'), '{}');
   const warned = await runCli([...args, '--dry-run'], opts);
   assert.equal(warned.code, 0, warned.stderr);
   assert.equal(warned.stderr, '');
   const { additionalContext } = warned.json.hookSpecificOutput;
   assert.match(additionalContext, /\nwarning: pending_recovery\n/u);
-  assert.match(additionalContext,
-    /\nwarning: Agent skill for agents is .*-old, Cairnboard is .*; run cairn agent install --target agents\.\n$/u);
+  const notice = `warning: 2 agent skills are out of date (claude ${packageVersion}-old, agents ${packageVersion}-old),`
+    + ` Cairnboard is ${packageVersion}; run cairn post-update and cairn agent install --target agents.\n`;
+  assert.ok(additionalContext.endsWith(`\n${notice}`), additionalContext);
 });
 
 test('context --hook session-start fails open with no output; an unknown hook is a usage error', async (t) => {

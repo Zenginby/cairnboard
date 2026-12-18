@@ -375,8 +375,8 @@ export function createSettings({ key, port, open, openWrite, home, now = Date.no
 
   const versions = () => ({
     appVersion: packageVersion,
-    agentSkills: installedAgentSkills(home).map(({ target, installed, current }) => ({
-      target, version: installed, outdated: installed !== current,
+    agentSkills: installedAgentSkills(home).map(({ target, installed, current, refresh }) => ({
+      target, version: installed, outdated: installed !== current, ...(refresh ? { refresh } : {}),
     })),
   });
 

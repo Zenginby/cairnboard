@@ -14,7 +14,7 @@ import { createSettings } from '../server/settings.mjs';
 import { createWrites } from '../server/writes.mjs';
 import { cookieName, csrfToken, mintCookie, siteHost, verifyCsrf } from '../server/session.mjs';
 import { openContext } from '../core/context.mjs';
-import { packageVersion, TARGETS } from '../core/agent.mjs';
+import { packageVersion, renderSkill, TARGETS } from '../core/agent.mjs';
 import { readEvents } from '../core/events.mjs';
 import { features, loadConfig } from '../core/config.mjs';
 import { readSettings, setFeature, setLanguage } from '../core/settings.mjs';
@@ -103,12 +103,13 @@ test('Settings version data reports current, outdated and unknown skills', (t) =
   for (const [target, version, bom] of stamps) {
     const path = join(home, TARGETS[target].path.slice(2));
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, `${bom}---\nname: cairnboard\n---\n<!-- cairnboard-skill ${version} -->\n`);
+    writeFileSync(path, target === 'agents' ? renderSkill({ version, invocation: 'node "/install/dist/cairn.mjs"',
+      actor: null, commands: [] }) : `${bom}---\nname: cairnboard\n---\n<!-- cairnboard-skill ${version} -->\n`);
   }
   assert.deepEqual(versions(), { appVersion: packageVersion, agentSkills: [
     { target: 'claude', version: packageVersion, outdated: false },
-    { target: 'agents', version: oldVersion, outdated: true },
-    { target: 'antigravity-cli', version: null, outdated: true },
+    { target: 'agents', version: oldVersion, outdated: true, refresh: 'post-update' },
+    { target: 'antigravity-cli', version: null, outdated: true, refresh: 'agent-install' },
   ] });
 });
 

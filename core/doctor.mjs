@@ -1,7 +1,7 @@
 import { DatabaseSync } from './sqlite.mjs';
 import { resolve } from 'node:path';
 import * as fs from './fsx.mjs';
-import { checkAgents, cliInvocation, hookStatus, repoRoot } from './agent.mjs';
+import { checkAgents, cliInvocation, hookStatus, repoRoot, skillRefreshCommands } from './agent.mjs';
 import { openContext } from './context.mjs';
 import { defaultConfig } from './config.mjs';
 import { boardHealth } from './board-health.mjs';
@@ -115,10 +115,11 @@ function inspectData(options, board) {
     return { ok: !unknown.length, hint: unknown.map((item) => `${item.path}: ${JSON.stringify(item.data.column) ?? 'missing column'}`).join('; ') || 'All card columns are known.' };
   });
   check('agent', () => {
-    const agents = checkAgents({ home: options.home ?? options.env?.HOME ?? options.env?.USERPROFILE });
-    const ok = agents.every((agent) => (!fs.existsSync(agent.path) && agent.installed === null) || agent.ok);
-    return { ok, hint: ok ? 'Agent skills are optional and installed skills are current.'
-      : 'npm run build:cli && cairn agent install' };
+    const agents = checkAgents({ home: options.home ?? options.env?.HOME ?? options.env?.USERPROFILE,
+      includeRefresh: true });
+    const commands = skillRefreshCommands(agents);
+    return { ok: !commands.length, hint: commands.length ? `Run ${commands.join(' and ')}.`
+      : 'Agent skills are optional and installed skills are current.' };
   });
   check('hook', () => {
     const status = hookStatus({ home: options.home ?? options.env?.HOME ?? options.env?.USERPROFILE,

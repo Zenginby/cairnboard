@@ -261,9 +261,18 @@ test('doctor treats skills as optional and reports stale or broken installations
   assert.equal(check().ok, true);
   installAgent(f);
   assert.equal(check().ok, true);
+  const [{ target, path }] = checkAgents(f);
+  const old = renderSkill({ version: '0.0.1', invocation: cliInvocation(f.repoRoot),
+    actor: TARGETS[target].actor, commands });
+  fs.writeFileSync(path, old);
+  assert.equal(check().hint, 'Run cairn post-update.');
+  fs.writeFileSync(path, `${old}My edit.\n`);
+  assert.equal(check().hint, 'Run cairn agent install --target claude.');
+
+  installAgent(f);
   fs.renameSync(join(f.repoRoot, 'dist/cairn.mjs'), join(f.repoRoot, 'dist/moved.mjs'));
   assert.equal(check().ok, false);
-  assert.equal(check().hint, 'npm run build:cli && cairn agent install');
+  assert.equal(check().hint, 'Run cairn post-update.');
 });
 
 test('installation preserves edits made while confirmation is pending', (t) => {
