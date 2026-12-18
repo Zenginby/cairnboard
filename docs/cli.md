@@ -370,20 +370,28 @@ unfinished writes, agent read cursors, earlier backups, a `.git` folder and temp
 index is rebuilt on the next read. Symbolic links are skipped with a `backup_skipped:<path>` warning. Without `--to`,
 snapshots go to `.cairn/backup/` in the data folder, which only protects against bad edits, not against losing the
 folder: pass `--to` with a folder outside the data folder (on another disk or a synced folder) for that. A `--to`
-inside the data folder is refused. `--keep <n>` then removes the oldest snapshots in that folder beyond `n`; folders
-named otherwise, such as the format-migration backups in `.cairn/backup/`, are never removed. `backup` refuses while a
+inside the data folder is refused. `--keep <n>` then removes this data folder's oldest snapshots in that folder beyond
+`n`. It counts only `snapshot-*` folders whose manifest names this data folder, so snapshots of another data folder
+sharing the same `--to`, the `-before-restore` snapshots described below and folders named otherwise, such as the
+format-migration backups in `.cairn/backup/`, are never removed. If the data folder moves, its earlier snapshots are no
+longer counted; remove them yourself. `backup` refuses while a
 write is unfinished; run any write command to recover it first. Writes that land while a backup runs may be in it or
 not, so take a backup when agents are idle.
 
 `backup list` shows the snapshots in `.cairn/backup/` or in `--from <folder>`, newest first. `restore <snapshot>`
 takes a snapshot name (looked up there) or a path to a snapshot folder. It checks every file against the manifest
 before writing anything, then restores into a new folder beside the data folder
-(`<data folder>-restored-<time>`) or into `--to <folder>`, which must not exist or be empty. The live data folder is
+(`<data folder>-restored-<time>`) or into `--to <folder>`, which must not exist or be empty and must not be inside the
+data folder. The live data folder is
 not touched and the new folder is not made the default: open it with `--data`, or move it into place yourself.
 `restore --replace` instead writes the snapshot over the live data folder and removes files the snapshot does not
-have; it needs an actor and confirmation on a terminal, and saves the current state as a snapshot in
-`.cairn/backup/` first. The replace itself is not recorded in history, so `undo` does not reverse it; restore that
-snapshot instead.
+have; it needs an actor and confirmation on a terminal and does not take `--dry-run`. Before changing anything it
+checks the snapshot, that its settings load in this version, and that no folder or symbolic link sits where the snapshot
+needs a file (or the other way round); then it saves the current state as `snapshot-<time>-before-restore` in
+`.cairn/backup/` and rebuilds the index afterwards. Stop the web app and agents first: writes that land during a replace
+are not locked out, and a `write_during_restore` warning reports one that was still unfinished. If the replace stops
+partway, the error names the `-before-restore` snapshot to restore. The replace itself is not recorded in history, so
+`undo` does not reverse it; restore that snapshot instead.
 
 To keep the data folder in a private Git repository, commit it as it is: `.cairn/.gitignore`, written by `init`,
 already keeps the index, history, shadow trail, agent cursors, unfinished writes, trash, locks and `.cairn/backup/`

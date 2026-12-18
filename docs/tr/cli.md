@@ -366,19 +366,28 @@ kopyası) ve her dosyayı boyutu ve SHA-256 değeriyle listeleyen `cairn-backup.
 `.tmp-*` dosyaları alınmaz; dizin bir sonraki okumada yeniden kurulur. Sembolik bağlantılar `backup_skipped:<yol>`
 uyarısıyla atlanır. `--to` verilmezse anlık görüntüler veri klasöründeki `.cairn/backup/` altına yazılır; bu yalnız
 hatalı düzenlemelere karşı korur, klasörün kaybına karşı korumaz. Bunun için veri klasörü dışında (başka bir diskte ya
-da eşitlenen bir klasörde) bir `--to` verin. Veri klasörü içindeki bir `--to` reddedilir. `--keep <n>`, o klasörde
-en yeni `n` anlık görüntü dışındakileri siler; başka adlı klasörlere, örneğin `.cairn/backup/` içindeki biçim geçişi
-yedeklerine dokunmaz. Yarım kalmış bir yazma varken `backup` çalışmaz; önce herhangi bir yazma komutuyla onu
-kurtarın. Yedek sürerken gelen yazmalar yedeğe girebilir ya da girmeyebilir; yedeği ajanlar boştayken alın.
+da eşitlenen bir klasörde) bir `--to` verin. Veri klasörü içindeki bir `--to` reddedilir. `--keep <n>`, o klasörde bu
+veri klasörünün en yeni `n` anlık görüntüsü dışındakileri siler. Yalnız manifesti bu veri klasörünü gösteren
+`snapshot-*` klasörlerini sayar; aynı `--to` klasörünü kullanan başka bir veri klasörünün anlık görüntülerine, aşağıda
+anlatılan `-before-restore` anlık görüntülerine ve başka adlı klasörlere, örneğin `.cairn/backup/` içindeki biçim
+geçişi yedeklerine dokunmaz. Veri klasörü taşınırsa önceki anlık görüntüleri artık sayılmaz; onları kendiniz silin.
+Yarım kalmış bir yazma varken `backup` çalışmaz; önce herhangi bir yazma komutuyla onu kurtarın. Yedek sürerken gelen
+yazmalar yedeğe girebilir ya da girmeyebilir; yedeği ajanlar boştayken alın.
 
 `backup list`, `.cairn/backup/` ya da `--from <klasör>` içindeki anlık görüntüleri en yeniden eskiye listeler.
 `restore <anlık görüntü>` bir ad (orada aranır) ya da bir anlık görüntü klasörünün yolunu alır. Hiçbir şey yazmadan önce
 her dosyayı manifest ile karşılaştırır, sonra veri klasörünün yanında yeni bir klasöre
-(`<veri klasörü>-restored-<zaman>`) ya da var olmayan veya boş bir `--to <klasör>` içine geri yükler. Canlı veri
+(`<veri klasörü>-restored-<zaman>`) ya da veri klasörünün içinde olmayan, var olmayan veya boş bir `--to <klasör>`
+içine geri yükler. Canlı veri
 klasörüne dokunulmaz ve yeni klasör varsayılan yapılmaz: `--data` ile açın ya da kendiniz yerine taşıyın.
 `restore --replace` ise anlık görüntüyü canlı veri klasörünün üzerine yazar ve anlık görüntüde olmayan dosyaları
-siler; aktör ve terminalde onay ister, önce mevcut durumu `.cairn/backup/` içine bir anlık görüntü olarak kaydeder.
-Değiştirme işlemi geçmişe yazılmaz, bu yüzden `undo` onu geri almaz; o anlık görüntüyü geri yükleyin.
+siler; aktör ve terminalde onay ister, `--dry-run` almaz. Hiçbir şeyi değiştirmeden önce anlık görüntüyü, ayarlarının bu
+sürümde yüklendiğini ve anlık görüntünün dosya beklediği yerde klasör ya da sembolik bağlantı (ya da tersi) olmadığını
+denetler; sonra mevcut durumu `.cairn/backup/` içine `snapshot-<zaman>-before-restore` olarak kaydeder ve ardından
+dizini yeniden kurar. Önce web uygulamasını ve ajanları durdurun: değiştirme sırasında gelen yazmalar engellenmez ve
+hâlâ yarım kalmış olanı `write_during_restore` uyarısı bildirir. Değiştirme yarıda kalırsa hata, geri yüklenecek
+`-before-restore` anlık görüntüsünü adlandırır. Değiştirme işlemi geçmişe yazılmaz, bu yüzden `undo` onu geri almaz; o
+anlık görüntüyü geri yükleyin.
 
 Veri klasörünü özel bir Git deposunda tutmak için olduğu gibi commit edin: `init`'in yazdığı `.cairn/.gitignore`
 dizini, geçmişi, gölge izini, ajan imleçlerini, yarım yazmaları, çöpü, kilitleri ve `.cairn/backup/` klasörünü zaten

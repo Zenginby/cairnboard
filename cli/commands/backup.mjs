@@ -75,6 +75,10 @@ export function backupCommands({ string, boolean }) {
     dangerous: { option: 'replace' },
     prepare(args, opts) {
       if (opts.replace && opts.to !== undefined) throw new CairnError('usage', 'Choose --to or --replace.');
+      // Without this, --dry-run would skip the confirmation and the replace would still run.
+      if (opts.replace && opts['dry-run']) {
+        throw new CairnError('usage', 'Restore --replace does not support --dry-run.');
+      }
     },
     run(ctx, [arg], opts, io) {
       const byPath = /[\\/]/u.test(arg);
@@ -86,13 +90,15 @@ export function backupCommands({ string, boolean }) {
           + `Use it with --data or move it into place.`);
       if (opts.replace) {
         const actor = opts.actor ?? io.env.CAIRN_ACTOR;
-        const live = openContext({ mode: 'write', dataDir: opts.data, env: io.env,
+        const open = () => openContext({ mode: 'write', dataDir: opts.data, env: io.env,
           home: io.env.HOME ?? io.env.USERPROFILE, platform: platform(), cwd: io.cwd, clock,
           actor: actor && actorPattern.test(actor) ? `cli:${actor}` : null });
+        const live = open();
         const done = restoreReplace(live, snapshot);
         const warnings = [...live.warnings, ...done.warnings];
         try {
-          refresh(live);
+          // Opened again so the index is rebuilt with the restored settings.
+          refresh(open());
         } catch {
           warnings.push('index_refresh_failed');
         }
@@ -100,14 +106,22 @@ export function backupCommands({ string, boolean }) {
           replaced: true, before: done.before }, warnings, human };
       }
       let target;
-      if (opts.to !== undefined) target = resolve(io.cwd, opts.to);
-      else {
-        const root = dataRoot(opts, io);
+      let root;
+      if (opts.to !== undefined) {
+        target = resolve(io.cwd, opts.to);
+        try {
+          root = dataRoot(opts, io);
+        } catch (error) {
+          // With no data folder there is nothing for the restored folder to be inside.
+          if (error.code !== 'validation') throw error;
+        }
+      } else {
+        root = dataRoot(opts, io);
         const base = `${root}-restored-${snapshotName(clock.now()).slice('snapshot-'.length)}`;
         target = base;
         for (let n = 2; fs.existsSync(target); n++) target = `${base}-${n}`;
       }
-      const done = restoreInto(snapshot, target);
+      const done = restoreInto(snapshot, target, { root });
       return { data: { snapshot: snapshot.name, path: target, files: done.files, bytes: done.bytes, replaced: false,
         before: null }, human };
     },
