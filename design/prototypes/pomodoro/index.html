@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+  <script src="../_shared/theme-boot.js"></script>
+  <title>Pomodoro · Cairnboard</title>
+  <link rel="stylesheet" href="../_shared/base.css">
+  <link rel="stylesheet" href="../_shared/components.css">
+  <link rel="stylesheet" href="../_shared/shell.css">
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <a class="skip-link button" href="#main">İçeriğe geç</a>
+  <header class="topbar app-shell">
+    <div class="shell-top-row">
+      <a class="brand" href="../home/"><span>Cairnboard</span></a>
+      <div class="shell-actions">
+        <button class="shell-search" id="search-open" aria-label="Ara" aria-keyshortcuts="Meta+K Control+K /"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"></circle><path d="m15 15 5 5"></path></svg><span class="search-caption">Ara</span><kbd class="search-caption">⌘K</kbd></button>
+        <a class="shell-graph" href="../graph/" aria-label="Bağlantı grafiği" title="Bağlantı grafiği"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="7" r="2.5"></circle><circle cx="18" cy="6" r="2.5"></circle><circle cx="12" cy="18" r="2.5"></circle><path d="M8.3 8.2 10.8 15.8M15.8 7.4 13.2 15.9M8.5 6.8h7"></path></svg></a>
+        <button type="button" class="shell-graph" id="focus-settings-open" aria-label="Sayaç ayarları" title="Sayaç ayarları" aria-haspopup="dialog" aria-controls="focus-settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"></path></svg></button>
+        <button type="button" class="theme-toggle" data-theme-toggle aria-label="Koyu görünüme geç">
+          <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
+          <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
+        </button>
+        <div class="dropdown theme-dropdown">
+          <button class="appearance-trigger" id="theme-open" aria-label="Görünüm ayarları" aria-haspopup="dialog" aria-expanded="false" aria-controls="theme-panel"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"></path></svg></button>
+          <div class="menu theme-panel" id="theme-panel" role="dialog" aria-label="Görünüm ayarları" inert>
+            <label class="field type-label">Tema<select data-theme-menu><option value="bento">Bento</option><option value="paper">Kâğıt</option><option value="graphite">Grafit</option></select></label>
+            <label class="motion-toggle row type-label"><input type="checkbox" data-motion-toggle> Hareket: az</label>
+          </div>
+        </div>
+      </div>
+    </div>
+    <nav class="app-navigation" aria-label="Ana gezinme">
+      <div class="app-tabs" data-app-tabs>
+        <a href="../home/"><span class="tab-name">Ana sayfa</span></a>
+        <a href="../board/"><span class="tab-name">Pano</span></a>
+        <a href="../projects/"><span class="tab-name">Projeler</span></a>
+        <a href="../notes/"><span class="tab-name">Notlar</span></a>
+        <a href="../journal/"><span class="tab-name">Günlük</span></a>
+        <a href="../research/"><span class="tab-name">Araştırmalar</span></a>
+        <a href="../tools/"><span class="tab-name">Araçlar</span></a>
+        <a href="../pomodoro/" aria-current="page"><span class="tab-indicator" aria-hidden="true"></span><span class="tab-name">Pomodoro</span> <span class="focus-nav-clock" id="nav-clock" hidden></span></a>
+      </div>
+    </nav>
+  </header>
+  <main id="main" class="page-frame stack workspace" tabindex="-1">
+    <h1 class="sr-only">Pomodoro</h1>
+    <div id="screen-content" class="focus-workspace" data-focus-motion="system">
+      <div class="focus-columns">
+        <section class="box focus-plan" aria-label="Seçilen görevler">
+          <p class="focus-plan-summary" id="plan-summary"></p>
+          <ol class="focus-plan-list" id="plan-list" aria-label="Seçilen görevler"></ol>
+          <p class="focus-plan-empty" id="plan-empty">Görev listesinden seçtiklerin burada görünür.</p>
+        </section>
+        <section class="box focus-timer" aria-label="Pomodoro">
+          <div class="focus-phases" role="group" aria-label="Odak ve molalar">
+            <button type="button" data-phase="focus" aria-pressed="true">Odak</button>
+            <button type="button" data-phase="shortBreak" aria-pressed="false">Mola</button>
+            <button type="button" data-phase="longBreak" aria-pressed="false">Uzun mola</button>
+          </div>
+          <p class="sr-only" id="timer-status">HAZIR OLDUĞUNDA</p>
+          <div class="focus-dial" id="dial" role="slider" tabindex="0" aria-label="Süreyi kur" aria-valuemin="1" aria-valuemax="180" aria-valuenow="25" aria-describedby="dial-hint">
+            <svg class="focus-art" id="dial-art" viewBox="0 0 320 320" aria-hidden="true"></svg>
+          </div>
+          <output class="focus-clock" id="clock" role="timer" aria-live="off">25:00</output>
+          <p class="focus-end-time" id="end-time" hidden></p>
+          <p class="sr-only" id="dial-hint">Tıkla, çevir veya okları kullan. Bir tur 60 dk; tıklama aynı turda kalır.</p>
+          <div class="focus-duration-control">
+            <label for="minutes">Dakika</label>
+            <input class="input" id="minutes" type="number" min="1" max="180" step="1" value="25">
+            <div class="focus-presets" role="group" aria-label="Süreyi kur">
+              <button type="button" data-preset="25">25</button>
+              <button type="button" data-preset="40">40</button>
+              <button type="button" data-preset="50">50</button>
+            </div>
+          </div>
+          <div class="focus-controls">
+            <button type="button" class="focus-start" id="start">Odağı başlat</button>
+            <button type="button" class="focus-secondary" id="pause" hidden>Duraklat</button>
+            <button type="button" class="focus-secondary" id="resume" hidden>Devam et</button>
+            <button type="button" class="focus-secondary" id="skip-break" hidden>Molayı atla</button>
+            <button type="button" class="focus-reset" id="reset">Sayacı sıfırla</button>
+          </div>
+        </section>
+        <section class="box focus-tasks" aria-label="Görevler">
+          <h2 class="sr-only">Görevler</h2>
+          <div class="focus-filters">
+            <label class="focus-search">Görevlerde ara<input class="input" type="search" id="search"></label>
+            <label>Proje<select class="input" id="filter-project"><option value="">Bütün projeler</option></select></label>
+            <label>Durum<select class="input" id="filter-status"><option value="">Bekleyen ve yapılan</option><option value="todo">Bekleyen</option><option value="doing">Yapılıyor</option></select></label>
+            <label>Öncelik<select class="input" id="filter-priority"><option value="">Bütün öncelikler</option><option value="urgent">Acil</option><option value="important">Önemli</option><option value="low">Düşük</option><option value="none">Önceliksiz</option></select></label>
+          </div>
+          <div class="focus-table-tools">
+            <label>Sırala<select class="input" id="sort"><option value="priority">Öncelik</option><option value="title">Görev</option><option value="project">Proje</option><option value="status">Durum</option></select></label>
+            <button type="button" class="button" id="reverse" aria-label="Sıralama yönünü değiştir" aria-pressed="false">↑↓</button>
+          </div>
+          <div class="focus-table-wrap">
+            <table class="focus-table">
+              <thead><tr><th scope="col">Görev</th><th scope="col">Proje</th><th scope="col">Durum</th><th scope="col">Öncelik</th></tr></thead>
+              <tbody id="task-rows"></tbody>
+            </table>
+            <div class="focus-empty" id="table-empty" hidden><p>Bu filtrelere uyan görev yok.</p><button type="button" class="button" id="clear-filters">Filtreleri temizle</button></div>
+          </div>
+          <p class="focus-count" id="task-count" role="status"></p>
+        </section>
+      </div>
+    </div>
+    <section id="state-content" class="box empty-state" aria-labelledby="state-title" hidden></section>
+  </main>
+  <aside class="prototype-controls" aria-label="Prototip denetimleri"><label class="row type-label">Prototip durumu <select id="prototype-state"><option value="full">dolu</option><option value="empty">boş</option><option value="loading">yükleniyor</option><option value="error">hata</option><option value="running">sayaç çalışıyor</option><option value="long">uzun metin</option></select></label></aside>
+  <dialog class="modal focus-settings" id="focus-settings" aria-labelledby="focus-settings-title">
+    <form method="dialog" class="stack">
+      <div class="row focus-settings-head"><h2 id="focus-settings-title">Sayaç ayarları</h2><button class="button" id="focus-settings-close" type="submit">Ayarları kapat</button></div>
+      <fieldset class="focus-settings-group"><legend>Odak ve molalar</legend>
+        <label class="field"><span class="type-label">Odak süresi (dk)</span><input class="input" type="number" min="1" max="180" step="1" value="25" data-pref="focusMinutes"></label>
+        <label class="field"><span class="type-label">Mola süresi (dk)</span><input class="input" type="number" min="1" max="60" step="1" value="5" data-pref="breakMinutes"></label>
+        <label class="field"><span class="type-label">Uzun mola (dk)</span><input class="input" type="number" min="1" max="90" step="1" value="15" data-pref="longBreakMinutes"></label>
+        <label class="field"><span class="type-label">Kaç odaktan sonra uzun mola</span><input class="input" type="number" min="2" max="12" step="1" value="4" data-pref="longBreakEvery"></label>
+        <label class="row focus-check"><input type="checkbox" data-pref="autoBreak"> Molaları otomatik başlat</label>
+        <label class="row focus-check"><input type="checkbox" data-pref="autoFocus"> Sonraki odağı otomatik başlat</label>
+      </fieldset>
+      <fieldset class="focus-settings-group"><legend>Görünüm</legend>
+        <label class="field"><span class="type-label">Kadran rengi</span><select class="input" id="dial-color" data-tones="6"></select></label>
+        <label class="field"><span class="type-label">İbre rengi</span><select class="input" id="hand-color" data-tones="6"></select></label>
+        <label class="row focus-check"><input type="checkbox" id="hide-tasks"> Görev panellerini gizle</label>
+        <label class="field"><span class="type-label">Animasyon</span><select class="input" id="focus-motion"><option value="system">Sistemi izle</option><option value="less">Hareketi azalt</option><option value="full">Tam hareket</option></select></label>
+        <p class="type-label muted">Sistemin hareket azaltma tercihi önceliklidir.</p>
+      </fieldset>
+      <fieldset class="focus-settings-group"><legend>Ses ve bildirimler</legend>
+        <label class="row focus-check"><input type="checkbox" data-pref="sound"> Bitişte ses çal</label>
+        <label class="field"><span class="type-label">Ses seviyesi</span><input type="range" min="0" max="1" step="0.05" value="0.6" data-pref="volume"></label>
+        <p class="type-label muted" role="status">Bitiş sesi kapalı.</p>
+        <button type="button" class="button">Sesi dene</button>
+        <label class="row focus-check"><input type="checkbox" data-pref="notifications"> Masaüstü bildirimleri</label>
+        <p class="type-label muted">İzin istemek için bildirimleri aç.</p>
+        <p class="type-label muted">macOS: Sistem Ayarları → Bildirimler’den Chrome’a izin ver. Odak modu susturabilir; tarayıcı izni ayrıdır.</p>
+        <button type="button" class="button">Bildirimi dene</button>
+      </fieldset>
+      <fieldset class="focus-settings-group"><legend>Görev</legend>
+        <label class="row focus-check"><input type="checkbox" data-pref="comment"> Odak bitince seçili karta yorum ekle</label>
+      </fieldset>
+      <a class="button" href="../settings/">Genel ayarlar</a>
+      <p class="type-label muted">Bu veri klasörü için tarayıcıda saklanır. Dış servise gönderilmez.</p>
+    </form>
+  </dialog>
+  <dialog class="modal" id="editor" aria-labelledby="editor-title"><form id="editor-form" class="stack"><h2 id="editor-title"></h2><div id="editor-body" class="stack"></div><div class="row"><button class="button button--primary" id="editor-save" type="submit">Değişiklikleri kaydet</button><button class="button" id="editor-close" type="button">Kapat</button></div></form></dialog>
+  <p id="announcements" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
+</body>
+</html>
