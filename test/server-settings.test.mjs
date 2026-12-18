@@ -62,7 +62,7 @@ function fixture(t, { handler, cairn, updates, switchLanguage, locals = {} } = {
   let time = 1_900_000_000_000;
   // Each test that changes the language gets the file's language back, whatever it left behind.
   t.after(() => { process.env.CAIRN_LANGUAGE = 'tr'; });
-  const settings = createSettings({ key, port, open, openWrite, updates, now: () => time, switchLanguage });
+  const settings = createSettings({ key, port, open, openWrite, home, updates, now: () => time, switchLanguage });
   // The server's write table, as in server/start.mjs: the baseline guard alone knows only the feature paths.
   const { writable } = createWrites({ key, port, routes: settings.routes });
   const app = createApp({ root: repo, guard: createGuard({ port, key, instance, writable }), writes: settings.handle,
@@ -88,16 +88,15 @@ function fixture(t, { handler, cairn, updates, switchLanguage, locals = {} } = {
       origin: `http://${site}`, 'sec-fetch-site': 'same-origin', 'content-type': 'application/x-www-form-urlencoded',
       cookie: `${cookieName(port)}=${cookie}`, ...headers } });
   };
-  return { dataDir, open, openWrite, settings, app, configFile, session, revision, post, form,
+  return { dataDir, home, open, openWrite, settings, app, configFile, session, revision, post, form,
     tick: (ms) => { time += ms; },
     stored: () => readFileSync(configFile, 'utf8'), actors: () => readEvents(open()).map((event) => event.actor) };
 }
 
-test('Settings version data reports current, outdated and unknown skills', (t) => {
-  const home = tempDir(t);
-  const open = () => assert.fail('Reading versions opened the data folder');
-  const { versions } = createSettings({ key, port, home, open, openWrite: open });
-  assert.deepEqual(versions(), { appVersion: packageVersion, agentSkills: [] });
+test('The Settings view reports current, outdated and unknown skills', async (t) => {
+  const { home, settings, session } = fixture(t);
+  const view = () => settings.view(`${cookieName(port)}=${session()}`);
+  assert.deepEqual((await view()).agentSkills, []);
 
   const oldVersion = '0.0.0-rc.1+build.2';
   const stamps = [
@@ -111,11 +110,11 @@ test('Settings version data reports current, outdated and unknown skills', (t) =
     writeFileSync(path, target === 'agents' ? renderSkill({ version, invocation: 'node "/install/dist/cairn.mjs"',
       actor: null, commands: [] }) : `${bom}---\nname: cairnboard\n---\n<!-- cairnboard-skill ${version} -->\n`);
   }
-  assert.deepEqual(versions(), { appVersion: packageVersion, agentSkills: [
+  assert.deepEqual((await view()).agentSkills, [
     { target: 'claude', version: packageVersion, outdated: false },
     { target: 'agents', version: oldVersion, outdated: true, refresh: 'post-update' },
     { target: 'antigravity-cli', version: null, outdated: true, refresh: 'agent-install' },
-  ] });
+  ]);
 });
 
 test('a valid settings write redirects, stores the value and records the web owner', (t) => {
@@ -745,7 +744,7 @@ test('update writes share the guard, CSRF and rate limit and recheck eligibility
   assert.equal((await send(fixture(t, { updates: createUpdates(options) }), 'install')).status, 409);
   const withoutNpm = createUpdates({ ...options, npm: { cli: null, globalRoot: () => null }, shutdown() {} });
   assert.equal((await send(fixture(t, { updates: withoutNpm }), 'install')).status, 409);
-  assert.deepEqual(withoutNpm.view({}).commands, [`npm install -g ${['cairnboard', '99.0.0'].join('@')}`]);
+  assert.deepEqual(withoutNpm.view({}).commands, []);
   assert.equal(withoutNpm.view({}).canInstall, false);
   assert.equal((await install({ body: '' })).status, 403);
   assert.equal((await install({ headers: { origin: 'https://example.org' } })).status, 403);
@@ -770,6 +769,32 @@ test('update writes share the guard, CSRF and rate limit and recheck eligibility
   assert.ok(Number.isFinite(Date.parse(requestedAt)));
   assert.deepEqual(request, { from: packageVersion, to: '99.0.0', type: 'global' });
   assert.equal((await install()).status, 409, 'one handoff only');
+});
+
+test('Settings renders manual update steps only for a newer version and explains unknown installs', async (t) => {
+  if (!built) return integrationUnavailable(t, missingAppBuild);
+  const { handler } = await import('../dist/app/server/entry.mjs');
+  const dir = tempDir(t), checkedAt = new Date().toISOString();
+  const root = join(dir, 'node_modules/cairnboard');
+  mkdirSync(root, { recursive: true });
+  const page = async (globalRoot) => {
+    const updates = createUpdates({ dir, root, npm: { globalRoot }, fetch: async () => Response.error() });
+    const f = fixture(t, { updates, handler });
+    const headers = { cookie: `${cookieName(port)}=${f.session()}` };
+    const { body } = await call(f.app, { path: '/settings', headers });
+    return body.match(/<section id="settings-updates"[^]*?<\/section>/u)[0];
+  };
+  const globalRoot = () => dirname(root);
+  writeUpdate(dir, 'check', { checkedAt, latest: packageVersion });
+  assert.doesNotMatch(await page(globalRoot), /npm install|cairn post-update|cairn start/u);
+  writeUpdate(dir, 'check', { checkedAt, latest: '99.0.0' });
+  const manual = await page(globalRoot);
+  const install = ['cairnboard', '99.0.0'].join('@');
+  assert.deepEqual([...manual.matchAll(/<code>([^<]+)<\/code>/gu)].map((match) => match[1]),
+    [`npm install -g ${install}`, 'cairn post-update', 'cairn start']);
+  const unknown = await page(() => null);
+  assert.match(unknown, /Kurulum türü bilinmiyor\.[^<]*cairn post-update/u);
+  assert.doesNotMatch(unknown, /npm install|cairn start|\/settings\/updates\/install/u);
 });
 
 test('Settings and notifications share update availability and only Settings consumes the result', async (t) => {

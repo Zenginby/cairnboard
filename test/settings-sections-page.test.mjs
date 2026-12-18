@@ -77,16 +77,17 @@ const flags = (list) => list.map(([value, selected]) => [value, selected]);
 const options = (markup) => [...markup.matchAll(/<option value="([^"]*)"( selected)?>\s*([^]*?)\s*<\/option>/gu)]
   .map((match) => [match[1], Boolean(match[2]), match[3]]);
 
-test('Settings shows the app and installed skill versions in both languages', { skip }, async (t) => {
+test('Updates shows the app and installed skill versions in both languages', { skip }, async (t) => {
   const f = await fixture(t);
   const versions = async () => {
     const { status, body } = await f.page();
     assert.equal(status, 200);
-    const text = body.match(/<p class="panel-subtitle settings-versions">([^]*?)<\/p>/u)?.[1];
-    assert.ok(text);
-    return text.replace(/\s+/gu, ' ').trim();
+    assert.doesNotMatch(body.match(/<header class="screen-heading"[^]*?<\/header>/u)[0], /settings-versions/u);
+    return body.match(/<section id="settings-updates"[^]*?<\/section>/u)[0].replace(/\s+/gu, ' ');
   };
-  assert.equal(await versions(), `Cairnboard ${packageVersion}`);
+  const empty = await versions();
+  assert.ok(empty.includes(`<h3>Running Cairnboard ${packageVersion}</h3>`));
+  assert.doesNotMatch(empty, /Agent skills/u);
 
   const oldVersion = `${packageVersion}-old`;
   const stamps = [['claude', oldVersion], ['agents', packageVersion], ['antigravity-cli', `${packageVersion}\x1B`]];
@@ -99,15 +100,22 @@ test('Settings shows the app and installed skill versions in both languages', { 
   const refresh = '<code>cairn post-update</code>';
   const install = '<code>cairn agent install --target antigravity-cli</code>';
   const badge = (status, label) => `<span class="chip status-${status}">${label}</span>`;
-  assert.equal(await versions(), `Cairnboard ${packageVersion} · Agent skills: claude ${oldVersion}`
-    + ` ${badge('warning', 'outdated')} (run ${refresh}) · agents ${packageVersion}`
-    + ` ${badge('done', 'current')} · antigravity-cli unknown version`
-    + ` ${badge('warning', 'outdated')} (run ${install})`);
+  const assertSkills = (markup, heading, current, outdated, unknown, run) => {
+    assert.ok(markup.includes(`<h3>${heading}</h3>`));
+    const rows = [...markup.matchAll(/<li class="settings-item settings-info settings-versions">([^]*?)<\/li>/gu)];
+    assert.equal(rows.length, 1);
+    assert.deepEqual([...rows[0][1].matchAll(/<p class="panel-subtitle">([^]*?)<\/p>/gu)]
+      .map((match) => match[1].trim()), [
+      `claude ${oldVersion} ${badge('warning', outdated)} (${run(refresh)})`,
+      `agents ${packageVersion} ${badge('done', current)}`,
+      `antigravity-cli ${unknown} ${badge('warning', outdated)} (${run(install)})`,
+    ]);
+  };
+  assertSkills(await versions(), 'Agent skills', 'current', 'outdated', 'unknown version',
+    (command) => `run ${command}`);
   process.env.CAIRN_LANGUAGE = 'tr';
-  assert.equal(await versions(), `Cairnboard ${packageVersion} · Ajan yetenekleri: claude ${oldVersion}`
-    + ` ${badge('warning', 'eski sürüm')} (${refresh} komutunu çalıştır) · agents ${packageVersion}`
-    + ` ${badge('done', 'güncel')} · antigravity-cli sürüm bilinmiyor`
-    + ` ${badge('warning', 'eski sürüm')} (${install} komutunu çalıştır)`);
+  assertSkills(await versions(), 'Ajan yetenekleri', 'güncel', 'eski sürüm', 'sürüm bilinmiyor',
+    (command) => `${command} komutunu çalıştır`);
 });
 
 test('Settings sections follow the documented order, with the section list outside the shared panel', { skip },

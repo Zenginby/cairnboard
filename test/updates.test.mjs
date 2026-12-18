@@ -120,6 +120,29 @@ test('only the actual global install is eligible among node_modules installation
   for (const type of ['npx', 'unknown']) assert.deepEqual(updateCommands(type), []);
 });
 
+test('the update view only offers manual commands for a newer version and a known install', (t) => {
+  const dir = tempDir(t), now = Date.UTC(2026, 0, 1), checkedAt = new Date(now).toISOString();
+  const modules = join(dir, 'node_modules'), global = join(modules, 'cairnboard');
+  const linked = join(dir, 'checkout'), unknown = join(dir, 'project/node_modules/cairnboard');
+  for (const path of [global, join(linked, '.git'), unknown]) mkdirSync(path, { recursive: true });
+  const view = (root, config = {}) => createUpdates({ dir, root, now: () => now,
+    npm: { globalRoot: () => modules }, fetch: async () => Response.error() }).view(config);
+  for (const cache of [{ latest: null, error: true }, { latest: packageVersion }]) {
+    writeUpdate(dir, 'check', { checkedAt, ...cache });
+    assert.deepEqual(view(global).commands, []);
+    assert.deepEqual(view(linked).commands, []);
+  }
+  writeUpdate(dir, 'check', { checkedAt, latest: '99.0.0' });
+  assert.deepEqual(view(global, { features: { updateCheck: false } }).commands, []);
+  assert.deepEqual(view(linked).commands, [
+    'git pull --ff-only', 'npm ci', 'npm run build:cli', 'npm run build:app', 'cairn post-update',
+  ]);
+  const local = view(unknown);
+  assert.equal(local.type, 'unknown');
+  assert.equal(local.available, true);
+  assert.deepEqual(local.commands, []);
+});
+
 test('resolves npm beside Node and probes its global root once without a shell', (t) => {
   assert.equal(npmCliPath('/prefix/bin/node', 'linux'), '/prefix/lib/node_modules/npm/bin/npm-cli.js');
   assert.equal(npmCliPath('C:\\Node\\node.exe', 'win32'), 'C:\\Node\\node_modules\\npm\\bin\\npm-cli.js');
