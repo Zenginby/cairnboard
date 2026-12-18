@@ -26,7 +26,8 @@ to each section. The Settings dialog in the top bar shows the same sections and 
 current page address.
 
 The `/settings` header shows the Cairnboard version and marks each installed agent skill as current or outdated.
-A skill with a different or unknown version shows `cairn agent install --target <target>` to run in your terminal.
+A skill with a different or unknown version shows the command to run in your terminal: `cairn post-update` when the
+skill is as Cairnboard wrote it, otherwise `cairn agent install --target <target>` to review it.
 
 ## Extensions
 

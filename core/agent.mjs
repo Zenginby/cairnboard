@@ -314,14 +314,15 @@ export function installedAgentSkills(home) {
       const path = targetPath(home, target);
       const fd = openForRead(dirname(path), basename(path));
       try {
-        // Version checks only need the stamp. Checking a stale, sealed skill needs the whole file.
+        // The read is bounded by the skill budget: a rendered skill never exceeds it, so a larger file cannot carry an
+        // intact seal and is left to `agent install` without reading the rest.
         const bytes = fs.readSync(fd, buffer, 0, buffer.length, 0);
         const text = buffer.toString('utf8', 0, bytes);
         const installed = skillVersion(text);
         const skill = { target, installed, current: packageVersion };
         if (installed !== packageVersion) {
-          const full = bytes === buffer.length && text.match(STAMP)?.[2] ? fs.readFileSync(fd, 'utf8') : text;
-          skills.push({ ...skill, refresh: skillRefresh(full) });
+          const oversized = bytes === buffer.length && fs.fstatSync(fd).size > MAX_SKILL_BYTES;
+          skills.push({ ...skill, refresh: oversized ? 'agent-install' : skillRefresh(text) });
         } else skills.push(skill);
       } finally {
         fs.closeSync(fd);

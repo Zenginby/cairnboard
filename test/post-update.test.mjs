@@ -93,6 +93,13 @@ test('refresh overwrites unedited skills, keeps edited and unsealed ones and cre
   assert.deepEqual(prepareRefresh(f).data.map(({ status }) => status), ['unchanged', 'kept', 'kept']);
 });
 
+test('a stale skill larger than the skill budget is left to agent install without a full read', (t) => {
+  const f = fixture(t);
+  put(f, 'claude', oldSkill(f, 'claude') + 'x'.repeat(30 * 1024));
+  assert.deepEqual(installedAgentSkills(f.home).map(({ target, refresh }) => [target, refresh]),
+    [['claude', 'agent-install']]);
+});
+
 test('refresh with no installed skill plans nothing and writes nothing', (t) => {
   const f = fixture(t);
   const plan = prepareRefresh(f);
