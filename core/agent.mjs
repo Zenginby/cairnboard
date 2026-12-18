@@ -234,6 +234,14 @@ export function prepareInstall({ home, repoRoot: root = repoRoot, targets, comma
   return { data: plans.map(({ target, path, status }) => ({ target, path, status })), apply };
 }
 
+function copySkillBytes(source, destination) {
+  const buffer = Buffer.alloc(64 * 1024);
+  for (let bytes; (bytes = fs.readSync(source, buffer, 0, buffer.length, null)) > 0;) {
+    fs.writeFileSync(destination, buffer.subarray(0, bytes));
+  }
+  fs.syncFile(destination);
+}
+
 function writeSkills(home, plans) {
   for (const { target, path, before, text, fingerprint, backup } of plans) {
     // A re-pointed agent root symlink must not move the write away from the reviewed path.
@@ -247,19 +255,40 @@ function writeSkills(home, plans) {
       fs.mkdirSync(dirname(path), { recursive: true });
     }
     recheck();
-    fs.writeFileAtomic(path, text, () => {
-      const checkOriginal = () => {
-        recheck();
-        const changed = fingerprint ? skillSnapshot(path, target).fingerprint !== fingerprint
-          : readSkill(path) !== before;
-        if (changed) throw new CairnError('conflict', 'Agent skill changed during installation.');
-      };
-      checkOriginal();
-      if (backup) {
-        fs.copyFileSync(path, `${path}.bak-${Date.now()}`, fs.constants.COPYFILE_EXCL);
+    const checkOriginal = () => {
+      recheck();
+      const changed = fingerprint ? skillSnapshot(path, target).fingerprint !== fingerprint
+        : readSkill(path) !== before;
+      if (changed) throw new CairnError('conflict', 'Agent skill changed during installation.');
+    };
+    let createdBackup;
+    try {
+      fs.writeFileAtomic(path, text, () => {
         checkOriginal();
+        if (!backup) return;
+        const source = openForRead(dirname(path), basename(path));
+        try {
+          const backupPath = `${path}.bak-${Date.now()}`;
+          const destination = fs.openSync(backupPath, fs.constants.O_WRONLY | fs.constants.O_CREAT
+            | fs.constants.O_EXCL | (fs.constants.O_NOFOLLOW ?? 0), 0o600);
+          createdBackup = backupPath;
+          try {
+            copySkillBytes(source, destination);
+          } finally {
+            fs.closeSync(destination);
+          }
+        } finally {
+          fs.closeSync(source);
+        }
+        checkOriginal();
+      });
+    } catch (error) {
+      if (createdBackup) {
+        try { fs.unlinkSync(createdBackup); }
+        catch (cleanupError) { if (cleanupError.code !== 'ENOENT') throw cleanupError; }
       }
-    });
+      throw error;
+    }
   }
 }
 

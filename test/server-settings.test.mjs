@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
 import { Writable } from 'node:stream';
-import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../server/app.mjs';
@@ -16,6 +16,7 @@ import { readUpdate, writeUpdate } from '../core/updates.mjs';
 import { createWrites } from '../server/writes.mjs';
 import { cookieName, csrfToken, mintCookie, siteHost, verifyCsrf } from '../server/session.mjs';
 import { openContext } from '../core/context.mjs';
+import { __setFsHooks } from '../core/fsx.mjs';
 import { commands } from '../cli/registry.mjs';
 import { cliInvocation, packageVersion, renderSkill, TARGETS } from '../core/agent.mjs';
 import { readEvents } from '../core/events.mjs';
@@ -155,7 +156,7 @@ test('Settings refreshes only the intact target with the CLI commands and active
 test('an unsealed skill needs a second Settings form and keeps a byte-for-byte backup', async (t) => {
   if (!built) return integrationUnavailable(t, missingAppBuild);
   const { handler } = await import('../dist/app/server/entry.mjs');
-  const original = 'Local instructions\r\n' + 'x'.repeat(30 * 1024);
+  const original = Buffer.concat([Buffer.from('Local instructions\r\n'), Buffer.alloc(70 * 1024, 0xff)]);
   const f = skillFixture(t, original, handler);
   const page = await f.get('/settings');
   assert.ok(page.body.includes(`name="fingerprint" value="${f.fingerprint}"`));
@@ -166,14 +167,16 @@ test('an unsealed skill needs a second Settings form and keeps a byte-for-byte b
   assert.match(confirm.body, /id="skill-warning"[^>]*>[^<]*yedek/u);
   assert.match(confirm.body, /name="confirm" value="yes"/u);
   assert.ok(confirm.body.includes(`name="fingerprint" value="${f.fingerprint}"`));
-  assert.equal(readFileSync(f.file, 'utf8'), original);
+  assert.deepEqual(readFileSync(f.file), original);
   assert.deepEqual(readdirSync(dirname(f.file)), ['SKILL.md']);
   const saved = await f.send({ confirm: 'yes' });
   assert.equal(saved.status, 303);
   assert.match((await f.get(saved.headers.location)).body, /data-settings-saved-for="settings-updates"/u);
   const backups = readdirSync(dirname(f.file)).filter((name) => name.startsWith('SKILL.md.bak-'));
   assert.equal(backups.length, 1);
-  assert.equal(readFileSync(join(dirname(f.file), backups[0]), 'utf8'), original);
+  const backup = join(dirname(f.file), backups[0]);
+  assert.deepEqual(readFileSync(backup), original);
+  if (process.platform !== 'win32') assert.equal(statSync(backup).mode & 0o777, 0o600);
   assert.equal(f.view().outdated, false);
 });
 
@@ -196,6 +199,33 @@ test('a change after the warning invalidates confirmation without creating a bac
   assert.equal((await f.send({ confirm: 'yes' })).status, 409);
   assert.deepEqual(readdirSync(dirname(f.file)), ['SKILL.md']);
   assert.equal(readFileSync(f.file, 'utf8'), 'new edit');
+});
+
+test('a change during the post-backup check leaves no backup and preserves the edit', async (t) => {
+  const f = skillFixture(t, 'local edit');
+  t.after(() => __setFsHooks());
+  __setFsHooks({ afterCheck(path) {
+    if (path !== f.file || !readdirSync(dirname(path)).some((name) => name.startsWith('SKILL.md.bak-'))) return;
+    writeFileSync(path, 'new edit');
+  } });
+  assert.equal((await f.send({ confirm: 'yes' })).status, 409);
+  assert.deepEqual(readdirSync(dirname(f.file)), ['SKILL.md']);
+  assert.equal(readFileSync(f.file, 'utf8'), 'new edit');
+});
+
+test('a failed replacement removes this attempt’s backup and preserves an earlier backup', async (t) => {
+  const f = skillFixture(t, 'local edit');
+  const earlier = `${f.file}.bak-1`;
+  writeFileSync(earlier, 'earlier edit');
+  t.after(() => __setFsHooks());
+  __setFsHooks({ rename() {
+    assert.equal(readdirSync(dirname(f.file)).filter((name) => name.startsWith('SKILL.md.bak-')).length, 2);
+    throw Object.assign(new Error('Disk full'), { code: 'ENOSPC' });
+  } });
+  assert.equal((await f.send({ confirm: 'yes' })).status, 400);
+  assert.deepEqual(readdirSync(dirname(f.file)).sort(), ['SKILL.md', 'SKILL.md.bak-1']);
+  assert.equal(readFileSync(earlier, 'utf8'), 'earlier edit');
+  assert.equal(readFileSync(f.file, 'utf8'), 'local edit');
 });
 
 test('skill refresh rejects unknown, absent and unsafe targets and extra fields', async (t) => {
