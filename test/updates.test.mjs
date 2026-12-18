@@ -181,6 +181,11 @@ async function launchFixture(t, { exit = 75, request = {}, failure = false, inte
   const env = { HOME: home, GIT_TERMINAL_PROMPT: '1', GIT_SSH_COMMAND: 'custom-ssh' };
   const dir = stateDir({ home, env });
   const calls = [], stdout = new PassThrough(), stderr = new PassThrough();
+  // Collect as it arrives: read() on a paused PassThrough can miss a write still in its transform queue.
+  const collected = { stdout: '', stderr: '' };
+  stdout.on('data', (chunk) => { collected.stdout += chunk; });
+  stderr.on('data', (chunk) => { collected.stderr += chunk; });
+  const sink = (name) => ({ read: () => Buffer.from(collected[name]) });
   const launch = (command, args, options) => {
     calls.push({ command, args, options });
     const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(),
@@ -211,10 +216,12 @@ async function launchFixture(t, { exit = 75, request = {}, failure = false, inte
     return child;
   };
   const result = await runStart(null, [], { data: home }, { env, cwd: home, stdout, stderr }, { root, launch, npm });
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(readUpdate(dir, 'request'), null);
   assert.equal(calls[0].options.env.CAIRN_SUPERVISED, '1');
   assert.ok(calls.every(({ options }) => options.shell === false));
-  return { calls, home, root, npm, exit: result.exit, result: readUpdate(dir, 'result'), stdout, stderr };
+  return { calls, home, root, npm, exit: result.exit, result: readUpdate(dir, 'result'),
+    stdout: sink('stdout'), stderr: sink('stderr') };
 }
 
 test('start passes exit codes through and needs a request as well as exit 75', async (t) => {
