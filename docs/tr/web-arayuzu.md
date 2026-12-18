@@ -65,6 +65,7 @@ bildirim durumu tutmaz. Ayarlar → Görünüm → Tarayıcı bildirimleri açı
 her yeni öğe için sistem bildirimi gelir: gizli sekme dakikada bir sorar, kapalı sekmeye bildirim gelmez. Kartı
 `cairn card update <ref> --tag failed` ya da `--tag waiting` ile işaretleyin (`--tag` listenin tamamını yazar, kartın
 diğer etiketlerini de verin); ajanlara bunu ne zaman yapacaklarını projenin `AGENTS.md` dosyasında söyleyin.
+**Okunanları temizle** ile okunan öğeleri listeden çıkıp geri dönene kadar bu tarayıcıda gizleyebilirsin.
 
 **Pomodoro sayacı.** Varsayılan olarak kapalıdır; Ayarlar → Eklentiler'den açılır. Açıkken Hızlı not düğmesinin
 üstünde bir sayaç düğmesi durur: sayaç kurulu değilken saati, kuruluyken aşamayı ve kalan süreyi gösterir.

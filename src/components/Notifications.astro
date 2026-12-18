@@ -12,6 +12,7 @@ const panelId = 'notify-panel';
   data-label={t('notifications.button')} data-label-unread={t('notifications.buttonUnread')}
   data-loading={t('notifications.loading')} data-error={t('notifications.error')}
   data-empty={t('notifications.empty')} data-new={t('notifications.new')}
+  data-empty-cleared={t('notifications.emptyCleared')}
   data-more={t('notifications.more')}
   data-kinds={JSON.stringify(Object.fromEntries(kinds.map((kind) => [kind, t(`notifications.kind.${kind}`)])))}>
   <button type="button" class="shell-icon notify-toggle" data-notify-toggle aria-expanded="false"
@@ -24,6 +25,9 @@ const panelId = 'notify-panel';
   <div class="notify-panel" id={panelId} data-notify-panel hidden inert role="group" aria-labelledby="notify-heading">
     <header class="notify-header">
       <h2 class="notify-heading" id="notify-heading">{t('notifications.title')}</h2>
+      <button type="button" class="action-link notify-clear" data-notify-clear hidden>
+        {t('notifications.clearRead')}
+      </button>
       <button type="button" class="notify-close" data-notify-close aria-label={t('notifications.close')}
         title={t('notifications.close')}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>

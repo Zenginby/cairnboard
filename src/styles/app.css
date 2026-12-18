@@ -2420,6 +2420,8 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
 }
 .notify-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
 .notify-heading { margin: 0; font-size: var(--font-ui-size); font-weight: var(--font-title-weight); }
+.notify-clear { margin-inline-start: auto; padding-inline: var(--space-sm); font-size: var(--font-label-size); }
+.notify-clear[hidden] { display: none; }
 .notify-close {
   display: inline-flex;
   align-items: center;
