@@ -40,7 +40,7 @@ test('feature defaults and validation preserve the existing format', (t) => {
   const { ctx, editConfig } = fixture(t);
   const defaults = { changeTrail: true, changeContent: true, liveUpdates: true, mentions: true };
   assert.deepEqual(features({}), defaults);
-  assert.deepEqual(readSettings(ctx), { features: defaults, extensions: { pomodoro: false },
+  assert.deepEqual(readSettings(ctx), { features: defaults, extensions: { pomodoro: false, focusWorkspace: false },
     language: 'en', leaseMinutes: 120, lessonsMode: 'off',
     agentsProject: null, featuredProject: null, agentsArchiveDays: 0, agentsStaleDays: 7, documents: [],
     wikiStaleDays: 180, wikiRules: [['required', 'warn'], ['sources', 'warn'], ['links', 'warn'], ['filename', 'off']]
@@ -82,7 +82,7 @@ test('a state file from before extensions stays valid', (t) => {
   delete state.fields.extensions;
   put(path, JSON.stringify(state));
   const fresh = open();
-  assert.deepEqual(readSettings(fresh).extensions, { pomodoro: false });
+  assert.deepEqual(readSettings(fresh).extensions, { pomodoro: false, focusWorkspace: false });
   assert.ok(!fresh.warnings.includes('settings_state_rebuilt'));
   assert.deepEqual(readEvents(ctx), []);
 });

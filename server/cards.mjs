@@ -1,5 +1,6 @@
 // Card forms use the same write checks as Settings; only card fields are validated here.
-import { createHash } from 'node:crypto';
+import { extensions } from '../core/config.mjs';
+import { createHash, createHmac } from 'node:crypto';
 import { addCard, listCards, moveCard, checkCard, commentCard, releaseCard, archiveColumn, evidenceRequired,
   hasEvidence } from '../core/card.mjs';
 import { endedClaim } from '../core/claim.mjs';
@@ -219,6 +220,15 @@ export function createCards({ key, port, open, openWrite }) {
       }
       return (write) => moveCard(write, current.id, { column: values.column,
         ...(position ? { [position]: values[position] } : {}) });
+    } },
+    // Pomodoro completion is bound to the folder the owner confirmed, and uses the board's configured done role.
+    { suffix: '/complete', fields: ['scope'], plan(ctx, current, values) {
+      const scope = createHmac('sha256', key).update('pomodoro:v1|' + ctx.root).digest('hex');
+      if (!extensions(ctx.config).focusWorkspace || values.scope !== scope) return CONFLICT;
+      const target = ctx.config.columns.find((column) => column.role === 'done' && column.hidden !== true);
+      if (!target) return bad('card.invalidColumn');
+      if (ctx.config.columns.find((column) => column.key === current.data.column)?.role === 'done') return null;
+      return (write) => moveCard(write, current.id, { column: target.key });
     } },
     // Board buttons: a done card goes to the archive column, an archived one back to the first visible done column.
     // Both return to the board they were pressed on.

@@ -1,5 +1,6 @@
 // The Settings page's data and its write routes (spec §6). The shared checks of every write (rate, content type,
 // body size, CSRF token) live in writes.mjs; a route here checks only its own fields.
+import { createHmac } from 'node:crypto';
 import { CairnError } from '../core/errors.mjs';
 import { installedAgentSkills, packageVersion } from '../core/agent.mjs';
 import { extensionNames, extensions as readExtensions, features, HOME_PROJECTS_MAX } from '../core/config.mjs';
@@ -364,6 +365,14 @@ export function createSettings({ key, port, open, openWrite, home, now = Date.no
     try { return readExtensions(open().config); } catch { return readExtensions({}); }
   }
 
+  function focusWorkspace() {
+    try {
+      const ctx = open();
+      const scope = createHmac('sha256', key).update('pomodoro:v1|' + ctx.root).digest('hex');
+      return { enabled: readExtensions(ctx.config).focusWorkspace, scope };
+    } catch { return { enabled: false, scope: '' }; }
+  }
+
   const versions = () => ({
     appVersion: packageVersion,
     agentSkills: installedAgentSkills(home).map(({ target, installed, current }) => ({
@@ -371,5 +380,5 @@ export function createSettings({ key, port, open, openWrite, home, now = Date.no
     })),
   });
 
-  return { handle, routes, view, versions, homeForm, liveUpdates, extensions };
+  return { handle, routes, view, versions, homeForm, liveUpdates, extensions, focusWorkspace };
 }

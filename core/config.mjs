@@ -9,7 +9,7 @@ import { validateDocuments } from './documents.mjs';
 const version = 1;
 const invalid = () => new CairnError('validation', 'Invalid configuration.');
 const featureNames = ['changeTrail', 'changeContent', 'liveUpdates', 'mentions'];
-export const extensionNames = ['pomodoro'];
+export const extensionNames = ['pomodoro', 'focusWorkspace'];
 // `lessons.mode`: what card claim and context do with the lessons they would select (#145). `off` selects nothing;
 // `shadow` writes the selection to the usage log without adding it to the output.
 export const LESSON_MODES = Object.freeze(['off', 'shadow']);
@@ -40,7 +40,7 @@ export function extensions(config) {
       throw new CairnError('validation', `Invalid configuration: extensions.${key}`);
     }
   }
-  return { pomodoro: values?.pomodoro ?? false };
+  return Object.fromEntries(extensionNames.map((name) => [name, values?.[name] ?? false]));
 }
 
 export function defaultConfig(language = 'en') {

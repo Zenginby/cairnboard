@@ -90,6 +90,14 @@ async function boot(t, { language = 'en', seed = false } = {}) {
 }
 
 async function axeCheck(page, axeSource) {
+  // Measure settled colors: an entering dialog temporarily blends text and button colors with its backdrop.
+  await page.evaluate(async () => {
+    await new Promise(requestAnimationFrame);
+    const animations = [...document.querySelectorAll('dialog[open]')]
+      .flatMap((dialog) => dialog.getAnimations({ subtree: true }))
+      .filter((animation) => animation.effect?.getTiming().iterations !== Infinity);
+    await Promise.all(animations.map((animation) => animation.finished.catch(() => {})));
+  });
   await page.evaluate(axeSource);
   const regions = [...new Set(APP_ALLOWLIST.map((item) => item.within))];
   const found = await page.evaluate(async (regions) => {
