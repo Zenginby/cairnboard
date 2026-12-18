@@ -2,6 +2,56 @@
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-18
+
+### Added
+
+- The Settings page has a Wiki checks card for the `wiki lint` stale days (`lint.staleDays`) and the severity of each
+  write rule (`rules`). `cairn config get|set wiki-stale-days`, `cairn config get wiki-rules` and
+  `cairn config set wiki-rule.<rule>` change the same settings, and hand edits to `.cairn/config.json` still work (#41).
+- The CLI marks outside text as data for agents in `research show`, `search --json`, `mentions --json`
+  and `changes --diff`, including deleted research records. Writing a research body back with both markers
+  removes the wrapper at the outer boundaries and restores the original brackets and literal escapes (#46).
+- `cairn post-update` refreshes installed agent skills after an update and repoints Claude Code hooks that still match
+  the installer defaults. It preserves custom hooks, lists current hooks and skips unreadable skills while continuing
+  other updates. Skills now carry a seal in their stamp so hand-edited skills are kept and listed (#69, #80).
+- Get a notification when a new Cairnboard version is available. Settings → Updates lets you turn off daily npm
+  checks, read release notes and update supported installations with an automatic restart (#69).
+- `cairn card check <card> <n> --evidence <url-or-ref>` records a URL, a `[[wiki link]]` with a non-empty target, or a
+  card, note, research, journal or project reference after the item's full paragraph, including lazy or tab-indented
+  continuation lines. `card check --json` returns each item's evidence. The web card page links full URLs and entity
+  references, including journal days, named journal jobs and notes without IDs. A project set to `--evidence required`
+  makes `card done` stop on a checked item without evidence (#142).
+- `cairn lesson list` shows the journal's discoveries, pitfalls and lessons with their day, section, project,
+  resolved note paths per entry, note counts and groups of possible repeats. An entry counts as processed when its
+  closing link resolves to a note. `--project`, `--note`, `--unprocessed` and `--since` narrow the list, and entry
+  text is marked as data for agents (#144).
+- Lessons can live in notes as lines ending with a block id `^d-<id>`; journal entries support them with
+  `→ [[note#^d-id]]`, `cairn lesson list` shows each lesson's support, and agents run the new
+  `cairn lesson match '<text>'` before recording a lesson. Oversized notes and code blocks are skipped, and escaped
+  links do not count as support. A `lessons.mode` setting (`off` by default, `shadow`) logs the lessons `card claim`
+  and regular `cairn context` would offer. SessionStart remains read-only. The usage summary follows lesson filters,
+  counts distinct later entries by local day, and keeps the lesson list available if the usage log is unreadable (#145).
+- Clear read items from the notification panel in your browser (#210).
+- Add an opt-in Pomodoro workspace with a winding dial, daily task allocations and queue, filters, break skipping,
+  local alerts and confirmed card completion. The compact timer remains the default Pomodoro experience (#209).
+
+### Changed
+
+- Stale skill warnings suggest `cairn post-update` for intact seals and targeted `cairn agent install` otherwise (#80).
+- Without `--json`, `cairn home`, `wiki lint`, `wiki check`, `open` and `mentions --link` print a short readable view
+  instead of JSON; `--json` output is unchanged (#175).
+- Cairnboard now needs Node.js 24.24.0 or newer (was 22.23.4), because Node 22 reaches end of life on 30 April 2027.
+  The startup check and `npm run dev:doctor` name the new minimum (#188).
+
+### Fixed
+
+- On Windows, `cairn agent install` writes the CLI path of a clone on a network share (UNC path) with forward slashes,
+  so skill commands and Claude Code hooks find it from Git Bash as well as PowerShell. Run
+  `cairn agent install --hooks` again to replace hooks written with the old backslash path (#156).
+- The `post-merge` hook is executable again, so a merge on `main` warns while a release is pending; a test fails if
+  any hook in `security/hooks/` loses its executable bit (#176).
+
 ## [0.9.0] - 2026-12-15
 
 ### Added
