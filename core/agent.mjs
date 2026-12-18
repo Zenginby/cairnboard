@@ -389,12 +389,15 @@ export function refreshAgentSkill({ home, repoRoot: root = repoRoot, target, fin
   }
 }
 
-export function installedAgentSkills(home) {
+// `fingerprint` is for the Settings refresh form only; CLI output keeps its documented shape without it.
+export function installedAgentSkills(home, { fingerprint: withFingerprint = false } = {}) {
   const skills = [];
   if (!home) return skills;
   for (const target of Object.keys(TARGETS)) {
     try {
-      skills.push({ target, current: packageVersion, ...skillSnapshot(targetPath(home, target), target) });
+      const { fingerprint, ...skill } = skillSnapshot(targetPath(home, target), target);
+      skills.push({ target, current: packageVersion, ...skill,
+        ...(withFingerprint && fingerprint ? { fingerprint } : {}) });
     } catch {
       // An absent or unreadable skill must not interfere with other targets.
     }

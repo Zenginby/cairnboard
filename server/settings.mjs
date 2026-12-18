@@ -383,7 +383,8 @@ export function createSettings({ key, port, open, openWrite, home, updates, now 
     // without the agents project, which Home never features.
     return { state: 'ready', csrf, ...settings, columns, projects, agentsProject, featuredProject,
       updates: updates?.view(settings, showResult) ?? { running: packageVersion },
-      agentSkills: installedAgentSkills(home).map(({ target, installed, current, refresh, fingerprint }) => ({
+      agentSkills: installedAgentSkills(home, { fingerprint: true })
+        .map(({ target, installed, current, refresh, fingerprint }) => ({
         target, version: installed, outdated: installed !== current, ...(refresh ? { refresh, fingerprint } : {}),
       })),
       featuredOptions: projects.filter((item) => normalizeId(item.id) !== agentsProject.id) };
