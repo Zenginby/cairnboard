@@ -2,7 +2,7 @@
 
 [← README](../README.md)
 
-Owners can toggle four optional features from `/settings` in the web interface or with `cairn config`. All four
+Owners can toggle five optional features from `/settings` in the web interface or with `cairn config`. All five
 default to on when omitted from `.cairn/config.json`:
 
 - **Change trail (`change-trail` / `changeTrail`)**: records external Markdown edits (who, when, which file). Turning
@@ -17,9 +17,11 @@ default to on when omitted from `.cairn/config.json`:
 - **Unlinked mentions (`mentions`)**: finds and links unlinked note mentions. When off, `mentions` fails with
   `feature_disabled`, `help` labels it `(disabled)` and `agent install` omits it from the agent skill. Previous links
   stay intact.
+- **Check for updates (`update-check` / `updateCheck`)** checks npm for a new Cairnboard version. Turn it off
+  under Updates or run `cairn config set update-check off` before starting the server to prevent requests.
 
 On `/settings` the cards follow a fixed order: Appearance, Language, Board, Agents project, Home project, Wiki checks,
-Features, Extensions, Change trail store and Dangerous actions. Choose a section from the vertical tabs or from
+Features, Extensions, Updates, Change trail store and Dangerous actions. Choose a section from the vertical tabs or from
 **Settings section** on a small screen. Links such as `/settings#settings-board` open that section, and saving a change
 opens the relevant section with its confirmation. Without JavaScript, the server-rendered cards stay stacked with links
 to each section. The Settings dialog in the top bar shows the same sections and tabs; picking a tab there keeps the
@@ -28,6 +30,16 @@ current page address.
 The `/settings` header shows the Cairnboard version and marks each installed agent skill as current or outdated.
 A skill with a different or unknown version shows the command to run in your terminal: `cairn post-update` when the
 skill is as Cairnboard wrote it, otherwise `cairn agent install --target <target>` to review it.
+
+## Updates
+
+The server checks `https://registry.npmjs.org/cairnboard/latest` in the background at most once a day.
+It sends no board data or cookies and caches the version or a failed check in the local state folder.
+**Check now** forces a fresh check. Open the release notes to review changes before installing.
+
+With `cairn start`, a newer version offers an update and restart for a global npm install or a clean checkout
+on `main`. Other launches show the terminal commands. With npx, start again to use the latest version.
+After a restart, Settings shows the result once. Run `cairn open` if the browser needs to sign in again.
 
 ## Extensions
 

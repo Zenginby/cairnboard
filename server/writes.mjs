@@ -171,6 +171,8 @@ export function createWrites({ key, port, routes, now = Date.now, limit = 5 }) {
           && await render({ ...result.view, status: result.status, title: result.title, message: result.message })) {
           return true;
         }
+        // An accepted update must reach the browser before the listener shuts down.
+        if (result.afterFinish) res.once('finish', result.afterFinish);
         return page(result);
       }
       console.error(new TypeError('A write route returned neither an address nor a page.'));

@@ -10,6 +10,7 @@ import { isAlive, readServerState, writeServerState } from './state.mjs';
 import { openLogin } from './open-browser.mjs';
 import { watch } from '../core/watch.mjs';
 import { createEvents } from './events.mjs';
+import { createUpdates } from './updates.mjs';
 import { createSettings } from './settings.mjs';
 import { createCards } from './cards.mjs';
 import { createProjects } from './projects.mjs';
@@ -64,7 +65,12 @@ async function start() {
     return readWatcher;
   });
   const events = createEvents(watcher);
-  const settings = createSettings({ key, port, open: openRead, home: process.env.HOME || process.env.USERPROFILE,
+  const updates = createUpdates({ spawnSync, shutdown: process.env.CAIRN_SUPERVISED === '1' ? () => {
+    process.exitCode = 75;
+    shutdown();
+  } : undefined });
+  const settings = createSettings({ key, port, updates, open: openRead,
+    home: process.env.HOME || process.env.USERPROFILE,
     openWrite: () => openContext({ mode: 'write', actor: 'web:owner' }) });
   const cards = createCards({ key, port, open: openRead,
     openWrite: () => openContext({ mode: 'write', actor: 'web:owner' }) });
@@ -79,7 +85,7 @@ async function start() {
     ...journal.routes, ...notes.routes] });
   const app = createApp({ root, handler, guard: createGuard({ port, key, instance, writable: writes.writable }),
     writes: writes.handle,
-    api: createApi({ open: openRead, render, events, live: settings.liveUpdates }),
+    api: createApi({ open: openRead, render, events, updates, live: settings.liveUpdates }),
     locals: { cairn: createRead({ open: openRead, render }), settings, cards, projects, journal, notes } });
   for (const server of servers) server.on('request', app);
   const server = serverGroup(servers);

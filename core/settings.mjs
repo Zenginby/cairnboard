@@ -145,11 +145,14 @@ function readState(ctx, persist = true) {
       const state = JSON.parse(text);
       if (state?.v === 1 && (state.rev === null
         || (typeof state.rev === 'string' && /^[0-9a-f]{16}$/u.test(state.rev)))
-        && Object.keys(state.features).length === 4 && typeof state.trailPending === 'boolean'
+        && plain(state.features)
+        && Object.keys(features({})).every((name) => name === 'updateCheck' || Object.hasOwn(state.features, name))
+        && typeof state.trailPending === 'boolean'
         && validChange(state.lastChange) && validGap(state.gapPending) && validGap(state.lastGap)
         && (state.trailOffSince === undefined || state.trailOffSince === null || validTime(state.trailOffSince))
         && (state.fields === undefined || validDigests(state.fields)) && validPending(state.pending)) {
-        features({ features: state.features });
+        // Older snapshots and events predate updateCheck. Compare the effective defaults on both sides.
+        state.features = features({ features: state.features });
         return state;
       }
     } catch { /* Rebuild a malformed state from the durable events once. */ }
@@ -169,7 +172,7 @@ function readState(ctx, persist = true) {
     && item.feature === 'changeTrail' && item.after === false)
     || (item.op === 'config.external' && item.after?.changeTrail === false));
   const gap = events.findLast((item) => item.op === 'external.gap' && item.seq > (disabled?.seq ?? 0));
-  const state = { v: 1, rev: lastRevision?.rev ?? null, features: last?.features ?? features({}),
+  const state = { v: 1, rev: lastRevision?.rev ?? null, features: features({ features: last?.features }),
     lastChange: lastChange(lastFeature), trailPending: Boolean(disabled), gapPending: null,
     trailOffSince: last?.features?.changeTrail === false ? disabled?.ts ?? null : null,
     lastGap: gap ? { tx: gap.tx, from: gap.from, to: gap.to, actor: gap.actor } : null };

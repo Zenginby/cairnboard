@@ -8,7 +8,7 @@ import { validateDocuments } from './documents.mjs';
 
 const version = 1;
 const invalid = () => new CairnError('validation', 'Invalid configuration.');
-const featureNames = ['changeTrail', 'changeContent', 'liveUpdates', 'mentions'];
+const featureNames = ['changeTrail', 'changeContent', 'liveUpdates', 'mentions', 'updateCheck'];
 export const extensionNames = ['pomodoro', 'focusWorkspace'];
 // `lessons.mode`: what card claim and context do with the lessons they would select (#145). `off` selects nothing;
 // `shadow` writes the selection to the usage log without adding it to the output.

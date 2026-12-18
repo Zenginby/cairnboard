@@ -137,7 +137,8 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
     const id = ++sequence;
     try {
       // no-referrer would send Origin: null on POST, which the write guard correctly rejects.
-      const response = await fetch(url, { credentials: 'same-origin', referrerPolicy: 'same-origin', ...options });
+      const response = await fetch(url, { credentials: 'same-origin', referrerPolicy: 'same-origin',
+        headers: { Accept: 'text/html' }, ...options });
       const returned = new URL(response.url);
       if (options.method === 'POST' && response.redirected && returned.pathname === '/settings'
         && returned.searchParams.has('saved')) {
@@ -195,7 +196,7 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
   });
   dialog.addEventListener('submit', async (event) => {
     const form = event.target;
-    if (!(form instanceof HTMLFormElement) || !content.contains(form)) return;
+    if (!(form instanceof HTMLFormElement) || !content.contains(form) || form.hasAttribute('data-install')) return;
     event.preventDefault();
     if (writing) return;
     const data = new URLSearchParams(new FormData(form));
@@ -226,3 +227,37 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
     if (changed && !writing) location.reload();
   });
 }
+
+// The page and the dialog both stay open through a restart. Never retry the POST.
+document.addEventListener('submit', async (event) => {
+  const form = event.target;
+  if (!form.matches('form[data-install]')) return;
+  event.preventDefault();
+  const button = form.querySelector('button');
+  if (button.disabled) return;
+  button.disabled = true;
+  const status = form.querySelector('[role="status"]');
+  status.textContent = form.dataset.updating;
+  const reopen = () => {
+    history.replaceState(null, '', '/settings#settings-updates');
+    location.reload();
+  };
+  try {
+    const response = await fetch(form.action, { method: 'POST', referrerPolicy: 'same-origin',
+      body: new URLSearchParams(new FormData(form)) });
+    if (response.status === 401) return reopen();
+    if (response.status !== 202) throw new Error('Update refused');
+  } catch {
+    status.textContent = form.dataset.refused;
+    return;
+  }
+  // This small, session-protected static response needs no data folder or page render.
+  const poll = async () => {
+    try {
+      const response = await fetch('/speculation-rules.json', { method: 'HEAD', cache: 'no-store' });
+      if (response.ok || response.status === 401) return reopen();
+    } catch { /* The launcher has not brought the server back yet. */ }
+    setTimeout(poll, 1000);
+  };
+  setTimeout(poll, 1000);
+});

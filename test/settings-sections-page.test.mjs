@@ -116,7 +116,7 @@ test('Settings sections follow the documented order, with the section list outsi
     const { status, body } = await f.page();
     assert.equal(status, 200);
     const order = ['settings-language', 'settings-board', 'settings-agents', 'settings-home', 'settings-wiki',
-      'settings-features', 'settings-extensions', 'settings-shadow', 'settings-danger'];
+      'settings-features', 'settings-extensions', 'settings-updates', 'settings-shadow', 'settings-danger'];
     const positions = order.map((id) => body.indexOf(`<section id="${id}"`));
     assert.ok(positions.every((position, index) => position > 0 && (index === 0 || position > positions[index - 1])),
       order.join(' < '));
@@ -239,7 +239,7 @@ test('Saved notices for the agents and Home choices, and the headings in English
   }
   process.env.CAIRN_LANGUAGE = 'en';
   for (const [saved, section] of [['board', 'board'], ['language', 'language'], ['mentions', 'features'],
-    ['shadow', 'danger']]) {
+    ['updateCheck', 'updates'], ['shadow', 'danger']]) {
     const { body } = await f.page(`/settings?saved=${saved}`);
     assert.ok(body.includes(`data-settings-saved-for="settings-${section}"`));
   }

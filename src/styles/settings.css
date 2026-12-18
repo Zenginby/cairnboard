@@ -167,7 +167,8 @@
   flex: none;
   margin-inline-start: auto;
 }
-.settings-board .settings-text { overflow-wrap: anywhere; }
+.settings-board .settings-text,
+.settings-updates, .update-result { overflow-wrap: anywhere; }
 .settings-board .settings-control, .settings-board form { max-width: 100%; }
 .settings-board .settings-control > form {
   display: flex;

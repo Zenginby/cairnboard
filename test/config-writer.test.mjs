@@ -382,7 +382,8 @@ test('the event names fields only: no value, no before or after, no feature', (t
   assert.match(tx, /^s-[0-9a-z]+-[0-9a-f]{16}$/u);
   assert.deepEqual(logged, { v: 1, seq: 1, ts: f.ctx.clock.now().toISOString(), actor: 'web:owner',
     op: 'config.change', target: '.cairn/config.json', fields: FIELD_NAMES,
-    features: { changeTrail: true, changeContent: true, liveUpdates: true, mentions: true }, rev: result.revision });
+    features: { changeTrail: true, changeContent: true, liveUpdates: true, mentions: true, updateCheck: true },
+    rev: result.revision });
   const log = loggedText(f.root);
   for (const value of ['Zebra', 'crossing', '"tr"', '"en"', '777', 'p-000042', 'p-000043', 'p-000044',
     'before', 'after', '"feature"', '365', '"error"',
@@ -476,7 +477,8 @@ test('hand edits to each audited field are recorded once, by name, without value
     assert.equal(f.events().length, count + 1, name);
     const { tx, seq, ts, ...logged } = event;
     assert.deepEqual(logged, { v: 1, actor: 'owner:external', op: 'config.external', target: '.cairn/config.json',
-      fields: [name], features: { changeTrail: true, changeContent: true, liveUpdates: true, mentions: true },
+      fields: [name],
+      features: { changeTrail: true, changeContent: true, liveUpdates: true, mentions: true, updateCheck: true },
       rev: f.rev() }, name);
     // Recorded once: neither another check nor a read from a fresh context repeats it.
     assert.equal(checkConfigDrift(f.open()), false, name);

@@ -1,13 +1,16 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdirSync, statSync } from 'node:fs';
+import { mkdirSync, readFileSync, statSync } from 'node:fs';
 import { constants, homedir, userInfo } from 'node:os';
 import { join, resolve } from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
+import { cleanMain, installType, readUpdate, updateAvailable, updateCommands,
+  writeUpdate } from '../../core/updates.mjs';
 import { repoRoot } from '../../core/agent.mjs';
 import { loadConfig } from '../../core/config.mjs';
 import { CairnError } from '../../core/errors.mjs';
 import { realRoot } from '../../core/paths.mjs';
-import { findDataDir, initDataDir } from '../../core/roots.mjs';
+import { findDataDir, initDataDir, stateDir } from '../../core/roots.mjs';
 import { oneLine } from '../../core/text.mjs';
 import { clean } from '../output.mjs';
 
@@ -39,13 +42,13 @@ function initDefault(path, settings, language, stdout) {
   }
 }
 
-export async function runStart(ctx, args, opts, io) {
+export async function runStart(ctx, args, opts, io, { root = repoRoot, launch = spawn } = {}) {
   if (opts.json || opts['dry-run']) throw new CairnError('usage', 'Start does not support --json or --dry-run.');
   if (opts.language !== undefined && !['en', 'tr'].includes(opts.language)) {
     throw new CairnError('usage', '--language must be en or tr.');
   }
   if (opts.data === '') throw new CairnError('usage', '--data needs a folder path.');
-  if (!statSync(join(repoRoot, 'dist/app/server/entry.mjs'), { throwIfNoEntry: false })?.isFile()) {
+  if (!statSync(join(root, 'dist/app/server/entry.mjs'), { throwIfNoEntry: false })?.isFile()) {
     throw new CairnError('validation', 'The web app is missing. Build it first with npm run build:app.');
   }
 
@@ -62,10 +65,11 @@ export async function runStart(ctx, args, opts, io) {
   // A separate POSIX process group ensures that only the launcher gets terminal Ctrl-C.
   // On Windows both share the console and Node's child.kill() would forcibly terminate the server.
   const detached = process.platform !== 'win32';
-  const child = spawn(process.execPath, [join(repoRoot, 'server/start.mjs'), ...(opts['no-open'] ? ['--no-open'] : [])],
-    { cwd: io.cwd, env: { ...env, CAIRN_DATA: found.path }, stdio: 'inherit', detached });
+  const dir = stateDir(settings);
+  env.CAIRN_DATA = found.path;
+  let child, updating = false, stopped = 0;
   const forceStop = () => {
-    if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
+    if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return;
     try {
       if (detached) process.kill(-child.pid, 'SIGKILL');
       else child.kill('SIGKILL');
@@ -73,21 +77,51 @@ export async function runStart(ctx, args, opts, io) {
       if (error.code !== 'ESRCH') throw error;
     }
   };
-  let interrupted = false;
-  const interrupt = () => {
-    if (!detached) return;
-    if (interrupted) process.exit(130); // The exit handler kills the server and its group.
-    interrupted = true;
-    child.kill('SIGINT');
+  const stop = (signal) => {
+    if (stopped) process.exit(stopped); // The exit handler kills the active process group.
+    stopped = 128 + constants.signals[signal];
+    if (!detached && signal === 'SIGINT') return; // Windows delivers it to the child too.
+    if (updating && detached && child.pid) {
+      try { process.kill(-child.pid, signal); } catch (error) { if (error.code !== 'ESRCH') throw error; }
+    } else child.kill(signal);
   };
-  const terminate = () => child.kill('SIGTERM');
+  const interrupt = () => stop('SIGINT');
+  const terminate = () => stop('SIGTERM');
   process.on('exit', forceStop);
   process.on('SIGINT', interrupt);
   process.on('SIGTERM', terminate);
   if (detached) process.on('SIGHUP', terminate);
   try {
-    const [code, signal] = await once(child, 'exit');
-    return { data: null, stdout: '', exit: code ?? 128 + constants.signals[signal] };
+    let noOpen = opts['no-open'];
+    while (true) {
+      const started = Date.now();
+      child = launch(process.execPath, [join(root, 'server/start.mjs'), ...(noOpen ? ['--no-open'] : [])],
+        { cwd: io.cwd, env: { ...env, CAIRN_SUPERVISED: '1' }, stdio: 'inherit', detached, shell: false });
+      const [code, signal] = await once(child, 'exit');
+      const exit = code ?? 128 + constants.signals[signal];
+      if (exit !== 75) return { data: null, stdout: '', exit };
+      const request = readUpdate(dir, 'request', { consume: true });
+      const at = Date.parse(request?.requestedAt);
+      const type = installType(root);
+      // This launcher can outlive several versions. Validate against the installation on disk each time.
+      if (stopped || !(at >= started && at <= Date.now()) || request?.type !== type || !updateCommands(type).length
+        || request.from !== JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version
+        || !updateAvailable(request.from, request.to)) return { data: null, stdout: '', exit: stopped || exit };
+      updating = true;
+      const result = await install(request, root, io, (command, args) => {
+        if (stopped) throw new Error('Update interrupted.');
+        child = launch(command, args, { cwd: root, env, stdio: ['inherit', 'pipe', 'pipe'], detached, shell: false });
+        return child;
+      });
+      try {
+        writeUpdate(dir, 'result', result);
+      } catch (error) {
+        io.stderr.write(oneLine(clean(error.message)) + '\n');
+      }
+      if (stopped) return { data: null, stdout: '', exit: stopped };
+      updating = false;
+      noOpen = true;
+    }
   } finally {
     process.off('SIGINT', interrupt);
     process.off('SIGTERM', terminate);
@@ -95,4 +129,34 @@ export async function runStart(ctx, args, opts, io) {
     process.off('exit', forceStop);
     forceStop();
   }
+}
+
+// Tee both streams to the terminal and keep only the last 4 KiB for Settings.
+async function install({ from, to, type }, root, io, launch) {
+  let output = Buffer.alloc(0), installed = '', postUpdate = '', ok = false;
+  const tail = () => oneLine(clean(stripVTControlCharacters(output.toString('utf8')))).trim();
+  async function run([command, ...args]) {
+    const child = launch(command === 'npm' && process.platform === 'win32' ? 'npm.cmd' : command, args);
+    for (const stream of ['stdout', 'stderr']) {
+      child[stream].on('data', (chunk) => {
+        io[stream].write(chunk);
+        output = Buffer.concat([output, chunk]).subarray(-4096);
+      });
+    }
+    const [code, signal] = await once(child, 'close');
+    if (code !== 0) throw new Error(`${command} exited with ${signal ?? code}.`);
+  }
+  try {
+    if (type === 'linked' && !cleanMain(root, spawnSync)) throw new Error('Update needs a clean main branch.');
+    for (const command of updateCommands(type)) await run(command);
+    installed = tail();
+    output = Buffer.alloc(0);
+    await run([process.execPath, join(root, 'cli/cairn.mjs'), 'post-update']);
+    postUpdate = tail();
+    ok = true;
+  } catch (error) {
+    io.stderr.write(oneLine(clean(error.message)) + '\n');
+    output = Buffer.concat([output, Buffer.from(' ' + error.message)]).subarray(-4096);
+  }
+  return { ok, from, to, finishedAt: new Date().toISOString(), output: ok ? installed : tail(), postUpdate };
 }
