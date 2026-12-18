@@ -747,9 +747,11 @@
   "notifications.buttonUnread": "Notifications, {count} new",
   "notifications.title": "Notifications",
   "notifications.close": "Close notifications",
+  "notifications.clearRead": "Clear read",
   "notifications.cards": "Cards",
   "notifications.empty":
     "Nothing waits for you. Agent cards that reach review, and cards tagged failed or waiting, show up here.",
+  "notifications.emptyCleared": "Nothing new.",
   "notifications.loading": "Loading notifications…",
   "notifications.error": "Notifications could not be loaded.",
   "notifications.retry": "Try again",

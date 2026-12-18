@@ -73,6 +73,7 @@ the server keeps no notification state. Turn on Settings → Appearance → Brow
 notification for each new item while Cairnboard is open in a tab: a hidden tab asks once a minute, a closed tab gets
 nothing. Tag a card with `cairn card update <ref> --tag failed` or `--tag waiting` (`--tag` sets the whole list,
 so repeat the card's other tags); tell agents in a project's `AGENTS.md` when to do so.
+Use **Clear read** to hide read items in this browser until they leave the list and return.
 
 **Pomodoro timer.** Off by default; turn it on under Settings → Extensions. A timer button then sits above the Quick
 note button and shows the time of day, or the phase and time left while a timer is set. Clicking it opens a panel (not

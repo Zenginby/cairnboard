@@ -6,6 +6,7 @@
 import { relativeTime } from '../components/relative-time.mjs';
 
 const SEEN = 'cairn-notifications-seen';
+const CLEARED = 'cairn-notifications-cleared';
 const BROWSER = 'cairn-browser-notifications';
 const HIDDEN_POLL_MS = 60_000;
 const BADGE_MAX = 9;
@@ -15,15 +16,15 @@ const root = document.querySelector('[data-notify]');
 const toggle = root?.querySelector('[data-notify-toggle]');
 const panel = root?.querySelector('[data-notify-panel]');
 
-function readSeen() {
+function readKeys(storageKey) {
   try {
-    const value = JSON.parse(localStorage.getItem(SEEN) ?? '[]');
+    const value = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
     return new Set(Array.isArray(value) ? value.filter((key) => typeof key === 'string') : []);
   } catch { return new Set(); }
 }
 
-function writeSeen(keys) {
-  try { localStorage.setItem(SEEN, JSON.stringify([...keys])); } catch { /* The badge still clears for this page. */ }
+function writeKeys(storageKey, keys) {
+  try { localStorage.setItem(storageKey, JSON.stringify([...keys])); } catch { /* Storage may be unavailable. */ }
 }
 
 const browserNotificationsOn = () => {
@@ -39,6 +40,7 @@ if (root && toggle && panel) {
   const retry = root.querySelector('[data-notify-retry]');
   const group = root.querySelector('[data-notify-source="cards"]');
   const list = root.querySelector('[data-notify-list]');
+  const clear = root.querySelector('[data-notify-clear]');
   const close = root.querySelector('[data-notify-close]');
   let items = null, failed = false, loading, again = false, pollTimer, lastFocus = 0;
   // The keys of the last answer: a key missing from it is new since then and may become a browser notification.
@@ -50,7 +52,7 @@ if (root && toggle && panel) {
 
   function unreadCount() {
     if (!items) return 0;
-    const seen = readSeen();
+    const seen = readKeys(SEEN);
     return items.filter((item) => !seen.has(item.key)).length;
   }
 
@@ -111,16 +113,21 @@ if (root && toggle && panel) {
       group.hidden = true;
       return;
     }
-    status.textContent = items.length ? '' : texts.empty;
-    group.hidden = items.length === 0;
-    list.replaceChildren(...items.map(itemNode));
+    const cleared = readKeys(CLEARED);
+    const visible = items.filter((item) => !cleared.has(item.key));
+    const clearFocused = document.activeElement === clear;
+    clear.hidden = !isOpen() || !visible.some((item) => !fresh.has(item.key));
+    if (clear.hidden && clearFocused) close.focus();
+    status.textContent = visible.length ? '' : items.length ? texts.emptyCleared : texts.empty;
+    group.hidden = visible.length === 0;
+    list.replaceChildren(...visible.map(itemNode));
   }
 
   function markRead() {
     if (!items) return;
-    const seen = readSeen();
+    const seen = readKeys(SEEN);
     for (const item of items) seen.add(item.key);
-    writeSeen(seen);
+    writeKeys(SEEN, seen);
   }
 
   function showBrowserNotification(title, options, onClick) {
@@ -160,11 +167,16 @@ if (root && toggle && panel) {
           if (!response.ok) throw new Error(String(response.status));
           const body = await response.json();
           const next = Array.isArray(body?.data?.items) ? body.data.items : [];
-          const seen = readSeen();
+          const seen = readKeys(SEEN);
           const added = known ? next.filter((item) => !known.has(item.key) && !seen.has(item.key)) : [];
           known = new Set(next.map((item) => item.key));
           // Forget keys that left a complete list, so a card that comes back is new again; a key past the cap stays.
-          if (body.data.total === next.length) writeSeen(new Set([...seen].filter((key) => known.has(key))));
+          if (body.data.total === next.length) {
+            for (const [storageKey, keys] of [[SEEN, seen], [CLEARED, readKeys(CLEARED)]]) {
+              const kept = new Set([...keys].filter((key) => known.has(key)));
+              if (kept.size !== keys.size) writeKeys(storageKey, kept);
+            }
+          }
           const first = items === null;
           items = next;
           failed = false;
@@ -186,7 +198,8 @@ if (root && toggle && panel) {
   // A closed panel is `hidden` once its closing fade ends, so its status line leaves the accessibility tree.
   let hideTimer;
   function open() {
-    fresh = new Set(items ? items.filter((item) => !readSeen().has(item.key)).map((item) => item.key) : []);
+    const seen = readKeys(SEEN);
+    fresh = new Set(items ? items.filter((item) => !seen.has(item.key)).map((item) => item.key) : []);
     clearTimeout(hideTimer);
     panel.hidden = false;
     void panel.offsetWidth;
@@ -212,6 +225,14 @@ if (root && toggle && panel) {
   }
 
   toggle.addEventListener('click', () => { if (isOpen()) shut(); else open(); });
+  clear.addEventListener('click', () => {
+    const cleared = readKeys(CLEARED);
+    for (const item of items) {
+      if (!fresh.has(item.key)) cleared.add(item.key);
+    }
+    writeKeys(CLEARED, cleared);
+    render();
+  });
   close.addEventListener('click', () => shut({ focus: true }));
   retry.addEventListener('click', () => { failed = false; render(); void load(); });
   panel.addEventListener('keydown', (event) => {
@@ -249,7 +270,8 @@ if (root && toggle && panel) {
   });
   window.addEventListener('storage', (event) => {
     if (event.key === BROWSER || event.key === null) schedule();
-    if (event.key === SEEN || event.key === null) renderBadge();
+    if (event.key === CLEARED || event.key === null) render();
+    else if (event.key === SEEN) renderBadge();
   });
   schedule();
   render();

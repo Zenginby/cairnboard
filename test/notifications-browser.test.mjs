@@ -14,7 +14,7 @@ import { createWrites } from '../server/writes.mjs';
 import { loginUrl, siteHost } from '../server/session.mjs';
 import { openContext } from '../core/context.mjs';
 import { renderMarkdown } from '../core/render.mjs';
-import { addCard } from '../core/card.mjs';
+import { addCard, moveCard } from '../core/card.mjs';
 import { useLanguage } from '../src/i18n/index.mjs';
 import { seedDataDir, tempDir } from './support/env.mjs';
 import { launchLiveChromium } from './support/live-browser.mjs';
@@ -143,6 +143,56 @@ test('the bell counts cards waiting on the owner and opening the panel marks the
   // A click outside closes it.
   await page.mouse.click(10, 400);
   assert.equal(await panel(page).getAttribute('data-open'), 'false');
+  assert.deepEqual(env.errors, []);
+});
+
+test('Clear read keeps new items, persists across reloads, and forgets items that leave the list', async (t) => {
+  const env = await boot(t, { language: 'en', cards: ['Choose the paint', 'Pick a lamp', 'Order the tiles']
+    .map((title) => ({ title, tags: ['waiting'] })) });
+  if (!env) return;
+  const { page, openWrite } = env;
+  const clear = page.getByRole('button', { name: 'Clear read', includeHidden: true });
+  await page.waitForFunction(() => document.querySelector('[data-notify-badge]').textContent === '3');
+  await toggle(page).click();
+  assert.equal(await clear.isHidden(), true);
+  await page.keyboard.press('Escape');
+
+  const { entity: card } = addCard(openWrite(), { title: 'Repair the gate', column: 'doing', tags: ['failed'] });
+  await liveChange(page);
+  await page.waitForFunction(() => document.querySelector('[data-notify-badge]').textContent === '1');
+  await toggle(page).click();
+  assert.equal(await items(page).count(), 4);
+  await toggle(page).focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await clear.evaluate((button) => button === document.activeElement), true);
+  await page.keyboard.press('Enter');
+  assert.equal(await items(page).count(), 1);
+  assert.match(await text(items(page).first()), /^Marked failed New Repair the gate /u);
+  assert.equal(await clear.isHidden(), true);
+  assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-notify-close')), true);
+
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('[data-notify-list]').children.length === 1);
+  assert.equal(await badge(page).isHidden(), true);
+  await toggle(page).click();
+  assert.match(await text(items(page).first()), /^Marked failed Repair the gate /u);
+  await clear.click();
+  assert.equal(await items(page).count(), 0);
+  assert.equal(await clear.isHidden(), true);
+  assert.equal(await text(page.locator('[data-notify-status]')), 'Nothing new.');
+  await page.keyboard.press('Escape');
+
+  moveCard(openWrite(), card.id, { column: 'done' });
+  await liveChange(page);
+  await page.waitForFunction((key) => !JSON.parse(localStorage.getItem('cairn-notifications-cleared')).includes(key),
+    `failed:${card.id}`);
+  moveCard(openWrite(), card.id, { column: 'doing' });
+  await liveChange(page);
+  await page.waitForFunction(() => !document.querySelector('[data-notify-badge]').hidden);
+  assert.equal(await text(badge(page)), '1');
+  await toggle(page).click();
+  assert.match(await text(items(page).first()), /^Marked failed New Repair the gate /u);
+  assert.equal(await clear.isHidden(), true);
   assert.deepEqual(env.errors, []);
 });
 

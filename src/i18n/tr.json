@@ -753,9 +753,11 @@
   "notifications.buttonUnread": "Bildirimler, {count} yeni",
   "notifications.title": "Bildirimler",
   "notifications.close": "Bildirimleri kapat",
+  "notifications.clearRead": "Okunanları temizle",
   "notifications.cards": "Kartlar",
   "notifications.empty":
     "Seni bekleyen bir şey yok. İncelemeye gelen ajan kartları ve failed ya da waiting etiketli kartlar burada çıkar.",
+  "notifications.emptyCleared": "Yeni bildirim yok.",
   "notifications.loading": "Bildirimler yükleniyor…",
   "notifications.error": "Bildirimler yüklenemedi.",
   "notifications.retry": "Yeniden dene",
