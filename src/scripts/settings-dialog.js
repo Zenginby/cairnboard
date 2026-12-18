@@ -126,7 +126,9 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
     skeleton.hidden = !pending;
     body.setAttribute('aria-busy', String(pending));
   };
-  const failed = () => {
+  const loadError = error.firstChild.textContent;
+  const failed = (message = loadError) => {
+    error.firstChild.textContent = message;
     untab();
     content.replaceChildren();
     loading(false);
@@ -145,8 +147,12 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
         changed = true;
         if (!dialog.open && focusName !== 'focusWorkspace') return;
       }
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+      if (!response.ok) {
+        if (id !== sequence || !dialog.open) return;
+        const message = focusName === '/settings/updates/skill' && page.querySelector('main p')?.textContent;
+        return failed(message ? `${message} ` : undefined);
+      }
       const off = page.querySelector('[data-focus-off]');
       if (off && options.method === 'POST' && response.redirected
         && returned.searchParams.get('saved') === 'extension-focusWorkspace') {
@@ -172,7 +178,10 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
       if (focusName) {
         const form = [...content.querySelectorAll('form')].find((item) =>
           (item.querySelector('[name="name"]')?.value ?? item.getAttribute('action')) === focusName);
-        form?.querySelector('button[type="submit"]')?.focus();
+        if (focusName === '/settings/updates/skill') {
+          const confirm = content.querySelector('[aria-describedby="skill-warning"]');
+          (confirm ?? content.querySelector('#settings-updates-panel'))?.focus();
+        } else form?.querySelector('button[type="submit"]')?.focus();
       }
     } catch {
       if (id === sequence && dialog.open) failed();

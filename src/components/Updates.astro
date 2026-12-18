@@ -5,6 +5,7 @@ import { relativeTime } from './relative-time.mjs';
 const { view } = Astro.props;
 const { running, latest, checkedAt, error, available, type, commands = [], canInstall } = view.updates;
 const when = relativeTime(checkedAt, { locale: uiLanguage() });
+const confirmSkill = Astro.url.searchParams.get('confirmSkill');
 const unknown = available && type === 'unknown';
 const [beforeRefresh, afterRefresh] = t('settings.versions.run').split('{command}');
 const [beforeRestart, afterRestart] = t('settings.updates.restart').split('{command}');
@@ -48,14 +49,31 @@ const [beforeRestart, afterRestart] = t('settings.updates.restart').split('{comm
   {view.agentSkills.length > 0 && <li class="settings-item settings-info settings-versions">
     <div class="settings-text">
       <h3>{t('settings.versions.skills')}</h3>
-      {view.agentSkills.map(({ target, version, outdated, refresh }) => <p class="panel-subtitle">
-        {target}{' '}{version ?? t('settings.versions.unknown')}{' '}
-        <span class:list={['chip', outdated ? 'status-warning' : 'status-done']}>
-          {t(outdated ? 'settings.versions.outdated' : 'settings.versions.current')}
-        </span>
-        {outdated && <> ({beforeRefresh}<code>{refresh === 'post-update' ? 'cairn post-update'
-          : `cairn agent install --target ${target}`}</code>{afterRefresh})</>}
-      </p>)}
+      {view.agentSkills.map(({ target, version, outdated, refresh, fingerprint }) => {
+        const confirm = refresh === 'agent-install' && confirmSkill === fingerprint;
+        return <>
+          <p class="panel-subtitle">
+            {target}{' '}{version ?? t('settings.versions.unknown')}{' '}
+            <span class:list={['chip', outdated ? 'status-warning' : 'status-done']}>
+              {t(outdated ? 'settings.versions.outdated' : 'settings.versions.current')}
+            </span>
+            {outdated && <> ({beforeRefresh}<code>{refresh === 'post-update' ? 'cairn post-update'
+              : `cairn agent install --target ${target}`}</code>{afterRefresh})</>}
+          </p>
+          {outdated && <form method="post" action="/settings/updates/skill">
+            <input type="hidden" name="csrf" value={view.csrf} />
+            <input type="hidden" name="target" value={target} />
+            <input type="hidden" name="fingerprint" value={fingerprint} />
+            {confirm && <>
+              <input type="hidden" name="confirm" value="yes" />
+              <p id="skill-warning" role="alert">{t('settings.versions.warning')}</p>
+            </>}
+            <button type="submit" class="action-link" aria-describedby={confirm ? 'skill-warning' : undefined}>
+              {t(confirm ? 'settings.versions.replace' : 'settings.versions.refresh', { target })}
+            </button>
+          </form>}
+        </>;
+      })}
     </div>
   </li>}
 </ul>
