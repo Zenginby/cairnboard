@@ -62,7 +62,7 @@ test('the card dialog widens on request, remembers it and scrolls a wide table i
     `| ${columns.map(() => '---').join(' | ')} |`,
     `| ${columns.map((_, n) => `a long cell value number ${n + 1}`).join(' | ')} |`,
   ].join('\n');
-  const id = addCard(openWrite(), { title: 'Weekly summary', column: 'todo' },
+  const id = addCard(openWrite(), { title: 'Weekly summary' },
     `Summary of the week.\n\n${table}\n`).entity.id;
   const cards = createCards({ key, port, open, openWrite });
   const writes = createWrites({ key, port, routes: cards.routes, limit: 100 });
