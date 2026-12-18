@@ -89,6 +89,7 @@ test('journal export refuses a folder inside the data folder, a bad date and uns
   fs.writeFileSync(file, '');
   assert.throws(() => exportJournal(ctx, { to: file }), { code: 'validation' });
   assert.throws(() => exportJournal(ctx, { to: join(file, 'sub') }), { code: 'validation' });
+  assert.throws(() => exportJournal(ctx, { to: join(file, 'sub'), dryRun: true }), { code: 'validation' });
 
   // Two journal files for one date: the first is exported and the second is reported.
   fs.writeFileSync(join(ctx.root, 'journal/extra.md'), '---\ndate: 2026-11-01\n---\n## Other\n- Two\n');

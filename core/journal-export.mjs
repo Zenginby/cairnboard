@@ -46,19 +46,24 @@ function inside(child, parent) {
   return rel === '' || (rel.split(sep)[0] !== '..' && !isAbsolute(rel));
 }
 
-// The real path of `path`, or of its nearest existing parent with the missing parts added back.
+// The real path of `path`, or of its nearest existing parent with the missing parts added back. That parent must be a
+// folder: Windows reports a path under a file as missing (ENOENT), not as ENOTDIR.
 function realOrParent(path) {
   const missing = [];
   let current = path;
   for (;;) {
+    let real;
     try {
-      return join(fs.realpathSync(current), ...missing.reverse());
+      real = fs.realpathSync(current);
     } catch (error) {
       if (error.code === 'ENOTDIR') throw notFolder();
       if (error.code !== 'ENOENT' || dirname(current) === current) throw error;
       missing.push(basename(current));
       current = dirname(current);
+      continue;
     }
+    if (missing.length > 0 && !fs.statSync(real).isDirectory()) throw notFolder();
+    return join(real, ...missing.reverse());
   }
 }
 
@@ -106,7 +111,14 @@ export function exportJournal(ctx, { to, since, dryRun = false }) {
     if (error.code !== 'ENOENT') throw error;
     exists = false;
   }
-  if (!exists && !dryRun) fs.mkdirSync(target, { recursive: true });
+  if (!exists && !dryRun) {
+    try {
+      fs.mkdirSync(target, { recursive: true });
+    } catch (error) {
+      if (error.code === 'ENOTDIR' || error.code === 'EEXIST') throw notFolder();
+      throw error;
+    }
+  }
   const folder = exists || !dryRun ? fs.realpathSync(target) : target;
   // A symbolic link on the way can still lead into the data folder.
   if (inside(folder, root)) throw invalid('Export folder must be outside the data folder.');
