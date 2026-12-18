@@ -94,7 +94,8 @@ test('automatic phases use the same ordered queue and follow reordering during t
   assert.equal(s.phase, 'focus');
   assert.equal(s.status, 'running');
   assert.equal(s.taskId, 'c-000003');
-  assert.equal(nextTask({ ...s, taskId: 'c-000004' }, day), 'c-000004', 'an explicit library task stays linked');
+  assert.equal(nextTask({ ...s, explicitTask: true, taskId: 'c-000004' }, day), 'c-000004',
+    'an explicit library task stays linked');
 });
 
 test('skipping a pending break uses the task queue and never starts beyond the daily allocation', () => {
@@ -130,5 +131,30 @@ test('board completion and missing cards are skipped without inventing completed
   assert.deepEqual(parseState(JSON.stringify(s)).plans, s.plans);
   assert.equal(reconcileTasks(s, tasks), s, 'unchanged availability does not cause repeated storage writes');
   tasks.set('c-000001', { status: 'todo' });
-  assert.equal(nextTask(reconcileTasks(s, tasks), day), 'c-000001', 'a reopened card is eligible again');
+  assert.equal(reconcileTasks(s, tasks), s, 'stale page markup cannot reopen a completed card');
+  const refreshed = reconcileTasks(s, tasks, { fresh: true });
+  assert.equal(nextTask(refreshed, day), 'c-000001', 'a fresh response can reopen a card');
+});
+
+test('only an explicit library selection follows the timer into another day', () => {
+  const now = new Date(2026, 11, 15, 23, 50).getTime();
+  const tomorrow = '2026-12-16';
+  const s = addToDay(addToDay(initialState(), localDay(now), 'c-000001'), tomorrow, 'c-000002');
+  const automatic = parseState(JSON.stringify(start(s, now, 'night')));
+  assert.equal(nextTask(automatic, tomorrow), 'c-000002');
+  const explicit = parseState(JSON.stringify({ ...automatic, explicitTask: true }));
+  assert.equal(nextTask(explicit, tomorrow), 'c-000001');
+  const missing = reconcileTasks(explicit, new Map([['c-000002', { status: 'todo' }]]));
+  assert.equal(missing.taskId, null);
+  assert.equal(nextTask(missing, tomorrow), 'c-000002');
+});
+
+test('an unavailable card can be removed from a full plan to free a slot', () => {
+  const day = '2026-12-15';
+  let s = initialState();
+  for (let n = 0; n < 100; n++) s = addToDay(s, day, 'c-' + String(n).padStart(6, '0'));
+  s = reconcileTasks(s, new Map());
+  assert.equal(dayItems(addToDay(s, day, 'c-000100'), day).at(-1).taskId, 'c-000099');
+  s = removeFromDay(s, day, 'c-000001');
+  assert.equal(dayItems(addToDay(s, day, 'c-000100'), day).at(-1).taskId, 'c-000100');
 });

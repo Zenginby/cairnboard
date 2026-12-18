@@ -1,5 +1,5 @@
-import { dialLayers, dialMinutes, dialSelection, duration, formatClock, LIMITS, pause, remaining, reset, resume,
-  setPhase, skipBreak, start, updatePrefs } from './focus-state.js';
+import { dialLayers, dialMinutes, dialSelection, duration, formatClock, isActive, LIMITS, pause, remaining, reset,
+  resume, setPhase, skipBreak, start, updatePrefs } from './focus-state.js';
 import { getTimer } from './focus-runtime.js';
 import { toast } from './toast.js';
 import { createPlanner } from './focus-planner.js';
@@ -31,7 +31,12 @@ if (root && timer) {
   const setText = (node, value) => { if (node.textContent !== value) node.textContent = value; };
   const view = (changes) => timer.update((s) => ({ ...s, view: { ...s.view, ...changes } }));
   const prefs = (changes) => timer.update((s) => updatePrefs(s, changes));
-  const isActive = (s) => s.status === 'running' || s.status === 'paused';
+  const startsFocus = (s) => s.status === 'complete' ? s.phase !== 'focus' : s.phase === 'focus';
+
+  function showMinutes(value) {
+    minutesInput.setCustomValidity('');
+    minutesInput.value = String(value);
+  }
 
   const planner = createPlanner({ root, timer, tasks, texts, active: isActive,
     changed: () => { tableSignature = ''; } });
@@ -124,7 +129,7 @@ if (root && timer) {
     if (!dragging) {
       setText(clock, formatClock(left));
       paintDial(left / 60_000);
-      if (document.activeElement !== minutesInput) minutesInput.value = String(duration(s) / 60_000);
+      if (document.activeElement !== minutesInput) showMinutes(duration(s) / 60_000);
     }
     const field = phaseField(s);
     minutesInput.max = String(LIMITS[field][1]);
@@ -136,8 +141,7 @@ if (root && timer) {
     one('[data-focus-end]').hidden = s.status !== 'running';
     const startButton = one('[data-focus-start]');
     startButton.hidden = active;
-    const nextFocus = s.status === 'complete' ? s.phase !== 'focus' : s.phase === 'focus';
-    const planFinished = nextFocus && dayItems(s, localDay()).some((item) => !item.unavailable)
+    const planFinished = startsFocus(s) && dayItems(s, localDay()).some((item) => !item.unavailable)
       && !nextTask(s, localDay());
     startButton.disabled = status.disabled || planFinished;
     setText(startButton, planFinished ? texts.planFinished : s.status === 'complete'
@@ -185,6 +189,7 @@ if (root && timer) {
     const field = phaseField(timer.state);
     const [min, max] = LIMITS[field];
     if (!Number.isInteger(value) || value < min || value > max) return false;
+    showMinutes(value);
     void timer.update((s) => isActive(s) ? s : updatePrefs(reset(s), { [phaseField(s)]: value }));
     return true;
   }
@@ -205,7 +210,7 @@ if (root && timer) {
     paintDial(Math.max(1, dragging.minutes));
     const minutes = Math.max(1, Math.round(dragging.minutes));
     setText(clock, formatClock(minutes * 60_000));
-    minutesInput.value = String(minutes);
+    showMinutes(minutes);
   });
   dial.addEventListener('pointermove', (event) => {
     if (!dragging) return;
@@ -215,7 +220,7 @@ if (root && timer) {
     paintDial(Math.max(1, dragging.minutes));
     const minutes = Math.max(1, Math.round(dragging.minutes));
     setText(clock, formatClock(minutes * 60_000));
-    minutesInput.value = String(minutes);
+    showMinutes(minutes);
   });
   dial.addEventListener('pointerup', () => {
     if (!dragging) return;
@@ -248,7 +253,7 @@ if (root && timer) {
   one('[data-focus-start]').addEventListener('click', () => {
     if (!minutesInput.reportValidity()) return;
     if (timer.state.prefs.sound) timer.prepareAudio();
-    void timer.update((s, now) => start(s, now, crypto.randomUUID()));
+    void timer.update((s, now) => start(s, now, crypto.randomUUID()), { chooseTask: startsFocus });
   });
   one('[data-focus-pause]').addEventListener('click', () => timer.update(pause));
   one('[data-focus-resume]').addEventListener('click', () => {
@@ -258,7 +263,7 @@ if (root && timer) {
   one('[data-focus-reset]').addEventListener('click', () => timer.update(reset));
   one('[data-focus-skip-break]').addEventListener('click', () => {
     if (timer.state.prefs.sound) timer.prepareAudio();
-    void timer.update((s, now) => skipBreak(s, now, crypto.randomUUID()));
+    void timer.update((s, now) => skipBreak(s, now, crypto.randomUUID()), { chooseTask: () => true });
   });
   for (const button of all('[data-focus-phase]')) button.addEventListener('click',
     () => timer.update((s) => setPhase(s, button.dataset.focusPhase)));
@@ -281,7 +286,8 @@ if (root && timer) {
   for (const row of rows) {
     row.querySelector('[data-focus-select]').addEventListener('click',
       () => timer.update((s) => isActive(s) ? s
-        : { ...s, taskId: s.taskId === row.dataset.taskId ? null : row.dataset.taskId }));
+        : { ...s, explicitTask: s.taskId !== row.dataset.taskId,
+          taskId: s.taskId === row.dataset.taskId ? null : row.dataset.taskId }));
   }
   one('[data-focus-clear-filters]').addEventListener('click', () => {
     query = '';
@@ -316,9 +322,7 @@ if (root && timer) {
   });
   one('[data-focus-unlock-sound]').addEventListener('click', () => timer.testSound());
   one('[data-focus-test-sound]').addEventListener('click', () => timer.testSound());
-  one('[data-focus-test-notification]').addEventListener('click', async () => {
-    if (await timer.enableNotifications()) timer.testNotification(); else toast(texts.notificationFailed);
-  });
+  one('[data-focus-test-notification]').addEventListener('click', timer.testNotification);
   timer.subscribe(render);
   void timer.update((s) => reconcileTasks(s, tasks));
 }

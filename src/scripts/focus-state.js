@@ -15,7 +15,7 @@ const object = (value) => value !== null && typeof value === 'object' && !Array.
 export function initialState() {
   return {
     v: 1, phase: 'focus', status: 'idle', endsAt: null, remainingMs: null,
-    sessionId: null, sessionDay: null, completed: 0, taskId: null, lastCompletion: null, plans: [],
+    sessionId: null, sessionDay: null, completed: 0, taskId: null, explicitTask: false, lastCompletion: null, plans: [],
     prefs: { focusMinutes: 25, breakMinutes: 5, longBreakMinutes: 15, longBreakEvery: 4,
       autoBreak: false, autoFocus: false, sound: false, volume: 0.35, notifications: false, comment: false,
       dialColor: 'tone-6', handColor: 'tone-6', motion: 'system', hideTasks: false },
@@ -28,6 +28,8 @@ export function storageKey(scope) {
   if (!/^[0-9a-f]{64}$/u.test(scope)) throw new TypeError('Invalid timer scope.');
   return PREFIX + scope;
 }
+
+export const isActive = (s) => s.status === 'running' || s.status === 'paused';
 
 export function duration(s, phase = s.phase) {
   const field = { focus: 'focusMinutes', shortBreak: 'breakMinutes', longBreak: 'longBreakMinutes' }[phase];
@@ -50,7 +52,7 @@ export function updatePrefs(s, changes) {
   for (const [key, value] of Object.entries(changes)) {
     if (Object.hasOwn(LIMITS, key)) {
       const [min, max] = LIMITS[key];
-      if (!integer(value, min, max) || ['running', 'paused'].includes(s.status)) continue;
+      if (!integer(value, min, max) || isActive(s)) continue;
     } else if (key === 'volume') {
       if (!Number.isFinite(value) || value < 0 || value > 1) continue;
     } else if (key === 'dialColor' || key === 'handColor') {
@@ -87,6 +89,7 @@ export function parseState(raw) {
   s.plans = parsePlans(input.plans);
   s.completed = integer(input.completed, 0, 1_000_000) ? input.completed : 0;
   s.taskId = cardId.test(input.taskId) ? input.taskId : null;
+  s.explicitTask = Boolean(s.taskId) && input.explicitTask === true;
   s.lastCompletion = typeof input.lastCompletion === 'string' ? input.lastCompletion.slice(0, 80) : null;
   const view = object(input.view) ? input.view : {};
   const ids = (values, pattern) => Array.isArray(values)
@@ -115,7 +118,8 @@ export function start(s, now, id) {
   if (phase === 'focus' && !taskId && dayItems(s, localDay(now)).some((item) => !item.unavailable)) {
     return { ...reset(s), phase, taskId: null };
   }
-  const next = { ...s, phase, taskId, status: 'running', remainingMs: null, sessionId: id,
+  const next = { ...s, phase, taskId, explicitTask: s.explicitTask && taskId === s.taskId,
+    status: 'running', remainingMs: null, sessionId: id,
     sessionDay: phase === 'focus' ? localDay(now) : null };
   next.endsAt = now + duration(next);
   return next;
@@ -141,11 +145,11 @@ export function skipBreak(s, now, id) {
 }
 
 export function setPhase(s, phase) {
-  return PHASES.includes(phase) && !['running', 'paused'].includes(s.status)
+  return PHASES.includes(phase) && !isActive(s)
     ? { ...reset(s), phase } : s;
 }
 
-export function advance(s, now, id) {
+export function advance(s, now, id, allowAutoFocus = true) {
   if (s.status !== 'running' || s.endsAt > now) return { state: s, ended: null };
   const ended = s.lastCompletion === s.sessionId ? null
     : { id: s.sessionId, phase: s.phase, minutes: duration(s) / 60_000, taskId: s.taskId };
@@ -154,7 +158,7 @@ export function advance(s, now, id) {
   if (ended?.phase === 'focus' && s.sessionDay && ended.taskId) {
     next = countFocus(next, s.sessionDay, ended.taskId);
   }
-  if (s.phase === 'focus' ? s.prefs.autoBreak : s.prefs.autoFocus) next = start(next, now, id);
+  if (s.phase === 'focus' ? s.prefs.autoBreak : allowAutoFocus && s.prefs.autoFocus) next = start(next, now, id);
   return { state: next, ended };
 }
 

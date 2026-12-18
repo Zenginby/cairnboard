@@ -87,6 +87,21 @@ test('a state file from before extensions stays valid', (t) => {
   assert.deepEqual(readEvents(ctx), []);
 });
 
+test('a one-key extensions digest does not report drift on an unrelated hand edit', (t) => {
+  const { ctx, open, put, editConfig } = fixture(t);
+  readSettings(ctx);
+  const path = '.cairn/settings-state.json';
+  const state = JSON.parse(fs.readFileSync(join(ctx.root, path), 'utf8'));
+  state.fields.extensions = revision(JSON.stringify({ pomodoro: false }));
+  put(path, JSON.stringify(state));
+  editConfig({ leaseMinutes: ctx.config.leaseMinutes + 1 });
+  readSettings(open());
+  assert.deepEqual(readEvents(ctx).at(-1).fields, ['leaseMinutes']);
+  editConfig({ extensions: { focusWorkspace: true } });
+  readSettings(open());
+  assert.deepEqual(readEvents(ctx).at(-1).fields, ['extensions']);
+});
+
 test('a hand edit of extensions is seen as an external change', (t) => {
   const { ctx, open, editConfig } = fixture(t);
   readSettings(ctx);

@@ -80,6 +80,7 @@ test('the rules prefetch same-origin pages on moderate intent and leave out /api
   assert.ok(hrefs.includes('/api') && hrefs.includes('/api/*'), '/api is never prefetched');
   assert.ok(hrefs.includes('/auth'), '/auth sets the session cookie');
   assert.ok(hrefs.includes(SPECULATION_RULES_PATH));
+  assert.ok(hrefs.includes('/pomodoro') && hrefs.includes('/pomodoro/'));
   // The one GET with an effect: /board?columns= stores the lane choice in a cookie.
   // Astro serves /board and /board/ alike, so both spellings are left out.
   for (const pathname of ['/board', '/board/']) {

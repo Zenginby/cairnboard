@@ -26,7 +26,7 @@ const copyKeys = ['finishAt', 'start', 'startBreak', 'resume', 'taskCount',
   'soundOff', 'soundReady', 'soundBlocked', 'soundMuted', 'soundUnsupported',
   'planSummary', 'planProgress', 'planMoved', 'planRemoved', 'addToday', 'removeToday', 'planTarget',
   'targetReached', 'planFinished', 'completeCard', 'confirmComplete', 'confirmActiveComplete', 'cardCompleted',
-  'cardCompleteFailed'];
+  'cardCompleteFailed', 'unavailable'];
 ---
 <AppShell title={t('focus.title')} current="/pomodoro" quickNoteFab={false} showPinned={false}
   focusSettings={Boolean(board)}>
@@ -192,7 +192,7 @@ const copyKeys = ['finishAt', 'start', 'startBreak', 'resume', 'taskCount',
       <fieldset><legend>{t('focus.appearance')}</legend>
         {['dialColor', 'handColor'].map((key) => <label>{t('focus.' + key)}
           <select data-focus-pref={key}>{colors.map((n) =>
-            <option value={'tone-' + n}>{t('focus.color.' + n)}</option>)}</select></label>)}
+            <option value={'tone-' + n}>{t('projectForm.toneLabel', { n })}</option>)}</select></label>)}
         <label class="focus-check"><input type="checkbox" data-focus-pref="hideTasks" />
           {t('focus.hideTasks')}</label>
         <label>{t('focus.motion')}<select data-focus-pref="motion">

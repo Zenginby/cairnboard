@@ -4,12 +4,16 @@ import {
   STORAGE_KEY, PRESETS, LIMITS, advance, formatClock, markHandled, parseState, pause, remainingMs, reset, resume,
   setLengths, start,
 } from './pomodoro-state.js';
+import { storageKey } from './focus-state.js';
+import { workspaceActive, withTimerLock } from './focus-sync.js';
 import { toast } from './toast.js';
 
 const root = document.querySelector('[data-pomodoro]');
 
 if (root) {
   const texts = root.dataset;
+  const scope = document.querySelector('[data-focus-off]')?.dataset.scope;
+  const workspaceKey = scope ? storageKey(scope) : null;
   const toggle = root.querySelector('[data-pomodoro-toggle]');
   const panel = root.querySelector('[data-pomodoro-panel]');
   const label = root.querySelector('[data-pomodoro-label]');
@@ -62,7 +66,8 @@ if (root) {
   // Every change and every phase end runs under one lock: read what is stored now, apply, write. A tab that has not
   // yet heard about another tab's change therefore never writes its old copy back. Without locks it runs at once.
   function locked(run) {
-    if (navigator.locks?.request) return navigator.locks.request('cairn-pomodoro', run);
+    if (navigator.locks?.request) return navigator.locks.request('cairn-pomodoro',
+      () => workspaceKey ? withTimerLock(workspaceKey, run) : run());
     run();
     return Promise.resolve();
   }
@@ -138,7 +143,9 @@ if (root) {
     resumeButton.hidden = !paused;
     resetButton.hidden = idle;
     setText(startButton, phase === 'focusDone' ? texts.startBreak : texts.start);
-    startButton.disabled = ownError;
+    const blocked = workspaceActive(workspaceKey);
+    startButton.disabled = ownError || blocked;
+    resumeButton.disabled = blocked;
     syncLengths(active);
     if (soundBox.checked !== state.sound) soundBox.checked = state.sound;
     syncCard();
@@ -345,9 +352,15 @@ if (root) {
     toggle.focus();
     setOpen(false);
   });
-  startButton.addEventListener('click', () => { prepareAudio(); edit((s, now) => start(s, now)); });
+  startButton.addEventListener('click', () => {
+    prepareAudio();
+    edit((s, now) => workspaceActive(workspaceKey) ? s : start(s, now));
+  });
   pauseButton.addEventListener('click', () => edit((s, now) => pause(s, now)));
-  resumeButton.addEventListener('click', () => { prepareAudio(); edit((s, now) => resume(s, now)); });
+  resumeButton.addEventListener('click', () => {
+    prepareAudio();
+    edit((s, now) => workspaceActive(workspaceKey) ? s : resume(s, now));
+  });
   resetButton.addEventListener('click', () => { ownError = false; edit((s) => reset(s)); });
   for (const radio of lengthRadios) {
     radio.addEventListener('change', () => {
@@ -394,7 +407,7 @@ if (root) {
   });
 
   addEventListener('storage', (event) => {
-    if (event.key !== null && event.key !== STORAGE_KEY) return;
+    if (event.key !== null && event.key !== STORAGE_KEY && event.key !== workspaceKey) return;
     state = readStored();
     render();
   });

@@ -21,6 +21,8 @@ export const SPECULATION_RULES = Object.freeze({
         Object.freeze({ not: Object.freeze({ href_matches: Object.freeze(['/api', '/api/*']) }) }),
         Object.freeze({ not: Object.freeze({ href_matches: Object.freeze(['/auth', '/auth/*']) }) }),
         Object.freeze({ not: Object.freeze({ href_matches: SPECULATION_RULES_PATH }) }),
+        // The workspace has no live region to refresh a prefetched task list.
+        Object.freeze({ not: Object.freeze({ href_matches: Object.freeze(['/pomodoro', '/pomodoro/']) }) }),
         // Forms carry the revision they were opened at and have no live region to catch up, so a prefetched copy could
         // answer a save with a conflict for a change made before the click.
         Object.freeze({ not: Object.freeze({

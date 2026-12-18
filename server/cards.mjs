@@ -222,9 +222,7 @@ export function createCards({ key, port, open, openWrite }) {
         ...(position ? { [position]: values[position] } : {}) });
     } },
     // Pomodoro completion is bound to the folder the owner confirmed, and uses the board's configured done role.
-    { suffix: '/complete', fields: ['scope'], plan(ctx, current, values) {
-      const scope = createHmac('sha256', key).update('pomodoro:v1|' + ctx.root).digest('hex');
-      if (!extensions(ctx.config).focusWorkspace || values.scope !== scope) return CONFLICT;
+    { suffix: '/complete', fields: ['scope'], plan(ctx, current) {
       const target = ctx.config.columns.find((column) => column.role === 'done' && column.hidden !== true);
       if (!target) return bad('card.invalidColumn');
       if (ctx.config.columns.find((column) => column.key === current.data.column)?.role === 'done') return null;
@@ -272,7 +270,8 @@ export function createCards({ key, port, open, openWrite }) {
       return (write) => checkCard(write, current.id, Number(values.n), { uncheck: values.checked === 'off' },
         { ifRevision: current.revision });
     } },
-    { suffix: '/comment', fields: ['text'], bodyLimit: 4 * 4 * 2000 + 4096, validate(values) {
+    { suffix: '/comment', fields: (values) => Object.hasOwn(values, 'scope') ? ['text', 'scope'] : ['text'],
+      bodyLimit: 4 * 4 * 2000 + 4096, validate(values) {
       const text = lines(values.text).trim();
       if (!text || text.length > 2000) return bad('card.invalidComment');
     }, plan(ctx, current, values) {
@@ -294,9 +293,18 @@ export function createCards({ key, port, open, openWrite }) {
         throw error;
       }
       // Existence and every read-only check come before a write context is opened.
+      const scoped = Object.hasOwn(values, 'scope');
+      if (scoped) {
+        const scope = createHmac('sha256', key).update('pomodoro:v1|' + ctx.root).digest('hex');
+        if (!extensions(ctx.config).focusWorkspace || values.scope !== scope) return CONFLICT;
+      }
       const plan = action.plan(ctx, entity.resolve(ctx, 'card', id), values);
       if (plan && typeof plan !== 'function') return plan;
-      if (plan) plan(openWrite());
+      if (plan) {
+        const write = openWrite();
+        if (scoped && (write.root !== ctx.root || !extensions(write.config).focusWorkspace)) return CONFLICT;
+        plan(write);
+      }
       if (action.next) return action.next(id);
       return `/cards/${id}${action.suffix === '/comment' ? '#comments' : ''}`;
     },

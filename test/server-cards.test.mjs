@@ -56,7 +56,7 @@ async function call(app, { method = 'GET', path, headers = {}, body }) {
   return { status: res.statusCode, headers: res.getHeaders(), body: output.slice(output.indexOf('\r\n\r\n') + 4) };
 }
 
-function fixture(t, { handler, sourceDir } = {}) {
+function fixture(t, { handler, sourceDir, writeFolder } = {}) {
   const dataDir = tempDir(t), home = tempDir(t), clock = fixedClock('2026-11-08T12:00:00Z');
   if (sourceDir) cpSync(sourceDir, dataDir, { recursive: true });
   else seedDataDir(dataDir, { home, env: {}, clock });
@@ -66,7 +66,7 @@ function fixture(t, { handler, sourceDir } = {}) {
   const openWrite = () => {
     writeCalls += 1;
     if (writeError) throw writeError;
-    return openContext({ mode: 'write', ...options, actor: 'web:owner' });
+    return openContext({ mode: 'write', ...options, dataDir: writeFolder?.() ?? dataDir, actor: 'web:owner' });
   };
   const cards = createCards({ key, port, open, openWrite });
   const settings = createSettings({ key, port, open, openWrite });
@@ -583,6 +583,9 @@ test('Pomodoro completion checks the folder and feature, uses the done role and 
   assert.equal((await f.send('/complete', { scope, column: 'done' })).status, 400);
   assert.equal(f.writeCalls(), enabledWrites, 'refusals never open a write context');
   assert.deepEqual(f.stored(), before);
+  assert.equal((await f.send('/comment', { scope: '', text: 'Focus' })).status, 409);
+  assert.equal((await f.send('/comment', { scope, text: 'Focus' })).status, 303);
+  assert.equal(readEvents(f.open()).at(-1).op, 'card.comment');
   const body = f.current().body;
   const response = await f.send('/complete', { scope });
   assert.equal(response.status, 303);
@@ -593,6 +596,22 @@ test('Pomodoro completion checks the folder and feature, uses the done role and 
   const saved = f.stored();
   assert.equal((await f.send('/complete', { scope })).status, 303);
   assert.deepEqual(f.stored(), saved, 'repeating an acknowledged completion does not modify the card again');
+});
+
+test('scoped completion and comment refuse a folder switch when opening for write', async (t) => {
+  let folder;
+  const f = actionFixture(t, { writeFolder: () => folder });
+  const other = actionFixture(t);
+  for (const source of [f, other]) {
+    setConfig(source.openWrite(), { changes: { extensions: { focusWorkspace: true } },
+      expectedRevision: readSettings(source.open()).revision });
+  }
+  const scope = createHmac('sha256', key).update('pomodoro:v1|' + f.open().root).digest('hex');
+  folder = other.dataDir;
+  const before = other.stored();
+  assert.equal((await f.send('/complete', { scope })).status, 409);
+  assert.equal((await f.send('/comment', { scope, text: 'Focus' })).status, 409);
+  assert.deepEqual(other.stored(), before);
 });
 
 test('moving appends to the target column; checking and commenting preserve the other content', async (t) => {

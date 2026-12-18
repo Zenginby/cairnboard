@@ -113,7 +113,6 @@ spacing:
   nav-height: 48px
   search-width: 240px
   focus-dial: 360px
-  focus-dial-min: 240px
   focus-column: 380px
   focus-table: 420px
   focus-dial-stroke: 6px

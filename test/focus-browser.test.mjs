@@ -936,7 +936,8 @@ test('bell and desktop alert fire on completion; reload unlocks again and volume
   assert.match(await page.locator('[data-focus-sound-status]').textContent(), /zero/u);
   await page.evaluate(() => { Notification.permission = 'denied'; });
   await click(page, '[data-focus-test-notification]');
-  assert.equal((await stored(page)).prefs.notifications, false);
+  // The test button only asks and shows; it never changes the saved preference.
+  assert.equal((await stored(page)).prefs.notifications, true);
   assert.match(await page.locator('[data-focus-permission]').textContent(), /blocked/u);
   assert.deepEqual(env.errors, []);
 });

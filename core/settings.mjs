@@ -84,6 +84,8 @@ export const wikiRules = (config) => RULE_NAMES.map((name) => {
 /** A 16-digit digest per audited field name; values never leave this module, only the names of changed fields do. */
 function digests(config) {
   const { columns, home } = config;
+  // Keep the original one-key digest until an additional extension is enabled.
+  const enabled = Object.entries(extensions(config)).filter(([name, value]) => name === 'pomodoro' || value);
   const views = {
     'agents.archiveAfterDays': projectView(config, 'agents', 'archiveAfterDays'),
     'agents.project': projectView(config, 'agents', 'project'),
@@ -92,7 +94,7 @@ function digests(config) {
     'columns.label': columns.map((column) => [column.key, column.label]).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0),
     'columns.order': columns.map((column) => column.key),
     documents: documentSources(config).map(({ kind, name, folder }) => [kind, name, folder]),
-    extensions: extensions(config),
+    extensions: Object.fromEntries(enabled),
     'home.featuredProject': projectView(config, 'home', 'featuredProject'),
     'home.hiddenProjects': home && typeof home === 'object' && !Array.isArray(home) ? home.hiddenProjects ?? [] : [],
     language: config.language,

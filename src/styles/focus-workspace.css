@@ -41,7 +41,6 @@
   position: relative;
   z-index: 0;
   transform-origin: top center;
-  transform: translate(0, 0) scale(1);
   opacity: 1;
   transition: transform var(--motion-duration-very-slow) var(--motion-ease-settle),
     opacity var(--motion-duration-very-slow) var(--motion-ease-out);
@@ -262,12 +261,12 @@
   padding: var(--space-lg);
   border: var(--space-hairline) solid var(--color-line-strong);
   border-radius: var(--radius-md);
-  background: var(--color-surface);
+  background: var(--color-canvas);
   color: var(--color-text);
   box-shadow: var(--shadow-box-raised);
   overflow-y: auto;
 }
-.focus-settings-dialog::backdrop { background: var(--color-glass-material); }
+.focus-settings-dialog::backdrop { background: var(--color-material); }
 .focus-settings-dialog > header { gap: var(--space-sm); margin-bottom: var(--space-lg); }
 .focus-settings-dialog h2 { font-size: var(--font-title-size); }
 .focus-settings-dialog > header button { font-size: var(--font-caption-size); }

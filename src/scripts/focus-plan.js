@@ -41,7 +41,7 @@ export function nextTask(s, date) {
   const index = items.findIndex((item) => item.taskId === s.taskId);
   const closed = s.plans.some((day) => day.items.some((item) => item.taskId === s.taskId
     && (item.cardDone || item.unavailable)));
-  if (index < 0 && s.taskId && !closed) return s.taskId; // Explicit library task outside the daily plan.
+  if (index < 0 && s.taskId && s.explicitTask && !closed) return s.taskId;
   if (index >= 0 && pendingTask(items[index])) return s.taskId;
   return [...items.slice(index + 1), ...items.slice(0, index + 1)].find(pendingTask)?.taskId ?? null;
 }
@@ -53,18 +53,18 @@ export function markCardDone(s, taskId) {
 }
 
 // Refresh availability from the current board, without persisting titles or other card content.
-export function reconcileTasks(s, tasks) {
+export function reconcileTasks(s, tasks, { fresh = false } = {}) {
   let changed = false;
   const plans = s.plans.map((day) => ({ ...day, items: day.items.map((item) => {
     const task = tasks.get(item.taskId);
-    const cardDone = task ? task.status === 'done' : Boolean(item.cardDone);
+    const cardDone = task?.status === 'done' || ((!fresh || !task) && Boolean(item.cardDone));
     const unavailable = !task;
     if (cardDone === Boolean(item.cardDone) && unavailable === Boolean(item.unavailable)) return item;
     changed = true;
     const { cardDone: oldDone, unavailable: oldUnavailable, ...counts } = item;
     return { ...counts, ...(cardDone ? { cardDone: true } : {}), ...(unavailable ? { unavailable: true } : {}) };
   }) }));
-  const taskId = tasks.get(s.taskId)?.status === 'done' ? null : s.taskId;
+  const taskId = tasks.has(s.taskId) && tasks.get(s.taskId).status !== 'done' ? s.taskId : null;
   return changed || taskId !== s.taskId ? { ...s, taskId, plans } : s;
 }
 

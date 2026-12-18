@@ -1,5 +1,7 @@
-import { advance, formatClock, initialState, parseState, remaining, reset, storageKey,
+import { advance, formatClock, initialState, isActive, parseState, remaining, reset, storageKey,
   updatePrefs } from './focus-state.js';
+import { dayItems, localDay, reconcileTasks } from './focus-plan.js';
+import { withTimerLock } from './focus-sync.js';
 import { toast } from './toast.js';
 import { createAlerts } from './focus-alerts.js';
 import { STORAGE_KEY as compactKey, parseState as parseCompact, reset as resetCompact } from './pomodoro-state.js';
@@ -40,7 +42,7 @@ export function getTimer() {
 
   function save(next) {
     memory = next;
-    if (next.status === 'running') stopCompactTimer();
+    if (isActive(next)) stopCompactTimer();
     try {
       localStorage.setItem(key, JSON.stringify(next));
       unsaved = false;
@@ -52,7 +54,7 @@ export function getTimer() {
     for (const listener of subscribers) listener(memory, { storageAvailable, disabled, audio: alerts.status() });
     const badge = document.querySelector('[data-focus-nav-clock]');
     if (badge) {
-      badge.hidden = memory.status !== 'running' && memory.status !== 'paused';
+      badge.hidden = !isActive(memory);
       badge.textContent = formatClock(remaining(memory, Date.now()));
     }
   }
@@ -70,6 +72,16 @@ export function getTimer() {
     } catch { toast(texts.notificationFailed); return false; }
   }
 
+  async function currentTasks(options) {
+    const page = await fetch('/pomodoro', { ...options, cache: 'no-store' });
+    const doc = new DOMParser().parseFromString(await page.text(), 'text/html');
+    if (!page.ok || doc.querySelector('[data-focus-workspace]')?.dataset.scope !== texts.scope) {
+      throw new Error('Data folder changed.');
+    }
+    return new Map([...doc.querySelectorAll('[data-focus-task], [data-focus-closed-task]')]
+      .map((row) => [row.dataset.taskId, row.dataset]));
+  }
+
   async function comment(ended) {
     if (!ended.taskId || !texts.csrf) return;
     const controller = new AbortController();
@@ -77,14 +89,11 @@ export function getTimer() {
     const options = { credentials: 'same-origin', referrerPolicy: 'same-origin', signal: controller.signal };
     let saved = false;
     try {
-      const page = await fetch('/pomodoro', options);
-      const doc = new DOMParser().parseFromString(await page.text(), 'text/html');
-      const scope = doc.querySelector('[data-focus-workspace]')?.dataset.scope;
-      const present = [...doc.querySelectorAll('[data-focus-task]')].some((row) => row.dataset.taskId === ended.taskId);
-      if (!page.ok || scope !== texts.scope || !present) throw new Error('Card or data folder changed.');
+      const task = (await currentTasks(options)).get(ended.taskId);
+      if (disabled || !task || task.status === 'done') throw new Error('Card unavailable.');
       const result = await fetch('/cards/' + encodeURIComponent(ended.taskId) + '/comment', {
         ...options, method: 'POST',
-        body: new URLSearchParams({ csrf: texts.csrf,
+        body: new URLSearchParams({ csrf: texts.csrf, scope: texts.scope,
           text: texts.commentText.replace('{n}', String(ended.minutes)) }),
       });
       const target = new URL(result.url);
@@ -106,16 +115,34 @@ export function getTimer() {
     window.dispatchEvent(new CustomEvent('focus:complete', { detail: ended }));
   }
 
-  function locked(run) {
-    return navigator.locks?.request ? navigator.locks.request(key, run) : Promise.resolve().then(run);
+  function cancelled() {
+    if (disabled) return true;
+    // A queued lock can be granted before the storage event is delivered.
+    try { return localStorage.getItem(key + ':disabled') !== null; } catch { return false; }
   }
 
-  async function update(change = (s) => s) {
+  async function update(change = (s) => s, { chooseTask } = {}) {
     if (disabled) return;
-    return locked(() => {
+    return withTimerLock(key, async () => {
+      if (cancelled()) return;
       const fresh = read();
-      const settled = advance(fresh, Date.now(), unique());
-      const next = change(settled.state, Date.now());
+      const now = Date.now();
+      const auto = fresh.status === 'running' && fresh.phase !== 'focus' && fresh.prefs.autoFocus
+        && fresh.endsAt <= now;
+      let state = fresh;
+      let failed = false;
+      if ((auto || chooseTask?.(fresh)) && (fresh.taskId || dayItems(fresh, localDay(now)).length)) {
+        try {
+          const tasks = await currentTasks({ signal: AbortSignal.timeout(10_000) });
+          state = reconcileTasks(fresh, tasks, { fresh: true });
+        } catch {
+          failed = true;
+          toast(texts.refreshFailed);
+        }
+        if (cancelled()) return;
+      }
+      const settled = advance(state, auto ? Date.now() : now, unique(), !failed);
+      const next = failed && chooseTask ? settled.state : change(settled.state, Date.now());
       if (next !== fresh || unsaved) save(next);
       else memory = next;
       emit();
@@ -123,13 +150,17 @@ export function getTimer() {
     });
   }
 
-  async function enableNotifications() {
+  async function requestNotifications() {
     if (!('Notification' in window)) return false;
     let permission = Notification.permission;
     if (permission === 'default') {
       try { permission = await Notification.requestPermission(); } catch { permission = 'denied'; }
     }
-    const granted = permission === 'granted';
+    return permission === 'granted';
+  }
+
+  async function enableNotifications() {
+    const granted = await requestNotifications();
     await update((s) => updatePrefs(s, { notifications: granted }));
     return granted;
   }
@@ -146,7 +177,10 @@ export function getTimer() {
     get disabled() { return disabled; },
     update, prepareAudio: alerts.prepare, enableNotifications,
     testSound: alerts.testSound,
-    testNotification: () => {
+    testNotification: async () => {
+      const granted = await requestNotifications();
+      emit(); // The permission line follows the browser's answer even though no preference changed.
+      if (!granted) { toast(texts.notificationFailed); return false; }
       const requested = desktop(texts.title);
       if (requested) toast(texts.notificationTested);
       return requested;
@@ -158,17 +192,20 @@ export function getTimer() {
     },
   };
   read();
-  if (memory.status === 'running') stopCompactTimer();
+  if (isActive(memory)) void withTimerLock(key, () => { if (!disabled && isActive(read())) stopCompactTimer(); });
   try { localStorage.removeItem(key + ':disabled'); } catch { /* No persistent storage. */ }
   const interval = setInterval(tick, 1000);
+  function disable() {
+    disabled = true;
+    clearInterval(interval);
+    memory = reset(memory);
+    emit();
+    toast(texts.disabled);
+  }
+  addEventListener('focus:disabled', (event) => { if (event.detail === key) disable(); });
   addEventListener('storage', (event) => {
-    if (event.key === key + ':disabled' && event.newValue !== null) {
-      disabled = true;
-      clearInterval(interval);
-      memory = reset(memory);
-      emit();
-      toast(texts.disabled);
-    } else if (event.key === null || event.key === key) tick();
+    if (event.key === key + ':disabled' && event.newValue !== null) disable();
+    else if (event.key === null || event.key === key) tick();
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
   addEventListener('pageshow', tick);
