@@ -1,0 +1,611 @@
+import { showDialog } from '../_shared/components.js';
+import { $, el, loadData, setupUI, renderState } from '../_shared/app-ui.js';
+
+// Frozen reference for /pomodoro (the optional Pomodoro workspace). Plan on the left, dial in the centre, the filtered
+// task list on the right. Timer, plan and filters live in this page's memory only; nothing is written.
+const priorities = { urgent: 'Acil', important: 'Önemli', low: 'Düşük', none: 'Önceliksiz' };
+const priorityRank = { urgent: 0, important: 1, low: 2, none: 3 };
+const statuses = { todo: 'Bekleyen', doing: 'Yapılıyor' };
+const phaseNames = { focus: 'Odak', shortBreak: 'Mola', longBreak: 'Uzun mola' };
+const field = { focus: 'focusMinutes', shortBreak: 'breakMinutes', longBreak: 'longBreakMinutes' };
+const limits = { focusMinutes: [1, 180], breakMinutes: [1, 60], longBreakMinutes: [1, 90], longBreakEvery: [2, 12] };
+const statusText = { idle: 'HAZIR OLDUĞUNDA', running: 'DEVAM EDİYOR', paused: 'DURAKLATILDI', complete: 'OTURUM TAMAMLANDI' };
+// The real page has no empty or loading state; these follow the prototype convention (see README).
+const copy = {
+  empty: ['Panoda bekleyen görev yok', 'Pomodoro bekleyen ve yapılan kartları listeler. Panoya bir kart ekleyince burada görünür.', 'Panoyu aç'],
+  loading: ['Görevler yükleniyor', 'Panodaki bekleyen ve yapılan kartlar okunuyor.'],
+  error: ['Görevler okunamadı', 'Pano okunamadı. Veri klasörüne erişimi kontrol edip yeniden dene.'],
+};
+const SVG = 'http://www.w3.org/2000/svg';
+const svg = (tag, attributes = {}) => {
+  const node = document.createElementNS(SVG, tag);
+  Object.entries(attributes).forEach(([key, value]) => node.setAttribute(key, String(value)));
+  return node;
+};
+const clockText = (ms) => {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+};
+const timeFormat = new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' });
+
+let data;
+let ui;
+let page;
+let ticker;
+let panels;
+const sort = { key: 'priority', reverse: false };
+
+function freshPage(long = false) {
+  const tasks = data.cards.filter((card) => ['planned', 'doing'].includes(card.status)).map((card) => {
+    const project = data.projects.find((item) => item.id === card.projectId);
+    return { id: card.id, title: long && card.id === 'card-41' ? data.longTitle : card.title,
+      role: card.status === 'doing' ? 'doing' : 'todo', priority: card.priority || 'none',
+      projectId: project?.id || 'unassigned', project: project?.name || 'Projesiz', done: false };
+  });
+  return { tasks, plan: structuredClone(data.plan), selected: data.plan[0]?.id || null, explicit: false, phase: 'focus', status: 'idle',
+    remaining: 0, endsAt: 0, completed: 0,
+    prefs: { focusMinutes: 25, breakMinutes: 5, longBreakMinutes: 15, longBreakEvery: 4, autoBreak: false,
+      autoFocus: false, hideTasks: false } };
+}
+
+// Dial: one turn is one hour; up to three coats of the same colour show 61-180 minutes.
+function buildDial() {
+  const art = $('#dial-art');
+  const layers = svg('g', { class: 'focus-hour-layers' });
+  layers.append(svg('circle', { class: 'focus-dial-face', cx: 160, cy: 160, r: 110 }));
+  [0, 1, 2].forEach((turn) => layers.append(svg('path', { class: 'focus-sector', 'data-sector': turn })));
+  art.append(layers);
+  for (let i = 0; i < 60; i++) {
+    art.append(svg('line', { class: `focus-tick${i % 5 === 0 ? ' major' : ''}`, x1: 160, y1: i % 5 === 0 ? 19 : 24, x2: 160, y2: 31, transform: `rotate(${i * 6} 160 160)` }));
+  }
+  for (let i = 0; i < 12; i++) {
+    const angle = i * Math.PI / 6;
+    const mark = svg('text', { class: 'focus-mark', x: (160 + Math.sin(angle) * 125).toFixed(1), y: (160 - Math.cos(angle) * 125).toFixed(1), 'text-anchor': 'middle', 'dominant-baseline': 'central' });
+    mark.textContent = String(i * 5);
+    art.append(mark);
+  }
+  const hand = svg('g', { class: 'focus-hand', id: 'dial-hand' });
+  hand.append(svg('line', { x1: 160, y1: 174, x2: 160, y2: 60 }), svg('circle', { cx: 160, cy: 160, r: 10 }), svg('circle', { class: 'focus-hand-cap', cx: 160, cy: 160, r: 5 }));
+  art.append(hand);
+}
+function paintDial(minutes) {
+  $('#dial-hand').style.transform = `rotate(${minutes * 6}deg)`;
+  document.querySelectorAll('[data-sector]').forEach((node, turn) => {
+    const fill = Math.max(0, Math.min(1, (minutes - turn * 60) / 60));
+    const radians = fill * 2 * Math.PI;
+    const x = (160 + Math.sin(radians) * 110).toFixed(2);
+    const y = (160 - Math.cos(radians) * 110).toFixed(2);
+    node.setAttribute('d', fill === 0 ? '' : fill === 1 ? 'M160 50 A110 110 0 1 1 160 270 A110 110 0 1 1 160 50 Z' : `M160 160 L160 50 A110 110 0 ${fill > 0.5 ? 1 : 0} 1 ${x} ${y} Z`);
+  });
+}
+
+// Panels stay in their grid slots until they have slid behind the dial, as in src/scripts/focus-panels.js.
+function createPanels(root) {
+  const timer = root.querySelector('.focus-timer');
+  const list = [...root.querySelectorAll('.focus-plan, .focus-tasks')];
+  let hidden;
+  let revision = 0;
+  const position = () => {
+    if (list.some((panel) => panel.hidden)) return;
+    list.forEach((panel) => {
+      panel.style.setProperty('--focus-panel-x', `${timer.offsetLeft + (timer.offsetWidth - panel.offsetWidth) / 2 - panel.offsetLeft}px`);
+      panel.style.setProperty('--focus-panel-y', `${timer.offsetTop - panel.offsetTop}px`);
+    });
+  };
+  const settle = (version) => {
+    if (version !== revision) return;
+    const moving = list.flatMap((panel) => panel.getAnimations()).filter((animation) => animation.playState !== 'finished');
+    if (moving.length) void Promise.allSettled(moving.map((animation) => animation.finished)).then(() => settle(version));
+    else if (hidden) {
+      list.forEach((panel) => { panel.hidden = true; });
+      root.dataset.panelsCollapsed = 'true';
+    }
+  };
+  new ResizeObserver(position).observe(root.querySelector('.focus-columns'));
+  return (hide, instant = false) => {
+    if (hide === hidden && !instant) return;
+    hidden = hide;
+    const version = ++revision;
+    list.forEach((panel) => {
+      panel.inert = hide;
+      panel.setAttribute('aria-hidden', String(hide));
+    });
+    if (instant) {
+      root.dataset.tasksHidden = String(hide);
+      root.dataset.panelsCollapsed = String(hide);
+      list.forEach((panel) => { panel.hidden = hide; });
+      position();
+      return;
+    }
+    if (!hide) {
+      root.dataset.panelsCollapsed = 'false';
+      list.forEach((panel) => { panel.hidden = false; });
+    }
+    position();
+    // Establish the tucked-away position before panels restored from display: none are revealed.
+    list.forEach((panel) => getComputedStyle(panel).transform);
+    root.dataset.tasksHidden = String(hide);
+    settle(version);
+  };
+}
+
+const active = () => ['running', 'paused'].includes(page.status);
+const minutesFor = (phase = page.phase) => page.prefs[field[phase]];
+const remaining = () => (page.status === 'running' ? page.endsAt - Date.now()
+  : page.status === 'paused' ? page.remaining : page.status === 'complete' ? 0 : minutesFor() * 60_000);
+const planItem = (id) => page.plan.find((item) => item.id === id);
+const taskOf = (id) => page.tasks.find((task) => task.id === id);
+const pending = (item) => !taskOf(item.id)?.done && item.done < item.target;
+const startsFocus = () => (page.status === 'complete' ? page.phase !== 'focus' : page.phase === 'focus');
+
+// Keep an unfinished selected task until its target is reached, then continue in plan order.
+function nextTask() {
+  const index = page.plan.findIndex((item) => item.id === page.selected);
+  // A task picked from the list stays chosen even when it is not in the plan.
+  if (index < 0 && page.selected && page.explicit && !taskOf(page.selected)?.done) return page.selected;
+  if (index >= 0 && pending(page.plan[index])) return page.selected;
+  return [...page.plan.slice(index + 1), ...page.plan.slice(0, index + 1)].find(pending)?.id ?? null;
+}
+const planFinished = () => startsFocus() && page.plan.length > 0 && !nextTask();
+
+function setMinutes(value, announce = false) {
+  if (active()) return;
+  // Changing the length leaves a finished phase and readies the shown one again.
+  if (page.status === 'complete') stop();
+  const key = field[page.phase];
+  const [min, max] = limits[key];
+  page.prefs[key] = Math.max(min, Math.min(max, Math.round(value)));
+  render();
+  if (announce) ui.announce(`${page.prefs[key]} dakika.`);
+}
+function renderTimer() {
+  const { status } = page;
+  const left = remaining();
+  const max = limits[field[page.phase]][1];
+  paintDial(status === 'idle' ? minutesFor() : left / 60_000);
+  const dial = $('#dial');
+  dial.setAttribute('aria-valuenow', String(Math.round(minutesFor())));
+  dial.setAttribute('aria-valuetext', `${Math.round(minutesFor())} Dakika`);
+  dial.setAttribute('aria-valuemax', String(max));
+  dial.setAttribute('aria-disabled', String(active()));
+  $('#clock').textContent = clockText(left);
+  const minutes = $('#minutes');
+  if (document.activeElement !== minutes) minutes.value = String(minutesFor());
+  minutes.max = String(max);
+  minutes.disabled = active();
+  document.querySelectorAll('[data-preset]').forEach((node) => { node.disabled = active() || page.phase !== 'focus'; });
+  document.querySelectorAll('[data-phase]').forEach((node) => {
+    node.setAttribute('aria-pressed', String(node.dataset.phase === page.phase));
+    node.disabled = active();
+  });
+  $('#timer-status').textContent = statusText[status];
+  const end = $('#end-time');
+  end.hidden = status !== 'running';
+  end.textContent = status === 'running' ? `Bitiş: ${timeFormat.format(page.endsAt)}` : '';
+  const start = $('#start');
+  const finished = planFinished();
+  start.hidden = active();
+  start.disabled = finished;
+  start.textContent = finished ? 'Plan tamamlandı' : startsFocus() ? 'Odağı başlat' : 'Molayı başlat';
+  $('#pause').hidden = status !== 'running';
+  $('#resume').hidden = status !== 'paused';
+  const awaitingBreak = page.phase === 'focus' && status === 'complete';
+  const inBreak = page.phase !== 'focus' && status !== 'complete';
+  $('#skip-break').hidden = !awaitingBreak && !inBreak;
+  const nav = $('#nav-clock');
+  nav.hidden = !active();
+  nav.textContent = clockText(left);
+  document.querySelectorAll('[data-pref]').forEach((input) => {
+    input.disabled = (Object.hasOwn(limits, input.dataset.pref) && active()) || (input.dataset.pref === 'comment' && !page.selected);
+  });
+  // Both side panels step aside while a phase runs, or always with "Görev panellerini gizle".
+  panels(status === 'running' || page.prefs.hideTasks);
+}
+function tick() {
+  if (page.status !== 'running') return;
+  if (remaining() > 0) renderTimer();
+  else finish();
+}
+function run() {
+  page.endsAt = Date.now() + (page.remaining || minutesFor() * 60_000);
+  page.remaining = 0;
+  page.status = 'running';
+  clearInterval(ticker);
+  ticker = setInterval(tick, 1000);
+}
+function start() {
+  if (!['idle', 'complete'].includes(page.status)) return;
+  if (page.status === 'complete') {
+    page.phase = page.phase === 'focus' ? (page.completed % page.prefs.longBreakEvery === 0 ? 'longBreak' : 'shortBreak') : 'focus';
+  }
+  if (page.phase === 'focus') {
+    const id = nextTask();
+    // A finished plan must not quietly start a focus with no task.
+    if (!id && page.plan.length) {
+      page.status = 'idle';
+      page.selected = null;
+      render();
+      return;
+    }
+    page.explicit = page.explicit && id === page.selected;
+    page.selected = id;
+  }
+  page.remaining = 0;
+  run();
+  render();
+  ui.announce(`${phaseNames[page.phase]} başladı.`);
+}
+function pause() {
+  page.remaining = remaining();
+  page.status = 'paused';
+  clearInterval(ticker);
+  render();
+  ui.announce('Duraklatıldı.');
+}
+function stop() {
+  clearInterval(ticker);
+  page.status = 'idle';
+  page.remaining = 0;
+}
+// When the control that had focus disappears, move it to Start, or to Odak when Start is disabled.
+function focusStart() {
+  ($('#start').hidden || $('#start').disabled ? $('[data-phase="focus"]') : $('#start')).focus();
+}
+function finish() {
+  clearInterval(ticker);
+  const hadFocus = document.activeElement === $('#pause');
+  const focus = page.phase === 'focus';
+  if (focus) {
+    page.completed += 1;
+    const item = planItem(page.selected);
+    if (item) item.done += 1;
+  }
+  page.status = 'complete';
+  page.remaining = 0;
+  render();
+  ui.announce(focus ? 'Odak tamamlandı.' : 'Mola bitti.');
+  if (focus ? page.prefs.autoBreak : page.prefs.autoFocus) start();
+  if (hadFocus && $('#pause').hidden) focusStart();
+}
+function skipBreak() {
+  if (page.phase === 'focus' && page.status !== 'complete') return;
+  stop();
+  page.phase = 'focus';
+  start();
+}
+
+// Re-rendering rebuilds rows; keep keyboard focus on the same control by its key.
+function keepFocus(fn) {
+  const key = document.activeElement?.dataset?.key;
+  fn();
+  if (!key) return;
+  const node = document.querySelector(`[data-key="${CSS.escape(key)}"]`);
+  if (node && !node.disabled && node !== document.activeElement) node.focus();
+}
+function keyed(node, key) {
+  node.dataset.key = key;
+  return node;
+}
+function focusKey(...keys) {
+  for (const key of keys) {
+    const node = document.querySelector(`[data-key="${CSS.escape(key)}"]`);
+    if (node && !node.disabled && !node.hidden) { node.focus(); return; }
+  }
+}
+function renderPlan() {
+  const list = $('#plan-list');
+  list.replaceChildren();
+  const target = page.plan.reduce((sum, item) => sum + item.target, 0);
+  const done = page.plan.reduce((sum, item) => sum + item.done, 0);
+  $('#plan-summary').textContent = page.plan.length ? `${done}/${target} Pomodoro · ${target * page.prefs.focusMinutes} dk odak` : '';
+  $('#plan-empty').hidden = page.plan.length > 0;
+  page.plan.forEach((item, index) => {
+    const task = taskOf(item.id);
+    if (!task) return;
+    const row = el('li', 'focus-plan-item');
+    row.dataset.selected = String(page.selected === item.id);
+    row.dataset.finished = String(item.done >= item.target);
+    row.dataset.cardDone = String(task.done);
+    const info = el('div', 'focus-plan-task');
+    const choose = keyed(el('button', 'focus-task-select'), `plan-select:${item.id}`);
+    choose.type = 'button';
+    choose.disabled = active() || task.done;
+    choose.setAttribute('aria-pressed', String(page.selected === item.id));
+    const dot = el('span', 'focus-task-dot');
+    dot.setAttribute('aria-hidden', 'true');
+    choose.append(dot, document.createTextNode(task.title));
+    choose.addEventListener('click', () => select(item.id, false));
+    info.append(choose, el('p', '', task.project));
+    if (task.done) info.append(el('span', 'focus-plan-status', 'Kart tamamlandı'));
+    else if (item.done >= item.target) info.append(el('span', 'focus-plan-status', 'Hedef doldu'));
+    const goal = el('label', 'focus-plan-target', 'Hedef');
+    const input = keyed(el('input', 'input'), `plan-target:${item.id}`);
+    Object.assign(input, { type: 'number', min: 1, max: 24, step: 1, value: String(item.target), disabled: task.done });
+    input.setAttribute('aria-label', `Hedef: ${task.title}`);
+    input.addEventListener('change', () => {
+      const value = Math.round(Number(input.value));
+      if (Number.isFinite(value) && value >= 1 && value <= 24) item.target = value;
+      keepFocus(render);
+    });
+    goal.append(input);
+    const actions = el('div', 'focus-plan-actions');
+    const action = (text, label, handler, name) => {
+      const node = keyed(el('button', '', text), `${name}:${item.id}`);
+      node.type = 'button';
+      node.setAttribute(`data-${name}`, '');
+      node.setAttribute('aria-label', `${label}: ${task.title}`);
+      node.title = label;
+      node.addEventListener('click', handler);
+      return node;
+    };
+    const complete = action('✓', 'Kartı tamamla', () => confirmComplete(task), 'plan-complete');
+    complete.hidden = task.done;
+    const up = action('↑', 'Görevi yukarı taşı', () => {
+      page.plan.splice(index - 1, 0, page.plan.splice(index, 1)[0]);
+      render();
+      ui.announce(`Bugünün planında ${task.title} taşındı.`);
+      focusKey(`plan-select:${item.id}`, `plan-target:${item.id}`, `plan-remove:${item.id}`);
+    }, 'plan-up');
+    up.disabled = index === 0;
+    const remove = action('×', 'Bugünden çıkar', () => {
+      page.plan.splice(index, 1);
+      render();
+      ui.announce(`Bugünün planından ${task.title} çıkarıldı.`);
+      $('#search').focus();
+    }, 'plan-remove');
+    actions.append(complete, up, remove);
+    row.append(info, goal, el('p', 'focus-plan-progress', `${item.done} / ${item.target} tamamlandı`), actions);
+    list.append(row);
+  });
+}
+function confirmComplete(task) {
+  const content = [el('p', '', `Bu görev tamamlandı yapılsın mı? “${task.title}”`)];
+  const current = page.selected === task.id && page.phase === 'focus' && active();
+  if (current) content.push(el('p', 'muted', 'Bitmemiş odak süresi, tamamlanma sayısı artırılmadan iptal edilir.'));
+  ui.open('Kartı tamamla', content, () => {
+    task.done = true;
+    if (current) stop();
+    if (page.selected === task.id) page.selected = null;
+    render();
+    ui.announce('Kart tamamlandı');
+    // The ✓ button is gone; give focus to the next open plan item, else the search box.
+    $('#editor').addEventListener('close', () => {
+      const next = page.plan.find((item) => item.id !== task.id && !taskOf(item.id)?.done);
+      if (active()) $(page.status === 'running' ? '#pause' : '#resume').focus();
+      else if (next) focusKey(`plan-select:${next.id}`, `plan-target:${next.id}`);
+      else $('#search').focus();
+    }, { once: true });
+  }, false, 'Tamamla');
+}
+function select(id, explicit) {
+  if (active()) return;
+  page.selected = page.selected === id ? null : id;
+  page.explicit = explicit && page.selected === id;
+  keepFocus(render);
+}
+
+function visibleTasks() {
+  const query = $('#search').value.trim().toLocaleLowerCase('tr');
+  const project = $('#filter-project').value;
+  const status = $('#filter-status').value;
+  const priority = $('#filter-priority').value;
+  const order = {
+    priority: (a, b) => priorityRank[a.priority] - priorityRank[b.priority],
+    title: (a, b) => a.title.localeCompare(b.title, 'tr'),
+    project: (a, b) => a.project.localeCompare(b.project, 'tr'),
+    status: (a, b) => a.role.localeCompare(b.role, 'tr'),
+  }[sort.key];
+  return page.tasks.filter((task) => !task.done)
+    .filter((task) => !query || `${task.title} ${task.project}`.toLocaleLowerCase('tr').includes(query))
+    .filter((task) => (!project || task.projectId === project) && (!status || task.role === status) && (!priority || task.priority === priority))
+    .sort((a, b) => (sort.reverse ? -1 : 1) * (order(a, b) || a.title.localeCompare(b.title, 'tr')));
+}
+function renderTable() {
+  const rows = $('#task-rows');
+  const shown = visibleTasks();
+  rows.replaceChildren();
+  shown.forEach((task) => {
+    const row = el('tr');
+    row.dataset.selected = String(page.selected === task.id);
+    const head = el('th');
+    head.scope = 'row';
+    const choice = el('div', 'focus-task-choice');
+    const today = el('label', 'focus-add-today');
+    today.title = 'Bugüne ekle';
+    const box = keyed(el('input'), `today:${task.id}`);
+    box.type = 'checkbox';
+    box.checked = Boolean(planItem(task.id));
+    box.setAttribute('aria-label', `${box.checked ? 'Bugünden çıkar' : 'Bugüne ekle'}: ${task.title}`);
+    box.addEventListener('change', () => {
+      if (box.checked) page.plan.push({ id: task.id, target: 1, done: 0 });
+      else page.plan.splice(page.plan.findIndex((item) => item.id === task.id), 1);
+      keepFocus(render);
+      ui.announce(box.checked ? `Bugünün planına ${task.title} eklendi.` : `Bugünün planından ${task.title} çıkarıldı.`);
+    });
+    today.append(box);
+    const choose = keyed(el('button', 'focus-task-select'), `select:${task.id}`);
+    choose.type = 'button';
+    choose.disabled = active();
+    choose.setAttribute('aria-pressed', String(page.selected === task.id));
+    const dot = el('span', 'focus-task-dot');
+    dot.setAttribute('aria-hidden', 'true');
+    choose.append(dot, document.createTextNode(task.title));
+    choose.addEventListener('click', () => select(task.id, true));
+    choice.append(today, choose);
+    head.append(choice);
+    const state = el('td');
+    state.append(el('span', `focus-state focus-state-${task.role}`, statuses[task.role]));
+    row.append(head, el('td', '', task.project), state, el('td', '', priorities[task.priority]));
+    rows.append(row);
+  });
+  $('#table-empty').hidden = shown.length > 0;
+  // Hiding tasks and projects is left out of the prototype, so nothing is counted as hidden.
+  $('#task-count').textContent = `${shown.length} görünür · 0 gizli`;
+}
+function render() {
+  renderPlan();
+  renderTable();
+  renderTimer();
+}
+
+// A click stays within the current hour; dragging winds on across noon (dialSelection and dialMinutes).
+function setupDial() {
+  const dial = $('#dial');
+  let drag = null;
+  const angleAt = (event) => {
+    const box = dial.getBoundingClientRect();
+    const degrees = Math.atan2(event.clientX - (box.left + box.width / 2), (box.top + box.height / 2) - event.clientY) * 180 / Math.PI;
+    return (degrees + 360) % 360;
+  };
+  const max = () => limits[field[page.phase]][1];
+  dial.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || active()) return;
+    dial.focus();
+    const angle = angleAt(event);
+    const previous = minutesFor();
+    const turn = Math.max(0, Math.min(Math.ceil(max() / 60) - 1, Math.floor(previous / 60)));
+    const part = angle < 1e-7 && (turn + 1) * 60 <= max() && previous - turn * 60 >= 30 ? 60 : angle / 6;
+    drag = { angle, minutes: Math.max(1, Math.min(max(), turn * 60 + part)) };
+    dial.dataset.dragging = '';
+    dial.setPointerCapture(event.pointerId);
+    setMinutes(drag.minutes);
+  });
+  dial.addEventListener('pointermove', (event) => {
+    if (!drag) return;
+    const angle = angleAt(event);
+    let delta = angle - drag.angle;
+    if (delta > 180) delta -= 360;
+    if (delta < -180) delta += 360;
+    drag = { angle, minutes: Math.max(1, Math.min(max(), drag.minutes + delta / 6)) };
+    setMinutes(drag.minutes);
+  });
+  const release = () => {
+    if (!drag) return;
+    drag = null;
+    delete dial.dataset.dragging;
+    ui.announce(`${minutesFor()} dakika.`);
+  };
+  dial.addEventListener('pointerup', release);
+  dial.addEventListener('pointercancel', release);
+  dial.addEventListener('keydown', (event) => {
+    const step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 5, PageDown: -5 }[event.key];
+    if (step === undefined && !['Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    setMinutes(event.key === 'Home' ? 1 : event.key === 'End' ? max() : minutesFor() + step, true);
+  });
+}
+function setupControls() {
+  $('#minutes').addEventListener('change', (event) => {
+    const value = Number(event.target.value);
+    const [min, max] = limits[field[page.phase]];
+    if (Number.isFinite(value) && value >= min && value <= max) setMinutes(value, true);
+    else { event.target.value = String(minutesFor()); ui.announce('İzin verilen süre aralığını kontrol et.'); }
+  });
+  document.querySelectorAll('[data-preset]').forEach((node) => node.addEventListener('click', () => setMinutes(Number(node.dataset.preset), true)));
+  document.querySelectorAll('[data-phase]').forEach((node) => node.addEventListener('click', () => {
+    if (active()) return;
+    stop();
+    page.phase = node.dataset.phase;
+    render();
+  }));
+  $('#start').addEventListener('click', () => { start(); if (page.status === 'running') $('#pause').focus(); });
+  $('#pause').addEventListener('click', () => { pause(); $('#resume').focus(); });
+  $('#resume').addEventListener('click', () => { run(); render(); $('#pause').focus(); });
+  $('#reset').addEventListener('click', () => { stop(); render(); $('#start').focus(); ui.announce('Sayaç sıfırlandı.'); });
+  // Skipping a break starts the next planned focus at once; it never counts as a finished focus.
+  $('#skip-break').addEventListener('click', () => { skipBreak(); if (page.status === 'running') $('#pause').focus(); else focusStart(); });
+  ['#search', '#filter-project', '#filter-status', '#filter-priority'].forEach((id) => $(id).addEventListener('input', renderTable));
+  $('#sort').addEventListener('change', (event) => { sort.key = event.target.value; renderTable(); });
+  $('#reverse').addEventListener('click', (event) => {
+    sort.reverse = !sort.reverse;
+    event.currentTarget.setAttribute('aria-pressed', String(sort.reverse));
+    renderTable();
+  });
+  $('#clear-filters').addEventListener('click', () => {
+    ['#search', '#filter-project', '#filter-status', '#filter-priority'].forEach((id) => { $(id).value = ''; });
+    renderTable();
+    $('#search').focus();
+  });
+}
+// The project filter lists only projects that have tasks on this page.
+function fillProjects() {
+  const select = $('#filter-project');
+  select.replaceChildren(new Option('Bütün projeler', ''));
+  const seen = new Map(page.tasks.map((task) => [task.projectId, task.project]));
+  [...seen].filter(([id]) => id !== 'unassigned').sort((a, b) => a[1].localeCompare(b[1], 'tr'))
+    .forEach(([id, name]) => select.append(new Option(name, id)));
+  if (seen.has('unassigned')) select.append(new Option('Projesiz', 'unassigned'));
+}
+function setupSettings() {
+  const dialog = $('#focus-settings');
+  const art = $('#dial-art');
+  ['#dial-color', '#hand-color'].forEach((id) => {
+    const select = $(id);
+    const key = id === '#dial-color' ? 'dialColor' : 'handColor';
+    for (let tone = 1; tone <= 8; tone++) select.append(new Option(`Renk ${tone}`, `tone-${tone}`));
+    select.value = `tone-${select.dataset.tones}`;
+    art.dataset[key] = select.value;
+    select.addEventListener('change', () => { art.dataset[key] = select.value; });
+  });
+  $('#focus-motion').addEventListener('change', (event) => { $('#screen-content').dataset.focusMotion = event.target.value; });
+  dialog.querySelectorAll('[data-pref]').forEach((input) => input.addEventListener('change', () => {
+    const key = input.dataset.pref;
+    if (Object.hasOwn(limits, key)) {
+      const [min, max] = limits[key];
+      const value = Math.round(Number(input.value));
+      if (Number.isFinite(value) && value >= min && value <= max && !active()) page.prefs[key] = value;
+      input.value = String(page.prefs[key]);
+      render();
+    } else if (key === 'autoBreak' || key === 'autoFocus') page.prefs[key] = input.checked;
+  }));
+  $('#hide-tasks').addEventListener('change', (event) => { page.prefs.hideTasks = event.target.checked; renderTimer(); });
+  $('#focus-settings-open').addEventListener('click', () => {
+    dialog.querySelectorAll('[data-pref]').forEach((input) => {
+      if (Object.hasOwn(limits, input.dataset.pref)) input.value = String(page.prefs[input.dataset.pref]);
+    });
+    showDialog(dialog);
+    dialog.querySelector('input:not(:disabled), select')?.focus({ preventScroll: true });
+  });
+  dialog.addEventListener('close', () => $('#focus-settings-open').focus());
+}
+
+function setState(value) {
+  clearInterval(ticker);
+  $('#prototype-state').value = value;
+  page = freshPage(value === 'long');
+  $('#hide-tasks').checked = false;
+  dialogReset();
+  fillProjects();
+  $('#nav-clock').hidden = true;
+  renderState(['empty', 'loading', 'error'].includes(value) ? value : 'full', () => setState('full'), () => { location.href = '../board/'; }, copy);
+  if (['empty', 'loading', 'error'].includes(value)) return;
+  const running = value === 'running';
+  if (running) {
+    page.remaining = 24 * 60_000 + 12_000;
+    run();
+  }
+  panels(running, true);
+  render();
+}
+function dialogReset() {
+  $('#focus-settings').querySelectorAll('input[type="checkbox"][data-pref]').forEach((input) => { input.checked = false; });
+}
+
+async function main() {
+  try {
+    data = await loadData('data.json');
+    ui = setupUI(data, () => {}, () => {});
+    // The real page turns off the quick-note button and the pinned rail.
+    document.querySelector('.quick-note-fab')?.remove();
+    panels = createPanels($('#screen-content'));
+    buildDial();
+    setupDial();
+    setupControls();
+    setupSettings();
+    $('#prototype-state').addEventListener('change', (event) => setState(event.target.value));
+    setState('full');
+  } catch {
+    renderState('error', () => location.reload(), null, copy);
+  }
+}
+main();

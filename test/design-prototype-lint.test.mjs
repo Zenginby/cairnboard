@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { lintCss, lintHtml, lintPrototypes } from '../scripts/lib/prototype-lint.mjs';
@@ -67,4 +67,19 @@ test('the current prototypes pass, and npm run design:lint reports a violation',
   const result = spawnSync(process.execPath, [join(root, 'scripts/design-lint.mjs')], { cwd: dir, encoding: 'utf8' });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /design\/prototypes\/x\/app\.css:1 raw-color/u);
+});
+
+// design/README.md is the index of frozen prototypes: a screen folder that is not in its table is not reviewed.
+// Only the Prototype column of the table counts, so a folder mentioned in prose does not pass.
+test('every prototype screen is listed in design/README.md, the Pomodoro workspace included', () => {
+  const readme = readFileSync(join(root, 'design/README.md'), 'utf8');
+  const cells = readme.split('\n').filter((line) => line.startsWith('|')).map((line) => line.split('|')[2] ?? '');
+  const folders = (cell) => Array.from(cell.matchAll(/`([a-z][a-z0-9-]*)\/`/gu), (match) => match[1]);
+  const listed = new Set(cells.flatMap(folders));
+  const screens = readdirSync(join(root, 'design/prototypes'), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('_'))
+    .filter((entry) => existsSync(join(root, 'design/prototypes', entry.name, 'index.html')))
+    .map((entry) => entry.name);
+  assert.deepEqual(screens.filter((name) => !listed.has(name)), []);
+  assert.ok(screens.includes('pomodoro'), 'src/pages/pomodoro.astro needs its frozen prototype (#220)');
 });
