@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
 import { Writable } from 'node:stream';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../server/app.mjs';
@@ -16,7 +16,9 @@ import { readUpdate, writeUpdate } from '../core/updates.mjs';
 import { createWrites } from '../server/writes.mjs';
 import { cookieName, csrfToken, mintCookie, siteHost, verifyCsrf } from '../server/session.mjs';
 import { openContext } from '../core/context.mjs';
-import { packageVersion, renderSkill, TARGETS } from '../core/agent.mjs';
+import { __setFsHooks } from '../core/fsx.mjs';
+import { commands } from '../cli/registry.mjs';
+import { cliInvocation, packageVersion, renderSkill, TARGETS } from '../core/agent.mjs';
 import { readEvents } from '../core/events.mjs';
 import { features, loadConfig } from '../core/config.mjs';
 import { readSettings, setFeature, setLanguage } from '../core/settings.mjs';
@@ -62,7 +64,7 @@ function fixture(t, { handler, cairn, updates, switchLanguage, locals = {} } = {
   let time = 1_900_000_000_000;
   // Each test that changes the language gets the file's language back, whatever it left behind.
   t.after(() => { process.env.CAIRN_LANGUAGE = 'tr'; });
-  const settings = createSettings({ key, port, open, openWrite, updates, now: () => time, switchLanguage });
+  const settings = createSettings({ key, port, open, openWrite, home, updates, now: () => time, switchLanguage });
   // The server's write table, as in server/start.mjs: the baseline guard alone knows only the feature paths.
   const { writable } = createWrites({ key, port, routes: settings.routes });
   const app = createApp({ root: repo, guard: createGuard({ port, key, instance, writable }), writes: settings.handle,
@@ -88,16 +90,15 @@ function fixture(t, { handler, cairn, updates, switchLanguage, locals = {} } = {
       origin: `http://${site}`, 'sec-fetch-site': 'same-origin', 'content-type': 'application/x-www-form-urlencoded',
       cookie: `${cookieName(port)}=${cookie}`, ...headers } });
   };
-  return { dataDir, open, openWrite, settings, app, configFile, session, revision, post, form,
+  return { dataDir, home, open, openWrite, settings, app, configFile, session, revision, post, form,
     tick: (ms) => { time += ms; },
     stored: () => readFileSync(configFile, 'utf8'), actors: () => readEvents(open()).map((event) => event.actor) };
 }
 
-test('Settings version data reports current, outdated and unknown skills', (t) => {
-  const home = tempDir(t);
-  const open = () => assert.fail('Reading versions opened the data folder');
-  const { versions } = createSettings({ key, port, home, open, openWrite: open });
-  assert.deepEqual(versions(), { appVersion: packageVersion, agentSkills: [] });
+test('The Settings view reports current, outdated and unknown skills', async (t) => {
+  const { home, settings, session } = fixture(t);
+  const view = () => settings.view(`${cookieName(port)}=${session()}`);
+  assert.deepEqual((await view()).agentSkills, []);
 
   const oldVersion = '0.0.0-rc.1+build.2';
   const stamps = [
@@ -111,11 +112,144 @@ test('Settings version data reports current, outdated and unknown skills', (t) =
     writeFileSync(path, target === 'agents' ? renderSkill({ version, invocation: 'node "/install/dist/cairn.mjs"',
       actor: null, commands: [] }) : `${bom}---\nname: cairnboard\n---\n<!-- cairnboard-skill ${version} -->\n`);
   }
-  assert.deepEqual(versions(), { appVersion: packageVersion, agentSkills: [
+  const skills = (await view()).agentSkills;
+  for (const skill of skills.filter((item) => item.outdated)) assert.match(skill.fingerprint, /^[a-f0-9]{64}$/u);
+  assert.deepEqual(skills.map(({ fingerprint, ...skill }) => skill), [
     { target: 'claude', version: packageVersion, outdated: false },
     { target: 'agents', version: oldVersion, outdated: true, refresh: 'post-update' },
     { target: 'antigravity-cli', version: null, outdated: true, refresh: 'agent-install' },
-  ] });
+  ]);
+});
+
+function skillFixture(t, text, handler) {
+  const f = fixture(t, { handler });
+  const file = join(f.home, TARGETS.claude.path.slice(2));
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, text);
+  const cookie = f.session(), headers = { cookie: `${cookieName(port)}=${cookie}` };
+  const view = () => f.settings.view(headers.cookie).agentSkills[0];
+  const { fingerprint } = view();
+  const send = (fields = {}, options = {}) => f.post(null, { path: '/settings/updates/skill', cookie,
+    body: f.form({ csrf: csrfToken(key, port, cookie), target: 'claude', fingerprint, ...fields }), ...options });
+  const get = (path) => call(f.app, { path: path.split('#')[0], headers });
+  return { ...f, file, view, send, get, fingerprint };
+}
+
+test('Settings refreshes only the intact target with the CLI commands and active features', async (t) => {
+  const old = renderSkill({ version: '0.0.1', invocation: 'cairn', actor: 'claude', commands: [] });
+  const f = skillFixture(t, old);
+  const other = join(f.home, TARGETS.agents.path.slice(2));
+  mkdirSync(dirname(other), { recursive: true });
+  writeFileSync(other, old);
+  assert.equal((await f.post({ name: 'mentions' })).status, 303);
+  const result = await f.send();
+  assert.equal(result.status, 303);
+  assert.equal(result.headers.location, '/settings?saved=updates#settings-updates');
+  assert.equal(readFileSync(f.file, 'utf8'), renderSkill({ version: packageVersion, invocation: cliInvocation(repo),
+    actor: 'claude', commands, features: { mentions: false } }));
+  assert.deepEqual(readdirSync(dirname(f.file)), ['SKILL.md']);
+  assert.equal(readFileSync(other, 'utf8'), old);
+  assert.equal(f.view().outdated, false);
+  assert.equal((await f.send()).status, 409);
+});
+
+test('an unsealed skill needs a second Settings form and keeps a byte-for-byte backup', async (t) => {
+  if (!built) return integrationUnavailable(t, missingAppBuild);
+  const { handler } = await import('../dist/app/server/entry.mjs');
+  const original = Buffer.concat([Buffer.from('Local instructions\r\n'), Buffer.alloc(70 * 1024, 0xff)]);
+  const f = skillFixture(t, original, handler);
+  const page = await f.get('/settings');
+  assert.ok(page.body.includes(`name="fingerprint" value="${f.fingerprint}"`));
+  assert.doesNotMatch(page.body, /id="skill-warning"/u);
+  const first = await f.send();
+  assert.equal(first.status, 303);
+  const confirm = await f.get(first.headers.location);
+  assert.match(confirm.body, /id="skill-warning"[^>]*>[^<]*yedek/u);
+  assert.match(confirm.body, /name="confirm" value="yes"/u);
+  assert.ok(confirm.body.includes(`name="fingerprint" value="${f.fingerprint}"`));
+  assert.deepEqual(readFileSync(f.file), original);
+  assert.deepEqual(readdirSync(dirname(f.file)), ['SKILL.md']);
+  const saved = await f.send({ confirm: 'yes' });
+  assert.equal(saved.status, 303);
+  assert.match((await f.get(saved.headers.location)).body, /data-settings-saved-for="settings-updates"/u);
+  const backups = readdirSync(dirname(f.file)).filter((name) => name.startsWith('SKILL.md.bak-'));
+  assert.equal(backups.length, 1);
+  const backup = join(dirname(f.file), backups[0]);
+  assert.deepEqual(readFileSync(backup), original);
+  if (process.platform !== 'win32') assert.equal(statSync(backup).mode & 0o777, 0o600);
+  assert.equal(f.view().outdated, false);
+});
+
+test('a backup name collision preserves both the existing backup and the original', async (t) => {
+  const f = skillFixture(t, 'local edit');
+  const stamp = Date.now();
+  t.mock.method(Date, 'now', () => stamp);
+  const backup = `${f.file}.bak-${stamp}`;
+  writeFileSync(backup, 'older edit');
+  assert.equal((await f.send({ confirm: 'yes' })).status, 400);
+  assert.equal(readFileSync(backup, 'utf8'), 'older edit');
+  assert.equal(readFileSync(f.file, 'utf8'), 'local edit');
+});
+
+test('a change after the warning invalidates confirmation without creating a backup', async (t) => {
+  const edited = renderSkill({ version: '0.0.1', invocation: 'cairn', actor: 'claude', commands: [] }) + 'edit';
+  const f = skillFixture(t, edited);
+  assert.match((await f.send()).headers.location, /confirmSkill=/u);
+  writeFileSync(f.file, 'new edit');
+  assert.equal((await f.send({ confirm: 'yes' })).status, 409);
+  assert.deepEqual(readdirSync(dirname(f.file)), ['SKILL.md']);
+  assert.equal(readFileSync(f.file, 'utf8'), 'new edit');
+});
+
+test('a change during the post-backup check leaves no backup and preserves the edit', async (t) => {
+  const f = skillFixture(t, 'local edit');
+  t.after(() => __setFsHooks());
+  __setFsHooks({ afterCheck(path) {
+    if (path !== f.file || !readdirSync(dirname(path)).some((name) => name.startsWith('SKILL.md.bak-'))) return;
+    writeFileSync(path, 'new edit');
+  } });
+  assert.equal((await f.send({ confirm: 'yes' })).status, 409);
+  assert.deepEqual(readdirSync(dirname(f.file)), ['SKILL.md']);
+  assert.equal(readFileSync(f.file, 'utf8'), 'new edit');
+});
+
+test('a failed replacement removes this attempt’s backup and preserves an earlier backup', async (t) => {
+  const f = skillFixture(t, 'local edit');
+  const earlier = `${f.file}.bak-1`;
+  writeFileSync(earlier, 'earlier edit');
+  t.after(() => __setFsHooks());
+  __setFsHooks({ rename() {
+    assert.equal(readdirSync(dirname(f.file)).filter((name) => name.startsWith('SKILL.md.bak-')).length, 2);
+    throw Object.assign(new Error('Disk full'), { code: 'ENOSPC' });
+  } });
+  assert.equal((await f.send({ confirm: 'yes' })).status, 400);
+  assert.deepEqual(readdirSync(dirname(f.file)).sort(), ['SKILL.md', 'SKILL.md.bak-1']);
+  assert.equal(readFileSync(earlier, 'utf8'), 'earlier edit');
+  assert.equal(readFileSync(f.file, 'utf8'), 'local edit');
+});
+
+test('skill refresh rejects unknown, absent and unsafe targets and extra fields', async (t) => {
+  const f = skillFixture(t, 'original');
+  assert.equal((await f.send({ target: 'constructor' })).status, 400);
+  assert.equal((await f.send({ target: 'agents' })).status, 400);
+  assert.equal(existsSync(join(f.home, '.agents')), false);
+  assert.equal((await f.send({ path: f.file })).status, 400);
+  assert.equal((await f.send({ confirm: 'no' })).status, 400);
+  mkdirSync(join(f.home, '.agents'));
+  symlinkSync(join(f.home, '.claude/skills'), join(f.home, '.agents/skills'), 'junction');
+  const unsafe = await f.send({ target: 'agents', confirm: 'yes' });
+  assert.equal(unsafe.status, 400);
+  assert.match(unsafe.body, /sembolik/u);
+  assert.equal(readFileSync(f.file, 'utf8'), 'original');
+  assert.deepEqual(readdirSync(dirname(f.file)), ['SKILL.md']);
+});
+
+test('skill refresh requires the owner session and Settings CSRF token', async (t) => {
+  const f = skillFixture(t, 'original');
+  assert.equal((await f.send({ confirm: 'yes' }, { headers: { cookie: undefined } })).status, 401);
+  assert.equal((await f.send({ confirm: 'yes', csrf: 'bad' })).status, 403);
+  assert.equal(readFileSync(f.file, 'utf8'), 'original');
+  assert.deepEqual(readdirSync(dirname(f.file)), ['SKILL.md']);
 });
 
 test('a valid settings write redirects, stores the value and records the web owner', (t) => {
@@ -745,7 +879,7 @@ test('update writes share the guard, CSRF and rate limit and recheck eligibility
   assert.equal((await send(fixture(t, { updates: createUpdates(options) }), 'install')).status, 409);
   const withoutNpm = createUpdates({ ...options, npm: { cli: null, globalRoot: () => null }, shutdown() {} });
   assert.equal((await send(fixture(t, { updates: withoutNpm }), 'install')).status, 409);
-  assert.deepEqual(withoutNpm.view({}).commands, [`npm install -g ${['cairnboard', '99.0.0'].join('@')}`]);
+  assert.deepEqual(withoutNpm.view({}).commands, []);
   assert.equal(withoutNpm.view({}).canInstall, false);
   assert.equal((await install({ body: '' })).status, 403);
   assert.equal((await install({ headers: { origin: 'https://example.org' } })).status, 403);
@@ -770,6 +904,32 @@ test('update writes share the guard, CSRF and rate limit and recheck eligibility
   assert.ok(Number.isFinite(Date.parse(requestedAt)));
   assert.deepEqual(request, { from: packageVersion, to: '99.0.0', type: 'global' });
   assert.equal((await install()).status, 409, 'one handoff only');
+});
+
+test('Settings renders manual update steps only for a newer version and explains unknown installs', async (t) => {
+  if (!built) return integrationUnavailable(t, missingAppBuild);
+  const { handler } = await import('../dist/app/server/entry.mjs');
+  const dir = tempDir(t), checkedAt = new Date().toISOString();
+  const root = join(dir, 'node_modules/cairnboard');
+  mkdirSync(root, { recursive: true });
+  const page = async (globalRoot) => {
+    const updates = createUpdates({ dir, root, npm: { globalRoot }, fetch: async () => Response.error() });
+    const f = fixture(t, { updates, handler });
+    const headers = { cookie: `${cookieName(port)}=${f.session()}` };
+    const { body } = await call(f.app, { path: '/settings', headers });
+    return body.match(/<section id="settings-updates"[^]*?<\/section>/u)[0];
+  };
+  const globalRoot = () => dirname(root);
+  writeUpdate(dir, 'check', { checkedAt, latest: packageVersion });
+  assert.doesNotMatch(await page(globalRoot), /npm install|cairn post-update|cairn start/u);
+  writeUpdate(dir, 'check', { checkedAt, latest: '99.0.0' });
+  const manual = await page(globalRoot);
+  const install = ['cairnboard', '99.0.0'].join('@');
+  assert.deepEqual([...manual.matchAll(/<code>([^<]+)<\/code>/gu)].map((match) => match[1]),
+    [`npm install -g ${install}`, 'cairn post-update', 'cairn start']);
+  const unknown = await page(() => null);
+  assert.match(unknown, /Kurulum türü bilinmiyor\.[^<]*cairn post-update/u);
+  assert.doesNotMatch(unknown, /npm install|cairn start|\/settings\/updates\/install/u);
 });
 
 test('Settings and notifications share update availability and only Settings consumes the result', async (t) => {
