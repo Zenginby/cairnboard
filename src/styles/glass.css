@@ -263,6 +263,14 @@
     box-shadow: inset 0 var(--space-hairline) 0 var(--color-glass-highlight), var(--shadow-box);
   }
 
+  /* The timer and the journal's saved message float over busy content: their tint sits on opaque canvas, so nothing
+     shows through. */
+  [data-theme="cam"][data-glass="on"] .pomodoro-panel,
+  [data-theme="cam"][data-glass="on"] .pomodoro-toggle:not([data-state="done"]),
+  [data-theme="cam"][data-glass="on"] .journal-note:not(:empty) {
+    background: linear-gradient(var(--color-surface), var(--color-surface)), var(--color-canvas);
+  }
+
   /* Large boxes blur what is behind them live by default (touch screens, and any engine that does not match the
      frost query below). */
   [data-theme="cam"][data-glass="on"] .panel,

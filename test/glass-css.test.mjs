@@ -59,6 +59,15 @@ test('large boxes blur live by default and drop the blur only where the frost is
   for (const keep of liveBlur) assert.ok(!none.includes(keep), `${keep} keeps its live blur`);
 });
 
+test('forms and messages that float over content have an opaque background', () => {
+  const paint = 'background: linear-gradient(var(--color-surface), var(--color-surface)), var(--color-canvas);';
+  const opaque = rules(restCss).filter(({ body }) => body.includes(paint))
+    .flatMap(({ selectors }) => selectors).filter(glassOn).map(bare);
+  for (const item of ['.pomodoro-panel', '.pomodoro-toggle:not([data-state="done"])', '.journal-note:not(:empty)']) {
+    assert.ok(opaque.includes(item), `${item} does not show what is behind it`);
+  }
+});
+
 test('glass boxes draw their tint over the fixed frosted scene, placed like the scene itself', () => {
   const frost = rules(frostCss).filter(({ body }) => body.includes('var(--scene-frost-layer)'));
   assert.deepEqual(rules(restCss).filter(({ body }) => body.includes('var(--scene-frost-layer)')
