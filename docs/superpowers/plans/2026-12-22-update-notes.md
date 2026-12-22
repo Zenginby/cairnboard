@@ -227,7 +227,7 @@ server and run `cairn post-update` to refresh agent skills.
 |---|---|---|
 | `settings.updates.backup.busy` | The backup failed because files were changing. Nothing was installed. Try again in a moment. | Dosyalar değiştiği için yedek alınamadı. Hiçbir şey kurulmadı. Biraz sonra yeniden dene. |
 | `settings.updates.backup.space` | The backup failed because the disk is full. Nothing was installed. | Disk dolu olduğu için yedek alınamadı. Hiçbir şey kurulmadı. |
-| `settings.updates.backup.permission` | The backup failed because the backup folder cannot be written. Nothing was installed. | Yedek klasörüne yazılamadığı için yedek alınamadı. Hiçbir şey kurulmadı. |
+| `settings.updates.backup.permission` | The backup failed because a file or folder could not be read or written. Nothing was installed. | Bir dosya ya da klasör okunamadığı veya yazılamadığı için yedek alınamadı. Hiçbir şey kurulmadı. |
 | `settings.updates.backup.failed` | The backup failed. Nothing was installed. Run cairn backup in a terminal to see why. | Yedek alınamadı. Hiçbir şey kurulmadı. Nedenini görmek için terminalde cairn backup çalıştır. |
 | `settings.updates.snapshot` | Backup before the update: {name} | Güncelleme öncesi yedek: {name} |
 

@@ -30,6 +30,7 @@ const featuredStored = view.featuredProject?.id && !view.featuredProject.missing
 const featuredList = [...featuredStored, ...(view.featuredOptions ?? [])];
 const kib = (bytes) => `${(bytes / 1024).toFixed(1)} KiB`;
 const ready = view.state === 'ready';
+const snapshot = view.updates?.result?.snapshot;
 const firstByRole = new Map();
 for (const column of ready ? view.columns : []) {
   if (!firstByRole.has(column.role)) firstByRole.set(column.role, column.key);
@@ -46,6 +47,7 @@ const lastState = lastAfter.every(Boolean) ? t('settings.on') : t('settings.off'
       {view.updates.result.ok ? t('settings.updates.success', { version: view.updates.running })
         : t('settings.updates.failed')}
       {' '}{view.updates.result.ok ? view.updates.result.postUpdate : view.updates.result.output}
+      {snapshot && <><br />{t('settings.updates.snapshot', { name: snapshot })}</>}
     </p>}
     {saved && <p class="settings-saved panel" role="status" data-settings-saved-for={`settings-${savedSection}`}>
       {t('settings.saved')}: {saved === 'shadow' ? t('settings.shadowTitle') : label(saved)}

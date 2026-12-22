@@ -23,9 +23,10 @@ the initial language. Use `--data` to select an initialized folder, or `--no-ope
 Run `cairn open` to open the running server later.
 If `~/Cairn` already exists without a Cairnboard configuration, choose an initialized folder with `--data`.
 
-`cairn start` supervises updates requested from [Settings](settings.md#updates). It waits for the server to
-stop, runs the installation in your terminal, runs the new CLI's `post-update` on success, and restarts the server
-without opening another tab. A failed command also triggers a restart attempt. Ctrl-C stops the launcher.
+`cairn start` supervises updates requested from [Settings](settings.md#updates). The server backs up the data folder
+before handing off to the launcher. Once the server stops, the launcher runs the installation in your terminal,
+runs the new CLI's `post-update` on success, and restarts the server without opening another tab. A failed command
+also triggers a restart attempt. Ctrl-C stops the launcher.
 
 Initialize another data folder (quote paths containing spaces):
 
@@ -407,10 +408,11 @@ snapshots go to `.cairn/backup/` in the data folder, which only protects against
 folder: pass `--to` with a folder outside the data folder (on another disk or a synced folder) for that. A `--to`
 inside the data folder is refused. `--keep <n>` then removes this data folder's oldest snapshots in that folder beyond
 `n`. It counts only `snapshot-*` folders whose manifest names this data folder, so snapshots of another data folder
-sharing the same `--to`, the `-before-restore` snapshots described below and folders named otherwise, such as the
-format-migration backups in `.cairn/backup/`, are never removed. If the data folder moves, its earlier snapshots are no
-longer counted. Remove them yourself. A run only prunes snapshots strictly older than its own, so overlapping runs
-or equal timestamps can leave more than `n` snapshots. `backup` stops with `locked` while a `restore --replace` runs.
+sharing the same `--to`, `-before-restore` and `-before-update` snapshots, and folders named otherwise, such as
+format-migration backups in `.cairn/backup/`, are never removed. If the data folder moves, its earlier snapshots
+are no longer counted. Remove them yourself. A run only prunes snapshots strictly older than its own, so
+overlapping runs or equal timestamps can leave more than `n` snapshots. `backup` stops with `locked` while a
+`restore --replace` runs.
 If one starts just before pruning, or the data folder is read-only, old snapshots stay and a
 `backup_prune_skipped` warning says so.
 

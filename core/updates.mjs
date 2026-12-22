@@ -77,7 +77,16 @@ export function cleanMain(root, spawnSync) {
 
 export function writeUpdate(dir, name, value) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  writeFileAtomic(join(dir, `update-${name}.json`), JSON.stringify(value) + '\n');
+  const file = `update-${name}.json`;
+  const path = join(dir, file);
+  const text = JSON.stringify(value) + '\n';
+  try {
+    writeFileAtomic(path, text);
+  } catch (error) {
+    // A directory flush can fail after the rename. Remove only the failed handoff's own request.
+    if (name === 'request' && readChecked(realRoot(dir), file, 'utf8') === text) rmSync(path, { force: true });
+    throw error;
+  }
 }
 
 export function readUpdate(dir, name, { consume = false } = {}) {

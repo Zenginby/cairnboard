@@ -14,8 +14,8 @@ import { pathKey } from './text.mjs';
 
 export const MANIFEST = 'cairn-backup.json';
 export const DEFAULT_DIR = '.cairn/backup';
+export const BEFORE_UPDATE = '-before-update';
 const FORMAT = 1;
-// `--keep` prunes only these; the snapshot saved before `restore --replace` ends in `-before-restore` and stays.
 const SNAPSHOT_NAME = /^snapshot-\d{4}-\d{2}-\d{2}T\d{6}Z(?:-\d+)?$/u;
 const BEFORE_RESTORE = '-before-restore';
 // Rebuildable (the index, agent read cursors), temporary (locks, unfinished writes, atomic-save files) or already a
@@ -51,6 +51,12 @@ function insideRoot(path, root) {
 /** The snapshot name for a time: `snapshot-YYYY-MM-DDTHHMMSSZ`, in UTC. */
 export function snapshotName(date) {
   return `snapshot-${date.toISOString().slice(0, 19).replace(/:/gu, '')}Z`;
+}
+
+/** Checks a complete snapshot name with exactly the requested suffix. */
+export function isSnapshotName(value, suffix = '') {
+  return typeof value === 'string' && value.endsWith(suffix)
+    && SNAPSHOT_NAME.test(value.slice(0, value.length - suffix.length));
 }
 
 // The files a snapshot holds, as posix paths relative to `root`. Symbolic links and other non-regular files are
@@ -168,7 +174,7 @@ function copyTree(root, temp, warnings) {
 /**
  * Writes a snapshot of the data folder at `ctx.root`. Without `to` it goes to `.cairn/backup`; `to` must be outside the
  * data folder, so the index never reads a snapshot as pages. The snapshot appears under its final name only when
- * complete. With `keep`, older snapshots in the same folder beyond that number are removed.
+ * complete. With `keep`, snapshots with the same suffix in the same folder count toward retention.
  * @param {{ root: string, clock: { now: () => Date }, ephemeral?: boolean }} ctx
  * Only snapshots of this data folder (by the manifest's `source`) count toward `keep`.
  * @param {{ to?: string, keep?: number, suffix?: string }} [options]
@@ -237,7 +243,8 @@ export function createBackup(ctx, { to, keep, suffix = '' } = {}) {
   }
   const removed = [];
   if (keep !== undefined) {
-    const ours = (item) => SNAPSHOT_NAME.test(item.name) && item.source === root
+    const beforeUpdate = suffix === BEFORE_UPDATE;
+    const ours = (item) => isSnapshotName(item.name, suffix) && item.source === root
       && Date.parse(item.created) < created.getTime();
     let pruning = false;
     try {
@@ -251,8 +258,8 @@ export function createBackup(ctx, { to, keep, suffix = '' } = {}) {
         }
       });
     } catch (error) {
-      // A failed deletion can leave half a snapshot, so only a lock that was never taken counts as skipped.
-      if (pruning || !['locked', 'EROFS', 'EACCES', 'EPERM'].includes(error.code)) throw error;
+      // For a manual backup, report a deletion that may have left half a snapshot as an error.
+      if (!beforeUpdate && (pruning || !['locked', 'EROFS', 'EACCES', 'EPERM'].includes(error.code))) throw error;
       warnings.push('backup_prune_skipped');
     }
   }

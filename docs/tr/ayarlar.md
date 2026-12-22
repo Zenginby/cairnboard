@@ -50,12 +50,20 @@ Sürüm atladıysan aradaki sürümlerin notları da burada görünür. Her sür
 **Güncellemeleri denetle** kapalıyken de bu notları görebilirsin.
 
 `cairn start` ile başlattığında yeni sürüm varsa genel npm kurulumunda veya `main` dalındaki temiz bir git
-deposunda güncelleyip yeniden başlatabilirsin. Yeni sürüm varsa ve genel npm kurulumunu veya bağlı depoyu
+deposunda güncelleyip yeniden başlatabilirsin. Düğme önce açık veri klasörünün anlık görüntüsünü `.cairn/backup`
+altına `-before-update` son ekiyle kaydeder ve o klasörün en yeni üç otomatik yedeğini tutar. Yedek alınamazsa
+sunucu çalışmaya devam eder, Ayarlar'da hatanın nedeni ve elle güncelleme komutları görünür. Yedeği çalışan sürüm
+alır. İlk otomatik yedek, bu özelliği içeren bir sürümü kurduktan sonraki güncellemede alınır. O sürümü kurduktan
+sonra `cairn start` komutunu bir kez durdurup yeniden çalıştır; o zamana kadar yedeğin adı Ayarlar'da çıkmaz, ama
+`cairn backup list` ile görünür. Sembolik bağlantılar gibi yedeğe girmeyen dosyaların adı terminale yazılır.
+Yeniden başlayınca sonuç ve yedeğin adı Ayarlar'da bir kez görünür. Yedeği bir kopyaya geri yüklemek için adını
+`cairn restore` komutuna ver. Tarayıcı tekrar oturum açmanı isterse `cairn open` komutunu çalıştır.
+
+Yeni sürüm varsa ve genel npm kurulumunu veya bağlı depoyu
 elle güncelliyorsan sunucuyu durdur, listelenen kurulum komutlarını ve `cairn post-update` komutunu çalıştır,
 ardından `cairn start` ile sunucuyu yeniden başlat. Cairnboard kurulum türünü belirleyemezse kurulumda
 kullandığın araçla güncelle, ardından `cairn post-update` komutunu çalıştır.
-npx ile son sürümü kullanmak için yeniden başlat. Sonuç Ayarlar'da bir kez görünür.
-Tarayıcı tekrar oturum açmanı isterse `cairn open` komutunu çalıştır.
+npx ile son sürümü kullanmak için yeniden başlat.
 
 ## Eklentiler
 
