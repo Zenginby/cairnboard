@@ -51,7 +51,7 @@ The server keeps the last version it ran in the local state folder (`update-vers
 | No file and no other update state | A new installation: save the version; no notes |
 
 This covers the button, manual npm updates, `npx` and linked checkouts. A damaged file counts as missing. A state folder
-that cannot be written never stops the server; the notes are then not shown.
+that cannot be written never stops the server; the panel item is then not shown, and Settings still lists the notes.
 
 The panel item has the key `notes:X.Y.Z`. As for other items, each browser remembers what it has read or cleared. The
 server stops listing it 14 days after the update.
