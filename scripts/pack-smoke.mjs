@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { get } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -8,7 +8,6 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { isAlive, readServerState } from '../server/state.mjs';
 import { stateDir } from '../core/roots.mjs';
-import { readUpdate, writeUpdate } from '../core/updates.mjs';
 import { assertNoPaths } from './lib/package-paths.mjs';
 
 const npm = process.env.npm_execpath;
@@ -157,8 +156,11 @@ async function installAndRun(tarball, version, scratch, cache) {
   };
   assert.equal(run(['--version']).trim(), version);
   run(['init', 'data', '--actor', 'owner']);
+  // Written by hand: CI runs this script without installing the repository's packages, which core/updates.mjs needs.
   const state = stateDir({ env, home });
-  writeUpdate(state, 'version', { running: '0.0.1', from: null, at: null });
+  const versionFile = join(state, 'update-version.json');
+  mkdirSync(state, { recursive: true, mode: 0o700 });
+  writeFileSync(versionFile, JSON.stringify({ running: '0.0.1', from: null, at: null }));
   const [file, args] = command(['start', '--no-open', '--data', 'data']);
   const child = spawn(file, args, {
     cwd: install, env, stdio: ['ignore', 'pipe', 'inherit'], detached: !windows,
@@ -171,7 +173,7 @@ async function installAndRun(tarball, version, scratch, cache) {
     const status = await statusAt(await waitForUrl(child));
     assert.ok((status >= 200 && status < 400) || status === 401, `Unexpected HTTP status: ${status}`);
     console.log(`Installed Cairnboard ${version} answered HTTP ${status}.`);
-    const { running, from } = readUpdate(state, 'version') ?? {};
+    const { running, from } = JSON.parse(readFileSync(versionFile, 'utf8'));
     assert.deepEqual({ running, from }, { running: version, from: '0.0.1' }, 'The server did not record its version.');
   } finally {
     await stop(child, closed, { home, env });
