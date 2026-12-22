@@ -4,27 +4,19 @@ What we plan to work on, in rough order. This is a direction, not a promise: pla
 Items under **Now** and **Next** link to an issue; add a 👍 there to show interest, or open a [feature request] for
 something that is missing. Shipped work is listed in the [CHANGELOG](CHANGELOG.md).
 
-Last reviewed: 0.9.0.
+Last reviewed: 0.10.0.
 
 ## Now
 
-- **Configurable settings** ([#41]). Board columns, the claim lease, the agents and featured Home projects and the
-  agent archive days are set from the Settings page since 0.5.0; wiki check options come next.
+- **Release notes after an update** ([#69], [#151]). Since 0.10.0 Cairnboard checks for a new release and updates
+  with one button; next, show what changed once the server comes back, and back up the data folder before an
+  update.
 
 ## Next
 
-- **Update notice and one-click update** ([#69]). Check for a newer release, show "new version available" on the
-  Settings page and in the notification panel, and update with one button: `npm install -g` for a global install,
-  `git pull` and a rebuild for a linked checkout, then restart the server. Can be turned off.
-- **Refresh skills on update** ([#80]). Settings and `cairn context` show stale agent skills and their reinstall
-  commands since 0.7.0; refresh unchanged skills as part of an update comes next.
 - **"While you were away" summary** ([#45]) on the home page, and an inbox of cards that wait on your answer.
-- **Untrusted content marking** ([#46]). Text that came from outside sources (web captures, imported material) is
-  marked as data, not instructions, when agents read it.
 - **Break and movement reminders** ([#47]) for the timer: suggested break routines or your own reminders, with active
   hours and days.
-- **Newer minimum Node version** ([#188]). Node 22 reaches end of life on 30 April 2027; the minimum moves to Node 24
-  or 26 in a minor release before then. Pull request CI already tests the current LTS.
 
 ## Later
 
@@ -36,10 +28,7 @@ Last reviewed: 0.9.0.
 - Desktop app.
 
 [feature request]: https://github.com/Zenginby/cairnboard/issues/new?template=feature_request.yml
-[#41]: https://github.com/Zenginby/cairnboard/issues/41
 [#45]: https://github.com/Zenginby/cairnboard/issues/45
-[#46]: https://github.com/Zenginby/cairnboard/issues/46
 [#47]: https://github.com/Zenginby/cairnboard/issues/47
 [#69]: https://github.com/Zenginby/cairnboard/issues/69
-[#80]: https://github.com/Zenginby/cairnboard/issues/80
-[#188]: https://github.com/Zenginby/cairnboard/issues/188
+[#151]: https://github.com/Zenginby/cairnboard/issues/151

@@ -7,8 +7,8 @@ const names = ['changeTrail', 'changeContent', 'liveUpdates', 'mentions'];
 const languages = ['en', 'tr'];
 const extensionNames = Object.keys(view.extensions ?? {});
 const savedExtension = extensionNames.find((name) => requested === `extension-${name}`);
-const saved = savedExtension ?? ([...names, 'updateCheck', 'shadow', 'language', 'board', 'agents', 'home', 'wiki']
-  .includes(requested) ? requested : null);
+const saved = savedExtension ?? ([...names, 'updateCheck', 'shadow', 'language', 'board', 'agents', 'home', 'wiki',
+  'updates'].includes(requested) ? requested : null);
 const savedSection = savedExtension ? 'extensions'
   : saved === 'updateCheck' ? 'updates' : names.includes(saved) ? 'features' : saved === 'shadow' ? 'danger' : saved;
 const switchSections = [

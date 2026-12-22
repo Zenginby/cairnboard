@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
@@ -326,7 +326,7 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
     const panelId = `${id}-panel`;
     await page.locator(`#${panelId}[role="tabpanel"]:visible`).waitFor();
     assert.deepEqual(await panels.evaluateAll((elements) => elements.map((element) => element.id)), [panelId]);
-    assert.equal(await page.locator('.screen-heading .settings-versions').isVisible(), true);
+    assert.equal(await page.getByRole('heading', { level: 1, name: 'Ayarlar' }).isVisible(), true);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth
       <= document.documentElement.clientWidth), true, 'no horizontal page overflow');
   };
@@ -524,6 +524,25 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   assert.match(await fallback.getByRole('status').first().innerText(), /Kaydedildi: Dil/u);
   assert.equal(loadConfig(dataDir).language, 'tr');
   assert.equal(await choice.getByRole('radio', { name: 'Türkçe', exact: true }).isChecked(), true);
+
+  const skillDir = join(home, '.agents/skills/cairnboard');
+  mkdirSync(skillDir, { recursive: true });
+  writeFileSync(join(skillDir, 'SKILL.md'), 'local edit');
+  await page.goto(`${origin}/`);
+  await gear.click();
+  await dialog.locator('[data-settings-panel]').waitFor();
+  await dialogTab('Güncellemeler').click();
+  await dialog.getByRole('button', { name: 'agents yeteneğini yenile' }).click();
+  await dialog.locator('#skill-warning').waitFor();
+  assert.equal(readFileSync(join(skillDir, 'SKILL.md'), 'utf8'), 'local edit');
+  await dialog.getByRole('button', { name: 'agents yeteneğini değiştir' }).click();
+  await dialog.locator('.settings-versions .status-done').waitFor();
+  assert.equal(await dialog.locator('.settings-versions button').count(), 0);
+  assert.equal(await dialogTab('Güncellemeler').getAttribute('aria-selected'), 'true');
+  assert.equal(page.url(), `${origin}/`);
+  const refreshed = page.waitForEvent('load');
+  await page.keyboard.press('Escape');
+  await refreshed;
 
   // Language, dialog path: the panel comes back in the new language and closing reloads the shell into it.
   await page.goto(`${origin}/`);

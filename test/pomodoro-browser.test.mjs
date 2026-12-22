@@ -214,7 +214,9 @@ test('phase end shows done without opening the panel', async (t) => {
   await click(toggle(page));
   await click(page.locator('[data-pomodoro-start]'));
   await click(page.locator('[data-pomodoro-minimize]'));
+  // The tick that finds the phase over asks for the lock and draws "done" only once it holds it; wait for that.
   await page.clock.runFor(25 * MINUTE + 1000);
+  await settled(page);
   assert.equal(await toggle(page).getAttribute('data-state'), 'done');
   assert.match(await text(toggle(page)), /Odak bitti/u);
   assert.equal(await text(page.locator('[data-app-toast]')), 'Odak bitti. Mola zamanı.');
@@ -396,6 +398,7 @@ test('a tab with an old copy of the timer does not undo another tab\'s completio
   assert.equal(await handled(), completion);
   // ...and its own clock reaching the end announces nothing a second time.
   await stale.clock.runFor(26 * MINUTE);
+  await settled(stale);
   assert.deepEqual(await stale.evaluate(() => window.__toasts), []);
   assert.equal(await handled(), completion);
   assert.deepEqual(env.errors, []);

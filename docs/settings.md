@@ -27,18 +27,26 @@ opens the relevant section with its confirmation. Without JavaScript, the server
 to each section. The Settings dialog in the top bar shows the same sections and tabs; picking a tab there keeps the
 current page address.
 
-The `/settings` header shows the Cairnboard version and marks each installed agent skill as current or outdated.
-A skill with a different or unknown version shows the command to run in your terminal: `cairn post-update` when the
-skill is as Cairnboard wrote it, otherwise `cairn agent install --target <target>` to review it.
-
 ## Updates
+
+Updates shows the running Cairnboard version and marks each installed agent skill as current or outdated in both
+the Settings page and dialog. Choose **Refresh** for an outdated skill to update just that target without
+restarting Cairnboard. An intact seal allows a one-click refresh. If you edited the file or it has no seal,
+confirm the replacement to keep a copy beside it as `SKILL.md.bak-<timestamp>` before installing the new skill.
+If the file changed while Settings was open, reload Settings and review it again.
+
+From the terminal, use `cairn post-update` for intact skills or `cairn agent install --target <target>` to
+review changes to one skill.
 
 The server checks `https://registry.npmjs.org/cairnboard/latest` in the background at most once a day.
 It sends no board data or cookies and caches the version or a failed check in the local state folder.
 **Check now** forces a fresh check. Open the release notes to review changes before installing.
 
 With `cairn start`, a newer version offers an update and restart for a global npm install or a clean checkout
-on `main`. Other launches show the terminal commands. With npx, start again to use the latest version.
+on `main`. When a newer version is available and you update a global npm install or a linked checkout manually,
+stop the server, run the listed install commands and `cairn post-update`, then start the server again with
+`cairn start`. If Cairnboard cannot identify the installation, update it with the tool you used to install it,
+then run `cairn post-update`. With npx, start again to use the latest version.
 After a restart, Settings shows the result once. Run `cairn open` if the browser needs to sign in again.
 
 ## Extensions
