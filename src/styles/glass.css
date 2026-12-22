@@ -9,6 +9,8 @@
   --scene-twinkle-a: url("./scene/cam-light-twinkle-a.png");
   --scene-twinkle-b: url("./scene/cam-light-twinkle-b.png");
   --scene-min-width: 1520px;
+  /* The width at which the 4:3 picture is as tall as the window (4 / 3 of its height, rounded up). */
+  --scene-cover-width: 133.34lvh;
   --glass-blur: 18px;
   --glass-saturate: 165%;
   --project-wash-strength: 14%;
@@ -42,7 +44,7 @@
   }
 }
 
-/* Fixed viewport scene (AppShell.astro's .scene); below the picture the page continues in --color-canvas. */
+/* Fixed viewport scene (AppShell.astro's .scene); the picture always covers the window. */
 [data-theme="cam"] body,
 [data-theme="cam"] body.surface-page {
   background-color: var(--color-canvas);
@@ -66,8 +68,8 @@
 [data-theme="cam"] .scene-stage {
   position: absolute;
   top: 0;
-  left: min(0px, (100% - var(--scene-min-width)) / 2);
-  width: max(100%, var(--scene-min-width));
+  left: calc((100% - max(100%, var(--scene-min-width), var(--scene-cover-width))) / 2);
+  width: max(100%, var(--scene-min-width), var(--scene-cover-width));
   aspect-ratio: 4 / 3;
   overflow: hidden;
   background: var(--scene-image) 0 0 / 100% 100% no-repeat;
@@ -228,10 +230,9 @@
     --color-pill-bg: var(--color-glass-pill-bg);
     --color-pill-indicator: var(--color-glass-pill-indicator);
     /* The frosted scene as a box background: the pre-blurred picture (npm run design:frost) placed exactly like
-       .scene-stage but fixed to the viewport, so each box shows the part of the scene that sits behind it. Below the
-       picture the canvas colour shows, as it does under the real scene. */
-    --scene-frost-layer: var(--scene-frost) 50% 0 / max(100%, var(--scene-min-width)) auto no-repeat fixed
-      var(--color-canvas);
+       .scene-stage but fixed to the viewport, so each box shows the part of the scene that sits behind it. */
+    --scene-frost-layer: var(--scene-frost) 50% 0
+      / max(100%, var(--scene-min-width), var(--scene-cover-width)) auto no-repeat fixed var(--color-canvas);
   }
 
   [data-theme="cam"][data-glass="on"] .app-shell::before {
