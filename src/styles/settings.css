@@ -21,7 +21,6 @@
   list-style: none;
 }
 .settings-nav li { flex: none; }
-.settings-nav li:has(> [hidden]) { display: none; }
 .settings-sections { display: contents; }
 .settings-section-picker { display: none; }
 .settings-page[data-settings-tabs] .settings-sections { display: grid; gap: var(--space-md); min-width: 0; }
@@ -49,11 +48,16 @@
     :root:not([data-motion="less"]) .settings-dialog [role="tabpanel"] { opacity: 0; }
   }
 }
-.settings-agents .card-field, .settings-home .card-field { flex: 1 1 calc(var(--space-xl) * 6); min-width: 0; }
-.settings-agents .settings-control, .settings-home .settings-control { flex: 1 1 calc(var(--space-xl) * 8); }
-/* The archive day count is a short number, laid out like the claim lease row. */
-.settings-agents .settings-days .settings-control, .settings-agents .settings-days .card-field,
-.settings-wiki .settings-days .settings-control, .settings-wiki .settings-days .card-field { flex: none; }
+/* A list to pick from keeps one width in every row; a number is short. */
+.settings-control.settings-choice { flex: 0 1 calc(var(--space-xl) * 6); min-width: 0; }
+.settings-choice .card-field { flex: 1 1 100%; min-width: 0; }
+.settings-number .card-field { flex: none; width: calc(var(--space-xl) * 2.5); }
+/* Script saves a choice at once and shows Save only for an edited field (settings-save.js). It sits before the number,
+ * so the field stays put while it is edited. */
+@media (scripting: enabled) {
+  form[data-settings-save=""]:not([data-changed]) button[type="submit"] { display: none; }
+}
+.settings-number button[type="submit"] { order: -1; }
 @media (min-width: 80rem) {
   .settings-page:not([data-settings-tabs]) {
     grid-template-columns: calc(var(--space-xl) * 6) minmax(0, calc(var(--space-md) * 46));
@@ -91,10 +95,12 @@
 }
 /* The Settings window uses the same section list: a column beside the open section, or the picker above it. */
 .settings-dialog-body[data-settings-tabs] { row-gap: 0; }
-/* Under Appearance, the window's own glass card, the last-change line below it keeps its gap. */
-.settings-dialog-body[data-settings-tabs]:has(> .glass-choice:not([hidden])) > [data-settings-content] {
-  margin-top: var(--space-md);
+/* One height for every section, so the window does not jump between them. */
+.settings-dialog:has([data-settings-tabs]) {
+  height: min(calc(var(--space-xl) * 17), calc(100dvh - var(--space-md) * 2));
 }
+.settings-dialog:has([data-settings-tabs]) > .settings-dialog-body { flex: 1; }
+[data-settings-stand-in][hidden] { display: none; }
 @media (width > 50rem) {
   .settings-dialog:has([data-settings-tabs]) {
     width: min(calc(var(--space-content-max) * 0.75), calc(100vw - var(--space-md) * 2));
@@ -126,14 +132,7 @@
 .settings-row + .settings-row,
 .settings-item + .settings-item { border-top: var(--space-hairline) solid var(--color-line); }
 .settings-row form,
-.glass-choice .settings-item,
-.settings-language form,
-.settings-agents .settings-item > form:first-child,
-.settings-agents .settings-days,
-.settings-home form,
-.settings-board .settings-item,
-.settings-wiki .settings-item,
-.settings-danger form {
+.settings-fields {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -143,13 +142,16 @@
 }
 .settings-info { padding-block: var(--space-md); }
 .settings-row:last-child form,
-.glass-choice .settings-item:last-child,
 .settings-info:last-child,
-.settings-language .settings-item:last-child form,
-.settings-agents .settings-days:last-child,
-.settings-board .settings-item:last-child,
-.settings-wiki .settings-item:last-child,
-.settings-danger .settings-item:last-child form { padding-bottom: 0; }
+.settings-item.settings-fields:last-child,
+.settings-item:last-child > .settings-fields { padding-bottom: 0; }
+.settings-group { margin-top: var(--space-lg); }
+.settings-group > h3 { font-size: var(--font-body-size); font-weight: var(--font-title-weight); }
+.settings-fields .panel-subtitle a {
+  color: var(--color-link);
+  text-decoration: underline;
+  text-underline-offset: var(--space-xs);
+}
 .settings-text { flex: 1 1 calc(var(--space-xl) * 6); min-width: 0; }
 .settings-text h3 { font-size: var(--font-ui-size); font-weight: var(--font-title-weight); }
 .settings-hint {
@@ -169,15 +171,36 @@
 }
 .settings-board .settings-text,
 .settings-updates, .update-result { overflow-wrap: anywhere; }
-.settings-board .settings-control, .settings-board form { max-width: 100%; }
-.settings-board .settings-control > form {
+/* A column is one line: its name, its role and its actions. */
+.settings-board .settings-text {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
   align-items: center;
-  gap: var(--space-sm);
+  gap: var(--space-xs) var(--space-sm);
 }
-.settings-board .card-field { flex: 1 1 calc(var(--space-xl) * 3); min-width: 0; }
+.settings-board .settings-text > .panel-subtitle { margin-top: 0; }
+.settings-board .settings-text > .settings-column-note { flex: 1 1 100%; }
+.settings-column-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
+.settings-column-name .card-field { flex: 0 1 calc(var(--space-xl) * 4); min-width: 0; }
+/* Arrows keep their place when a column has only one of them. */
+.settings-column-actions {
+  display: grid;
+  grid-template-columns: auto repeat(2, calc(var(--space-xl) + var(--space-xs)));
+}
+.settings-column-hidden { grid-column: 1; }
+.settings-column-up { grid-column: 2; }
+.settings-column-down { grid-column: 3; }
+.settings-column-actions form { grid-row: 1; }
+.settings-move { justify-content: center; width: 100%; padding: 0; }
+.settings-move svg {
+  width: var(--space-18);
+  height: var(--space-18);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .settings-state { color: var(--color-text-2); font-size: var(--font-ui-size); font-weight: var(--font-ui-weight); }
 .settings-saved { color: var(--color-text); }
 .settings-facts {
@@ -185,9 +208,14 @@
   font-size: var(--font-ui-size);
   font-variant-numeric: tabular-nums;
 }
-.settings-last { color: var(--color-text-3); font-size: var(--font-small-size); }
-[data-settings-panel] .panel.settings-danger { border: var(--space-hairline) solid var(--color-danger); }
-.settings-danger h2 { color: var(--color-danger); }
+.settings-last { margin-top: var(--space-md); color: var(--color-text-3); font-size: var(--font-small-size); }
+.settings-danger {
+  padding: var(--space-md);
+  border: var(--space-hairline) solid var(--color-danger);
+  border-radius: var(--radius-md);
+}
+.settings-danger .settings-fields { padding-block: 0; }
+.settings-danger h3 { color: var(--color-danger); }
 .settings-danger-actions {
   display: flex;
   flex-direction: column;
@@ -367,24 +395,21 @@
   .settings-dialog-header { padding-inline: var(--space-md); }
   .settings-dialog-body { padding: var(--space-md); }
   .settings-row form,
-  .glass-choice .settings-item,
-  .settings-language form,
-  .settings-agents .settings-item > form:first-child,
-  .settings-agents .settings-days,
-  .settings-home form,
-  .settings-board .settings-item,
-  .settings-danger form {
+  .settings-fields {
     flex-direction: column;
     align-items: stretch;
   }
-  .settings-text,
-  .settings-agents .settings-control,
-  .settings-home .settings-control { flex: none; }
+  .settings-text, .settings-control.settings-choice { flex: none; }
   .settings-control,
   .glass-choice-options,
   .settings-danger-actions {
     align-self: flex-end;
   }
+  .settings-control.settings-choice { align-self: stretch; margin-inline-start: 0; }
+  /* A column's arrows stay beside its name; its role goes below. */
+  .settings-board .settings-fields { flex-flow: row wrap; align-items: center; }
+  .settings-board .settings-text { flex: 1 1 calc(var(--space-xl) * 3); }
+  .settings-column-actions { align-self: center; }
 }
 @media (prefers-reduced-motion: reduce) {
   .settings-dialog, .settings-dialog[open] { transform: none; }

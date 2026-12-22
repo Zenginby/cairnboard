@@ -294,13 +294,13 @@ export function createSettings({ key, port, open, openWrite, home, updates, now 
         setConfig(openWrite(), { changes: { columns }, expectedRevision: values.revision, actor: 'web:owner' });
         return BOARD_SAVED;
       } },
-    { path: '/settings/board/lease', form: 'settings', back: settingsBack('board'), failure: boardFailure,
+    { path: '/settings/board/lease', form: 'settings', back: settingsBack('agents'), failure: boardFailure,
       run({ values }) {
         if (!exactly(values, ['minutes', 'revision']) || !REVISION.test(values.revision)) return BAD;
         if (!MINUTES.test(values.minutes)) return BOARD_REASONS.lease_range;
         setConfig(openWrite(), { changes: { leaseMinutes: Number(values.minutes) }, expectedRevision: values.revision,
           actor: 'web:owner' });
-        return BOARD_SAVED;
+        return AGENTS_SAVED;
       } },
     { path: '/settings/agents/archive-days', form: 'settings', back: settingsBack('agents'), failure: archiveFailure,
       run({ values }) {

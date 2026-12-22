@@ -93,5 +93,11 @@ export function settingsTabList({ nav, panelFor, onSelect = () => {} }) {
     activate(index);
     select.parentElement.hidden = false;
   };
-  return { sections, saved, error, show, activate, index: (id) => sections.findIndex((section) => section.id === id) };
+  const index = (id) => sections.findIndex((section) => section.id === id);
+  // The section with this id, or the one holding a row with it.
+  const find = (id) => {
+    const own = index(id);
+    return own !== -1 || !id ? own : sections.findIndex(({ panel }) => panel.querySelector(`#${CSS.escape(id)}`));
+  };
+  return { sections, saved, error, show, activate, index, find };
 }

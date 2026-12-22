@@ -179,8 +179,7 @@
   box-shadow: var(--shadow-box);
 }
 
-[data-theme="cam"] .research-summary,
-[data-theme="cam"] .settings-last {
+[data-theme="cam"] .research-summary {
   align-self: flex-start;
   padding: var(--space-sm) var(--space-md);
   border-radius: var(--radius-md);
@@ -282,7 +281,6 @@
   [data-theme="cam"][data-glass="on"] .research-list,
   [data-theme="cam"][data-glass="on"] .research-page .empty-state,
   [data-theme="cam"][data-glass="on"] .research-page > .empty-copy,
-  [data-theme="cam"][data-glass="on"] .settings-last,
   [data-theme="cam"][data-glass="on"] .search-page,
   [data-theme="cam"][data-glass="on"] .document,
   [data-theme="cam"][data-glass="on"] .document-sidebar,
@@ -322,7 +320,6 @@
     [data-theme="cam"][data-glass="on"] .research-list,
     [data-theme="cam"][data-glass="on"] .research-page .empty-state,
     [data-theme="cam"][data-glass="on"] .research-page > .empty-copy,
-    [data-theme="cam"][data-glass="on"] .settings-last,
     [data-theme="cam"][data-glass="on"] .search-page,
     [data-theme="cam"][data-glass="on"] .document,
     [data-theme="cam"][data-glass="on"] .document-sidebar,
@@ -359,8 +356,7 @@
     [data-theme="cam"][data-glass="on"] .journal-filters,
     [data-theme="cam"][data-glass="on"] .research-header,
     [data-theme="cam"][data-glass="on"] .research-toolbar,
-    [data-theme="cam"][data-glass="on"] .research-summary,
-    [data-theme="cam"][data-glass="on"] .settings-last {
+    [data-theme="cam"][data-glass="on"] .research-summary {
       background: linear-gradient(var(--color-material), var(--color-material)), var(--scene-frost-layer);
     }
 
@@ -389,10 +385,6 @@
 
     [data-theme="cam"][data-glass="on"] .settings-dialog .journal-preview {
       background: var(--color-surface-inset);
-    }
-
-    [data-theme="cam"][data-glass="on"] .settings-dialog .settings-last {
-      background: var(--color-material);
     }
 
     /* A fixed background follows its element's transform, so the frost must sit on elements that never move: the

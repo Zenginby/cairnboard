@@ -492,25 +492,23 @@ test('the built Settings page shows the forms, reflects the state and drops the 
   assert.doesNotMatch(page.body, /<div class="app-tabs">[^]*?href="\/settings"[^]*?<\/nav>/u);
   assert.equal([...page.body.matchAll(/<form method="post" action="\/settings\/feature"/gu)].length, 5);
   assert.match(page.body, /<div class="settings" data-settings-panel>/u);
-  const sections = ['settings-look', 'settings-language', 'settings-board', 'settings-agents', 'settings-home',
-    'settings-wiki', 'settings-features', 'settings-extensions', 'settings-updates', 'settings-shadow',
-    'settings-danger'];
-  for (const id of sections) {
+  const sections = ['general', 'board', 'agents', 'wiki', 'features', 'updates'].map((name) => `settings-${name}`);
+  const rows = ['look', 'language', 'home', 'extensions', 'shadow', 'danger'].map((name) => `settings-${name}`);
+  for (const id of [...sections, ...rows]) {
     assert.equal([...page.body.matchAll(new RegExp(`id="${id}"`, 'gu'))].length, 1, 'unique section id');
   }
   // The section list exists once, beside the page's cards, and every link lands on a section.
   assert.equal([...page.body.matchAll(/<nav class="settings-nav"/gu)].length, 1);
   const nav = page.body.match(/<nav class="settings-nav"[^]*?<\/nav>/u)[0];
   assert.deepEqual([...nav.matchAll(/href="#([^"]+)"/gu)].map((match) => match[1]), sections);
-  assert.match(nav, /href="#settings-look" data-glass-choice-link hidden/u, 'the Look link waits for its card');
   assert.ok(page.body.indexOf('<nav class="settings-nav"') < page.body.indexOf('data-settings-panel'));
-  assert.match(page.body, /<section[^>]*id="settings-look"[^>]*data-glass-choice hidden/u);
-  // The dialog imports only this subtree; page layout and the dialog's own glass choice stay outside it.
+  assert.match(page.body, /<div[^>]*id="settings-look"[^>]*data-glass-choice hidden/u);
+  // The dialog imports only this subtree; the page layout stays outside it.
   const panel = page.body.match(
-    /<div class="settings" data-settings-panel>[^]*?<p class="settings-last">[^]*?<\/p>\s*<\/div>/u);
+    /<div class="settings" data-settings-panel>[^]*<section id="settings-updates"[^]*?<\/section>\s*<\/div>/u);
   assert.ok(panel);
-  assert.doesNotMatch(panel[0], /settings-page|settings-nav|data-glass-choice|data-mode-value/u);
-  const forms = [...panel[0].matchAll(/<form method="post" action="([^"]+)">([^]*?)<\/form>/gu)];
+  assert.doesNotMatch(panel[0], /settings-page|settings-nav/u);
+  const forms = [...panel[0].matchAll(/<form method="post" action="([^"]+)"[^>]*>([^]*?)<\/form>/gu)];
   // Forms are found by their action, not by count or position, so a later section may add its own.
   const byAction = (action) => forms.filter((form) => form[1] === action);
   const [languageForm] = byAction('/settings/language'), [clearForm] = byAction('/settings/clear-shadow');
@@ -519,20 +517,19 @@ test('the built Settings page shows the forms, reflects the state and drops the 
   assert.deepEqual(byAction('/settings/feature').map((form) => form[2].match(/name="name" value="([^"]+)"/u)[1]),
     ['changeTrail', 'changeContent', 'liveUpdates', 'mentions', 'updateCheck'], 'and the five feature forms');
   assert.match(clearForm[2], /<button type="submit" class="action-link">/u, 'clear remains secondary');
-  // The language card sits above the features, with both choices, the stored one checked and its two notes.
+  // The language card sits above the features, with both choices and the stored one checked.
   assert.ok(page.body.indexOf('id="settings-language"') < page.body.indexOf('id="settings-features"'));
-  assert.match(page.body, /<h2 id="settings-language-title">Dil<\/h2>/u);
+  assert.match(page.body, /<h3 id="settings-language-choice">Arayüz dili<\/h3>/u);
   assert.deepEqual([...languageForm[2].matchAll(/<input type="radio" name="language" value="([a-z]+)"( checked)?>/gu)]
     .map((match) => [match[1], Boolean(match[2])]), [['en', true], ['tr', false]]);
   assert.match(languageForm[2], /<span lang="en">English<\/span>/u);
   assert.match(languageForm[2], /<span lang="tr">Türkçe<\/span>/u);
-  assert.ok(languageForm[2].includes('Pano sütun adları senin verindir; çevrilmez.'));
-  assert.ok(languageForm[2].includes('Günlük etiketleri ve Türkçe yazım kuralları bu ayarı izler.'));
-  assert.ok(page.body.includes('yeniden başlatma isteyebilir'), 'a change from outside the web may need a restart');
+  assert.ok(languageForm[2].includes('Günlük etiketleri ve Türkçe yazım kuralları da bunu izler.'));
+  assert.ok(languageForm[2].includes('Pano sütun adları çevrilmez.'));
   assert.ok(languageForm[2].includes(`name="revision" value="${f.revision()}"`));
   assert.match(page.body, /<h2 id="settings-features-title">Özellikler<\/h2>/u);
-  assert.match(page.body, /<h2 id="settings-shadow-title">Değişiklik izi deposu<\/h2>/u);
-  assert.match(page.body, /<h2 id="settings-danger-title">Tehlikeli işlemler<\/h2>/u);
+  assert.match(page.body, /<h3 id="settings-danger-title">Değişiklik izi deposunu temizle<\/h3>/u);
+  assert.doesNotMatch(page.body, /settings-last/u, 'no last change to show yet');
   assert.equal([...page.body.matchAll(/<li class="settings-row">/gu)].length, 7);
   assert.equal([...page.body.matchAll(/role="switch" aria-checked="true"/gu)].length, 5);
   assert.doesNotMatch(page.body, /class="panel settings-row"/u);
@@ -544,7 +541,7 @@ test('the built Settings page shows the forms, reflects the state and drops the 
   assert.ok(tokens.length >= 6 && tokens.every((token) => verifyCsrf(key, port, cookie, token)));
   assert.ok(page.body.includes(`name="revision" value="${f.revision()}"`));
   for (const name of ['Değişiklik izi', 'Ne değişti', 'Canlı güncelleme', 'Bağlantısız anmalar',
-    'Gölgeyi temizle']) {
+    'Depoyu temizle']) {
     assert.ok(page.body.includes(name), name);
   }
   assert.doesNotMatch(page.body, /<button[^>]*disabled/u);
@@ -562,6 +559,7 @@ test('the built Settings page shows the forms, reflects the state and drops the 
   const content = off.body.match(/<button[^>]*aria-label="Ne değişti: Kapat"[^>]*>/u)[0];
   assert.match(content, /\bdisabled\b/u);
   assert.match(off.body, /data-state="off"/u);
+  assert.match(off.body, /<p class="settings-last">[^]*?Değişiklik izi → Kapalı/u);
   assert.equal([...off.body.matchAll(/role="switch" aria-checked="false"/gu)].length, 4);
   assert.doesNotMatch(off.body, /live-updates|data-live-status|data-live=/u);
   const homeOff = await call(f.app, { path: '/', headers });

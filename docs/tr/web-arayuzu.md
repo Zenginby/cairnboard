@@ -3,8 +3,8 @@
 [← README](../../README.tr.md)
 
 Arayüz, veri klasörünün `language` değerini kullanır (`en` ya da `tr`, `init --language` ile seçilir); değer yoksa
-İngilizce açılır. Dili `/settings` sayfasındaki Dil bölümünden değiştirin: çalışan sunucu hemen geçer. CLI ile ya da
-elle değiştirdikten sonra sunucuyu yeniden başlatın ya da dili `/settings` sayfasında bir kez kaydedin
+İngilizce açılır. Dili `/settings` sayfasındaki Genel bölümünden değiştirin: çalışan sunucu hemen geçer. CLI ile ya da
+elle değiştirdikten sonra sunucuyu yeniden başlatın ya da `/settings` sayfasında dilin yanındaki Kaydet düğmesine basın
 ([Ayarlar](ayarlar.md)).
 
 `npm start` web arayüzünü derler, sunucuyu başlatır ve tarayıcıyı açar. Sunucu 4321–4340 aralığındaki
@@ -61,7 +61,7 @@ sütunundaki ya da bir bitti sütununda işi biten ajan kartları, ayrıca bitti
 `waiting` (cevabınızı bekliyor) etiketi taşıyan her kart. Hem başarısız hem bekleyen bir kart bir kez, başarısız
 olarak görünür. Zildeki sayı bu tarayıcının henüz göstermediği öğeleri sayar; paneli açmak onları okundu sayar,
 listeden çıkıp geri dönen kart yeniden sayılır. Liste canlı güncelleme kanalını izler, sayfa açıkken değişir; sunucu
-bildirim durumu tutmaz. Ayarlar → Görünüm → Tarayıcı bildirimleri açıkken Cairnboard bir sekmede açık olduğu sürece
+bildirim durumu tutmaz. Ayarlar → Genel → Tarayıcı bildirimleri açıkken Cairnboard bir sekmede açık olduğu sürece
 her yeni öğe için sistem bildirimi gelir: gizli sekme dakikada bir sorar, kapalı sekmeye bildirim gelmez. Kartı
 `cairn card update <ref> --tag failed` ya da `--tag waiting` ile işaretleyin (`--tag` listenin tamamını yazar, kartın
 diğer etiketlerini de verin); ajanlara bunu ne zaman yapacaklarını projenin `AGENTS.md` dosyasında söyleyin.
@@ -74,7 +74,7 @@ zil kurulu sürümde nelerin değiştiğini de gösterir. Notları Ayarlar'da a�
 güncelleme denetimi kapalıyken de görünür. Sunucu yeniden başlarken sekmeyi açık tut.
 Bağlantı kurulamazsa `cairn open` komutunu çalıştır.
 
-**Pomodoro sayacı.** Varsayılan olarak kapalıdır; Ayarlar → Eklentiler'den açılır. Açıkken Hızlı not düğmesinin
+**Pomodoro sayacı.** Varsayılan olarak kapalıdır; Ayarlar → Özellikler'den açılır. Açıkken Hızlı not düğmesinin
 üstünde bir sayaç düğmesi durur: sayaç kurulu değilken saati, kuruluyken aşamayı ve kalan süreyi gösterir.
 Tıklayınca açılan panel sayfayı kilitlemez; buradan süreleri (25/5, 50/10 ya da özel) seçer, Yapılacak ya da
 Sürüyor sütunundan bir kart bağlar, aşama bitince karta yorum, ses ya da masaüstü bildirimi seçersin. Küçült ya da
