@@ -116,7 +116,7 @@ function patchFields(ctx, type, opts) {
     patch.project = project.id ?? project.ref;
   }
   if (type === 'card' && patch.column !== undefined && !ctx.config.columns.some(({ key }) => key === patch.column)) {
-    throw new CairnError('validation', 'Unknown card column.');
+    throw card.unknownColumn(ctx.config);
   }
   return patch;
 }
@@ -272,7 +272,8 @@ export function writeCommands({ string, boolean }) {
         category: string('Set the one-line research category; an empty value removes it.') } : {}),
     };
     const addOptions = type === 'card' ? { ...options, before: string('Place before this card in the column.'),
-      after: string('Place after this card in the column.') } : options;
+      after: string('Place after this card in the column.') } : { ...options };
+    addOptions.title = { ...options.title, required: true };
     add(`${type} add`, `Create a ${type}.`, [], addOptions, async (ctx, args, opts, io) => {
       const { body, warnings } = await entityBody(type, opts, io);
       if (opts.project === undefined && opts.linkedProjectError) throw opts.linkedProjectError;
@@ -359,7 +360,8 @@ export function writeCommands({ string, boolean }) {
   });
 
   add('ingest', 'Store a raw source and an unprocessed research record in one operation.', [], {
-    title: string('Set the source title.'), file: string('Read the source from a .md or .txt file relative to cwd.'),
+    title: { ...string('Set the source title.'), required: true },
+    file: string('Read the source from a .md or .txt file relative to cwd.'),
     body: string('Read the source from stdin; accepts only -.'), url: string('Record the source url (never fetched).'),
     date: string('Set the source date, YYYY-MM-DD; defaults to today.'), into: string('Store under this raw/ subfolder.'),
   }, async (ctx, args, opts, io) => {

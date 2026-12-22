@@ -6,7 +6,7 @@ import * as journal from '../core/journal.mjs';
 import { exportJournal } from '../core/journal-export.mjs';
 import * as index from '../core/index.mjs';
 import * as trash from '../core/trash.mjs';
-import { listCards, effectiveColumn } from '../core/card.mjs';
+import { listCards, effectiveColumn, unknownColumn } from '../core/card.mjs';
 import { oneLine } from '../core/text.mjs';
 import { boardHuman, checkHuman, clean, homeHuman, linkHuman, lintHuman, openHuman, statusHuman, toJson }
   from './output.mjs';
@@ -75,6 +75,48 @@ function projectFilter(ctx, items, project) {
 
 /** @type {Command[]} */
 export const commands = [];
+
+// Verbs people and agents try first, and the ones used here.
+const VERBS = { create: 'add', new: 'add', delete: 'rm', del: 'rm', remove: 'rm', edit: 'update', set: 'update',
+  get: 'show', view: 'show', read: 'show', ls: 'list', all: 'list', complete: 'done', finish: 'done', close: 'done',
+  start: 'claim' };
+
+/** The commands under one word, such as `card`; empty when the word is a command of its own or unknown. */
+export function commandGroup(word) {
+  return commands.filter((item) => !item.hidden && item.name.startsWith(`${word} `));
+}
+
+/** What to try instead of an unknown command: `{ suggestion }`, or a `{ hint }` naming the group's commands. */
+export function commandHelp(words) {
+  const suggestion = suggestCommand(words);
+  if (suggestion) return { suggestion };
+  const input = words.map((word) => String(word).toLowerCase());
+  const known = (name) => commands.some((item) => !item.hidden && item.name === name);
+  const single = (word = '') => (commandGroup(word).length ? word : word.replace(/s$/u, ''));
+  const verb = (word) => (Object.hasOwn(VERBS, word) ? VERBS[word] : word);
+  const [first, second] = input;
+  const groupHint = (word) => {
+    const names = commandGroup(word).map(({ name }) => name.split(' ').slice(1).join(' ')).join(', ');
+    return names ? { hint: `\`${word}\` commands: ${names}.` } : {};
+  };
+  // A bare group word with options, such as `card --title x`: which command was meant is not known.
+  if (second === undefined && commandGroup(first ?? '').length) return groupHint(first);
+  const tries = second === undefined ? [`${single(first)} list`]
+    : [`${single(first)} ${verb(second)}`, `${single(second)} ${verb(first)}`];
+  const match = tries.find(known);
+  if (match) return { suggestion: match };
+  return groupHint(single(first));
+}
+
+/** The option closest to a mistyped one, or null. `--data` is never proposed: it would point at another data folder. */
+export function suggestOption(name, names) {
+  const input = name.toLowerCase();
+  // Short names are close to many words (`text` and `next`), so they must also start with the same letter.
+  const [best] = names.filter((item) => item !== 'data').map((item) => [editDistance(input, item), item])
+    .filter(([distance, item]) => (item.length <= 5 ? distance <= 1 && input[0] === item[0] : distance <= 2))
+    .sort(([a], [b]) => a - b);
+  return best?.[1] ?? null;
+}
 
 export function suggestCommand(words, { under } = {}) {
   if (!Array.isArray(words) || !words.length) return null;
@@ -158,9 +200,9 @@ read('help', 'List commands or show command options.', ['[command...]'], {}, (ct
   // The longest command whose words start the arguments, so `cairn card update c-000001 --help` helps `card update`.
   const command = args.length ? [...commands].sort((a, b) => b.name.split(' ').length - a.name.split(' ').length)
     .find((item) => item.name.split(' ').every((word, index) => args[index] === word)) : null;
-  if (args.length && !command) {
-    const suggestion = suggestCommand(args);
-    throw new CairnError('usage', 'Unknown or missing command. Run `cairn help`', suggestion ? { suggestion } : {});
+  const group = args.length === 1 ? commandGroup(args[0]) : [];
+  if (args.length && !command && !group.length) {
+    throw new CairnError('usage', 'Unknown or missing command. Run `cairn help`', commandHelp(args));
   }
   const enabled = readConfiguredFeatures(opts, io);
   const describe = ({ name, summary, args, options }) => ({
@@ -169,20 +211,57 @@ read('help', 'List commands or show command options.', ['[command...]'], {}, (ct
     args,
     options: { ...commonOptions, ...options },
   });
-  const data = command ? describe(command) : { commands: commands.filter((item) => !item.hidden).map(describe) };
+  const data = command ? describe(command)
+    : { commands: (group.length ? group : commands.filter((item) => !item.hidden)).map(describe) };
   if (opts.json) return { data };
   const table = (rows) => {
     const width = Math.max(...rows.map(([left]) => left.length));
     return rows.map(([left, right]) => `  ${left.padEnd(width)}  ${right}`);
   };
-  return { data: command ? [
-    `Usage: cairn ${command.name} ${command.args.join(' ')}`.trimEnd(), data.summary, '', 'Options:',
-    ...table(Object.entries(data.options).map(([name, option]) => {
-      const value = option.optionalValue ? ' [value]' : option.type === 'string' ? ' <value>' : '';
-      return [`--${name}${option.short ? `, -${option.short}` : ''}${value}`, option.summary];
-    })),
-  ].join('\n') : helpList(data.commands, table) };
+  if (!command && group.length) return { data: [`Usage: cairn ${args[0]} <command> [options]`, '',
+    ...table(group.map((item) => [[item.name, ...item.args].join(' '), item.summary])), '',
+    `Run \`cairn help ${args[0]} <command>\` for command options.`].join('\n') };
+  if (!command) return { data: helpList(data.commands, table) };
+  const rows = (options) => table(Object.entries(options).map(([name, option]) => {
+    const value = option.optionalValue ? ' [value]' : option.type === 'string' ? ' <value>' : '';
+    return [`--${name}${option.short ? `, -${option.short}` : ''}${value}`,
+      `${option.summary}${option.required ? ' Required.' : ''}`];
+  }));
+  const required = Object.entries(command.options).filter(([, option]) => option.required)
+    .map(([name]) => `--${name} <value>`);
+  const section = (title, options) => (Object.keys(options).length ? ['', `${title}:`, ...rows(options)] : []);
+  return { data: [
+    ['Usage: cairn', command.name, ...command.args, ...required, '[options]'].join(' '), data.summary,
+    ...section('Options', command.options), ...section('General options', generalOptions(command)),
+    ...(group.length ? ['', 'Related commands:', ...table(group.map((item) => [item.name, item.summary]))] : []),
+  ].join('\n') };
 }, false);
+
+// The general options worth showing for a command. `--json` help and the parser keep them all, so nothing breaks for
+// a script that passes one without effect.
+function generalOptions({ name, mode, options, writeOption, needsData, ...command }) {
+  const hidden = new Set();
+  const hide = (...names) => names.forEach((option) => hidden.add(option));
+  const writes = mode === 'write' || writeOption;
+  const usesActor = writes ? command.actor !== false
+    || ['export board', 'config set', 'config clear-shadow'].includes(name)
+    : Object.hasOwn(options, 'assignee') || name === 'context';
+  if (!usesActor) hide('actor');
+  if ((!writes && !['context', 'changes', 'journal export'].includes(name)) || name === 'restore') hide('dry-run');
+  // A new record has no revision yet; `journal add` appends to a day that may exist.
+  if (!writes || (name.endsWith(' add') && name !== 'journal add')
+    || ['ingest', 'undo', 'restore', 'agent install', 'agent archive', 'post-update', 'export board',
+      'config clear-shadow'].includes(name)) {
+    hide('if-revision');
+  }
+  if (!/^(?:(?:card|note|research) (?:list|add|update)|journal add|ingest|context|lesson list)$/u.test(name)) {
+    hide('project');
+  }
+  if (!needsData) hide('compact', 'max-bytes', ...(name === 'doctor' ? [] : ['raw']));
+  if (name === 'start') hide('json');
+  return Object.fromEntries(Object.entries(commonOptions)
+    .filter(([option]) => !hidden.has(option) && !Object.hasOwn(options, option)));
+}
 
 /** Grouped command list; one column width across groups keeps the summaries aligned. */
 function helpList(list, table) {
@@ -204,10 +283,18 @@ for (const type of ['project', 'card', 'note', 'research']) {
     if (type === 'note' && opts.kind !== undefined && !['note', 'concept', 'tool', 'query', 'overview'].includes(opts.kind)) {
       throw new CairnError('validation', 'Invalid note kind.');
     }
+    // A mistyped filter would otherwise look like an empty board.
+    if (type === 'card' && [['key', opts.column], ['role', opts['column-role']]].some(([field, value]) =>
+      value !== undefined && !(field === 'role' && ['todo', 'doing', 'done'].includes(value))
+      && !ctx.config.columns.some((column) => column[field] === value))) {
+      throw unknownColumn(ctx.config);
+    }
     const items = type === 'card' ? listCards(ctx, { project: listProject(ctx, opts), column: opts.column,
       columnRole: opts['column-role'], assignee: opts.assignee, unassigned: opts.unassigned,
       priority: opts.priority, tag: opts.tag, includeDone: opts.all })
       : projectFilter(ctx, entity.list(ctx, type, { kind: opts.kind, all: opts.all }), type === 'project' ? undefined : listProject(ctx, opts));
+    // Checked only without a match: a vault edited elsewhere may hold other priorities.
+    if (type === 'card' && opts.priority !== undefined && !items.length) entity.validatePriority(opts.priority);
     return result(ctx, items, opts);
   });
   read(`${type} show`, `Show one ${type}.`, ['<ref>'], {}, (ctx, [ref], opts) => {
@@ -377,9 +464,10 @@ const withSections = (item) => (typeof item.body === 'string'
 read('journal show', 'Show a journal day or reference.', ['<date|ref>'], {}, (ctx, [ref], opts) => result(ctx,
   [withSections(ref.startsWith('@') ? entity.resolve(ctx, 'journal', ref) : journal.show(ctx, ref))], opts, false));
 
-// One-way Markdown copy of the journal for another notes app (#78); left out of the agent skill, which is at its limit.
+// One-way Markdown copy of the journal for another notes app (#78); an owner task, left out of the agent skill.
 read('journal export', 'Write one Markdown file per journal day into a folder outside the data folder.', [], {
-  to: string('Write the files into this folder; created when missing, relative to the current folder.'),
+  to: { ...string('Write the files into this folder; created when missing, relative to the current folder.'),
+    required: true },
   since: string('Export days since YYYY-MM-DD.'),
 }, (ctx, args, opts, io) => {
   if (opts.to === undefined || opts.to === '') throw new CairnError('usage', 'journal export needs --to <folder>.');
@@ -404,8 +492,6 @@ read('lesson list', 'List discoveries, pitfalls and lessons with their evidence 
   unprocessed: boolean('Only entries not yet linked to a note with a closing arrow.'),
   since: string('Include entries since YYYY-MM-DD.'),
 }, runLessons);
-// Left out of the generated agent skill, which is at its 24 KB limit; agents find it with `cairn help`.
-commands.at(-1).agentVisible = false;
 
 read('search', 'Search titles and bodies.', ['<q>'], {
   type: string('Filter by type; raw searches raw sources instead of pages, doc only project documents.'),

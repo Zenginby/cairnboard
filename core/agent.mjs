@@ -11,12 +11,18 @@ export const packageVersion = typeof __CAIRN_VERSION__ === 'undefined'
   ? JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version : __CAIRN_VERSION__;
 const skillTemplate = typeof __CAIRN_SKILL__ === 'undefined'
   ? fs.readFileSync(new URL('../agents/skill-template.md', import.meta.url), 'utf8') : __CAIRN_SKILL__;
+const commandsTemplate = typeof __CAIRN_COMMANDS__ === 'undefined'
+  ? fs.readFileSync(new URL('../agents/commands-template.md', import.meta.url), 'utf8') : __CAIRN_COMMANDS__;
 const agentsTemplate = typeof __CAIRN_AGENTS__ === 'undefined'
   ? fs.readFileSync(new URL('../agents/agents-md-template.md', import.meta.url), 'utf8') : __CAIRN_AGENTS__;
+// More than any rendered file, 0.11.0 and earlier included; a longer one was edited by hand.
 const MAX_SKILL_BYTES = 24 * 1024;
-// The stamp after the front matter. `post-update` may overwrite a skill only while its seal (the first 16 hex digits of
-// the SHA-256 of the file with the seal removed) still matches, so a hand-edited skill is never replaced silently.
-const STAMP = new RegExp(String.raw`^(\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n<!-- cairnboard-skill [^\s<>]+)`
+// A skill is two files: SKILL.md, read whenever the skill is used, and the command list beside it, read on demand.
+const SKILL_FILES = ['SKILL.md', 'commands.md'];
+// The stamp, after SKILL.md's front matter or on the first line of commands.md. `post-update` may overwrite a file only
+// while its seal (the first 16 hex digits of the SHA-256 of the file with the seal removed) still matches, so a
+// hand-edited skill is never replaced silently.
+const STAMP = new RegExp(String.raw`^(\uFEFF?(?:---\r?\n[\s\S]*?\r?\n---\r?\n)?<!-- cairnboard-skill [^\s<>]+)`
   + String.raw`(?: sha256:([0-9a-f]{16}))?( -->\r?\n)`, 'u');
 const digest = (text) => createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 16);
 
@@ -95,29 +101,29 @@ function commandLine(command, invocation, actor) {
   return `${invocation} ${command.name} ${args.join(' ')}`;
 }
 
-export function renderSkill({ version, invocation, actor, commands, features = undefined }) {
-  const name = actor ?? '<actor>';
-  const mentionsOff = features?.mentions === false;
-  const reference = commands.filter((command) => !command.hidden && command.agentVisible !== false
-    && (!mentionsOff || command.name !== 'mentions')).map((command) => {
-    const line = commandLine(command, invocation, name);
-    return command.dangerous === true
-      ? `${command.summary} Human runs: ${line}\n`
-      : `${command.summary}${command.dangerous ? ` Only a human runs it with --${command.dangerous.option}; agents run it without.` : ''}\n\n\`\`\`sh\n${line}\n\`\`\`\n`;
-  }).join('\n');
-  const template = mentionsOff
+const seal = (plain) => plain.replace(STAMP, (match, head, old, tail) => `${head} sha256:${digest(plain)}${tail}`);
+
+export function renderSkill({ version, invocation, actor, features = undefined }) {
+  const template = features?.mentions === false
     ? skillTemplate
       .replace(/\r?\n<!-- feature:mentions -->[\s\S]*?<!-- \/feature:mentions -->\r?\n/gu, '')
       .replace(/<!-- feature:mentions -->[\s\S]*?<!-- \/feature:mentions -->/gu, '')
     : skillTemplate.replace(/<!-- \/?feature:mentions -->\r?\n?/gu, '');
-  const plain = fill(template, { version, invocation, actor: name, reference,
+  return seal(fill(template, { version, invocation, actor: actor ?? '<actor>',
     actorGuide: actor ? `Use \`--actor ${actor}\` for every write.`
-      : 'Replace `<actor>` with your own tool name: codex, gemini, cursor, antigravity. Pass it as `--actor` on every write.' });
-  const text = plain.replace(STAMP, (match, head, seal, tail) => `${head} sha256:${digest(plain)}${tail}`);
-  if (Buffer.byteLength(text, 'utf8') > MAX_SKILL_BYTES) {
-    throw new CairnError('validation', 'The generated skill exceeds 24 KB; move the clone to a shorter path and rebuild before installing.');
-  }
-  return text;
+      : 'Replace `<actor>` with your own tool name: codex, gemini, cursor, antigravity. '
+        + 'Pass it as `--actor` on every write.' }));
+}
+
+/** The command list beside SKILL.md, one line per command an agent may run. */
+export function renderCommands({ version, actor, commands, features = undefined }) {
+  const reference = commands.filter((command) => !command.hidden && command.agentVisible !== false
+    && (features?.mentions !== false || command.name !== 'mentions')).map((command) => {
+    const human = command.dangerous === true ? ' Human only.'
+      : command.dangerous ? ` Only a human runs it with --${command.dangerous.option}; agents run it without.` : '';
+    return `- ${command.summary}${human}\n  \`${commandLine(command, 'cairn', actor ?? '<actor>')}\``;
+  }).join('\n');
+  return seal(fill(commandsTemplate, { version, reference }));
 }
 
 export function renderAgentsMd({ version, invocation, commands }) {
@@ -144,10 +150,10 @@ function installed(home, target) {
 
 // Resolve the trusted HOME once. The agent's own root (`~/.claude`) may be a symlink, as dotfile managers
 // and relocated homes make it; it must resolve to a directory the user owns. Symlinks below it are rejected.
-function targetPath(home, target) {
+function targetPath(home, target, file = 'SKILL.md') {
   if (!home) throw new CairnError('usage', 'HOME or USERPROFILE is required.');
   if (fs.lstatSync(home).isSymbolicLink()) throw new CairnError('unsafe_path', 'Agent home is a symlink.');
-  const [first, ...parts] = TARGETS[target].path.slice(2).split('/');
+  const [first, ...parts] = [...TARGETS[target].path.slice(2).split('/').slice(0, -1), file];
   let path = join(fs.realpathSync(home), first);
   if (fs.lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
     const real = fs.statSync(path, { throwIfNoEntry: false });
@@ -207,30 +213,41 @@ function requireSkillCli(root) {
   }
 }
 
-function targetSkill(root, target, commands, features) {
-  return renderSkill({
-    version: packageVersion, invocation: cliInvocation(resolve(root)), actor: TARGETS[target].actor,
-    commands, features,
+/** Both files of a target's skill as they should be, by file name. */
+function skillTexts(root, target, commands, features) {
+  const options = { version: packageVersion, invocation: cliInvocation(resolve(root)), actor: TARGETS[target].actor,
+    commands, features };
+  return { 'SKILL.md': renderSkill(options), 'commands.md': renderCommands(options) };
+}
+
+function skillPlan(home, root, target, commands, features) {
+  const texts = skillTexts(root, target, commands, features);
+  return SKILL_FILES.map((file) => {
+    const path = targetPath(home, target, file);
+    return { target, file, path, before: readSkill(path), text: texts[file] };
   });
 }
 
+const fileStatus = ({ before, text }) => (before === null ? 'new' : before === text ? 'unchanged' : 'changed');
+const stale = (files) => files.filter(({ before, text }) => before !== text);
+
 export function prepareInstall({ home, repoRoot: root = repoRoot, targets, commands, stderr, features = undefined }) {
   requireSkillCli(root);
-  const names = selected(targets, home);
-  const plans = names.map((target) => {
-    const path = targetPath(home, target);
-    const before = readSkill(path);
-    const text = targetSkill(root, target, commands, features);
-    const status = before === null ? 'new' : before === text ? 'unchanged' : 'changed';
-    return { target, path, before, text, status };
+  const plans = selected(targets, home).map((target) => {
+    const files = skillPlan(home, root, target, commands, features);
+    const [status, ...others] = new Set(files.map(fileStatus));
+    return { target, path: files[0].path, files, status: others.length ? 'changed' : status };
   });
-  // A tampered SKILL.md must not drive the terminal (escape sequences) while a human reads the diff.
+  // A tampered skill must not drive the terminal (escape sequences) while a human reads the diff.
   const safe = (line) => oneLine(stripHidden(line).text);
-  for (const { target, path, before, text, status } of plans) {
-    stderr?.write(`${target}: ${safe(path)} (${status})\n`);
-    if (status === 'changed') writeDiff(stderr, before, text, safe);
+  for (const { target, path, status, files } of plans) {
+    if (status === 'unchanged') stderr?.write(`${target}: ${safe(path)} (unchanged)\n`);
+    for (const file of stale(files)) {
+      stderr?.write(`${target}: ${safe(file.path)} (${fileStatus(file)})\n`);
+      if (file.before !== null) writeDiff(stderr, file.before, file.text, safe);
+    }
   }
-  const apply = () => writeSkills(home, plans.filter(({ status }) => status !== 'unchanged'));
+  const apply = () => writeSkills(home, plans.flatMap(({ files }) => stale(files)));
   return { data: plans.map(({ target, path, status }) => ({ target, path, status })), apply };
 }
 
@@ -243,24 +260,29 @@ function copySkillBytes(source, destination) {
 }
 
 function writeSkills(home, plans) {
-  for (const { target, path, before, text, fingerprint, backup } of plans) {
+  const checks = plans.map(({ target, file, path, before, identity }) => {
     // A re-pointed agent root symlink must not move the write away from the reviewed path.
     const recheck = () => {
-      if (targetPath(home, target) !== path) {
+      if (targetPath(home, target, file) !== path) {
         throw new CairnError('conflict', 'Agent target moved during installation.');
       }
     };
-    if (!fingerprint) {
+    const checkOriginal = () => {
+      recheck();
+      const changed = identity ? fileSnapshot(home, target, file).identity !== identity : readSkill(path) !== before;
+      if (changed) throw new CairnError('conflict', 'Agent skill changed during installation.');
+    };
+    return { recheck, checkOriginal };
+  });
+  // Check every file first: a change in the second one must not leave the first already replaced.
+  for (const { checkOriginal } of checks) checkOriginal();
+  for (const [index, { path, text, identity, backup }] of plans.entries()) {
+    const { recheck, checkOriginal } = checks[index];
+    if (!identity) {
       recheck();
       fs.mkdirSync(dirname(path), { recursive: true });
     }
     recheck();
-    const checkOriginal = () => {
-      recheck();
-      const changed = fingerprint ? skillSnapshot(path, target).fingerprint !== fingerprint
-        : readSkill(path) !== before;
-      if (changed) throw new CairnError('conflict', 'Agent skill changed during installation.');
-    };
     let createdBackup;
     try {
       fs.writeFileAtomic(path, text, () => {
@@ -299,24 +321,25 @@ export function prepareRefresh({ home, repoRoot: root = repoRoot, commands, feat
   requireSkillCli(root);
   const plans = [];
   for (const target of Object.keys(TARGETS)) {
-    let path = null, before;
+    let path = null, files;
     try {
       path = targetPath(home, target);
-      before = readSkill(path);
+      files = skillPlan(home, root, target, commands, features);
     } catch (error) {
       if (error?.code !== 'unsafe_path' && !fs.isFilesystemError(error)) throw error;
       plans.push({ target, path, status: 'skipped', reason: error.code });
       continue;
     }
-    if (before === null) continue;
-    const text = targetSkill(root, target, commands, features);
-    const seal = skillSeal(before);
-    if (before === text) plans.push({ target, path, status: 'unchanged' });
-    else if (seal === 'intact') plans.push({ target, path, before, text, status: 'refreshed' });
-    else plans.push({ target, path, status: 'kept', reason: seal });
+    if (files[0].before === null) continue;
+    const reason = files.filter(({ before }) => before !== null).map(({ before }) => skillSeal(before))
+      .find((state) => state !== 'intact');
+    if (!stale(files).length) plans.push({ target, path, status: 'unchanged' });
+    else if (!reason) plans.push({ target, path, files, status: 'refreshed' });
+    else plans.push({ target, path, status: 'kept', reason });
   }
-  const apply = () => writeSkills(home, plans.filter(({ status }) => status === 'refreshed'));
-  return { data: plans.map(({ before, text, ...plan }) => plan), apply };
+  const apply = () => writeSkills(home, plans.filter(({ status }) => status === 'refreshed')
+    .flatMap(({ files }) => stale(files)));
+  return { data: plans.map(({ files, ...plan }) => plan), apply };
 }
 
 export function installAgent(options) {
@@ -332,7 +355,9 @@ export function skillSeal(text) {
   return digest(text.replace(STAMP, '$1$3')) === match[2] ? 'intact' : 'edited';
 }
 
-const skillRefresh = (text) => skillSeal(text) === 'intact' ? 'post-update' : 'agent-install';
+// A missing commands.md is no edit: releases up to 0.11.0 wrote SKILL.md alone.
+const skillRefresh = (texts) => (texts.every((text) => text === null || skillSeal(text) === 'intact')
+  ? 'post-update' : 'agent-install');
 
 export function skillRefreshCommands(skills) {
   const commands = [];
@@ -347,24 +372,44 @@ function skillVersion(text) {
   return stamp && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u.test(stamp) ? stamp : null;
 }
 
+/** A current SKILL.md without its current command list is not a whole install, so its version is unknown.
+ * @param {(string|null)[]} texts */
+function installedVersion(texts) {
+  const [skill, commands] = texts;
+  const version = skillVersion(skill);
+  return version === packageVersion && skillVersion(commands) !== packageVersion ? null : version;
+}
+
 // Keep the Settings read bounded. Include file identity and change time so edits beyond the prefix of an
 // oversized skill also invalidate the form. Such a file always requires confirmation and a full byte copy.
-function skillSnapshot(path, target) {
-  const fd = openForRead(dirname(path), basename(path));
+function fileSnapshot(home, target, file) {
+  const path = targetPath(home, target, file);
+  let fd;
+  try { fd = openForRead(dirname(path), basename(path)); }
+  catch (error) {
+    if (error.code !== 'ENOENT' || file === 'SKILL.md') throw error;
+    return { target, file, path, text: null, identity: 'absent', edited: false };
+  }
   try {
     const stat = fs.fstatSync(fd, { bigint: true });
     const buffer = Buffer.alloc(MAX_SKILL_BYTES);
     const bytes = fs.readSync(fd, buffer, 0, buffer.length, 0);
     const text = buffer.toString('utf8', 0, bytes);
-    const installed = skillVersion(text);
-    if (installed === packageVersion) return { installed };
-    const identity = [target, path, stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].map(String);
-    const fingerprint = createHash('sha256').update(JSON.stringify(identity))
-      .update(buffer.subarray(0, bytes)).digest('hex');
-    return { installed, fingerprint, refresh: stat.size > bytes ? 'agent-install' : skillRefresh(text) };
+    const parts = [target, path, stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].map(String);
+    const identity = createHash('sha256').update(JSON.stringify(parts)).update(buffer.subarray(0, bytes)).digest('hex');
+    return { target, file, path, text, identity, edited: stat.size > bytes || skillSeal(text) !== 'intact' };
   } finally {
     fs.closeSync(fd);
   }
+}
+
+function skillSnapshot(home, target) {
+  const files = SKILL_FILES.map((file) => fileSnapshot(home, target, file));
+  const installed = installedVersion(files.map(({ text }) => text));
+  if (installed === packageVersion) return { installed, files };
+  const fingerprint = createHash('sha256').update(files.map(({ identity }) => identity).join(' ')).digest('hex');
+  return { installed, files, fingerprint,
+    refresh: files.some(({ edited }) => edited) ? 'agent-install' : 'post-update' };
 }
 
 export function refreshAgentSkill({ home, repoRoot: root = repoRoot, target, fingerprint, confirmed,
@@ -372,15 +417,13 @@ export function refreshAgentSkill({ home, repoRoot: root = repoRoot, target, fin
   if (!Object.hasOwn(TARGETS, target)) throw new CairnError('usage', 'Unknown agent target.');
   try {
     requireSkillCli(root);
-    const path = targetPath(home, target);
-    const skill = skillSnapshot(path, target);
+    const skill = skillSnapshot(home, target);
     if (!skill.fingerprint || skill.fingerprint !== fingerprint) {
       throw new CairnError('conflict', 'Agent skill changed since it was displayed.');
     }
-    const backup = skill.refresh === 'agent-install';
-    if (backup && !confirmed) return 'confirm';
-    const text = targetSkill(root, target, commands, features);
-    writeSkills(home, [{ target, path, fingerprint, backup, text }]);
+    if (skill.refresh === 'agent-install' && !confirmed) return 'confirm';
+    const texts = skillTexts(root, target, commands, features);
+    writeSkills(home, skill.files.map((item) => ({ ...item, text: texts[item.file], backup: item.edited })));
     return 'refreshed';
   } catch (error) {
     if (error.code === 'ENOENT') throw new CairnError('not_found', 'Agent skill is not installed.');
@@ -395,7 +438,7 @@ export function installedAgentSkills(home, { fingerprint: withFingerprint = fals
   if (!home) return skills;
   for (const target of Object.keys(TARGETS)) {
     try {
-      const { fingerprint, ...skill } = skillSnapshot(targetPath(home, target), target);
+      const { fingerprint, files, ...skill } = skillSnapshot(home, target);
       skills.push({ target, current: packageVersion, ...skill,
         ...(withFingerprint && fingerprint ? { fingerprint } : {}) });
     } catch {
@@ -407,21 +450,24 @@ export function installedAgentSkills(home, { fingerprint: withFingerprint = fals
 
 export function checkAgents({ home = process.env.HOME ?? process.env.USERPROFILE, includeRefresh = false } = {}) {
   return Object.keys(TARGETS).map((target) => {
-    let path;
-    try { path = targetPath(home, target); }
+    let path, texts;
+    try {
+      path = targetPath(home, target);
+      texts = SKILL_FILES.map((file) => readSkill(targetPath(home, target, file)));
+    }
     catch (error) {
       // One unsafe destination (such as a symlinked ~/.gemini/config) must not hide the other targets' results.
       if (error?.code !== 'unsafe_path') throw error;
       return { target, installed: null, current: packageVersion, invocationOk: false, ok: false, error: error.message };
     }
-    const text = readSkill(path);
-    const installed = skillVersion(text);
+    const [text] = texts;
+    const installed = installedVersion(texts);
     const match = text?.match(/^node "((?:\\.|[^"\r\n])*)" /mu);
     const invocationPath = match && (process.platform === 'win32' ? match[1] : match[1].replace(/\\(["$`\\])/gu, '$1'));
     const invocationOk = !!invocationPath && fs.statSync(invocationPath, { throwIfNoEntry: false })?.isFile() === true;
     const ok = installed === packageVersion && invocationOk;
     return { target, path, installed, current: packageVersion, invocationOk, ok,
-      ...(includeRefresh && text !== null && !ok ? { refresh: skillRefresh(text) } : {}) };
+      ...(includeRefresh && text !== null && !ok ? { refresh: skillRefresh(texts) } : {}) };
   });
 }
 

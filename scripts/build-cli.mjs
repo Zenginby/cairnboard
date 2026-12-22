@@ -26,6 +26,7 @@ const output = await build({
   define: {
     __CAIRN_VERSION__: JSON.stringify(JSON.parse(text('package.json')).version),
     __CAIRN_SKILL__: JSON.stringify(text('agents/skill-template.md')),
+    __CAIRN_COMMANDS__: JSON.stringify(text('agents/commands-template.md')),
     __CAIRN_AGENTS__: JSON.stringify(text('agents/agents-md-template.md')),
   },
   footer: { js: `process.exitCode = await main(process.argv.slice(2), {

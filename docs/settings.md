@@ -36,7 +36,8 @@ current page address.
 Updates shows the running Cairnboard version and marks each installed agent skill as current or outdated in both
 the Settings page and dialog. Choose **Refresh** for an outdated skill to update just that target without
 restarting Cairnboard. An intact seal allows a one-click refresh. If you edited the file or it has no seal,
-confirm the replacement to keep a copy beside it as `SKILL.md.bak-<timestamp>` before installing the new skill.
+confirm the replacement to keep a copy beside it, `SKILL.md.bak-<timestamp>` or `commands.md.bak-<timestamp>`, before
+installing the new skill.
 If the file changed while Settings was open, reload Settings and review it again.
 
 From the terminal, use `cairn post-update` for intact skills or `cairn agent install --target <target>` to

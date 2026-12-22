@@ -49,6 +49,10 @@ test('schema needs no data and matches the public snapshot', async (t) => {
   if (process.env.UPDATE_SNAPSHOTS === '1') fs.writeFileSync(snapshot, `${JSON.stringify(response.json.data, null, 2)}\n`);
   const expected = JSON.parse(fs.readFileSync(snapshot, 'utf8'));
   // Keep the existing command snapshot frozen; assert the additive detection contract here.
+  for (const type of ['project', 'card', 'note', 'research']) {
+    expected.commands.find(({ name }) => name === `${type} add`).options.title.required = true;
+  }
+  expected.commands.find(({ name }) => name === 'ingest').options.title.required = true;
   const init = expected.commands.find(({ name }) => name === 'init');
   init.options.detect = { type: 'string',
     summary: 'Detect an existing vault schema; preview with --dry-run, confirm with --yes.' };
@@ -131,14 +135,14 @@ test('schema needs no data and matches the public snapshot', async (t) => {
     summary: 'Use session-start for Claude Code hook JSON. Missing or unreadable data produces no output.' };
   expected.commands.find(({ name }) => name === 'agent install').options.hooks = { type: 'string', optionalValue: true,
     summary: 'Add both Claude Code hooks. Use write for the wiki check or session for the board context.' };
-  // Additive: `lesson list` (#144), after the journal reads; left out of the agent skill.
+  // Additive: `lesson list` (#144), after the journal reads.
   expected.commands.splice(expected.commands.findIndex(({ name }) => name === 'search'), 0, {
     name: 'lesson list', summary: 'List discoveries, pitfalls and lessons with their evidence and possible repeats.',
     args: [], options: { ...expected.commands.find(({ name }) => name === 'home').options,
       note: { type: 'string', summary: 'Only entries that link to this note (id or @path).' },
       unprocessed: { type: 'boolean', summary: 'Only entries not yet linked to a note with a closing arrow.' },
       since: { type: 'string', summary: 'Include entries since YYYY-MM-DD.' } },
-    mode: 'read', needsData: true, dangerous: false, agentVisible: false,
+    mode: 'read', needsData: true, dangerous: false,
   });
   // Additive: `lesson match` (#145), before `lesson list`; agents use it before recording a lesson.
   expected.commands.splice(expected.commands.findIndex(({ name }) => name === 'lesson list'), 0, {
@@ -162,7 +166,8 @@ test('schema needs no data and matches the public snapshot', async (t) => {
     name: 'journal export', summary: 'Write one Markdown file per journal day into a folder outside the data folder.',
     args: [], options: { ...expected.commands.find(({ name }) => name === 'home').options,
       to: { type: 'string',
-        summary: 'Write the files into this folder; created when missing, relative to the current folder.' },
+        summary: 'Write the files into this folder; created when missing, relative to the current folder.',
+        required: true },
       since: { type: 'string', summary: 'Export days since YYYY-MM-DD.' } },
     mode: 'read', needsData: true, dangerous: false, agentVisible: false,
   });
@@ -199,11 +204,12 @@ test('strict parsing accepts common flags anywhere and rejects invalid input', (
   assert.equal(parsed.command.name, 'card list');
   assert.equal(parsed.opts['max-bytes'], 65536);
   assert.equal(parsed.opts.actor, 'acme');
-  for (const argv of [[], ['absent'], ['card'], ['status', 'extra'], ['note', 'show'],
+  for (const argv of [[], ['absent'], ['status', 'extra'], ['note', 'show'],
     ['status', '--yes'], ['status', '--all'], ['note', 'list', '--kind'], ['status', '--max-bytes', '-1'],
     ['status', '--max-bytes', '1.5'], ['status', '--max-bytes', 'NaN']]) {
     assert.throws(() => parse(argv), { code: 'usage' });
   }
+  assert.equal(parse(['card']).command.name, 'help', 'a group alone lists its commands');
 });
 
 test('help lists registry commands before initialization and supports text and JSON aliases', async (t) => {
@@ -343,7 +349,7 @@ test('errors use stable exit codes and separate stdout from diagnostics', async 
     assert.equal(human.code, code);
     assert.equal(human.stdout, '');
     const lines = human.stderr.trim().split('\n');
-    assert.equal(lines.length, ['not_found', 'actor_required'].includes(error) ? 2 : 1);
+    assert.equal(lines.length, error === 'validation' ? 1 : 2);
     assert.ok(lines[0].startsWith(`${error}: `));
     if (lines.length === 2) assert.ok(lines[1].startsWith('hint: '));
   }

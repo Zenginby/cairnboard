@@ -19,7 +19,7 @@ import { cookieName, csrfToken, mintCookie, siteHost, verifyCsrf } from '../serv
 import { openContext } from '../core/context.mjs';
 import { __setFsHooks } from '../core/fsx.mjs';
 import { commands } from '../cli/registry.mjs';
-import { cliInvocation, packageVersion, renderSkill, TARGETS } from '../core/agent.mjs';
+import { cliInvocation, packageVersion, renderCommands, renderSkill, TARGETS } from '../core/agent.mjs';
 import { readEvents } from '../core/events.mjs';
 import { features, loadConfig } from '../core/config.mjs';
 import { readSettings, setFeature, setLanguage } from '../core/settings.mjs';
@@ -112,6 +112,8 @@ test('The Settings view reports current, outdated and unknown skills', async (t)
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, target === 'agents' ? renderSkill({ version, invocation: 'node "/install/dist/cairn.mjs"',
       actor: null, commands: [] }) : `${bom}---\nname: cairnboard\n---\n<!-- cairnboard-skill ${version} -->\n`);
+    if (target !== 'claude') continue;
+    writeFileSync(join(dirname(path), 'commands.md'), `<!-- cairnboard-skill ${version} -->\n`);
   }
   const skills = (await view()).agentSkills;
   for (const skill of skills.filter((item) => item.outdated)) assert.match(skill.fingerprint, /^[a-f0-9]{64}$/u);
@@ -148,7 +150,9 @@ test('Settings refreshes only the intact target with the CLI commands and active
   assert.equal(result.headers.location, '/settings?saved=updates#settings-updates');
   assert.equal(readFileSync(f.file, 'utf8'), renderSkill({ version: packageVersion, invocation: cliInvocation(repo),
     actor: 'claude', commands, features: { mentions: false } }));
-  assert.deepEqual(readdirSync(dirname(f.file)), ['SKILL.md']);
+  assert.deepEqual(readdirSync(dirname(f.file)), ['SKILL.md', 'commands.md']);
+  assert.equal(readFileSync(join(dirname(f.file), 'commands.md'), 'utf8'),
+    renderCommands({ version: packageVersion, actor: 'claude', commands, features: { mentions: false } }));
   assert.equal(readFileSync(other, 'utf8'), old);
   assert.equal(f.view().outdated, false);
   assert.equal((await f.send()).status, 409);
@@ -190,6 +194,21 @@ test('a backup name collision preserves both the existing backup and the origina
   assert.equal((await f.send({ confirm: 'yes' })).status, 400);
   assert.equal(readFileSync(backup, 'utf8'), 'older edit');
   assert.equal(readFileSync(f.file, 'utf8'), 'local edit');
+});
+
+test('an edited commands.md needs confirmation and keeps its own backup', async (t) => {
+  const f = skillFixture(t, renderSkill({ version: '0.0.1', invocation: 'cairn', actor: 'claude', commands: [] }));
+  const list = join(dirname(f.file), 'commands.md');
+  writeFileSync(list, 'My list');
+  assert.equal((await f.send()).status, 409, 'a new second file changes the fingerprint');
+  const { fingerprint } = f.view();
+  assert.match((await f.send({ fingerprint })).headers.location, /confirmSkill=/u);
+  assert.equal((await f.send({ fingerprint, confirm: 'yes' })).status, 303);
+  const backups = readdirSync(dirname(f.file)).filter((name) => name.includes('.bak-'));
+  assert.equal(backups.length, 1);
+  assert.match(backups[0], /^commands\.md\.bak-/u);
+  assert.equal(readFileSync(join(dirname(f.file), backups[0]), 'utf8'), 'My list');
+  assert.equal(f.view().outdated, false);
 });
 
 test('a change after the warning invalidates confirmation without creating a backup', async (t) => {

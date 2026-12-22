@@ -33,9 +33,15 @@ export function archiveColumn(config) {
   return hidden.find((column) => column.role === 'done') ?? hidden[0] ?? null;
 }
 
+/** Names the keys to use, so a role (`todo`) or a label (`In progress`) can be corrected in one step. */
+export function unknownColumn(config) {
+  return new CairnError('validation', 'Unknown card column.',
+    { hint: `Columns: ${config.columns.map(({ key, role }) => `${key} (${role})`).join(', ')}.` });
+}
+
 function knownColumn(ctx, key) {
   const column = ctx.config.columns.find((column) => column.key === key);
-  if (!column) throw invalid('Unknown card column.');
+  if (!column) throw unknownColumn(ctx.config);
   return column;
 }
 
