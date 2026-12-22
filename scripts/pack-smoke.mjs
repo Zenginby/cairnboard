@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { get } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { isAlive, readServerState } from '../server/state.mjs';
+import { stateDir } from '../core/roots.mjs';
 import { assertNoPaths } from './lib/package-paths.mjs';
 
 const npm = process.env.npm_execpath;
@@ -115,11 +116,13 @@ function verifyTarball(tarball, scratch) {
   mkdirSync(unpack);
   execFileSync('tar', ['-xf', tarball, '-C', unpack], { stdio: 'inherit' });
   const pkg = join(unpack, 'package');
-  for (const path of ['dist/cairn.mjs', 'dist/cairnboard.mjs', 'dist/app/server/entry.mjs']) {
-    assert.ok(lstatSync(join(pkg, path), { throwIfNoEntry: false })?.isFile(), `Tarball is missing ${path}.`);
-  }
+  const need = (path) => assert.ok(lstatSync(join(pkg, path), { throwIfNoEntry: false })?.isFile(),
+    `Tarball is missing ${path}.`);
+  for (const path of ['dist/cairn.mjs', 'dist/cairnboard.mjs', 'dist/app/server/entry.mjs']) need(path);
   assertNoPaths(unpack, [root, homedir(), process.env.HOME, process.env.USERPROFILE]);
-  return JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8')).version;
+  const { version } = JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8'));
+  need(`release-notes/${version}.json`);
+  return version;
 }
 
 async function installAndRun(tarball, version, scratch, cache) {
@@ -140,6 +143,11 @@ async function installAndRun(tarball, version, scratch, cache) {
     }
   }
 
+  const notesPath = `release-notes/${version}.json`;
+  const installedNotes = join(install, 'node_modules', 'cairnboard', notesPath);
+  assert.ok(lstatSync(installedNotes, { throwIfNoEntry: false })?.isFile(),
+    `Installed package is missing ${notesPath}.`);
+
   const env = { ...process.env, HOME: home, USERPROFILE: home, XDG_STATE_HOME: home, LOCALAPPDATA: home,
     CAIRN_DATA: '', CAIRN_NO_OPEN: '1', NODE_DISABLE_COMPILE_CACHE: '1' };
   const run = (args) => {
@@ -148,6 +156,11 @@ async function installAndRun(tarball, version, scratch, cache) {
   };
   assert.equal(run(['--version']).trim(), version);
   run(['init', 'data', '--actor', 'owner']);
+  // Written by hand: CI runs this script without installing the repository's packages, which core/updates.mjs needs.
+  const state = stateDir({ env, home });
+  const versionFile = join(state, 'update-version.json');
+  mkdirSync(state, { recursive: true, mode: 0o700 });
+  writeFileSync(versionFile, JSON.stringify({ running: '0.0.1', from: null, at: null }));
   const [file, args] = command(['start', '--no-open', '--data', 'data']);
   const child = spawn(file, args, {
     cwd: install, env, stdio: ['ignore', 'pipe', 'inherit'], detached: !windows,
@@ -160,6 +173,8 @@ async function installAndRun(tarball, version, scratch, cache) {
     const status = await statusAt(await waitForUrl(child));
     assert.ok((status >= 200 && status < 400) || status === 401, `Unexpected HTTP status: ${status}`);
     console.log(`Installed Cairnboard ${version} answered HTTP ${status}.`);
+    const { running, from } = JSON.parse(readFileSync(versionFile, 'utf8'));
+    assert.deepEqual({ running, from }, { running: version, from: '0.0.1' }, 'The server did not record its version.');
   } finally {
     await stop(child, closed, { home, env });
   }

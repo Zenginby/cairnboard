@@ -77,6 +77,8 @@ Use **Clear read** to hide read items in this browser until they leave the list 
 
 **Updates.** The bell lists new Cairnboard versions separately from cards. Select a version to open
 [Settings → Updates](settings.md#updates), check again, read the release notes or install the update.
+For 14 days after an update, the bell also shows the installed version's changes when notes are available.
+Select **What's new** to open the notes in Settings. The notes appear even when update checks are off.
 Keep the tab open while the server restarts. Use `cairn open` if it cannot reconnect.
 
 **Pomodoro timer.** Off by default; turn it on under Settings → Extensions. A timer button then sits above the Quick

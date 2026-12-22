@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { packageVersion } from '../core/agent.mjs';
 import { createApp } from '../server/app.mjs';
 import { createApi } from '../server/api.mjs';
 import { createGuard } from '../server/guard.mjs';
@@ -25,6 +26,10 @@ process.env.CAIRN_LANGUAGE = 'tr';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const key = Buffer.alloc(32, 7), instance = 'run-aaaaaaaaaaaaaaaa';
+const releaseLines = {
+  en: ['Read <b> as text.', 'a'.repeat(100)],
+  tr: ['<b> ifadesini metin olarak oku.', 'b'.repeat(100)],
+};
 
 // A real headless Chromium (CAIRN_BROWSER_PATH, or the downloaded one) against the real built pages, clicking the real
 // buttons. Not run in the Codex sandbox: it needs a browser and a loopback listener.
@@ -59,10 +64,16 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   const open = () => openContext({ mode: 'read', ...options });
   const openWrite = () => openContext({ mode: 'write', ...options, actor: 'web:owner' });
   const globalRoot = join(home, 'node_modules'), root = join(globalRoot, 'cairnboard');
-  mkdirSync(root, { recursive: true });
+  const notesDir = join(root, 'release-notes');
+  mkdirSync(notesDir, { recursive: true });
+  writeFileSync(join(notesDir, `${packageVersion}.json`), JSON.stringify(releaseLines));
+  writeFileSync(join(notesDir, '0.10.0.json'),
+    JSON.stringify({ en: ['Earlier change.'], tr: ['Önceki değişiklik.'] }));
+  writeUpdate(home, 'version', { running: '0.9.0' });
   const updates = createUpdates({ dir: home, root, npm: { cli: 'npm-cli.js', globalRoot: () => globalRoot },
     fetch: async () => Response.json({ version: '99.0.0' }),
     shutdown: () => writeUpdate(home, 'result', { ok: true, postUpdate: 'skills refreshed' }) });
+  updates.recordVersion();
   const settings = createSettings({ key, port, open, openWrite, home, updates });
   const { handler } = await import('../dist/app/server/entry.mjs');
   const empty = { data: { pinned: [], recentNotes: [], openCards: [], projects: [], featuredProject: null,
@@ -562,8 +573,42 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   await english;
   assert.equal(await page.locator('html').getAttribute('lang'), 'en', 'no restart: the reloaded shell is English');
   assert.equal(await page.title(), 'Home · Cairnboard');
+  const bell = page.locator('[data-notify-toggle]');
+  const notesLink = page.locator('.notify-link').filter({ has: page.locator('.notify-kind-notes') });
+  const notesHead = page.getByRole('heading', { name: `What's new in ${packageVersion}`, exact: true });
+  const notesBlock = page.getByRole('listitem').filter({ has: notesHead });
+  const assertPanelNotes = async (lang) => {
+    await notesLink.getByRole('list').waitFor();
+    assert.deepEqual(await notesLink.getByRole('listitem').allTextContents(), releaseLines[lang]);
+    const name = lang === 'tr' ? `Cairnboard ${packageVersion} kuruldu` : `Cairnboard ${packageVersion} is installed`;
+    assert.equal(await notesLink.locator('.notify-title').textContent(), name);
+    assert.equal(await page.getByRole('link', { name }).count(), 1);
+    assert.equal(await page.getByRole('link', { name: releaseLines[lang][0] }).count(), 0, 'notes are not the name');
+    assert.equal(await notesLink.locator('b').count(), 0);
+    assert.equal(await notesLink.locator('time').count(), 1);
+  };
+  const badge = page.locator('[data-notify-badge]');
+  await badge.waitFor();
+  assert.equal(await badge.textContent(), '2');
+  await bell.click();
+  await assertPanelNotes('en');
+  assert.equal(await notesLink.getByText('New', { exact: true }).isVisible(), true);
+  await page.reload();
+  await bell.click();
+  await assertPanelNotes('en');
+  assert.equal(await notesLink.getByText('New', { exact: true }).count(), 0);
+  await notesLink.getByText("What's new", { exact: true }).click();
+  await page.waitForURL(`${origin}/settings#settings-updates`);
+  await notesHead.waitFor();
+  assert.deepEqual(await notesBlock.locator('h4').allTextContents(), [packageVersion, '0.10.0']);
+  assert.deepEqual(await notesBlock.locator('li').allTextContents(), [...releaseLines.en, 'Earlier change.']);
+  assert.equal(await notesBlock.locator('b').count(), 0);
+  assert.equal(await notesBlock.getByRole('link', { name: 'Full release notes' }).first().getAttribute('href'),
+    `https://github.com/Zenginby/cairnboard/releases/tag/v${packageVersion}`);
+
   // A fake install leaves the listener up. Polling must still reload the same URL and show the result just once.
-  await page.locator('[data-notify-toggle]').click();
+  await page.goto(`${origin}/`);
+  await bell.click();
   await page.locator('[data-notify-source="updates"]').getByText('Cairnboard 99.0.0 is available').click();
   await page.waitForURL(`${origin}/settings#settings-updates`);
   await page.getByRole('button', { name: 'Check now' }).click();
@@ -572,7 +617,43 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   assert.match(await page.locator('.update-result').innerText(), /skills refreshed/u);
   await page.reload();
   assert.equal(await page.locator('.update-result').count(), 0);
+
+  await page.getByRole('switch', { name: 'Check for updates: Turn off' }).click();
+  await page.waitForURL(`${origin}/settings?saved=updateCheck`);
+  assert.equal(loadConfig(dataDir).features.updateCheck, false);
+  // A resize during the page transition of the save would end it with an error.
+  await page.reload();
+  await notesHead.waitFor();
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const colorScheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme });
+      await bell.click();
+      await assertPanelNotes('en');
+      assert.equal(await page.locator('.notify-kind-update').count(), 0);
+      assert.ok(await page.locator('[data-notify-panel]').evaluate((panel) => panel.scrollWidth <= panel.clientWidth));
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      await bell.click();
+    }
+  }
   await page.goto(`${origin}/no-such-page`);
   assert.match(await page.locator('h1').innerText(), /Page not found/u);
+
+  await page.goto(`${origin}/settings#settings-language`);
+  await page.getByRole('radio', { name: 'Türkçe', exact: true }).check();
+  await page.getByRole('button', { name: 'Save language', exact: true }).click();
+  await page.waitForURL(`${origin}/settings?saved=language`);
+  assert.equal(loadConfig(dataDir).language, 'tr');
+  await bell.click();
+  await assertPanelNotes('tr');
+  await notesLink.getByText('Yenilikler', { exact: true }).click();
+  await page.waitForURL(`${origin}/settings#settings-updates`);
+  const turkishHead = page.getByRole('heading', {
+    name: `${packageVersion} sürümünde neler değişti`, exact: true,
+  });
+  await turkishHead.waitFor();
+  const turkishNotes = page.getByRole('listitem').filter({ has: turkishHead });
+  assert.deepEqual(await turkishNotes.locator('li').allTextContents(), [...releaseLines.tr, 'Önceki değişiklik.']);
+  assert.equal(await turkishNotes.locator('b').count(), 0);
   assert.deepEqual(errors.filter((text) => !/status of (?:400|404)/u.test(text)), [], 'no CSP or other console errors');
 });

@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readNotesJson } from '../core/release-notes.mjs';
 import { checkReleaseVersion, pendingWarning, unreleasedEntries } from '../scripts/release-version.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -18,6 +19,7 @@ function validInput() {
     readmeTr: '# Cairnboard\n\n**Durum:** erken sürüm (0.2.0), geliştirme sürüyor.\n',
     schema: { cli: '0.2.0' },
     changelog: '# Changelog\n\n## [Unreleased]\n\n## [0.2.0] - 2026-11-15\n\n- Release.\n',
+    notes: { en: ['Release.'], tr: ['Sürüm.'] },
   };
 }
 
@@ -29,11 +31,20 @@ test('repository version-bearing files agree', () => {
   const schema = JSON.parse(readFileSync(join(root, 'test/fixtures/schema.json'), 'utf8'));
   const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
 
-  assert.deepEqual(checkReleaseVersion({ pkg, lock, readme, readmeTr, schema, changelog }), []);
+  const notes = readNotesJson(pkg.version, root);
+  assert.deepEqual(checkReleaseVersion({ pkg, lock, readme, readmeTr, schema, changelog, notes }), []);
 });
 
 test('valid synthetic input produces no problems', () => {
   assert.deepEqual(checkReleaseVersion(validInput()), []);
+});
+
+test('rejects missing, invalid or uneven release notes', () => {
+  const input = validInput();
+  assert.deepEqual(checkReleaseVersion({ ...input, notes: null }),
+    ['release-notes/0.2.0.json: missing or invalid JSON']);
+  const notes = { en: ['a', 'b'], tr: ['c'] };
+  assert.match(checkReleaseVersion({ ...input, notes })[0], /^release-notes\/0\.2\.0\.json:/u);
 });
 
 test('rejects invalid or missing package.json version', () => {
@@ -146,7 +157,7 @@ test('pending warning adds changelog fragment lines', () => {
   assert.equal(pendingWarning(released, '0.2.0', 0), null);
 });
 
-test('--pending counts fragments and reports invalid ones', (t) => {
+test('--pending reports fragment status without installed dependencies', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'cairn-pending-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ version: '0.2.0' }));
@@ -154,7 +165,13 @@ test('--pending counts fragments and reports invalid ones', (t) => {
   mkdirSync(join(dir, 'changelog.d'));
   writeFileSync(join(dir, 'changelog.d', '7.fixed.md'), '- One.\n- Two.\n');
   writeFileSync(join(dir, 'changelog.d', 'wrong-name.md'), '- Three.\n');
-  const result = spawnSync(process.execPath, [script, '--pending'], { cwd: dir, encoding: 'utf8' });
+  mkdirSync(join(dir, 'scripts'));
+  for (const file of ['release-version.mjs', 'changelog.mjs']) {
+    copyFileSync(join(root, 'scripts', file), join(dir, 'scripts', file));
+  }
+  const result = spawnSync(process.execPath, ['scripts/release-version.mjs', '--pending'], {
+    cwd: dir, encoding: 'utf8',
+  });
   assert.equal(result.status, 0);
   assert.match(result.stderr, /release pending: 2 CHANGELOG line\(s\)/);
   assert.match(result.stderr, /changelog\.d\/: 1 problem\(s\)/);

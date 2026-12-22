@@ -55,7 +55,9 @@ export function createApi({ open, events, render = createRenderPool().render, li
         send(req, res, 200, okEnvelope(searchView(ctx, search, projectMap(ctx)), ctx.warnings));
         return true;
       } else if (path === '/api/board') view = boardView(ctx);
-      else if (path === '/api/notifications') view = { data: notificationsView(ctx, updates?.status(ctx.config)) };
+      else if (path === '/api/notifications') {
+        view = { data: notificationsView(ctx, updates?.status(ctx.config), updates?.notes()) };
+      }
       else {
         const type = match[1] === 'cards' ? 'card' : 'note', id = normalizeId(match[2]) ?? match[2];
         phase = 'lookup';
