@@ -164,8 +164,11 @@ function clearFolderLock(ctx) {
     throw error;
   }
   try {
-    requireIdle(ctx, folderLock);
-    if (readOwner(ctx, folderLock)) fs.unlinkSync(checkedPath(ctx.root, folderLock));
+    // Unlink only what this one read found stale: with the lock already gone, a new replace may create its own.
+    const current = readOwner(ctx, folderLock);
+    if (!current) return;
+    if (!stale(ctx, current)) throw locked(current);
+    fs.unlinkSync(checkedPath(ctx.root, folderLock));
   } finally {
     release(ctx, guard);
   }

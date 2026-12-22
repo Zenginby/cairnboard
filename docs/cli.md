@@ -376,8 +376,9 @@ inside the data folder is refused. `--keep <n>` then removes this data folder's 
 sharing the same `--to`, the `-before-restore` snapshots described below and folders named otherwise, such as the
 format-migration backups in `.cairn/backup/`, are never removed. If the data folder moves, its earlier snapshots are no
 longer counted. Remove them yourself. A run only prunes snapshots strictly older than its own, so overlapping runs
-or equal timestamps can leave more than `n` snapshots. `backup` stops with `locked` while a `restore --replace` runs;
-if one starts just before pruning, old snapshots stay and a `backup_prune_skipped` warning says so.
+or equal timestamps can leave more than `n` snapshots. `backup` stops with `locked` while a `restore --replace` runs.
+If one starts just before pruning, or the data folder is read-only, old snapshots stay and a
+`backup_prune_skipped` warning says so.
 
 A recoverable unfinished write blocks backup until it finishes or a write command recovers it. Malformed records
 stay in `.cairn/pending/` for inspection and produce an `invalid_pending` warning. Backup lets writers continue and

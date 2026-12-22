@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync as realRename, symlinkSync,
+import { existsSync, mkdirSync, openSync as realOpen, readFileSync, readdirSync, renameSync as realRename, symlinkSync,
   unlinkSync as realUnlink, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { lockName, withFolderLock, withLock } from '../core/lock.mjs';
@@ -347,4 +347,28 @@ test('the next writer removes a folder lock left by a killed replace', (t) => {
   writeFileSync(file(ctx, '_folder'), JSON.stringify(owner(ctx, { host: 'remote', ts: '2026-11-01T11:52:00Z' })));
   assert.equal(withLock(ctx, 'd-cards', () => existsSync(file(ctx, '_folder'))), false);
   assert.deepEqual(readdirSync(join(ctx.root, '.cairn', 'locks')), []);
+});
+
+test('clearing a stale folder lock never removes a lock created after the check', (t) => {
+  const ctx = fixture(t);
+  const folder = file(ctx, '_folder');
+  writeFileSync(folder, JSON.stringify(owner(ctx, { host: 'remote', ts: '2026-11-01T11:52:00Z' })));
+  t.after(() => __setFsHooks({}));
+  let swapped = false;
+  // Another writer cleared the stale lock first; a replace then takes the folder right after our look at it.
+  __setFsHooks({ openSync(path, ...rest) {
+    if (String(path) === folder && existsSync(join(ctx.root, '.cairn/locks/_folder.reclaim')) && !swapped) {
+      swapped = true;
+      realUnlink(folder);
+      try {
+        return realOpen(path, ...rest);
+      } finally {
+        writeFileSync(folder, JSON.stringify(owner(ctx, { instance: 'replace' })));
+      }
+    }
+    return realOpen(path, ...rest);
+  } });
+  withLock(ctx, 'd-cards', () => {});
+  assert.ok(swapped);
+  assert.equal(JSON.parse(readFileSync(folder, 'utf8')).instance, 'replace');
 });

@@ -240,7 +240,8 @@ export function createBackup(ctx, { to, keep, suffix = '' } = {}) {
     const ours = (item) => SNAPSHOT_NAME.test(item.name) && item.source === root
       && Date.parse(item.created) < created.getTime();
     try {
-      // Under a lock, so a replace cannot start while the snapshot it reads is being removed.
+      // Under a lock, so a replace cannot start while the snapshot it reads is being removed. The snapshot is saved by
+      // now; when the lock cannot be taken (a replace runs, or the data folder is read-only) the old ones just stay.
       withLock({ ...ctx, root, mode: 'write' }, '_backup', () => {
         for (const old of listBackups(dir).filter(ours).slice(keep - 1)) {
           fs.rmSync(old.path, { recursive: true, force: true });
@@ -248,7 +249,7 @@ export function createBackup(ctx, { to, keep, suffix = '' } = {}) {
         }
       });
     } catch (error) {
-      if (error.code !== 'locked') throw error;
+      if (!['locked', 'EROFS', 'EACCES', 'EPERM'].includes(error.code)) throw error;
       warnings.push('backup_prune_skipped');
     }
   }
@@ -335,6 +336,7 @@ export function restoreInto(snapshot, target, { root } = {}) {
   fs.mkdirSync(temp, { mode: 0o700 });
   try {
     for (const entry of entries) writeNew(join(temp, ...entry.path.split('/')), read(entry));
+    for (const entry of entries) flush(join(temp, ...entry.path.split('/')));
     loadConfig(temp);
     for (const rel of DATA_DIRS) fs.mkdirSync(checkedPath(temp, rel), { recursive: true, mode: 0o700 });
     ensureDataIgnore(temp);

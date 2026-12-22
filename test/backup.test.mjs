@@ -594,3 +594,23 @@ test('init --detect --yes does not write settings while a replace is running', a
   assert.equal(result.json.error?.code, 'locked', result.stdout + result.stderr);
   assert.equal(fs.readFileSync(join(f.data, '.cairn/config.json'), 'utf8'), before);
 });
+
+test('backup --keep from a read-only data folder saves the snapshot and leaves old ones',
+  { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async (t) => {
+    const f = await seeded(t);
+    const to = join(f.parent, 'backups');
+    const first = await backup(f, ['--to', to]);
+    f.clock.advance(1000);
+    const locks = join(f.data, '.cairn/locks');
+    fs.mkdirSync(locks, { recursive: true });
+    fs.chmodSync(locks, 0o500);
+    let result;
+    try {
+      result = await f.run(['backup', '--to', to, '--keep', '1', '--json']);
+    } finally {
+      fs.chmodSync(locks, 0o700);
+    }
+    assert.equal(result.code, 0, result.stdout);
+    assert.ok(result.json.warnings.includes('backup_prune_skipped'));
+    assert.ok(fs.existsSync(first.path));
+  });
