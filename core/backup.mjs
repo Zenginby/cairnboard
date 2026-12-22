@@ -86,9 +86,13 @@ function unfinishedWrite(root, warnings) {
 
 function writeNew(path, bytes) {
   fs.mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  const fd = fs.openSync(path, 'wx', 0o600);
+  fs.writeFileSync(path, bytes, { flag: 'wx', mode: 0o600 });
+}
+
+function flush(path) {
+  // Windows flushes only a handle opened for writing.
+  const fd = fs.openSync(path, 'r+');
   try {
-    fs.writeFileSync(fd, bytes);
     fs.syncFile(fd);
   } finally {
     fs.closeSync(fd);
@@ -158,8 +162,7 @@ function copyTree(root, temp, warnings) {
   const after = signature(root, []);
   if (before.size !== after.size || files.some(({ path }) => before.get(path) !== after.get(path))
     || unfinishedWrite(root, [])) return null;
-  for (const dir of dirs) fs.syncDirectory(dir);
-  return files;
+  return { files, dirs };
 }
 
 /**
@@ -190,7 +193,7 @@ export function createBackup(ctx, { to, keep, suffix = '' } = {}) {
   const temp = fs.mkdtempSync(join(dir, '.tmp-'));
   let name, manifest;
   try {
-    let files;
+    let copy;
     for (let attempt = 0; attempt < 3; attempt++) {
       warnings.length = 0;
       if (unfinishedWrite(root, warnings)) {
@@ -199,17 +202,21 @@ export function createBackup(ctx, { to, keep, suffix = '' } = {}) {
       // A replace in progress leaves a mix of old and new files even while nothing changes.
       requireNoFolderLock(ctx);
       try {
-        files = copyTree(root, temp, warnings);
+        copy = copyTree(root, temp, warnings);
       } catch (error) {
         if (error.code !== 'ENOENT') throw error;
       }
       requireNoFolderLock(ctx);
-      if (files) break;
+      if (copy) break;
       fs.rmSync(join(temp, 'data'), { recursive: true, force: true });
     }
-    if (!files) throw new CairnError('conflict', 'Files kept changing during backup. Pause writes and try again.');
-    manifest = { format: FORMAT, created: created.toISOString(), source: root, files };
+    if (!copy) throw new CairnError('conflict', 'Files kept changing during backup. Pause writes and try again.');
+    // Flushed only now: it takes most of the time, and a write that lands meanwhile no longer spoils the copy.
+    for (const { path } of copy.files) flush(join(temp, 'data', path));
+    for (const dir of copy.dirs) fs.syncDirectory(dir);
+    manifest = { format: FORMAT, created: created.toISOString(), source: root, files: copy.files };
     writeNew(join(temp, MANIFEST), JSON.stringify(manifest, null, 2) + '\n');
+    flush(join(temp, MANIFEST));
     fs.syncDirectory(temp);
     const base = snapshotName(created);
     for (let attempt = 1; ; attempt++) {
