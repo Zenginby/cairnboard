@@ -5,7 +5,7 @@ import { CairnError } from './errors.mjs';
 import { parseFile, setFields } from './frontmatter.mjs';
 import { checkedPath, readChecked } from './paths.mjs';
 import { readFile } from './store.mjs';
-import { ensureFresh } from './index.mjs';
+import { withReadOnlySnapshot } from './index.mjs';
 import { list as entityList, validateDate } from './entity.mjs';
 
 const invalid = (message) => new CairnError('validation', message);
@@ -18,7 +18,7 @@ const REV_FIELD = 'cairnboard-rev';
 const digest = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 
 function exported(source) {
-  const marked = setFields(source, { cairnboard: JOURNAL_EXPORT_MARKER });
+  const marked = setFields(source, { cairnboard: JOURNAL_EXPORT_MARKER, [REV_FIELD]: undefined });
   return setFields(marked, { [REV_FIELD]: digest(marked) });
 }
 
@@ -28,7 +28,9 @@ function untouched(text) {
   const rev = file.error ? undefined : file.data?.[REV_FIELD];
   if (file.data?.cairnboard !== JOURNAL_EXPORT_MARKER || typeof rev !== 'string') return false;
   try {
-    return digest(setFields(text, { [REV_FIELD]: undefined })) === rev;
+    const withoutRev = setFields(text, { [REV_FIELD]: undefined });
+    // Round-trip the marker too: deleting a YAML field can also remove neighboring comments.
+    return digest(withoutRev) === rev && setFields(withoutRev, { [REV_FIELD]: rev }) === text;
   } catch (error) {
     if (error instanceof CairnError) return false;
     throw error;
@@ -58,6 +60,7 @@ function realOrParent(path) {
     } catch (error) {
       if (error.code === 'ENOTDIR') throw notFolder();
       if (error.code !== 'ENOENT' || dirname(current) === current) throw error;
+      if (fs.lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) throw notFolder();
       missing.push(basename(current));
       current = dirname(current);
       continue;
@@ -75,7 +78,6 @@ const isoDay = (value) => {
 // Every journal day, oldest first, from `since` on. With two files for one date, the one named after the date wins
 // (otherwise the first by path) and the date is reported as a duplicate.
 function journalDays(ctx, since) {
-  ensureFresh(ctx);
   const days = new Map();
   const duplicates = [];
   const named = (path, date) => basename(path, '.md') === date;
@@ -124,7 +126,7 @@ export function exportJournal(ctx, { to, since, dryRun = false }) {
   if (inside(folder, root)) throw invalid('Export folder must be outside the data folder.');
 
   const files = [];
-  const { days, duplicates } = journalDays(ctx, since);
+  const { days, duplicates } = withReadOnlySnapshot(ctx, () => journalDays(ctx, since));
   for (const [date, path] of days) {
     const file = `${date}.md`;
     const skip = (reason) => files.push({ date, file, status: 'skipped', reason });
@@ -141,7 +143,7 @@ export function exportJournal(ctx, { to, since, dryRun = false }) {
     let before = null;
     if (exists) {
       try {
-        before = readChecked(folder, file, 'utf8');
+        before = readChecked(folder, file);
       } catch (error) {
         // A symbolic link or a folder with the day's name is not this command's file (Windows may say EISDIR/EPERM).
         const refused = error instanceof CairnError ? error.code === 'unsafe_path'
@@ -151,20 +153,27 @@ export function exportJournal(ctx, { to, since, dryRun = false }) {
         continue;
       }
     }
-    if (before === text) { files.push({ date, file, status: 'unchanged' }); continue; }
-    if (before !== null && !untouched(before)) {
-      skip(parseFile(before).data?.cairnboard === JOURNAL_EXPORT_MARKER ? 'edited' : 'not_generated');
-      continue;
+    if (before !== null) {
+      if (before.equals(Buffer.from(text))) { files.push({ date, file, status: 'unchanged' }); continue; }
+      const previous = before.toString('utf8');
+      if (!before.equals(Buffer.from(previous)) || !untouched(previous)) {
+        skip(parseFile(previous).data?.cairnboard === JOURNAL_EXPORT_MARKER ? 'edited' : 'not_generated');
+        continue;
+      }
     }
     if (!dryRun) {
       try {
         fs.writeFileAtomic(checkedPath(folder, file), text, () => {
-          if (readChecked(folder, file, 'utf8') !== before) throw new CairnError('conflict', 'Exported file changed.');
-        });
+          const current = readChecked(folder, file);
+          if (before === null ? current !== null : current === null || !before.equals(current)) {
+            throw new CairnError('conflict', 'Exported file changed.');
+          }
+        }, { replace: before !== null });
         // The atomic write creates its file private to the owner; a vault file is readable like the user's others.
         try { fs.chmodSync(checkedPath(folder, file), 0o644); } catch {}
       } catch (error) {
-        if (!(error instanceof CairnError) || !['conflict', 'unsafe_path'].includes(error.code)) throw error;
+        if (!(before === null && error.code === 'EEXIST')
+          && (!(error instanceof CairnError) || !['conflict', 'unsafe_path'].includes(error.code))) throw error;
         skip('changed');
         continue;
       }

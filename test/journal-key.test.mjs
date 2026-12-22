@@ -7,7 +7,8 @@ import { readFile } from '../core/store.mjs';
 import { addEntry, entries, sections } from '../core/journal.mjs';
 import { create } from '../core/entity.mjs';
 import { parseFile } from '../core/frontmatter.mjs';
-import { journalMonthResult } from '../server/read.mjs';
+import { readEvents } from '../core/events.mjs';
+import { journalDayResult, journalMonthResult } from '../server/read.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
 import { runCli } from './support/cli.mjs';
 
@@ -144,6 +145,57 @@ test('journal add --key over the CLI is safe to retry and reports what it did', 
   assert.equal(bad.json.error.code, 'validation');
 });
 
+test('an unchanged keyed CLI retry keeps the last real change undoable', async (t) => {
+  const ctx = fixture(t);
+  const { root, clock } = ctx;
+  const home = tempDir(t);
+  const run = (args) => runCli([...args, '--data', root, '--actor', 'owner', '--json'], { home, data: root, clock });
+  const args = ['journal', 'add', '--date', '2026-11-01', '--title', 'Deploy', '--key', 'run-7', '--item'];
+  const first = await run([...args, 'Before']);
+  assert.equal(first.code, 0, first.stderr);
+  const update = await run([...args, 'After']);
+  assert.equal(update.code, 0, update.stderr);
+  const events = readEvents(ctx);
+  const historyDir = join(root, '.cairn/history');
+  const history = fs.readdirSync(historyDir).sort();
+  const retry = await run([...args, 'After']);
+  assert.equal(retry.code, 0, retry.stderr);
+  assert.equal(retry.json.data.keyed, 'unchanged');
+  assert.equal(retry.json.data.revision, update.json.data.revision);
+  const afterRetry = { events: readEvents(ctx), history: fs.readdirSync(historyDir).sort() };
+  const undone = await run(['undo']);
+  assert.equal(undone.code, 0, undone.stderr);
+  assert.equal(undone.json.data.revision, first.json.data.revision);
+  assert.match(day(ctx), /- Before\n/u);
+  assert.deepEqual(afterRetry, { events, history });
+});
+
+test('trailing whitespace in a keyed journal title or label does not break a retry', (t) => {
+  const ctx = fixture(t);
+  for (const fields of [{ title: 'Deploy ' }, { title: 'Review ', label: 'Production ' }]) {
+    const input = { ...fields, key: fields.title.trim(), entries: [{ type: null, text: 'Done' }] };
+    assert.equal(add(ctx, input).keyed, 'added');
+    assert.equal(add(ctx, input).keyed, 'unchanged');
+  }
+  assert.match(day(ctx), /^## Review · Production$/mu);
+
+  const legacy = { title: 'Legacy ', label: 'Production', key: 'legacy', entries: [{ type: null, text: 'Done' }] };
+  fs.appendFileSync(join(ctx.root, 'journal/2026-11-01.md'),
+    '\n## Legacy  · Production\n\n<!-- cairn:key legacy -->\n- Done\n<!-- /cairn:key legacy -->\n');
+  assert.equal(add(ctx, legacy).keyed, 'unchanged');
+});
+
+test('a keyed journal item can begin with a balanced code fence', (t) => {
+  const ctx = fixture(t);
+  const fields = { key: 'code', entries: [{ type: null, text: '```js\nconst x = 1;\n```' }] };
+  assert.equal(add(ctx, fields).keyed, 'added');
+  assert.equal(add(ctx, fields).keyed, 'unchanged');
+  const indented = { key: 'indented-code', entries: [{ type: null, text: '  ~~~~\n    ~~~~\n~\n~~~~' }] };
+  assert.equal(add(ctx, indented).keyed, 'added');
+  assert.equal(add(ctx, indented).keyed, 'unchanged');
+  assert.equal(add(ctx, { key: 'after-code', entries: [{ type: null, text: 'Done' }] }).keyed, 'added');
+});
+
 test('the journal page does not show key markers as items', (t) => {
   const ctx = fixture(t);
   add(ctx, { key: 'k', entries: [{ type: null, text: 'Visible' }] });
@@ -151,4 +203,18 @@ test('the journal page does not show key markers as items', (t) => {
   const jobs = data.day?.jobs ?? data.selected?.jobs ?? data.jobs;
   assert.ok(Array.isArray(jobs), JSON.stringify(Object.keys(data)));
   assert.deepEqual(jobs.flatMap((job) => job.items), ['Visible']);
+});
+
+test('the journal page preserves literal key markers in fences and shows the items after them', async (t) => {
+  const ctx = fixture(t);
+  add(ctx, { key: 'inline', entries: [{ type: null, text: 'Inline:\n```code```' }] });
+  add(ctx, { key: 'after-inline', entries: [{ type: null, text: 'After inline' }] });
+  fs.appendFileSync(join(ctx.root, 'journal/2026-11-01.md'), '````\n```\n<!-- cairn:key short -->\n````\n'
+    + '~~~~\n```\n<!-- cairn:key different -->\n~~~~\n- After fences\n');
+  const { data } = await journalDayResult(ctx, '2026-11-01', (markdown) => ({ html: markdown }));
+  const [job] = data.jobs;
+  assert.match(job.html, /<!-- cairn:key short -->/u);
+  assert.match(job.html, /<!-- cairn:key different -->/u);
+  assert.doesNotMatch(job.html, /cairn:key (?:inline|after-inline)/u);
+  assert.deepEqual(job.items, ['Inline: code', 'After inline', 'After fences']);
 });

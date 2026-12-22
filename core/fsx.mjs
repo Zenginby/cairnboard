@@ -77,8 +77,19 @@ export function syncDirectory(dir) {
   hooks.syncDirectory?.(dir);
 }
 
-// `durable: false` keeps the atomic replace but skips both flushes, for hints that can be rebuilt after a crash.
-export function writeFileAtomic(path, data, beforeRename = () => {}, { durable = true } = {}) {
+// Fails with EEXIST when `to` exists. exFAT and some network drives have no hard links; there an exclusive copy keeps the
+// same guarantee, only a crash can leave a partial file.
+function publishNew(from, to) {
+  try {
+    (hooks.link ?? fs.linkSync)(from, to);
+  } catch (error) {
+    if (!['ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EPERM', 'EINVAL', 'EISDIR'].includes(error.code)) throw error;
+    fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
+  }
+}
+
+// `durable: false` skips both flushes, for hints that can be rebuilt after a crash.
+export function writeFileAtomic(path, data, beforePublish = () => {}, { durable = true, replace = true } = {}) {
   const temp = join(dirname(path), `.tmp-${randomBytes(8).toString('hex')}`);
   const fd = openSync(temp, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL
     | (fs.constants.O_NOFOLLOW ?? 0), 0o600);
@@ -89,8 +100,9 @@ export function writeFileAtomic(path, data, beforeRename = () => {}, { durable =
     } finally {
       fs.closeSync(fd);
     }
-    beforeRename();
-    rename(temp, path);
+    beforePublish();
+    if (replace) rename(temp, path);
+    else publishNew(temp, path);
     if (durable) syncDirectory(dirname(path));
   } finally {
     try {

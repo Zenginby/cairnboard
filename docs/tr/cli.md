@@ -152,12 +152,15 @@ kopyalayabileceğiniz bir parça basar.
 
 `cairn journal add --key <anahtar>` yeniden denenen bir çağrıyı güvenli yapar. Maddeler işin başlığının altında iki
 yorum satırının, `<!-- cairn:key <anahtar> -->` ve `<!-- /cairn:key <anahtar> -->`, arasına yazılır. Aynı anahtar o
-günde zaten varsa yeni maddeler yeniden eklenmez, yorumların arasındakilerin yerine aynı yerde yazılır. Aynı maddelerle
-yapılan yeniden deneme hiçbir baytı değiştirmez. Anahtar harf ya da rakamla başlayan, 1–128 karakterlik harf, rakam,
-nokta, iki nokta, tire ya da alt çizgidir; günü içinde tektir ve işinde kalır, bu yüzden başka bir `--title` ya da
-`--label` ile aynı anahtar reddedilir. `--json` ile `data.keyed` `added`, `updated` ya da `unchanged` olur. Sonu olmayan
+günde zaten varsa yeni maddeler yeniden eklenmez, yorumların arasındakilerin yerine aynı yerde yazılır. Değişiklik
+yapmayan bir yeniden deneme güncel revizyonu döndürür ve son değişiklik geri alınabilir kalır. Anahtar harf ya da
+rakamla başlar ve harf, rakam, nokta, iki nokta, tire ya da alt çizgi içeren 1–128 karakterden oluşur. Günü içinde
+tektir ve işinde kalır, bu yüzden başka bir `--title` ya da `--label` ile aynı anahtar reddedilir. `--json` ile
+`data.keyed` `added`, `updated` ya da `unchanged` olur. Sonu olmayan
 bir başlangıç yorumu ya da bir günde iki kez geçen anahtar tahmin edilmez, reddedilir; kapanmamış bir kod bloğu olan
-günde anahtarlı ekleme de reddedilir. Yorumlar web arayüzünde ve Obsidian'ın okuma görünümünde görünmez.
+günde anahtarlı ekleme de reddedilir. Anahtarlı eklemelerde başlık ve etiketin başındaki ve sonundaki boşluklar
+temizlenir. Kod bloğu kapanıyorsa madde kod bloğuyla başlayabilir. Yorumlar web arayüzünde ve Obsidian'ın okuma
+görünümünde görünmez.
 
 ```sh
 cairn journal add --title "Gece eşitlemesi" --key sync-2026-11-01 --item "3 kart taşındı" --actor script --json
@@ -166,15 +169,17 @@ cairn journal add --title "Gece eşitlemesi" --key sync-2026-11-01 --item "3 kar
 `cairn journal export --to <klasör> [--since YYYY-AA-GG]` her günlük günü için `YYYY-AA-GG.md` adlı bir Markdown
 dosyasını veri klasörünün dışındaki bir klasöre yazar; örneğin bir Obsidian kasasındaki günlük notlar klasörüne. Dışa
 aktarma tek yönlüdür: her dosya, ön bilgisine iki alan eklenmiş günlük dosyasıdır: `cairnboard: journal-export` ve
-yazılan dosyanın SHA-256 değerinin ilk 16 onaltılık hanesi olan `cairnboard-rev`. Düzenleme yeri yine yalnız
-günlüktür. Göreli `--to` geçerli klasöre göre çözülür; klasör yoksa oluşturulur ve dosyalar başkalarınca okunabilir
-yazılır (644 kipi). Sonraki çalıştırmada işareti taşıyan ve `cairnboard-rev` değeri hâlâ tutan dosya gün değiştiyse
-yeniden yazılır, değişmediyse dokunulmaz. Bir günün adını taşıyan başka hiçbir şeyin üzerine yazılmaz;
-`journal_export_skipped` uyarısıyla `skipped` olarak bildirilir: düzenlenmiş işaretli bir dosya (`edited`; günü yeniden
-aktarmak için dosyayı silin), işareti olmayan bir dosya (`not_generated`) ya da bir klasör veya sembolik bağ
-(`not_a_file`). Günlükten silinen günlerin dosyaları kalır. İki günlük dosyası aynı tarihi taşıyorsa adı tarihle aynı
-olan aktarılır ve `journal_export_duplicate_date` uyarısı verilir. `--dry-run` yazılacakları bildirir. Komut veri
-klasörünü yalnız okur, aktör istemez ve üretilen ajan yeteneğinde listelenmez.
+revizyon alanı çıkarılmış dosyanın SHA-256 değerinin ilk 16 onaltılık hanesi olan `cairnboard-rev`. Düzenleme yeri
+yine yalnız günlüktür. Göreli `--to` geçerli klasöre göre çözülür. Klasör yoksa oluşturulur ve dosyalar başkalarınca
+okunabilir yazılır (644 kipi). Sonraki çalıştırmada işareti taşıyan ve `cairnboard-rev` değeri hâlâ tutan dosya gün
+değiştiyse yeniden yazılır, değişmediyse dokunulmaz. Bir günün adını taşıyan başka hiçbir şeyin üzerine yazılmaz;
+`journal_export_skipped` uyarısıyla `skipped` olarak bildirilir. Ön bilgi yorumları dahil düzenlenen işaretli bir
+dosya için `edited` (günü yeniden aktarmak için dosyayı silin), işareti olmayan bir dosya için `not_generated`, bir
+klasör veya sembolik bağ için `not_a_file`, dışa aktarma sırasında oluşan değişiklik için `changed` döner. Günlükten
+silinen günlerin dosyaları kalır. İki günlük dosyası aynı tarihi taşıyorsa adı tarihle aynı olan aktarılır ve
+`journal_export_duplicate_date` uyarısı verilir. `--dry-run` yazılacakları bildirir. Her iki kipte `--to` yolundaki
+hedefi bulunamayan sembolik bağlar reddedilir ve veri klasörünün indeksi yazılmaz. Komut aktör istemez ve üretilen
+ajan yeteneğinde listelenmez.
 
 ## Güncellemede ajan yeteneklerine ne olur?
 

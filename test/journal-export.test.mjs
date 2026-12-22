@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { openSync } from 'node:fs';
 import { join } from 'node:path';
 import * as fs from '../core/fsx.mjs';
 import { openContext } from '../core/context.mjs';
@@ -108,6 +109,114 @@ test('journal export reads journals under a custom schema folder', (t) => {
   addEntry(ctx, { date: '2026-11-01', title: 'İş', entries: [{ type: null, text: 'Bir' }] });
   const vault = tempDir(t);
   assert.deepEqual(statuses(exportJournal(ctx, { to: vault })), { '2026-11-01.md': 'created' });
+});
+
+test('journal export preserves user comments on and after the revision line', (t) => {
+  const { ctx } = fixture(t);
+  const vault = tempDir(t);
+  const edit = (date, text) => addEntry(ctx, { date, title: 'Work', entries: [{ type: null, text }] });
+  const dates = ['2026-11-01', '2026-11-02'];
+  for (const date of dates) edit(date, 'Before');
+  exportJournal(ctx, { to: vault });
+  const edited = dates.map((date, index) => {
+    const path = join(vault, `${date}.md`);
+    const text = fs.readFileSync(path, 'utf8').replace(/^(cairnboard-rev: .+)$/mu,
+      `$1${index === 0 ? ' ' : '\n'}# Reviewed`);
+    fs.writeFileSync(path, text);
+    edit(date, 'After');
+    return text;
+  });
+  for (const dryRun of [true, false]) {
+    const { files } = exportJournal(ctx, { to: vault, dryRun });
+    assert.deepEqual(files.map(({ reason }) => reason), ['edited', 'edited']);
+    assert.deepEqual(dates.map((date) => fs.readFileSync(join(vault, `${date}.md`), 'utf8')), edited);
+  }
+});
+
+test('journal export can refresh a day that already carries a source revision field', (t) => {
+  const { ctx } = fixture(t);
+  const vault = tempDir(t);
+  const day = '2026-11-01.md';
+  const folder = join(ctx.root, 'journal');
+  const source = join(folder, day);
+  const text = '---\ndate: 2026-11-01\ncairnboard-rev: old\n---\n## Work\n- Before\n';
+  fs.mkdirSync(folder);
+  fs.writeFileSync(source, text);
+  assert.equal(statuses(exportJournal(ctx, { to: vault }))[day], 'created');
+  assert.equal(fs.readFileSync(source, 'utf8'), text);
+  addEntry(ctx, { date: '2026-11-01', title: 'Work', entries: [{ type: null, text: 'After' }] });
+  assert.equal(statuses(exportJournal(ctx, { to: vault }))[day], 'updated');
+  assert.match(fs.readFileSync(join(vault, day), 'utf8'), /- After\n/u);
+});
+
+test('journal export leaves a new note created after the final absence check in place', (t) => {
+  const { ctx } = fixture(t);
+  const vault = tempDir(t);
+  const path = join(vault, '2026-11-01.md');
+  const note = '# Concurrent note\n';
+  addEntry(ctx, { date: '2026-11-01', title: 'Work', entries: [{ type: null, text: 'One' }] });
+  let checks = 0;
+  t.after(() => fs.__setFsHooks());
+  fs.__setFsHooks({ openSync(file, ...args) {
+    try {
+      return openSync(file, ...args);
+    } catch (error) {
+      if (file === path && error.code === 'ENOENT' && ++checks === 2) fs.writeFileSync(path, note);
+      throw error;
+    }
+  } });
+  const { files } = exportJournal(ctx, { to: vault });
+  assert.equal(checks, 2);
+  assert.equal(fs.readFileSync(path, 'utf8'), note);
+  assert.deepEqual(files, [{ date: '2026-11-01', file: '2026-11-01.md', status: 'skipped', reason: 'changed' }]);
+  assert.deepEqual(fs.readdirSync(vault), ['2026-11-01.md']);
+});
+
+test('journal export works on a drive without hard links and still replaces nothing there', (t) => {
+  const { ctx } = fixture(t);
+  const vault = tempDir(t);
+  const path = join(vault, '2026-11-01.md');
+  addEntry(ctx, { date: '2026-11-01', title: 'Work', entries: [{ type: null, text: 'One' }] });
+  let appear = false;
+  t.after(() => fs.__setFsHooks());
+  fs.__setFsHooks({ link() {
+    if (appear) fs.writeFileSync(path, '# Concurrent note\n');
+    throw Object.assign(new Error('no hard links'), { code: 'ENOTSUP' });
+  } });
+  assert.equal(statuses(exportJournal(ctx, { to: vault }))['2026-11-01.md'], 'created');
+  assert.match(fs.readFileSync(path, 'utf8'), /- One\n/u);
+  fs.unlinkSync(path);
+  appear = true;
+  assert.equal(exportJournal(ctx, { to: vault }).files[0].reason, 'changed');
+  assert.equal(fs.readFileSync(path, 'utf8'), '# Concurrent note\n');
+  assert.deepEqual(fs.readdirSync(vault), ['2026-11-01.md']);
+});
+
+test('journal export and its dry run leave an unindexed data folder alone', async (t) => {
+  const { root, home, clock } = fixture(t);
+  const vault = tempDir(t);
+  fs.mkdirSync(join(root, 'journal'));
+  fs.writeFileSync(join(root, 'journal/2026-11-01.md'), '---\ndate: 2026-11-01\n---\n## Work\n- One\n');
+  const before = fs.readdirSync(root, { recursive: true }).sort();
+  for (const options of [['--dry-run'], []]) {
+    const done = await runCli(['journal', 'export', '--to', vault, '--json', ...options], { home, data: root, clock });
+    assert.equal(done.code, 0, done.stderr);
+    assert.equal(done.json.data.files[0].status, 'created');
+    assert.deepEqual(fs.readdirSync(root, { recursive: true }).sort(), before);
+  }
+});
+
+test('journal export refuses a dangling destination symlink or ancestor in both modes', (t) => {
+  const { ctx } = fixture(t);
+  const vault = tempDir(t);
+  const link = join(vault, 'link');
+  addEntry(ctx, { date: '2026-11-01', title: 'Work', entries: [{ type: null, text: 'One' }] });
+  fs.symlinkSync(join(vault, 'missing'), link, 'dir');
+  for (const to of [link, join(link, 'sub')]) {
+    for (const dryRun of [true, false]) {
+      assert.throws(() => exportJournal(ctx, { to, dryRun }), { code: 'validation' });
+    }
+  }
 });
 
 test('cairn journal export resolves --to against the working folder and needs no actor', async (t) => {
