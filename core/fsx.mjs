@@ -77,8 +77,8 @@ export function syncDirectory(dir) {
   hooks.syncDirectory?.(dir);
 }
 
-// Fails with EEXIST when `to` exists. exFAT and some network drives have no hard links; there an exclusive copy keeps the
-// same guarantee, only a crash can leave a partial file.
+// Fails with EEXIST when `to` exists. exFAT and some network drives have no hard links; there an exclusive copy
+// keeps the same guarantee, only a crash can leave a partial file.
 function publishNew(from, to) {
   try {
     (hooks.link ?? fs.linkSync)(from, to);
