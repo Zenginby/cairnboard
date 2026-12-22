@@ -9,6 +9,7 @@ import { lessonsMode } from './config.mjs';
 import { dayOf } from './dates.mjs';
 import { checkedPath, openForAppend, openForRead, readChecked } from './paths.mjs';
 import * as fs from './fsx.mjs';
+import { retryWhileLocked, withLock } from './lock.mjs';
 import { foldTr } from './text.mjs';
 
 // Journal entry types that record something learned (#144); decisions are not lessons.
@@ -347,14 +348,17 @@ export function selectForProjects(ctx, projects) {
 
 /** Appends one selection to the usage log. Lines are short and appended in one write. */
 function logSelection(ctx, record) {
-  fs.mkdirSync(checkedPath(ctx.root, '.cairn/lessons'), { recursive: true, mode: 0o700 });
-  const fd = openForAppend(ctx.root, USAGE_LOG);
-  try {
-    fs.writeFileSync(fd, `${JSON.stringify({ v: 1, ts: ctx.clock.now().toISOString(), actor: ctx.actor ?? null,
-      mode: 'shadow', ...record })}\n`);
-  } finally {
-    fs.closeSync(fd);
-  }
+  // Locked so a `restore --replace` never runs into an append; reads log too, so the lock needs its own write mode.
+  retryWhileLocked(() => withLock({ ...ctx, mode: 'write' }, '_usage', () => {
+    fs.mkdirSync(checkedPath(ctx.root, '.cairn/lessons'), { recursive: true, mode: 0o700 });
+    const fd = openForAppend(ctx.root, USAGE_LOG);
+    try {
+      fs.writeFileSync(fd, `${JSON.stringify({ v: 1, ts: ctx.clock.now().toISOString(), actor: ctx.actor ?? null,
+        mode: 'shadow', ...record })}\n`);
+    } finally {
+      fs.closeSync(fd);
+    }
+  }), { budgetMs: 500 });
 }
 
 /** The usage log's records, oldest first; unreadable lines are skipped. */

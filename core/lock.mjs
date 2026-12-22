@@ -151,6 +151,32 @@ function requireIdle(ctx, rel) {
   if (current && !stale(ctx, current)) throw locked(current);
 }
 
+// A replace that was killed leaves its lock behind. Remove it, or the folder would look locked again once the system
+// reuses that pid. Throws `locked` when the owner is alive.
+function clearFolderLock(ctx) {
+  requireIdle(ctx, folderLock);
+  const guard = '.cairn/locks/_folder.reclaim';
+  try {
+    acquire(ctx, guard);
+  } catch (error) {
+    // Someone else is reclaiming the same stale lock; a new folder lock waits for the lock we already hold.
+    if (error.code === 'locked') return;
+    throw error;
+  }
+  try {
+    requireIdle(ctx, folderLock);
+    if (readOwner(ctx, folderLock)) fs.unlinkSync(checkedPath(ctx.root, folderLock));
+  } finally {
+    release(ctx, guard);
+  }
+}
+
+/** Throws `locked` while another operation holds the whole folder; works in any mode. */
+export function requireNoFolderLock(ctx) {
+  const current = readOwner(ctx, folderLock);
+  if (current && current.owner?.instance !== ctx.instance && !stale(ctx, current)) throw locked(current);
+}
+
 export function withFolderLock(ctx, fn, options = {}) {
   return withLock(ctx, '_folder', () => {
     retryWhileLocked(() => {
@@ -174,7 +200,7 @@ export function withLock(ctx, name, fn) {
     if (outer) {
       // Acquire first so a concurrent folder lock either sees us or is visible here.
       if (rel !== folderLock && fs.lstatSync(join(ctx.root, folderLock), { throwIfNoEntry: false })) {
-        requireIdle(ctx, folderLock);
+        clearFolderLock(ctx);
       }
       heldRoots.add(ctx.root);
     }

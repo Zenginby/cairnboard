@@ -8,7 +8,7 @@ import { CairnError } from './errors.mjs';
 import { checkedPath, filesystemPathKey, hasShortAlias, readChecked, realRoot, safeRelative } from './paths.mjs';
 import { ensureDataIgnore } from './roots.mjs';
 import { loadConfig } from './config.mjs';
-import { withFolderLock } from './lock.mjs';
+import { requireNoFolderLock, withFolderLock, withLock } from './lock.mjs';
 import { readPending } from './store.mjs';
 import { pathKey } from './text.mjs';
 
@@ -196,11 +196,14 @@ export function createBackup(ctx, { to, keep, suffix = '' } = {}) {
       if (unfinishedWrite(root, warnings)) {
         throw new CairnError('conflict', 'A write is unfinished. Let it finish or recover it before backing up.');
       }
+      // A replace in progress leaves a mix of old and new files even while nothing changes.
+      requireNoFolderLock(ctx);
       try {
         files = copyTree(root, temp, warnings);
       } catch (error) {
         if (error.code !== 'ENOENT') throw error;
       }
+      requireNoFolderLock(ctx);
       if (files) break;
       fs.rmSync(join(temp, 'data'), { recursive: true, force: true });
     }
@@ -229,9 +232,17 @@ export function createBackup(ctx, { to, keep, suffix = '' } = {}) {
   if (keep !== undefined) {
     const ours = (item) => SNAPSHOT_NAME.test(item.name) && item.source === root
       && Date.parse(item.created) < created.getTime();
-    for (const old of listBackups(dir).filter(ours).slice(keep - 1)) {
-      fs.rmSync(old.path, { recursive: true, force: true });
-      removed.push(old.name);
+    try {
+      // Under a lock, so a replace cannot start while the snapshot it reads is being removed.
+      withLock({ ...ctx, root, mode: 'write' }, '_backup', () => {
+        for (const old of listBackups(dir).filter(ours).slice(keep - 1)) {
+          fs.rmSync(old.path, { recursive: true, force: true });
+          removed.push(old.name);
+        }
+      });
+    } catch (error) {
+      if (error.code !== 'locked') throw error;
+      warnings.push('backup_prune_skipped');
     }
   }
   return { data: { ...summary(dir, name, manifest), removed }, warnings, manifest };
@@ -378,7 +389,11 @@ export function restoreReplace(ctx, snapshot, open = () => ctx) {
   const { entries, read } = verify(snapshot, key);
   checkConfig(read, entries, key);
   const live = open();
-  return withFolderLock(live, () => replaceFiles(live, entries, read, key));
+  return withFolderLock(live, () => {
+    // Again under the lock: a `backup --keep` may have removed the snapshot since the first check.
+    verify(snapshot, key);
+    return replaceFiles(live, entries, read, key);
+  });
 }
 
 function replaceFiles(ctx, entries, read, key) {

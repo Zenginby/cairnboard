@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import nodeFs from 'node:fs';
+import { hostname } from 'node:os';
 import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import * as fs from '../core/fsx.mjs';
@@ -545,4 +546,51 @@ test('replace matches a removable parent file by its filesystem identity', async
   const result = await replace(f, snapshot.name);
   assert.equal(result.code, 0, result.stdout);
   assert.equal(fs.readFileSync(join(f.data, 'archive/note.md'), 'utf8'), 'old');
+});
+
+const folderLock = (f) => f.put('.cairn/locks/_folder.lock', JSON.stringify({ host: hostname(), pid: process.pid,
+  instance: 'other', ts: f.clock.now().toISOString() }));
+
+test('backup refuses a folder that a replace is working on', async (t) => {
+  const f = await seeded(t);
+  folderLock(f);
+  const refused = await f.run(['backup', '--json']);
+  assert.equal(refused.json.error?.code, 'locked', refused.stdout);
+  fs.unlinkSync(join(f.data, '.cairn/locks/_folder.lock'));
+  // A replace that starts while the backup copies.
+  let started = false;
+  hooks(t, { afterCheck(path) {
+    if (started || path !== join(f.data, 'notes/plain.md')) return;
+    started = true;
+    folderLock(f);
+  } });
+  const during = await f.run(['backup', '--json']);
+  assert.ok(started);
+  assert.equal(during.json.error?.code, 'locked', during.stdout);
+  assert.deepEqual(fs.readdirSync(join(f.data, '.cairn/backup')), []);
+});
+
+test('backup --keep leaves old snapshots alone when a replace starts before pruning', async (t) => {
+  const f = await seeded(t);
+  const first = await backup(f);
+  f.clock.advance(1000);
+  hooks(t, { rename(from, to) {
+    fs.renameSync(from, to);
+    if (dirname(to) === join(f.data, '.cairn/backup')) folderLock(f);
+  } });
+  const result = await f.run(['backup', '--keep', '1', '--json']);
+  assert.equal(result.code, 0, result.stdout);
+  assert.deepEqual(result.json.data.removed, []);
+  assert.ok(result.json.warnings.includes('backup_prune_skipped'));
+  assert.ok(fs.existsSync(first.path));
+});
+
+test('init --detect --yes does not write settings while a replace is running', async (t) => {
+  const f = fixture(t);
+  f.put('Tasks/One.md', '---\nstatus: todo\n---\n# One\n');
+  folderLock(f);
+  const before = fs.readFileSync(join(f.data, '.cairn/config.json'), 'utf8');
+  const result = await f.run(['init', '--actor', 'acme', '--detect', f.data, '--yes', '--json']);
+  assert.equal(result.json.error?.code, 'locked', result.stdout + result.stderr);
+  assert.equal(fs.readFileSync(join(f.data, '.cairn/config.json'), 'utf8'), before);
 });

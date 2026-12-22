@@ -373,7 +373,8 @@ veri klasörünün en yeni `n` anlık görüntüsü dışındakileri siler. Yaln
 anlatılan `-before-restore` anlık görüntülerine ve başka adlı klasörlere, örneğin `.cairn/backup/` içindeki biçim
 geçişi yedeklerine dokunmaz. Veri klasörü taşınırsa önceki anlık görüntüleri artık sayılmaz; onları kendiniz silin.
 Her işlem yalnızca kendi yedeğinden daha eski olanları siler. Eşzamanlı işlemlerde veya zaman damgaları aynı
-olduğunda `n` taneden fazla yedek kalabilir.
+olduğunda `n` taneden fazla yedek kalabilir. Bir `restore --replace` sürerken `backup` `locked` hatasıyla durur; tam
+silme öncesinde başlarsa eski yedekler kalır ve `backup_prune_skipped` uyarısı verilir.
 
 Kurtarılabilir bir yazma yarım kaldıysa bitmesini bekleyin veya bir yazma komutuyla kurtarın. Bozuk kayıtlar
 `.cairn/pending/` içinde inceleme için bırakılır ve `invalid_pending` uyarısı verilir. Yedekleme yazmaları

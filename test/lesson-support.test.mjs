@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { hostname } from 'node:os';
 import { existsSync, fstatSync, mkdirSync, readFileSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { __setFsHooks } from '../core/fsx.mjs';
@@ -190,6 +191,12 @@ test('shadow mode logs what claim and context would select and adds nothing to t
     source: 'context', project: orbit.id,
     lessons: ['notes/deploy-lessons.md#^d-retry-budget', 'notes/deploy-lessons.md#^d-mirror'] });
   await cli(['context', '--dry-run', '--json']);
+  assert.equal(usage(root).length, 2);
+  // While `restore --replace` holds the folder, nothing is appended and context still answers.
+  const lock = join(root, '.cairn/locks/_folder.lock');
+  writeFileSync(lock, JSON.stringify({ host: hostname(), pid: process.pid, instance: 'other',
+    ts: '2026-11-20T12:00:00.000Z' }));
+  assert.equal((await cli(['context', '--project', orbit.id, '--json'])).code, 0);
   assert.equal(usage(root).length, 2);
 });
 

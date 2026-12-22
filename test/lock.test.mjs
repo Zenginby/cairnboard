@@ -341,3 +341,10 @@ test('folder exclusion drains live locks, ignores stale locks and releases on fa
   }), /inside/u);
   assert.ok(!existsSync(file(ctx, '_folder')));
 });
+
+test('the next writer removes a folder lock left by a killed replace', (t) => {
+  const ctx = fixture(t);
+  writeFileSync(file(ctx, '_folder'), JSON.stringify(owner(ctx, { host: 'remote', ts: '2026-11-01T11:52:00Z' })));
+  assert.equal(withLock(ctx, 'd-cards', () => existsSync(file(ctx, '_folder'))), false);
+  assert.deepEqual(readdirSync(join(ctx.root, '.cairn', 'locks')), []);
+});
