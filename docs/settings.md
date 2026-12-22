@@ -38,6 +38,8 @@ the Settings page and dialog. Choose **Refresh** for an outdated skill to update
 restarting Cairnboard. An intact seal allows a one-click refresh. If you edited the file or it has no seal,
 confirm the replacement to keep a copy beside it, `SKILL.md.bak-<timestamp>` or `commands.md.bak-<timestamp>`, before
 installing the new skill.
+With two or more outdated skills, **Refresh all skills** does the same for all of them: intact skills are refreshed at
+once, and the edited ones are listed for one confirmation. If one fails, the others are still refreshed.
 If the file changed while Settings was open, reload Settings and review it again.
 
 From the terminal, use `cairn post-update` for intact skills or `cairn agent install --target <target>` to

@@ -121,6 +121,11 @@
   "settings.versions.refresh": "Refresh {target} skill",
   "settings.versions.replace": "Replace {target} skill",
   "settings.versions.warning": "Your changes to this skill will be replaced. We’ll keep the current file as a backup.",
+  "settings.versions.refreshAll": "Refresh all skills",
+  "settings.versions.replaceAll": "Replace all skills",
+  "settings.versions.warningAll":
+    "Your changes to these skills will be replaced: {targets}. We’ll keep the current files as backups.",
+  "settings.versions.failedTargets": "Could not refresh: {targets}. Review the skill and its folder, then try again.",
   "settings.versions.target": "Unknown agent target. Reload Settings and choose an installed skill.",
   "settings.versions.changed": "The skill has changed. Reload Settings and review it before refreshing.",
   "settings.versions.missing": "This skill is no longer installed. Reload Settings.",

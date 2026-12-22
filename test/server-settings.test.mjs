@@ -185,6 +185,110 @@ test('an unsealed skill needs a second Settings form and keeps a byte-for-byte b
   assert.equal(f.view().outdated, false);
 });
 
+function manySkills(t, texts, handler) {
+  const f = fixture(t, { handler });
+  const file = (target) => join(f.home, TARGETS[target].path.slice(2));
+  for (const [target, text] of Object.entries(texts)) {
+    mkdirSync(dirname(file(target)), { recursive: true });
+    writeFileSync(file(target), text);
+  }
+  const cookie = f.session(), headers = { cookie: `${cookieName(port)}=${cookie}` };
+  const view = () => f.settings.view(headers.cookie);
+  const send = ({ fingerprint = view().skillsFingerprint, ...fields } = {}) => f.post(null, {
+    path: '/settings/updates/skills', cookie,
+    body: f.form({ csrf: csrfToken(key, port, cookie), fingerprint, ...fields }) });
+  const get = (path) => call(f.app, { path: path.split('#')[0], headers });
+  const outdated = () => view().agentSkills.filter((skill) => skill.outdated).map(({ target }) => target);
+  const backups = (target) => readdirSync(dirname(file(target))).filter((name) => name.includes('.bak-'));
+  return { ...f, file, view, send, get, outdated, backups };
+}
+const oldSkill = renderSkill({ version: '0.0.1', invocation: 'cairn', actor: null, commands: [] });
+
+test('refresh all updates every intact skill with one form', async (t) => {
+  const f = manySkills(t, { claude: oldSkill, agents: oldSkill, 'antigravity-cli': oldSkill });
+  assert.equal(f.outdated().length, 3);
+  assert.equal((await f.send()).headers.location, '/settings?saved=updates#settings-updates');
+  assert.deepEqual(f.outdated(), []);
+  assert.deepEqual(f.backups('claude'), []);
+  assert.equal((await f.send()).status, 409, 'nothing is left to refresh');
+});
+
+test('refresh all writes intact skills at once and asks once for the edited and unsealed ones', async (t) => {
+  if (!built) return integrationUnavailable(t, missingAppBuild);
+  const { handler } = await import('../dist/app/server/entry.mjs');
+  const f = manySkills(t, { claude: oldSkill, agents: `${oldSkill}edit`, 'antigravity-cli': 'unsealed' }, handler);
+  assert.match((await f.get('/settings')).body, /action="\/settings\/updates\/skills"/u);
+  const first = await f.send();
+  assert.equal(first.headers.location,
+    `/settings?confirmSkills=${f.view().skillsFingerprint}#settings-updates`);
+  assert.deepEqual(f.outdated(), ['agents', 'antigravity-cli']);
+  assert.equal(readFileSync(f.file('agents'), 'utf8'), `${oldSkill}edit`);
+  const page = await f.get(first.headers.location);
+  assert.match(page.body, /id="skills-warning"[^>]*>[^<]*agents, antigravity-cli/u);
+  assert.equal((await f.send({ confirm: 'yes' })).headers.location, '/settings?saved=updates#settings-updates');
+  assert.deepEqual(f.outdated(), []);
+  assert.deepEqual(f.backups('claude'), []);
+  for (const [target, text] of [['agents', `${oldSkill}edit`], ['antigravity-cli', 'unsealed']]) {
+    assert.equal(f.backups(target).length, 1);
+    assert.equal(readFileSync(join(dirname(f.file(target)), f.backups(target)[0]), 'utf8'), text);
+  }
+});
+
+test('refresh all hands a single edited skill to its own confirmation', async (t) => {
+  const f = manySkills(t, { claude: oldSkill, agents: 'unsealed' });
+  const { location } = (await f.send()).headers;
+  const { fingerprint } = f.view().agentSkills.find(({ target }) => target === 'agents');
+  assert.equal(location, `/settings?confirmSkill=${fingerprint}#settings-updates`);
+});
+
+test('refresh all replaces nothing when a skill changed after the warning', async (t) => {
+  const f = manySkills(t, { claude: 'mine', agents: 'also mine' });
+  await f.send();
+  const { skillsFingerprint: fingerprint } = f.view();
+  writeFileSync(f.file('agents'), 'newer edit');
+  assert.equal((await f.send({ fingerprint, confirm: 'yes' })).status, 409);
+  assert.equal(readFileSync(f.file('claude'), 'utf8'), 'mine');
+  assert.equal(readFileSync(f.file('agents'), 'utf8'), 'newer edit');
+  assert.equal((await f.send({ target: 'claude' })).status, 400);
+});
+
+test('a failing intact skill does not hide the confirmation for an edited one', async (t) => {
+  const f = manySkills(t, { claude: oldSkill, agents: 'mine' });
+  const { skillsFingerprint: fingerprint } = f.view();
+  t.after(() => __setFsHooks());
+  // The list is read in order, so claude changes after it was listed and before it is refreshed.
+  __setFsHooks({ afterCheck(path) {
+    if (path === f.file('agents')) writeFileSync(f.file('claude'), `${oldSkill}newer edit`);
+  } });
+  const { location } = (await f.send({ fingerprint })).headers;
+  assert.match(location, /failedSkills=claude&confirmSkills=[0-9a-f]{64}#/u);
+  assert.equal(readFileSync(f.file('claude'), 'utf8'), `${oldSkill}newer edit`);
+  assert.equal(readFileSync(f.file('agents'), 'utf8'), 'mine');
+});
+
+test('two targets that share one folder count as refreshed', async (t) => {
+  if (process.platform === 'win32') return t.skip('directory symlinks need a privilege on Windows');
+  const f = manySkills(t, { claude: oldSkill });
+  symlinkSync(join(f.home, '.claude'), join(f.home, '.agents'));
+  assert.deepEqual(f.outdated(), ['claude', 'agents']);
+  assert.equal((await f.send()).headers.location, '/settings?saved=updates#settings-updates');
+  assert.deepEqual(f.outdated(), []);
+});
+
+test('refresh all goes on after a failure and names the skill that failed', async (t) => {
+  if (!built) return integrationUnavailable(t, missingAppBuild);
+  const { handler } = await import('../dist/app/server/entry.mjs');
+  const f = manySkills(t, { claude: 'mine', agents: 'also mine' }, handler);
+  const stamp = Date.now();
+  t.mock.method(Date, 'now', () => stamp);
+  writeFileSync(`${f.file('claude')}.bak-${stamp}`, 'older edit');
+  const { location } = (await f.send({ confirm: 'yes' })).headers;
+  assert.equal(location, '/settings?failedSkills=claude#settings-updates');
+  assert.deepEqual(f.outdated(), ['claude']);
+  assert.equal(readFileSync(f.file('claude'), 'utf8'), 'mine');
+  assert.match((await f.get(location)).body, /role="alert">[^<]*: claude\./u);
+});
+
 test('a backup name collision preserves both the existing backup and the original', async (t) => {
   const f = skillFixture(t, 'local edit');
   const stamp = Date.now();

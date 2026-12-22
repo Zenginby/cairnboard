@@ -6,6 +6,11 @@ const { view } = Astro.props;
 const { running, latest, checkedAt, error, available, type, commands = [], canInstall, notes } = view.updates;
 const when = relativeTime(checkedAt, { locale: uiLanguage() });
 const confirmSkill = Astro.url.searchParams.get('confirmSkill');
+const outdatedSkills = view.agentSkills.filter(({ outdated }) => outdated);
+const confirmAll = Astro.url.searchParams.get('confirmSkills') === view.skillsFingerprint;
+const editedSkills = outdatedSkills.filter(({ refresh }) => refresh === 'agent-install').map(({ target }) => target);
+const failedParam = Astro.url.searchParams.get('failedSkills')?.split(',') ?? [];
+const failedSkills = outdatedSkills.map(({ target }) => target).filter((target) => failedParam.includes(target));
 const unknown = available && type === 'unknown';
 const [beforeRefresh, afterRefresh] = t('settings.versions.run').split('{command}');
 const [beforeRestart, afterRestart] = t('settings.updates.restart').split('{command}');
@@ -73,6 +78,20 @@ const [beforeRestart, afterRestart] = t('settings.updates.restart').split('{comm
   {view.agentSkills.length > 0 && <li class="settings-item settings-info settings-versions">
     <div class="settings-text">
       <h3>{t('settings.versions.skills')}</h3>
+      {failedSkills.length > 0 && <p role="alert">
+        {t('settings.versions.failedTargets', { targets: failedSkills.join(', ') })}</p>}
+      {outdatedSkills.length > 1 && <form method="post" action="/settings/updates/skills">
+        <input type="hidden" name="csrf" value={view.csrf} />
+        <input type="hidden" name="fingerprint" value={view.skillsFingerprint} />
+        {confirmAll && <>
+          <input type="hidden" name="confirm" value="yes" />
+          <p id="skills-warning" role="alert">
+            {t('settings.versions.warningAll', { targets: editedSkills.join(', ') })}</p>
+        </>}
+        <button type="submit" class="action-link" aria-describedby={confirmAll ? 'skills-warning' : undefined}>
+          {t(confirmAll ? 'settings.versions.replaceAll' : 'settings.versions.refreshAll')}
+        </button>
+      </form>}
       {view.agentSkills.map(({ target, version, outdated, refresh, fingerprint }) => {
         const confirm = refresh === 'agent-install' && confirmSkill === fingerprint;
         return <>

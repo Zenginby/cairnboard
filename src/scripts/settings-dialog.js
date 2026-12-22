@@ -3,6 +3,7 @@ import { disableWorkspace } from './focus-sync.js';
 import { settingsTabList } from './settings-tab-list.js';
 import './settings-save.js';
 
+const SKILL_FORMS = ['/settings/updates/skill', '/settings/updates/skills'];
 const dialog = document.querySelector('[data-settings-dialog]');
 const opener = document.querySelector('[data-settings-open]');
 
@@ -163,7 +164,7 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
       const page = new DOMParser().parseFromString(await response.text(), 'text/html');
       if (!response.ok) {
         if (id !== sequence || !dialog.open) return;
-        const message = focusName === '/settings/updates/skill' && page.querySelector('main p')?.textContent;
+        const message = SKILL_FORMS.includes(focusName) && page.querySelector('main p')?.textContent;
         return failed(message ? `${message} ` : undefined);
       }
       const off = page.querySelector('[data-focus-off]');
@@ -200,8 +201,9 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
       if (focusName && idle) {
         const form = [...content.querySelectorAll('form')].find((item) =>
           (item.querySelector('[name="name"]')?.value ?? item.getAttribute('action')) === focusName);
-        if (focusName === '/settings/updates/skill') {
-          const confirm = content.querySelector('[aria-describedby="skill-warning"]');
+        if (SKILL_FORMS.includes(focusName)) {
+          const confirm = content.querySelector(
+            ':is([aria-describedby="skill-warning"], [aria-describedby="skills-warning"])');
           (confirm ?? content.querySelector('#settings-updates-panel'))?.focus();
         } else {
           // A saved field has no Save button left, and a column at the edge loses its arrow.
