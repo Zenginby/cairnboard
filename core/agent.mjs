@@ -432,6 +432,40 @@ export function refreshAgentSkill({ home, repoRoot: root = repoRoot, target, fin
   }
 }
 
+/** One fingerprint for the whole list of outdated skills, so a form covers exactly the skills it was drawn for. */
+export function skillsFingerprint(skills) {
+  const parts = skills.filter(({ fingerprint }) => fingerprint).map(({ target, fingerprint }) => [target, fingerprint]);
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+}
+
+/**
+ * Refresh every outdated skill. Intact ones are written at once; edited or unsealed ones only when `confirmed`.
+ * One failure does not stop the others or the question about edited skills; an error is thrown only when every
+ * outdated skill failed.
+ * @returns {{ failed: string[], remaining: ReturnType<typeof installedAgentSkills> }} `remaining`: still outdated.
+ */
+export function refreshAgentSkills({ home, fingerprint, confirmed, commands, features }) {
+  const outdated = () => installedAgentSkills(home, { fingerprint: true }).filter((skill) => skill.fingerprint);
+  const skills = outdated();
+  if (!skills.length || skillsFingerprint(skills) !== fingerprint) {
+    throw new CairnError('conflict', 'Agent skills changed since they were displayed.');
+  }
+  const ready = skills.filter(({ refresh }) => confirmed || refresh === 'post-update');
+  const errors = new Map();
+  for (const skill of ready) {
+    try {
+      refreshAgentSkill({ home, target: skill.target, fingerprint: skill.fingerprint, confirmed, commands, features });
+    } catch (error) {
+      if (!(error instanceof CairnError)) throw error;
+      errors.set(skill.target, error);
+    }
+  }
+  if (errors.size === skills.length) throw errors.values().next().value;
+  const remaining = outdated();
+  // Two targets can share one folder: the second one conflicts, but the first already refreshed it.
+  return { failed: remaining.map(({ target }) => target).filter((target) => errors.has(target)), remaining };
+}
+
 // `fingerprint` is for the Settings refresh form only; CLI output keeps its documented shape without it.
 export function installedAgentSkills(home, { fingerprint: withFingerprint = false } = {}) {
   const skills = [];

@@ -3,7 +3,8 @@
 import { createHmac } from 'node:crypto';
 import { CairnError } from '../core/errors.mjs';
 import { commands } from '../cli/registry.mjs';
-import { installedAgentSkills, packageVersion, refreshAgentSkill, TARGETS } from '../core/agent.mjs';
+import { installedAgentSkills, packageVersion, refreshAgentSkill, refreshAgentSkills, skillsFingerprint,
+  TARGETS } from '../core/agent.mjs';
 import { extensionNames, extensions as readExtensions, features, HOME_PROJECTS_MAX } from '../core/config.mjs';
 import { clearShadow, LANGUAGES, previewConfig, readSettings, setConfig, setFeature, setHomeProjects,
   setLanguage } from '../core/settings.mjs';
@@ -221,6 +222,23 @@ export function createSettings({ key, port, open, openWrite, home, updates, now 
         if (result === 'confirm') return `/settings?confirmSkill=${fingerprint}#settings-updates`;
         return '/settings?saved=updates#settings-updates';
       } },
+    // Refresh all: edited or unsealed skills are left for a second, confirmed form that names them.
+    { path: '/settings/updates/skills', form: 'settings', back: settingsBack('updates'), failure: skillFailure,
+      run({ values }) {
+        const confirmed = values.confirm === 'yes';
+        if (!exactly(values, confirmed ? ['fingerprint', 'confirm'] : ['fingerprint'])
+          || !/^[0-9a-f]{64}$/u.test(values.fingerprint)) return BAD;
+        const { failed, remaining } = refreshAgentSkills({ home, fingerprint: values.fingerprint, confirmed, commands,
+          features: features(open().config) });
+        const query = new URLSearchParams();
+        if (failed.length) query.set('failedSkills', failed.join(','));
+        const edited = remaining.filter(({ refresh }) => refresh === 'agent-install');
+        if (!confirmed && edited.length) {
+          if (remaining.length > 1) query.set('confirmSkills', skillsFingerprint(remaining));
+          else query.set('confirmSkill', edited[0].fingerprint);
+        } else if (!failed.length) query.set('saved', 'updates');
+        return `/settings?${query}#settings-updates`;
+      } },
     { path: '/settings/updates/install', form: 'settings', back: settingsBack('updates'), failure,
       run({ values }) {
         if (!exactly(values, [])) return BAD;
@@ -390,12 +408,13 @@ export function createSettings({ key, port, open, openWrite, home, updates, now 
     // is not active. `agentsProject` and `featuredProject`:
     // `{ id, missing }`, the stored id (or null) and whether no such project exists. `featuredOptions`: `projects`
     // without the agents project, which Home never features.
+    const skills = installedAgentSkills(home, { fingerprint: true });
     return { state: 'ready', csrf, ...settings, columns, projects, agentsProject, featuredProject,
       updates: updates?.view(settings, showResult) ?? { running: packageVersion },
-      agentSkills: installedAgentSkills(home, { fingerprint: true })
-        .map(({ target, installed, current, refresh, fingerprint }) => ({
+      agentSkills: skills.map(({ target, installed, current, refresh, fingerprint }) => ({
         target, version: installed, outdated: installed !== current, ...(refresh ? { refresh, fingerprint } : {}),
       })),
+      skillsFingerprint: skillsFingerprint(skills),
       featuredOptions: projects.filter((item) => normalizeId(item.id) !== agentsProject.id) };
   }
 

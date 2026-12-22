@@ -122,6 +122,12 @@
   "settings.versions.refresh": "{target} yeteneğini yenile",
   "settings.versions.replace": "{target} yeteneğini değiştir",
   "settings.versions.warning": "Bu yetenekte yaptığın değişiklikler silinecek. Mevcut dosya yedeklenecek.",
+  "settings.versions.refreshAll": "Yeteneklerin hepsini yenile",
+  "settings.versions.replaceAll": "Yeteneklerin hepsini değiştir",
+  "settings.versions.warningAll":
+    "Şu yeteneklerde yaptığın değişiklikler silinecek: {targets}. Mevcut dosyalar yedeklenecek.",
+  "settings.versions.failedTargets":
+    "Yenilenemeyen yetenekler: {targets}. Yeteneği ve klasörünü gözden geçirip yeniden dene.",
   "settings.versions.target": "Bilinmeyen ajan hedefi. Ayarları yeniden yükle ve kurulu bir yetenek seç.",
   "settings.versions.changed": "Yetenek değişti. Ayarları yeniden yükle ve yenilemeden önce yeteneği gözden geçir.",
   "settings.versions.missing": "Bu yetenek artık kurulu değil. Ayarları yeniden yükle.",
