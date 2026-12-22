@@ -366,17 +366,22 @@ cairn restore snapshot-2026-11-01T120000Z --from /path/to/backups --to ~/Cairn-r
 `backup` writes a dated snapshot folder, `snapshot-YYYY-MM-DDTHHMMSSZ` in UTC. It holds `data/`, a copy of the
 Markdown, raw sources, attachments, settings (`.cairn/config.json`), history, events, trash and the shadow trail, and
 `cairn-backup.json`, which lists every file with its size and SHA-256. The search index (`.cairn/index.db`), locks,
-unfinished writes, agent read cursors, earlier backups, a `.git` folder and temporary `.tmp-*` files are left out; the
-index is rebuilt on the next read. Symbolic links are skipped with a `backup_skipped:<path>` warning. Without `--to`,
+unfinished writes, agent read cursors, earlier backups, a `.git` folder and temporary index, staging and history
+files are left out. The index is rebuilt on the next read. Symbolic links and unsupported names such as
+`notes/What next?.md` are skipped with a `backup_skipped:<path>` warning and left alone by replace. Without `--to`,
 snapshots go to `.cairn/backup/` in the data folder, which only protects against bad edits, not against losing the
 folder: pass `--to` with a folder outside the data folder (on another disk or a synced folder) for that. A `--to`
 inside the data folder is refused. `--keep <n>` then removes this data folder's oldest snapshots in that folder beyond
 `n`. It counts only `snapshot-*` folders whose manifest names this data folder, so snapshots of another data folder
 sharing the same `--to`, the `-before-restore` snapshots described below and folders named otherwise, such as the
 format-migration backups in `.cairn/backup/`, are never removed. If the data folder moves, its earlier snapshots are no
-longer counted; remove them yourself. `backup` refuses while a
-write is unfinished; run any write command to recover it first. Writes that land while a backup runs may be in it or
-not, so take a backup when agents are idle.
+longer counted. Remove them yourself. A run only prunes snapshots strictly older than its own, so overlapping runs
+or equal timestamps can leave more than `n` snapshots.
+
+A recoverable unfinished write blocks backup until it finishes or a write command recovers it. Malformed records
+stay in `.cairn/pending/` for inspection and produce an `invalid_pending` warning. Backup lets writers continue and
+compares the file tree before and after copying. If it keeps changing, backup stops with `conflict` after three
+attempts. Pause the web app, agents and editors and try again. Both `backup` and `restore` reject `--dry-run`.
 
 `backup list` shows the snapshots in `.cairn/backup/` or in `--from <folder>`, newest first. `restore <snapshot>`
 takes a snapshot name (looked up there) or a path to a snapshot folder. It checks every file against the manifest
@@ -385,11 +390,13 @@ before writing anything, then restores into a new folder beside the data folder
 data folder. The live data folder is
 not touched and the new folder is not made the default: open it with `--data`, or move it into place yourself.
 `restore --replace` instead writes the snapshot over the live data folder and removes files the snapshot does not
-have; it needs an actor and confirmation on a terminal and does not take `--dry-run`. Before changing anything it
-checks the snapshot, that its settings load in this version, and that no folder or symbolic link sits where the snapshot
-needs a file (or the other way round); then it saves the current state as `snapshot-<time>-before-restore` in
-`.cairn/backup/` and rebuilds the index afterwards. Stop the web app and agents first: writes that land during a replace
-are not locked out, and a `write_during_restore` warning reports one that was still unfinished. If the replace stops
+have. It requires an actor and terminal confirmation showing the resolved snapshot path. Keep the snapshot outside
+the files being replaced or in `.cairn/backup/`. Restore rejects a symlinked `data/` and conflicting destination
+paths. Replace checks the snapshot and its settings before recovery, locks the folder against Cairn writers, checks
+target paths and saves the current state as `snapshot-<time>-before-restore` in `.cairn/backup/`. It resets agent
+read cursors and rebuilds the index afterwards. Stop the web app, agents and editors first. External editors can
+still write. If a file differs from the saved state just before removal or overwrite, replace stops with `conflict`.
+If the replace stops
 partway, the error names the `-before-restore` snapshot to restore. The replace itself is not recorded in history, so
 `undo` does not reverse it; restore that snapshot instead.
 

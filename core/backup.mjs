@@ -5,9 +5,11 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import * as fs from './fsx.mjs';
 import { CairnError } from './errors.mjs';
-import { checkedPath, readChecked, realRoot, safeRelative } from './paths.mjs';
+import { checkedPath, filesystemPathKey, hasShortAlias, readChecked, realRoot, safeRelative } from './paths.mjs';
 import { ensureDataIgnore } from './roots.mjs';
 import { loadConfig } from './config.mjs';
+import { withFolderLock } from './lock.mjs';
+import { readPending } from './store.mjs';
 import { pathKey } from './text.mjs';
 
 export const MANIFEST = 'cairn-backup.json';
@@ -18,20 +20,24 @@ const SNAPSHOT_NAME = /^snapshot-\d{4}-\d{2}-\d{2}T\d{6}Z(?:-\d+)?$/u;
 const BEFORE_RESTORE = '-before-restore';
 // Rebuildable (the index, agent read cursors), temporary (locks, unfinished writes, atomic-save files) or already a
 // backup. A data folder kept in git is copied without its `.git` folder.
-const SKIPPED = [/^\.cairn\/index\.db(?:-.*)?$/u, /^\.cairn\/(?:locks|pending|backup|agents)(?:\/|$)/u,
+const SKIPPED = [/^\.cairn\/index\.db(?:[.-].*)?$/u, /^\.cairn\/(?:locks|pending|backup|agents)(?:\/|$)/u,
+  /^\.cairn\/history\/[^/]+\.pending\.json$/u, /(?:^|\/)\.[^/]+\.t-[0-9a-z]+(?:-\d+)?\.tmp$/u,
   /^\.git(?:\/|$)/u, /(?:^|\/)\.tmp-[^/]*$/u];
 // Folders an initialized data folder always has; a restore creates the ones a snapshot leaves out.
 const DATA_DIRS = ['.cairn/events', '.cairn/history', '.cairn/pending', '.cairn/trash', '.cairn/locks',
   '.cairn/backup'];
 
 const invalid = (message) => new CairnError('validation', message);
-const skipped = (path) => SKIPPED.some((pattern) => pattern.test(path));
+function skipped(path) {
+  const folded = pathKey(path);
+  return SKIPPED.some((pattern) => pattern.test(folded));
+}
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 // macOS and Windows fold case (and Unicode form), so a --to that differs only in case is still the same folder.
-const key = (path) => (['darwin', 'win32'].includes(process.platform) ? pathKey(path) : path.normalize('NFC'))
+const platformKey = (path) => (['darwin', 'win32'].includes(process.platform) ? pathKey(path) : path)
   .replace(/\\/gu, '/');
 const inside = (child, parent) => {
-  const [a, b] = [key(child), key(parent)];
+  const [a, b] = [platformKey(child), platformKey(parent)];
   return a === b || a.startsWith(b.endsWith('/') ? b : b + '/');
 };
 // A path is inside the data folder when its nearest existing ancestor resolves into it; checked before anything is
@@ -54,14 +60,20 @@ function backupFiles(root, warnings, rel = '') {
   return fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)).flatMap((entry) => {
     const path = rel ? `${rel}/${entry.name}` : entry.name;
     if (skipped(path)) return [];
-    if (entry.isDirectory()) return backupFiles(root, warnings, path);
-    if (entry.isFile()) return [path];
+    let safe = false;
+    try {
+      safe = !hasShortAlias(path) && safeRelative(path).split(sep).join('/') === path;
+    } catch (error) {
+      if (error.code !== 'unsafe_path') throw error;
+    }
+    if (safe && entry.isDirectory()) return backupFiles(root, warnings, path);
+    if (safe && entry.isFile()) return [path];
     warnings.push(`backup_skipped:${path}`);
     return [];
   });
 }
 
-function unfinishedWrite(root) {
+function unfinishedWrite(root, warnings) {
   let names;
   try {
     names = fs.readdirSync(checkedPath(root, '.cairn/pending'));
@@ -69,12 +81,18 @@ function unfinishedWrite(root) {
     if (error.code === 'ENOENT') return false;
     throw error;
   }
-  return names.some((name) => name.endsWith('.json'));
+  return names.some((name) => name.endsWith('.json') && readPending({ root, warnings }, name));
 }
 
 function writeNew(path, bytes) {
   fs.mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  fs.writeFileSync(path, bytes, { flag: 'wx', mode: 0o600 });
+  const fd = fs.openSync(path, 'wx', 0o600);
+  try {
+    fs.writeFileSync(fd, bytes);
+    fs.syncFile(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 function readManifest(dir) {
@@ -118,6 +136,32 @@ export function parseKeep(value) {
   return Number(value);
 }
 
+function signature(root, warnings) {
+  return new Map(backupFiles(root, warnings).map((path) => {
+    const { size, mtimeNs, ino } = fs.lstatSync(join(root, path), { bigint: true });
+    return [path, `${size}:${mtimeNs}:${ino}`];
+  }));
+}
+
+function copyTree(root, temp, warnings) {
+  const before = signature(root, warnings);
+  const files = [];
+  const dirs = new Set();
+  for (const path of before.keys()) {
+    const bytes = readChecked(root, path);
+    if (bytes === null) return null;
+    const target = join(temp, 'data', path);
+    writeNew(target, bytes);
+    for (let dir = dirname(target); dir !== temp; dir = dirname(dir)) dirs.add(dir);
+    files.push({ path, size: bytes.length, sha256: sha256(bytes) });
+  }
+  const after = signature(root, []);
+  if (before.size !== after.size || files.some(({ path }) => before.get(path) !== after.get(path))
+    || unfinishedWrite(root, [])) return null;
+  for (const dir of dirs) fs.syncDirectory(dir);
+  return files;
+}
+
 /**
  * Writes a snapshot of the data folder at `ctx.root`. Without `to` it goes to `.cairn/backup`; `to` must be outside the
  * data folder, so the index never reads a snapshot as pages. The snapshot appears under its final name only when
@@ -141,34 +185,39 @@ export function createBackup(ctx, { to, keep, suffix = '' } = {}) {
     fs.mkdirSync(wanted, { recursive: true, mode: 0o700 });
     dir = realRoot(wanted);
   }
-  if (unfinishedWrite(root)) {
-    throw new CairnError('conflict', 'A write is unfinished; run any write command to recover it, then back up again.');
-  }
   const warnings = [];
-  const paths = backupFiles(root, warnings);
   const created = ctx.clock.now();
-  const temp = join(dir, `.tmp-${randomBytes(8).toString('hex')}`);
-  fs.mkdirSync(temp, { mode: 0o700 });
-  let name;
+  const temp = fs.mkdtempSync(join(dir, '.tmp-'));
+  let name, manifest;
   try {
-    const files = [];
-    for (const path of paths) {
-      const bytes = readChecked(root, path);
-      // Removed while the backup ran: it is simply not part of this snapshot.
-      if (bytes === null) continue;
-      writeNew(join(temp, 'data', ...path.split('/')), bytes);
-      files.push({ path, size: bytes.length, sha256: sha256(bytes) });
+    let files;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      warnings.length = 0;
+      if (unfinishedWrite(root, warnings)) {
+        throw new CairnError('conflict', 'A write is unfinished. Let it finish or recover it before backing up.');
+      }
+      try {
+        files = copyTree(root, temp, warnings);
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+      if (files) break;
+      fs.rmSync(join(temp, 'data'), { recursive: true, force: true });
     }
-    if (unfinishedWrite(root)) {
-      throw new CairnError('conflict', 'A write started during the backup; back up again.');
-    }
-    const manifest = { format: FORMAT, created: created.toISOString(), source: root, files };
+    if (!files) throw new CairnError('conflict', 'Files kept changing during backup. Pause writes and try again.');
+    manifest = { format: FORMAT, created: created.toISOString(), source: root, files };
     writeNew(join(temp, MANIFEST), JSON.stringify(manifest, null, 2) + '\n');
+    fs.syncDirectory(temp);
     const base = snapshotName(created);
     for (let attempt = 1; ; attempt++) {
       name = `${base}${attempt === 1 ? '' : `-${attempt}`}${suffix}`;
       if (fs.existsSync(join(dir, name))) continue;
-      fs.rename(temp, join(dir, name));
+      try {
+        fs.rename(temp, join(dir, name));
+      } catch (error) {
+        if (['EEXIST', 'ENOTEMPTY'].includes(error.code)) continue;
+        throw error;
+      }
       break;
     }
     fs.syncDirectory(dir);
@@ -178,14 +227,14 @@ export function createBackup(ctx, { to, keep, suffix = '' } = {}) {
   }
   const removed = [];
   if (keep !== undefined) {
-    const ours = (item) => item.name !== name && SNAPSHOT_NAME.test(item.name) && item.source === root;
+    const ours = (item) => SNAPSHOT_NAME.test(item.name) && item.source === root
+      && Date.parse(item.created) < created.getTime();
     for (const old of listBackups(dir).filter(ours).slice(keep - 1)) {
       fs.rmSync(old.path, { recursive: true, force: true });
       removed.push(old.name);
     }
   }
-  const manifest = readManifest(join(dir, name));
-  return { data: { ...summary(dir, name, manifest), removed }, warnings };
+  return { data: { ...summary(dir, name, manifest), removed }, warnings, manifest };
 }
 
 // Resolves a snapshot argument: a name in `from`, or a path when it contains a path separator.
@@ -199,7 +248,7 @@ export function findSnapshot(arg, { cwd, from }) {
 }
 
 // Checks every manifest entry against the snapshot's files before anything is written.
-function verify(snapshot) {
+function verify(snapshot, key = platformKey) {
   const data = join(snapshot.path, 'data');
   const seen = new Set();
   const entries = snapshot.manifest.files.map((file) => {
@@ -213,17 +262,22 @@ function verify(snapshot) {
       throw invalid('The snapshot manifest is damaged.');
     }
     const path = rel.split(sep).join('/');
-    if (path !== file.path || skipped(path) || seen.has(path)) throw invalid('The snapshot manifest is damaged.');
-    seen.add(path);
+    if (path !== file.path || hasShortAlias(path) || skipped(path) || seen.has(key(path))) {
+      throw invalid('The snapshot manifest is damaged.');
+    }
+    seen.add(key(path));
     return { path, size: file.size, sha256: file.sha256 };
   });
   if (!seen.has('.cairn/config.json')) throw invalid('The snapshot has no .cairn/config.json.');
-  let root;
-  try {
-    root = realRoot(data);
-  } catch {
+  for (const { path } of entries) {
+    for (let parent = dirname(path); parent !== '.'; parent = dirname(parent)) {
+      if (seen.has(key(parent))) throw invalid('The snapshot has conflicting paths.');
+    }
+  }
+  if (!fs.lstatSync(data, { throwIfNoEntry: false })?.isDirectory()) {
     throw invalid('The snapshot has no data folder.');
   }
+  const root = realRoot(data);
   const read = (entry) => {
     let bytes = null;
     try {
@@ -259,7 +313,7 @@ export function restoreInto(snapshot, target, { root } = {}) {
   }
   const parent = dirname(target);
   fs.mkdirSync(parent, { recursive: true, mode: 0o700 });
-  const temp = join(parent, `.tmp-${randomBytes(8).toString('hex')}`);
+  const temp = join(realRoot(parent), `.tmp-${randomBytes(8).toString('hex')}`);
   fs.mkdirSync(temp, { mode: 0o700 });
   try {
     for (const entry of entries) writeNew(join(temp, ...entry.path.split('/')), read(entry));
@@ -276,11 +330,11 @@ export function restoreInto(snapshot, target, { root } = {}) {
 }
 
 // Loads the snapshot's settings in a scratch folder, so a replace never writes settings this version cannot read.
-function checkConfig(read, entries) {
+function checkConfig(read, entries, key) {
   // Real path: on macOS the temp folder sits behind a symbolic link, which checked paths refuse.
   const scratch = realRoot(fs.mkdtempSync(join(tmpdir(), 'cairn-restore-')));
   try {
-    const config = entries.find((entry) => entry.path === '.cairn/config.json');
+    const config = entries.find((entry) => key(entry.path) === '.cairn/config.json');
     writeNew(join(scratch, '.cairn', 'config.json'), read(config));
     loadConfig(scratch);
   } finally {
@@ -290,7 +344,7 @@ function checkConfig(read, entries) {
 
 // Every path the snapshot writes must be free to take a file: no symbolic link or folder where a file goes, and no
 // kept file where a folder goes. Checked before anything changes.
-function checkTargets(root, entries, removed) {
+function checkTargets(root, entries, removed, key) {
   for (const { path } of entries) {
     const parts = path.split('/');
     for (let depth = 1; depth <= parts.length; depth++) {
@@ -298,8 +352,8 @@ function checkTargets(root, entries, removed) {
       const stat = fs.lstatSync(join(root, ...parts.slice(0, depth)), { throwIfNoEntry: false });
       if (!stat) break;
       const file = depth === parts.length;
-      const fits = stat.isSymbolicLink() ? false : file ? stat.isFile() : stat.isDirectory()
-        || (stat.isFile() && removed.has(rel));
+      if (!file && stat.isFile() && removed.has(key(rel))) break;
+      const fits = file ? stat.isFile() : stat.isDirectory();
       if (!fits) {
         const needs = file ? 'a file' : 'a folder';
         throw new CairnError('conflict', `The data folder has ${rel} where the snapshot needs ${needs}; `
@@ -313,18 +367,46 @@ function checkTargets(root, entries, removed) {
  * Replaces the backed-up files of the live data folder with a snapshot. Everything is checked first; then the current
  * state is saved as a `-before-restore` snapshot in `.cairn/backup`. Files the snapshot does not hold are removed;
  * skipped paths (the index, locks, backups) stay.
- * @param {{ root: string, clock: { now: () => Date } }} ctx
+ * A CLI write context can run recovery or migration, so open it only after verifying the input.
  */
-export function restoreReplace(ctx, snapshot) {
-  const { entries, read } = verify(snapshot);
-  checkConfig(read, entries);
+export function restoreReplace(ctx, snapshot, open = () => ctx) {
   const root = realRoot(ctx.root);
-  const wanted = new Set(entries.map((entry) => entry.path));
-  const removed = new Set(backupFiles(root, []).filter((path) => !wanted.has(path)));
-  checkTargets(root, entries, removed);
+  if (inside(snapshot.path, root) && !skipped(relative(root, snapshot.path))) {
+    throw invalid('Move the snapshot outside the files being replaced.');
+  }
+  const key = (path) => filesystemPathKey(ctx, path);
+  const { entries, read } = verify(snapshot, key);
+  checkConfig(read, entries, key);
+  const live = open();
+  return withFolderLock(live, () => replaceFiles(live, entries, read, key));
+}
+
+function replaceFiles(ctx, entries, read, key) {
+  const { root } = ctx;
+  const wanted = new Set(entries.map((entry) => key(entry.path)));
+  const removed = new Set(backupFiles(root, []).map(key).filter((path) => !wanted.has(path)));
+  checkTargets(root, entries, removed, key);
   const before = createBackup(ctx, { suffix: BEFORE_RESTORE });
+  const saved = new Map(before.manifest.files.map((file) => [key(file.path), file.sha256]));
+  const unchanged = (path) => {
+    const bytes = readChecked(root, path);
+    if ((bytes === null ? undefined : sha256(bytes)) !== saved.get(key(path))) {
+      throw new CairnError('conflict', `File changed during restore: ${path}.`, { path });
+    }
+  };
+  const remove = (path) => {
+    const target = checkedPath(root, path);
+    fs.unlinkSync(target);
+    fs.syncDirectory(dirname(target));
+  };
   try {
-    for (const path of removed) fs.unlinkSync(checkedPath(root, path));
+    const cursors = '.cairn/agents/cursors.json';
+    if (readChecked(root, cursors) !== null) remove(cursors);
+    for (const { path } of before.manifest.files) {
+      if (wanted.has(key(path))) continue;
+      unchanged(path);
+      remove(path);
+    }
     for (const entry of entries) {
       const current = readChecked(root, entry.path);
       if (current !== null && current.length === entry.size && sha256(current) === entry.sha256) continue;
@@ -332,7 +414,7 @@ export function restoreReplace(ctx, snapshot) {
       for (let depth = 1; depth < parts.length; depth++) {
         fs.mkdirSync(checkedPath(root, parts.slice(0, depth).join('/')), { recursive: true, mode: 0o700 });
       }
-      fs.writeFileAtomic(checkedPath(root, entry.path), read(entry));
+      fs.writeFileAtomic(checkedPath(root, entry.path), read(entry), () => unchanged(entry.path));
     }
   } catch (error) {
     const message = `The replace stopped partway; ${before.data.name} in ${DEFAULT_DIR} holds the earlier state.`;
@@ -340,8 +422,7 @@ export function restoreReplace(ctx, snapshot) {
       `${error instanceof CairnError ? `${error.message} ` : ''}${message}`,
       { ...(error instanceof CairnError ? error.details : { cause: error.code ?? null }), before: before.data.name });
   }
-  const warnings = [...before.warnings];
-  if (unfinishedWrite(root)) warnings.push('write_during_restore');
+  const warnings = [...(ctx.warnings ?? []), ...before.warnings];
   return { files: entries.length, bytes: entries.reduce((sum, entry) => sum + entry.size, 0),
     before: before.data.name, warnings };
 }

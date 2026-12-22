@@ -42,6 +42,9 @@ export function backupCommands({ string, boolean }) {
       keep: string('Keep only this many newest snapshots in that folder.'),
     },
     mode: 'read', actor: false, agentVisible: false, needsData: true, dangerous: false,
+    prepare(args, opts) {
+      if (opts['dry-run']) throw new CairnError('usage', 'Backup does not support --dry-run.');
+    },
     run(ctx, args, opts, io) {
       const keep = parseKeep(opts.keep);
       const { data, warnings } = createBackup(ctx, { to: opts.to === undefined ? undefined : resolve(io.cwd, opts.to),
@@ -73,16 +76,13 @@ export function backupCommands({ string, boolean }) {
     },
     mode: 'read', agentVisible: false, writeOption: 'replace', needsData: false,
     dangerous: { option: 'replace' },
-    prepare(args, opts) {
+    prepare([arg], opts, io) {
       if (opts.replace && opts.to !== undefined) throw new CairnError('usage', 'Choose --to or --replace.');
-      // Without this, --dry-run would skip the confirmation and the replace would still run.
-      if (opts.replace && opts['dry-run']) {
-        throw new CairnError('usage', 'Restore --replace does not support --dry-run.');
-      }
-    },
-    run(ctx, [arg], opts, io) {
+      if (opts['dry-run']) throw new CairnError('usage', 'Restore does not support --dry-run.');
       const byPath = /[\\/]/u.test(arg);
-      const snapshot = findSnapshot(arg, { cwd: io.cwd, from: byPath ? undefined : backupDir(opts, io, 'from') });
+      return findSnapshot(arg, { cwd: io.cwd, from: byPath ? undefined : backupDir(opts, io, 'from') });
+    },
+    run(ctx, args, opts, io, snapshot) {
       const clock = io.clock ?? systemClock;
       const human = (data) => (data.replaced
         ? `Replaced the data folder with ${text(data.snapshot)}; its previous state is ${text(data.before)}.`
@@ -90,19 +90,19 @@ export function backupCommands({ string, boolean }) {
           + `Use it with --data or move it into place.`);
       if (opts.replace) {
         const actor = opts.actor ?? io.env.CAIRN_ACTOR;
-        const open = () => openContext({ mode: 'write', dataDir: opts.data, env: io.env,
+        const root = dataRoot(opts, io);
+        const open = (mode = 'write') => openContext({ mode, dataDir: root, env: io.env,
           home: io.env.HOME ?? io.env.USERPROFILE, platform: platform(), cwd: io.cwd, clock,
           actor: actor && actorPattern.test(actor) ? `cli:${actor}` : null });
-        const live = open();
-        const done = restoreReplace(live, snapshot);
-        const warnings = [...live.warnings, ...done.warnings];
+        const done = restoreReplace({ root }, snapshot, open);
+        const { warnings } = done;
         try {
           // Opened again so the index is rebuilt with the restored settings.
-          refresh(open());
+          refresh(open('read'));
         } catch {
           warnings.push('index_refresh_failed');
         }
-        return { data: { snapshot: snapshot.name, path: live.root, files: done.files, bytes: done.bytes,
+        return { data: { snapshot: snapshot.name, path: root, files: done.files, bytes: done.bytes,
           replaced: true, before: done.before }, warnings, human };
       }
       let target;

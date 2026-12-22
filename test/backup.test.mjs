@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import nodeFs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import * as fs from '../core/fsx.mjs';
 import { tempDir, fixedClock, seedDataDir } from './support/env.mjs';
@@ -105,7 +107,9 @@ test('backup --to writes outside the data folder and refuses a folder inside it'
 
 test('backup refuses while a write is unfinished', async (t) => {
   const f = await seeded(t);
-  f.put('.cairn/pending/t-unfinished.json', '{}');
+  f.put('.cairn/pending/t-unfinished.json', JSON.stringify({
+    tx: 't-unfinished', items: [{ path: 'notes/a', before: null, after: 'new' }],
+  }));
   const response = await f.run(['backup', '--json']);
   assert.equal(response.code, 4);
   assert.equal(response.json.error.code, 'conflict');
@@ -338,4 +342,207 @@ test('backup --keep leaves the snapshot saved before a replace and other data fo
   const ours = await backup(f, ['--to', shared, '--keep', '1']);
   assert.equal(ours.removed.length, 1);
   assert.ok(fs.existsSync(theirs.path), 'another data folder\'s snapshot stays');
+});
+
+const replace = (f, snapshot, args = []) =>
+  f.run(['restore', snapshot, '--replace', '--actor', 'acme', '--json', ...args], { isTTY: true, stdin: 'yes\n' });
+
+function hooks(t, options) {
+  fs.__setFsHooks(options);
+  t.after(() => fs.__setFsHooks());
+}
+
+for (const path of ['later.md', 'notes/plain.md']) {
+  test(`replace preserves an editor change to ${path} after the recovery snapshot`, async (t) => {
+    const f = await seeded(t);
+    const snapshot = await backup(f);
+    f.put(path, 'before');
+    let locked;
+    hooks(t, { rename(from, to) {
+      fs.renameSync(from, to);
+      if (to.endsWith('-before-restore')) {
+        locked = fs.existsSync(join(f.data, '.cairn/locks/_folder.lock'));
+        f.put(path, 'editor');
+      }
+    } });
+    const result = await replace(f, snapshot.name);
+    assert.equal(result.json.error?.code, 'conflict', result.stdout);
+    assert.match(result.json.error.message, /-before-restore/u);
+    assert.equal(fs.readFileSync(join(f.data, path), 'utf8'), 'editor');
+    assert.ok(locked);
+    assert.ok(!fs.existsSync(join(f.data, '.cairn/locks/_folder.lock')));
+  });
+}
+
+for (const repeat of [false, true]) {
+  test(`backup detects a completed change during copying (repeat=${repeat})`, async (t) => {
+    const f = fixture(t);
+    f.put('z.md', 'old');
+    f.put('.cairn/events/seq', '0');
+    let writes = 0;
+    hooks(t, { afterCheck(path) {
+      if (path !== join(f.data, 'z.md') || (!repeat && writes)) return;
+      assert.ok(!fs.existsSync(join(f.data, '.cairn/locks/_folder.lock')));
+      writes++;
+      if (!repeat) f.put('.cairn/history/t-1.json', '{}');
+      fs.writeFileAtomic(join(f.data, '.cairn/events/seq'), String(writes));
+    } });
+    const result = await f.run(['backup', '--json']);
+    if (repeat) {
+      assert.equal(result.json.error?.code, 'conflict');
+      assert.ok(writes > 1);
+      assert.deepEqual(fs.readdirSync(join(f.data, '.cairn/backup')), []);
+    } else {
+      assert.equal(result.code, 0, result.stdout);
+      const saved = join(result.json.data.path, 'data/.cairn');
+      assert.ok(fs.existsSync(join(saved, 'history/t-1.json')));
+      assert.equal(fs.readFileSync(join(saved, 'events/seq'), 'utf8'), '1');
+    }
+  });
+}
+
+test('replace flushes snapshot directories before publication and deletion-only directories afterwards',
+  { skip: process.platform === 'win32' }, async (t) => {
+    const f = fixture(t);
+    const snapshot = await backup(f);
+    f.put('later/nested/a', 'new');
+    const synced = new Set(), flushed = new Set();
+    const sync = nodeFs.fsyncSync;
+    const mock = t.mock.method(nodeFs, 'fsyncSync', (fd) => {
+      flushed.add(fs.fstatSync(fd).ino);
+      sync(fd);
+    });
+    syncBuiltinESMExports();
+    t.after(() => { mock.mock.restore(); syncBuiltinESMExports(); });
+    let published;
+    fs.__setTestFsync(false);
+    t.after(() => fs.__setTestFsync());
+    hooks(t, { syncDirectory(dir) { synced.add(dir); }, rename(from, to) {
+      if (to.endsWith('-before-restore')) {
+        published = ['', 'data', 'data/later', 'data/later/nested'].every((dir) => synced.has(join(from, dir)))
+          && files(from).every((path) => flushed.has(fs.statSync(join(from, path)).ino));
+      }
+      fs.renameSync(from, to);
+    } });
+    const result = await replace(f, snapshot.name);
+    assert.equal(result.code, 0, result.stdout);
+    assert.ok(published);
+    assert.ok(synced.has(join(f.data, 'later/nested')));
+  });
+
+test('folding volumes protect excluded paths and reject aliased manifest entries', async (t) => {
+  const f = fixture(t);
+  if (!fs.existsSync(join(f.data, '.CAIRN'))) return t.skip('case-sensitive volume');
+  f.put('.Git/config', 'keep');
+  f.put('Map', 'x');
+  const snapshot = await backup(f);
+  assert.ok(!fs.existsSync(join(snapshot.path, 'data/.Git/config')));
+  const path = join(snapshot.path, 'cairn-backup.json');
+  const manifest = JSON.parse(fs.readFileSync(path, 'utf8'));
+  manifest.files.push({ ...manifest.files.find((item) => item.path === 'Map'), path: 'map' });
+  fs.writeFileSync(path, JSON.stringify(manifest));
+  assert.equal((await replace(f, snapshot.name)).json.error.code, 'validation');
+  const target = join(f.parent, 'new');
+  assert.equal((await f.run(['restore', snapshot.name, '--to', target])).code, 5);
+  assert.ok(!fs.existsSync(target));
+  assert.deepEqual(fs.readdirSync(dirname(snapshot.path)), [snapshot.name]);
+});
+
+test('restore accepts a linked destination parent and rejects a linked payload', async (t) => {
+  const f = fixture(t);
+  const snapshot = await backup(f);
+  const alias = join(f.cwd, 'alias');
+  fs.symlinkSync(f.parent, alias, 'junction');
+  const result = await f.run(['restore', snapshot.name, '--to', join(alias, 'out')]);
+  assert.equal(result.code, 0, result.stderr);
+  const payload = join(snapshot.path, 'data');
+  const moved = join(f.parent, 'moved');
+  fs.renameSync(payload, moved);
+  fs.symlinkSync(moved, payload, 'junction');
+  assert.equal((await replace(f, snapshot.name)).code, 5);
+});
+
+test('replace refuses a snapshot in the removal tree and verifies before recovery', async (t) => {
+  const f = fixture(t);
+  const snapshot = await backup(f);
+  const nested = join(f.data, 'copy');
+  fs.cpSync(snapshot.path, nested, { recursive: true });
+  assert.equal((await replace(f, nested)).code, 5);
+  assert.ok(fs.existsSync(join(nested, 'cairn-backup.json')));
+  f.put('.cairn/pending/t-test.json', JSON.stringify({ tx: 't-test', items: [{ path: 'a', before: null }] }));
+  fs.appendFileSync(join(snapshot.path, 'data/.cairn/config.json'), 'x');
+  assert.equal((await replace(f, snapshot.name)).code, 5);
+  assert.ok(fs.existsSync(join(f.data, '.cairn/pending/t-test.json')));
+});
+
+test('replace resets cursors and confirmation names the resolved --from snapshot', async (t) => {
+  const f = fixture(t);
+  const snapshot = await backup(f, ['--to', f.cwd]);
+  f.put('.cairn/agents/cursors.json', '{"cli:acme":500}');
+  const result = await replace(f, snapshot.name, ['--from', f.cwd]);
+  assert.equal(result.code, 0, result.stdout);
+  assert.ok(!fs.existsSync(join(f.data, '.cairn/agents/cursors.json')));
+  assert.ok(result.stderr.includes(snapshot.path), result.stderr);
+});
+
+test('unsupported names are reported and left alone', { skip: process.platform === 'win32' }, async (t) => {
+  const f = fixture(t);
+  const path = 'notes/What next?.md';
+  f.put(path, 'mine');
+  const result = await f.run(['backup', '--json']);
+  assert.equal(result.code, 0, result.stdout);
+  assert.deepEqual(result.json.warnings, [`backup_skipped:${path}`]);
+  assert.equal((await replace(f, result.json.data.name)).code, 0);
+  assert.equal(fs.readFileSync(join(f.data, path), 'utf8'), 'mine');
+});
+
+test('backup leaves malformed intents for inspection and excludes transient files', async (t) => {
+  const f = fixture(t);
+  const transient = ['.cairn/index.db.abcdef', 'notes/.a.md.t-test.tmp', '.cairn/history/t-test.pending.json'];
+  for (const path of transient) f.put(path, 'temp');
+  f.put('.cairn/pending/t-bad.json', '{');
+  f.put('.cairn/pending/t-empty.json', '{}');
+  f.put('.cairn/pending/t-null.json', '{"tx":"t-null","items":[null]}');
+  const result = await f.run(['backup', '--json']);
+  assert.equal(result.code, 0, result.stdout);
+  assert.ok(result.json.warnings.includes('invalid_pending'));
+  for (const path of transient) assert.ok(!fs.existsSync(join(result.json.data.path, 'data', path)));
+  assert.equal((await replace(f, result.json.data.name)).code, 0);
+  assert.equal(fs.readFileSync(join(f.data, '.cairn/pending/t-bad.json'), 'utf8'), '{');
+});
+
+test('dry runs never publish, prune or restore', async (t) => {
+  const f = fixture(t);
+  const snapshot = await backup(f);
+  f.clock.advance(1000);
+  const target = join(f.parent, 'out');
+  for (const args of [['backup', '--keep', '1'], ['restore', snapshot.name, '--to', target]]) {
+    assert.equal((await f.run([...args, '--dry-run'])).code, 2);
+  }
+  assert.deepEqual(fs.readdirSync(dirname(snapshot.path)), [snapshot.name]);
+  assert.ok(!fs.existsSync(target));
+});
+
+test('keep never prunes equal or newer snapshots', async (t) => {
+  const f = fixture(t);
+  const first = await backup(f);
+  const same = await backup(f, ['--keep', '1']);
+  f.clock.advance(-1000);
+  const older = await backup(f, ['--keep', '1']);
+  assert.deepEqual(same.removed, []);
+  assert.deepEqual(older.removed, []);
+  assert.ok(fs.existsSync(first.path));
+});
+
+test('replace matches a removable parent file by its filesystem identity', async (t) => {
+  const f = fixture(t);
+  if (!fs.existsSync(join(f.data, '.CAIRN'))) return t.skip('case-sensitive volume');
+  f.put('archive/note.md', 'old');
+  const snapshot = await backup(f);
+  fs.unlinkSync(join(f.data, 'archive/note.md'));
+  fs.rmdirSync(join(f.data, 'archive'));
+  f.put('Archive', 'new');
+  const result = await replace(f, snapshot.name);
+  assert.equal(result.code, 0, result.stdout);
+  assert.equal(fs.readFileSync(join(f.data, 'archive/note.md'), 'utf8'), 'old');
 });

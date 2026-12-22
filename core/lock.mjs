@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { join } from 'node:path';
 import * as fs from './fsx.mjs';
 import { CairnError } from './errors.mjs';
 import { checkedPath, readChecked, safeRelative } from './paths.mjs';
@@ -141,6 +142,26 @@ function acquire(ctx, rel) {
   }
 }
 
+// Synchronous nested locks (including _events after a rename) must finish while a folder lock drains.
+const heldRoots = new Set();
+const folderLock = '.cairn/locks/_folder.lock';
+
+function requireIdle(ctx, rel) {
+  const current = readOwner(ctx, rel);
+  if (current && !stale(ctx, current)) throw locked(current);
+}
+
+export function withFolderLock(ctx, fn, options = {}) {
+  return withLock(ctx, '_folder', () => {
+    retryWhileLocked(() => {
+      for (const name of fs.readdirSync(checkedPath(ctx.root, '.cairn/locks'))) {
+        if (name.endsWith('.lock') && name !== '_folder.lock') requireIdle(ctx, `.cairn/locks/${name}`);
+      }
+    }, options);
+    return fn();
+  });
+}
+
 export function withLock(ctx, name, fn) {
   if (ctx.mode !== 'write') throw new TypeError('Locks require write mode.');
   if (typeof name !== 'string' || !name || /[/\\]/u.test(name)) throw new TypeError('Invalid lock name.');
@@ -148,9 +169,18 @@ export function withLock(ctx, name, fn) {
   for (const rel of ['.cairn', '.cairn/locks']) fs.mkdirSync(checkedPath(ctx.root, rel), { recursive: true, mode: 0o700 });
   const rel = `.cairn/locks/${name}.lock`;
   acquire(ctx, rel);
+  const outer = !heldRoots.has(ctx.root);
   try {
+    if (outer) {
+      // Acquire first so a concurrent folder lock either sees us or is visible here.
+      if (rel !== folderLock && fs.lstatSync(join(ctx.root, folderLock), { throwIfNoEntry: false })) {
+        requireIdle(ctx, folderLock);
+      }
+      heldRoots.add(ctx.root);
+    }
     return fn();
   } finally {
+    if (outer) heldRoots.delete(ctx.root);
     release(ctx, rel);
   }
 }
