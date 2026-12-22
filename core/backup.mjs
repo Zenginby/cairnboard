@@ -239,17 +239,20 @@ export function createBackup(ctx, { to, keep, suffix = '' } = {}) {
   if (keep !== undefined) {
     const ours = (item) => SNAPSHOT_NAME.test(item.name) && item.source === root
       && Date.parse(item.created) < created.getTime();
+    let pruning = false;
     try {
       // Under a lock, so a replace cannot start while the snapshot it reads is being removed. The snapshot is saved by
       // now; when the lock cannot be taken (a replace runs, or the data folder is read-only) the old ones just stay.
       withLock({ ...ctx, root, mode: 'write' }, '_backup', () => {
+        pruning = true;
         for (const old of listBackups(dir).filter(ours).slice(keep - 1)) {
           fs.rmSync(old.path, { recursive: true, force: true });
           removed.push(old.name);
         }
       });
     } catch (error) {
-      if (!['locked', 'EROFS', 'EACCES', 'EPERM'].includes(error.code)) throw error;
+      // A failed deletion can leave half a snapshot, so only a lock that was never taken counts as skipped.
+      if (pruning || !['locked', 'EROFS', 'EACCES', 'EPERM'].includes(error.code)) throw error;
       warnings.push('backup_prune_skipped');
     }
   }

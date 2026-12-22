@@ -614,3 +614,18 @@ test('backup --keep from a read-only data folder saves the snapshot and leaves o
     assert.ok(result.json.warnings.includes('backup_prune_skipped'));
     assert.ok(fs.existsSync(first.path));
   });
+
+test('backup --keep reports a snapshot it could not delete completely',
+  { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async (t) => {
+    const f = await seeded(t);
+    const first = await backup(f);
+    f.clock.advance(1000);
+    fs.chmodSync(first.path, 0o500);
+    let result;
+    try {
+      result = await f.run(['backup', '--keep', '1', '--json']);
+    } finally {
+      fs.chmodSync(first.path, 0o700);
+    }
+    assert.notEqual(result.code, 0, result.stdout);
+  });
