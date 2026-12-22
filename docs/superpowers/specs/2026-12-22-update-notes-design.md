@@ -1,6 +1,6 @@
 # Release notes after an update, backup before it (#151, #69 slice 3)
 
-Status: draft for the maintainer's approval · 2026-12-22
+Status: approved · 2026-12-22
 
 ## Intent
 
