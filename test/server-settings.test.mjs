@@ -150,7 +150,7 @@ test('Settings refreshes only the intact target with the CLI commands and active
   assert.equal(result.headers.location, '/settings?saved=updates#settings-updates');
   assert.equal(readFileSync(f.file, 'utf8'), renderSkill({ version: packageVersion, invocation: cliInvocation(repo),
     actor: 'claude', commands, features: { mentions: false } }));
-  assert.deepEqual(readdirSync(dirname(f.file)), ['SKILL.md', 'commands.md']);
+  assert.deepEqual(readdirSync(dirname(f.file)).sort(), ['SKILL.md', 'commands.md']);
   assert.equal(readFileSync(join(dirname(f.file), 'commands.md'), 'utf8'),
     renderCommands({ version: packageVersion, actor: 'claude', commands, features: { mentions: false } }));
   assert.equal(readFileSync(other, 'utf8'), old);
