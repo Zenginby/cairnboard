@@ -3,7 +3,7 @@ import { t, uiLanguage } from '../i18n/index.mjs';
 import { relativeTime } from './relative-time.mjs';
 
 const { view } = Astro.props;
-const { running, latest, checkedAt, error, available, type, commands = [], canInstall } = view.updates;
+const { running, latest, checkedAt, error, available, type, commands = [], canInstall, notes } = view.updates;
 const when = relativeTime(checkedAt, { locale: uiLanguage() });
 const confirmSkill = Astro.url.searchParams.get('confirmSkill');
 const unknown = available && type === 'unknown';
@@ -31,6 +31,20 @@ const [beforeRestart, afterRestart] = t('settings.updates.restart').split('{comm
       </>}
     </div>
   </li>
+  {notes && <li class="settings-item settings-info">
+    <div class="settings-text settings-release-notes">
+      <h3>{t('settings.updates.whatsNew', { version: notes.version })}</h3>
+      {notes.items.map((item) => <>
+        {notes.items.length > 1 && <h4>{item.version}</h4>}
+        <ul class="update-notes-lines">
+          {(item[uiLanguage()] ?? item.en).map((line) => <li>{line}</li>)}
+        </ul>
+        <a class="action-link" href={`https://github.com/Zenginby/cairnboard/releases/tag/v${item.version}`}
+          aria-label={notes.items.length > 1 ? `${t('settings.updates.fullNotes')} ${item.version}` : undefined}
+          rel="noreferrer">{t('settings.updates.fullNotes')}</a>
+      </>)}
+    </div>
+  </li>}
   {(type === 'linked' || type === 'npx' || unknown || commands.length > 0) && <li class="settings-item settings-info">
     {type === 'linked' && <p class="panel-subtitle">{t('settings.updates.linked')}</p>}
     {type === 'npx' ? <p class="panel-subtitle">{t('settings.updates.npx')}</p>

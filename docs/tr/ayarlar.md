@@ -45,6 +45,10 @@ Sunucu arka planda günde en fazla bir kez `https://registry.npmjs.org/cairnboar
 Pano verilerini veya çerezleri göndermez. Sürümü ya da başarısız denetimi yerel durum klasöründe saklar.
 **Şimdi denetle** ile beklemeden tekrar sorgulayabilirsin. Kurmadan önce sürüm notlarını inceleyebilirsin.
 
+Sürüm notları varsa çalışan sürümün altındaki bölümde nelerin değiştiğini görebilirsin.
+Sürüm atladıysan aradaki sürümlerin notları da burada görünür. Her sürüm, notlarının tamamına bağlantı verir.
+**Güncellemeleri denetle** kapalıyken de bu notları görebilirsin.
+
 `cairn start` ile başlattığında yeni sürüm varsa genel npm kurulumunda veya `main` dalındaki temiz bir git
 deposunda güncelleyip yeniden başlatabilirsin. Yeni sürüm varsa ve genel npm kurulumunu veya bağlı depoyu
 elle güncelliyorsan sunucuyu durdur, listelenen kurulum komutlarını ve `cairn post-update` komutunu çalıştır,

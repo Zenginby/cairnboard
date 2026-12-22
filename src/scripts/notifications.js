@@ -65,7 +65,8 @@ if (root && toggle && panel) {
   }
 
   const itemTitle = (item) => item.kind === 'update' ? texts.update.replace('{version}', item.version)
-    : item.card?.title ?? '';
+    : item.kind === 'notes' ? texts.notes?.replace('{version}', item.version) ?? ''
+      : item.card?.title ?? '';
 
   function itemNode(item) {
     const li = document.createElement('li');
@@ -102,7 +103,31 @@ if (root && toggle && panel) {
       if (parts.length) meta.append(' · ');
       meta.append(time);
     }
-    link.append(top, title, meta);
+    link.append(top, title);
+    const lines = item.notes?.[texts.lang] ?? item.notes?.en;
+    if (lines?.length) {
+      const list = document.createElement('ul');
+      list.className = 'update-notes-lines';
+      for (const line of lines) {
+        const entry = document.createElement('li');
+        entry.textContent = line;
+        list.append(entry);
+      }
+      link.append(list);
+      // The notes describe the link; as part of its name they would be read out in full on every focus.
+      list.id = 'notify-notes-lines';
+      top.id = 'notify-notes-top';
+      title.id = 'notify-notes-title';
+      link.setAttribute('aria-labelledby', `${top.id} ${title.id}`);
+      link.setAttribute('aria-describedby', list.id);
+    }
+    link.append(meta);
+    if (item.kind === 'notes' && texts.whatsNew) {
+      const more = document.createElement('span');
+      more.className = 'notify-whats-new';
+      more.textContent = texts.whatsNew;
+      link.append(more);
+    }
     li.append(link);
     return li;
   }
@@ -123,7 +148,8 @@ if (root && toggle && panel) {
     status.textContent = visible.length ? '' : items.length ? texts.emptyCleared : texts.empty;
     for (const group of groups) {
       const source = group.dataset.notifySource;
-      const entries = visible.filter((item) => (item.kind === 'update' ? 'updates' : 'cards') === source);
+      const entries = visible.filter((item) =>
+        (item.kind === 'update' || item.kind === 'notes' ? 'updates' : 'cards') === source);
       group.hidden = entries.length === 0;
       group.querySelector('[data-notify-list]').replaceChildren(...entries.map(itemNode));
     }

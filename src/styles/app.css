@@ -2477,12 +2477,20 @@ a.notify-link:hover { background: var(--color-surface-inset); }
   font-weight: var(--font-caption-weight);
 }
 .notify-kind-review, .notify-kind-update { background: var(--color-doing-bg); color: var(--color-doing); }
-.notify-kind-finished { background: var(--color-done-bg); color: var(--color-done); }
+.notify-kind-finished, .notify-kind-notes { background: var(--color-done-bg); color: var(--color-done); }
 .notify-kind-failed { background: var(--color-danger-bg); color: var(--color-danger); }
 .notify-kind-waiting { background: var(--color-warning-bg); color: var(--color-warning); }
 .notify-new { color: var(--color-link); font-size: var(--font-caption-size); font-weight: var(--font-label-weight); }
 .notify-title { font-size: var(--font-ui-size); font-weight: var(--font-ui-weight); overflow-wrap: anywhere; }
 .notify-meta { color: var(--color-text-3); font-size: var(--font-caption-size); }
+.notify-whats-new { color: var(--color-link); }
+.update-notes-lines {
+  margin: 0;
+  padding-inline-start: var(--space-lg);
+  list-style: disc;
+  overflow-wrap: anywhere;
+}
+.settings-release-notes h4 { margin: var(--space-sm) 0 0; font-size: var(--font-small-size); }
 @media (prefers-reduced-motion: reduce) {
   .notify-panel { transform: none; }
 }

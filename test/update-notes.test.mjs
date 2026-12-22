@@ -35,6 +35,9 @@ test('an upgrade records the old version and offers the intervening notes newest
   updates.recordVersion();
   assert.deepEqual(readUpdate(dir, 'version'), { running: '0.12.0', from: '0.10.0', at: daysAgo(0) });
   assert.equal(assertNotes(updates, true, ['0.12.0', '0.11.0']).at, daysAgo(0));
+  const config = { features: { updateCheck: false } };
+  assert.equal(updates.status(config), null);
+  assert.deepEqual(updates.view(config, false).notes, updates.notes());
 });
 
 for (const [days, fresh] of [[13, true], [14, false]]) {
@@ -120,6 +123,7 @@ test('notes are null when the running version has no notes file', (t) => {
   writeUpdate(dir, 'version', { running: '0.10.0' });
   updates.recordVersion();
   assert.equal(updates.notes(), null);
+  assert.equal(updates.view({ features: { updateCheck: false } }, false).notes ?? null, null);
 });
 
 test('a regular file at the state path does not prevent listing the running notes', (t) => {

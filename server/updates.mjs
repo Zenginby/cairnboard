@@ -127,7 +127,7 @@ export function createUpdates({ dir = stateDir(), root = repoRoot, version = pac
     const install = cached?.available ? updateCommands(type, cached.latest) : [];
     const commands = install.length ? [...install.map((args) => args.join(' ')), 'cairn post-update'] : [];
     const canInstall = Boolean(shutdown && npm.cli && install.length && !requested);
-    return { ...cached, running: packageVersion, type, commands, canInstall,
+    return { ...cached, running: packageVersion, type, commands, canInstall, notes: notes(),
       result: showResult ? readUpdate(dir, 'result', { consume: true }) : null };
   }
 

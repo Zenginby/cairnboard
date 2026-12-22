@@ -69,7 +69,9 @@ diğer etiketlerini de verin); ajanlara bunu ne zaman yapacaklarını projenin `
 
 **Güncellemeler.** Zil yeni Cairnboard sürümlerini kartlardan ayrı gösterir. Sürümü seçerek
 [Ayarlar → Güncellemeler](ayarlar.md#güncellemeler) bölümünü açabilir, yeniden denetleyebilir, sürüm
-notlarını okuyabilir veya güncellemeyi kurabilirsin. Sunucu yeniden başlarken sekmeyi açık tut.
+notlarını okuyabilir veya güncellemeyi kurabilirsin. Güncellemeden sonraki 14 gün boyunca, sürüm notları varsa
+zil kurulu sürümde nelerin değiştiğini de gösterir. Notları Ayarlar'da açmak için **Yenilikler**'i seç. Bu notlar
+güncelleme denetimi kapalıyken de görünür. Sunucu yeniden başlarken sekmeyi açık tut.
 Bağlantı kurulamazsa `cairn open` komutunu çalıştır.
 
 **Pomodoro sayacı.** Varsayılan olarak kapalıdır; Ayarlar → Eklentiler'den açılır. Açıkken Hızlı not düğmesinin

@@ -42,6 +42,10 @@ The server checks `https://registry.npmjs.org/cairnboard/latest` in the backgrou
 It sends no board data or cookies and caches the version or a failed check in the local state folder.
 **Check now** forces a fresh check. Open the release notes to review changes before installing.
 
+**What's new** below the running version shows its changes when release notes are available. If you skipped
+versions, it also shows the notes for those releases. Each version links to its full release notes.
+These notes are available even when **Check for updates** is off.
+
 With `cairn start`, a newer version offers an update and restart for a global npm install or a clean checkout
 on `main`. When a newer version is available and you update a global npm install or a linked checkout manually,
 stop the server, run the listed install commands and `cairn post-update`, then start the server again with
