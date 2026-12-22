@@ -22,7 +22,7 @@ const language = uiLanguage();
 // `newCardProject`: the project a page belongs to, preselected in that form.
 const { title = t('shell.home'), current, surface = false, live = '', searchPage = false,
   cardDialog = false, quickNoteFab = true, newCardFab = true, newCardProject = '',
-  showPinned = true, focusSettings = false } = Astro.props;
+  showPinned = true } = Astro.props;
 const showNewCard = quickNoteFab && newCardFab;
 const focusContext = (await Astro.locals.settings?.focusWorkspace?.()) ?? { enabled: false, scope: '' };
 const focusCsrf = focusContext.enabled
@@ -121,12 +121,8 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
           <kbd class="search-key" data-shortcut aria-hidden="true">⌘K</kbd>
         </a>
         {/* Settings and the agent board are round icon buttons beside search, not tabs. */}
-        <a class="shell-icon" href="/settings" data-settings-open={focusSettings ? undefined : ''}
-          data-focus-settings-open={focusSettings ? '' : undefined}
-          aria-label={t(focusSettings ? 'focus.settings' : 'shell.settings')}
-          title={t(focusSettings ? 'focus.settings' : 'shell.settings')}
-          aria-haspopup={focusSettings ? 'dialog' : undefined}
-          aria-controls={focusSettings ? 'focus-settings-dialog' : undefined}
+        <a class="shell-icon" href="/settings" data-settings-open aria-label={t('shell.settings')}
+          title={t('shell.settings')}
           aria-current={current === '/settings' ? 'page' : undefined}>
           <svg class="settings-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path fill-rule="evenodd" d="M21.408 13.320

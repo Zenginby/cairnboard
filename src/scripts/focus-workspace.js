@@ -17,7 +17,7 @@ if (root && timer) {
   const clock = one('[data-focus-clock]');
   const minutesInput = one('[data-focus-minutes]');
   const dialog = one('[data-focus-settings]');
-  const settingsOpener = document.querySelector('[data-focus-settings-open]');
+  const settingsOpener = one('[data-focus-settings-open]');
   const rows = all('[data-focus-task]');
   const tasks = new Map([...rows, ...all('[data-focus-closed-task]')].map((row) => [row.dataset.taskId, row.dataset]));
   const collator = new Intl.Collator(root.dataset.lang, { numeric: true, sensitivity: 'base' });
@@ -294,10 +294,7 @@ if (root && timer) {
     one('[data-focus-search]').value = '';
     void view({ hiddenTasks: [], hiddenProjects: [], project: '', status: '', priority: '' });
   });
-  settingsOpener.addEventListener('click', (event) => {
-    event.preventDefault();
-    dialog.showModal();
-  });
+  settingsOpener.addEventListener('click', () => dialog.showModal());
   dialog.addEventListener('close', () => settingsOpener.focus({ preventScroll: true }));
   one('[data-focus-settings-close]').addEventListener('click', () => dialog.close());
   for (const input of all('[data-focus-pref]')) input.addEventListener('change', async () => {
