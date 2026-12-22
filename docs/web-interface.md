@@ -3,8 +3,8 @@
 [← README](../README.md)
 
 The interface uses the data folder's `language` (`en` or `tr`, set by `init --language`) and falls back to English.
-Change it under Language on `/settings`: the running server switches at once. After a change from the CLI or by hand,
-restart the server or save the language once on `/settings` ([Settings](settings.md)).
+Change it under General on `/settings`: the running server switches at once. After a change from the CLI or by hand,
+restart the server or press Save beside the language on `/settings` ([Settings](settings.md)).
 
 Run `npm start` to build and start the web interface and open your browser. The server uses the first
 free port in 4321–4340 and listens only on the loopback (`127.0.0.1` and `::1`). Use `cairn open` to reopen a
@@ -69,7 +69,7 @@ column or finished in a done column (with an agents project set), and any card t
 answer) outside the done and hidden columns. A failed card that also waits is listed once, as failed. The number on
 the bell counts items this browser has not shown yet; opening the panel marks them read, and a card that leaves the
 list and comes back counts again. The list follows the live update channel, so it changes while the page is open;
-the server keeps no notification state. Turn on Settings → Appearance → Browser notifications to get a system
+the server keeps no notification state. Turn on Settings → General → Browser notifications to get a system
 notification for each new item while Cairnboard is open in a tab: a hidden tab asks once a minute, a closed tab gets
 nothing. Tag a card with `cairn card update <ref> --tag failed` or `--tag waiting` (`--tag` sets the whole list,
 so repeat the card's other tags); tell agents in a project's `AGENTS.md` when to do so.
@@ -81,7 +81,7 @@ For 14 days after an update, the bell also shows the installed version's changes
 Select **What's new** to open the notes in Settings. The notes appear even when update checks are off.
 Keep the tab open while the server restarts. Use `cairn open` if it cannot reconnect.
 
-**Pomodoro timer.** Off by default; turn it on under Settings → Extensions. A timer button then sits above the Quick
+**Pomodoro timer.** Off by default; turn it on under Settings → Features. A timer button then sits above the Quick
 note button and shows the time of day, or the phase and time left while a timer is set. Clicking it opens a panel (not
 a dialog: the page stays usable) to pick the lengths (25/5, 50/10 or your own), link a card from a To do or Doing
 column, and choose a comment on that card, a sound or a desktop notification when a phase ends; Minimize or Esc closes

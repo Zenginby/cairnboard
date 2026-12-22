@@ -1,7 +1,6 @@
 ---
 import AppShell from '../layouts/AppShell.astro';
 import SettingsPanel from '../components/SettingsPanel.astro';
-import GlassChoice from '../components/GlassChoice.astro';
 import { t } from '../i18n/index.mjs';
 import { sections, sectionKey } from '../components/settings-sections.mjs';
 
@@ -22,10 +21,8 @@ Astro.response.headers.set('Referrer-Policy', 'same-origin');
     </header>
     {view.state === 'ready' && <nav class="settings-nav" aria-label={t('settings.nav')}>
       <ol>
-        <li><a class="action-link" href="#settings-look" data-glass-choice-link hidden>{t('settings.look')}</a></li>
         {sections.map((name) => <li>
-          <a class:list={['action-link', { 'action-danger': name === 'danger' }]}
-            href={`#settings-${name}`}>{t(sectionKey(name))}</a>
+          <a class="action-link" href={`#settings-${name}`}>{t(sectionKey(name))}</a>
         </li>)}
       </ol>
       <div class="panel card-field settings-section-picker" hidden>
@@ -34,7 +31,6 @@ Astro.response.headers.set('Referrer-Policy', 'same-origin');
       </div>
     </nav>}
     <div class="settings-sections">
-      <GlassChoice />
       <SettingsPanel view={view} requested={Astro.url.searchParams.get('saved')} />
     </div>
   </div>

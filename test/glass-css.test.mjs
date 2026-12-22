@@ -42,7 +42,7 @@ const liveBlur = ['.app-shell::before', '.brand', '.app-tabs', '.shell-search', 
 const boxes = ['.panel', '.board-column', '.screen-heading', '.board-toolbar', '.projects-group-title', '.agents-empty',
   '.journal-filters', '.journal-preview', '.journal-prompt', '.journal-day-layout .empty-copy', '.research-header',
   '.research-toolbar', '.research-summary', '.research-list', '.research-page .empty-state',
-  '.research-page > .empty-copy', '.settings-last', '.search-page', '.document', '.document-sidebar',
+  '.research-page > .empty-copy', '.search-page', '.document', '.document-sidebar',
   '.page-frame .doc-toc', '.page-frame > .card-form', '.page-frame > .card-panel:not(.card-read-panel)', '.warnings',
   '.pinned-rail'];
 

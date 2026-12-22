@@ -1,7 +1,7 @@
 # Pomodoro workspace
 
 
-Enable **Pomodoro workspace** under **Extensions** on Settings. The `extensions.focusWorkspace` switch defaults to off.
+Enable **Pomodoro workspace** under **Features** on Settings. The `extensions.focusWorkspace` switch defaults to off.
 The existing compact Pomodoro remains available when the workspace is disabled.
 Turning it off cancels the active timer, including in other open tabs when browser storage is available.
 
