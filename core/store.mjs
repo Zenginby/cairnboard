@@ -129,7 +129,7 @@ function checkIntent(intent) {
   if (!intent || typeof intent !== 'object' || typeof intent.tx !== 'string' || !TX.test(intent.tx)
     || !Array.isArray(intent.items) || !intent.items.length) throw invalid('Invalid pending transaction.');
   for (const [index, item] of intent.items.entries()) {
-    const path = targetPath(item.path);
+    const path = targetPath(item?.path);
     if (item.temp !== undefined && item.temp !== tempPath(path, intent.tx)) throw invalid('Invalid pending transaction.');
     if (item.trash !== undefined) {
       const trashTx = intent.items.length === 1 ? intent.tx : `${intent.tx}-${index}`;
@@ -515,6 +515,25 @@ function rollback(ctx, intent, external) {
   cleanup(ctx, intent, false);
 }
 
+export function readPending(ctx, name) {
+  try {
+    const intent = json(ctx, `.cairn/pending/${name}`);
+    if (intent === null) return null;
+    if (typeof intent !== 'object') throw invalid('Invalid pending transaction.');
+    intent.items ??= [{ path: intent.path, target: intent.target, before: intent.before, after: intent.after,
+      ...(intent.after !== null ? { temp: tempPath(targetPath(intent.path), intent.tx) } : {}),
+      ...(intent.trash ? { trash: intent.trash, trashTx: intent.tx } : {}) }];
+    checkIntent(intent);
+    if (name !== `${intent.tx}.json`) throw invalid('Invalid pending transaction.');
+    return intent;
+  } catch (error) {
+    if (!(error instanceof CairnError) && !(error instanceof SyntaxError)) throw error;
+    // Left in place for a person to inspect; it never blocks other recoveries or writes.
+    ctx.warnings?.push('invalid_pending');
+    return undefined;
+  }
+}
+
 export function recover(ctx) {
   const result = { completed: 0, rolledBack: 0, external: 0, skipped: 0 };
   if (ctx.mode !== 'write') return result;
@@ -526,20 +545,9 @@ export function recover(ctx) {
     throw error;
   }
   for (const name of names) {
-    let intent;
-    try {
-      intent = json(ctx, `.cairn/pending/${name}`);
-      if (!intent) continue;
-      intent.items ??= [{ path: intent.path, target: intent.target, before: intent.before, after: intent.after,
-        ...(intent.after !== null ? { temp: tempPath(targetPath(intent.path), intent.tx) } : {}),
-        ...(intent.trash ? { trash: intent.trash, trashTx: intent.tx } : {}) }];
-      checkIntent(intent);
-      if (name !== `${intent.tx}.json`) throw invalid('Invalid pending transaction.');
-    } catch (error) {
-      if (!(error instanceof CairnError) && !(error instanceof SyntaxError)) throw error;
-      // Left in place for a person to inspect; it never blocks other recoveries or writes.
-      ctx.warnings?.push('invalid_pending');
-      result.skipped++;
+    const intent = readPending(ctx, name);
+    if (!intent) {
+      if (intent === undefined) result.skipped++;
       continue;
     }
     try {

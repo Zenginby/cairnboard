@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync as realRename, symlinkSync,
+import { existsSync, mkdirSync, openSync as realOpen, readFileSync, readdirSync, renameSync as realRename, symlinkSync,
   unlinkSync as realUnlink, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { lockName, withLock } from '../core/lock.mjs';
+import { lockName, withFolderLock, withLock } from '../core/lock.mjs';
 import { pathKey } from '../core/text.mjs';
 import { __setFsHooks } from '../core/fsx.mjs';
 import { CairnError } from '../core/errors.mjs';
@@ -316,4 +316,59 @@ test('stale lock cleanup runs under the reclaim guard and tolerates unlink failu
   const remaining = readdirSync(join(ctx.root, '.cairn', 'locks'));
   assert.equal(remaining.length, 1);
   assert.match(remaining[0], /^d-cards\.stale-[0-9a-f]+$/u);
+});
+
+test('a folder lock stops new writers but allows nested locks only on an already held root', (t) => {
+  const ctx = fixture(t), other = fixture(t);
+  withLock(ctx, 'd-cards', () => {
+    for (const root of [ctx, other]) writeFileSync(file(root, '_folder'), JSON.stringify(owner(root)));
+    assert.equal(withLock({ ...ctx }, '_events', () => 42), 42);
+    assert.throws(() => withLock(other, '_events', () => assert.fail()), { code: 'locked' });
+  });
+  assert.throws(() => withLock(ctx, 'd-cards', () => assert.fail()), { code: 'locked' });
+  assert.ok(!existsSync(file(ctx)));
+});
+
+test('folder exclusion drains live locks, ignores stale locks and releases on failure', (t) => {
+  const ctx = fixture(t);
+  seed(ctx);
+  assert.throws(() => withFolderLock(ctx, () => assert.fail(), { budgetMs: 0 }), { code: 'locked' });
+  assert.ok(!existsSync(file(ctx, '_folder')));
+  seed(ctx, { host: 'remote', ts: '2026-11-01T11:52:00Z' });
+  assert.throws(() => withFolderLock(ctx, () => {
+    assert.ok(existsSync(file(ctx, '_folder')));
+    withLock(ctx, '_events', () => { throw new Error('inside'); });
+  }), /inside/u);
+  assert.ok(!existsSync(file(ctx, '_folder')));
+});
+
+test('the next writer removes a folder lock left by a killed replace', (t) => {
+  const ctx = fixture(t);
+  writeFileSync(file(ctx, '_folder'), JSON.stringify(owner(ctx, { host: 'remote', ts: '2026-11-01T11:52:00Z' })));
+  assert.equal(withLock(ctx, 'd-cards', () => existsSync(file(ctx, '_folder'))), false);
+  assert.deepEqual(readdirSync(join(ctx.root, '.cairn', 'locks')), []);
+});
+
+test('clearing a stale folder lock never removes a lock created after the check', (t) => {
+  const ctx = fixture(t);
+  const folder = file(ctx, '_folder');
+  writeFileSync(folder, JSON.stringify(owner(ctx, { host: 'remote', ts: '2026-11-01T11:52:00Z' })));
+  t.after(() => __setFsHooks({}));
+  let swapped = false;
+  // Another writer cleared the stale lock first; a replace then takes the folder right after our look at it.
+  __setFsHooks({ openSync(path, ...rest) {
+    if (String(path) === folder && existsSync(join(ctx.root, '.cairn/locks/_folder.reclaim')) && !swapped) {
+      swapped = true;
+      realUnlink(folder);
+      try {
+        return realOpen(path, ...rest);
+      } finally {
+        writeFileSync(folder, JSON.stringify(owner(ctx, { instance: 'replace' })));
+      }
+    }
+    return realOpen(path, ...rest);
+  } });
+  withLock(ctx, 'd-cards', () => {});
+  assert.ok(swapped);
+  assert.equal(JSON.parse(readFileSync(folder, 'utf8')).instance, 'replace');
 });

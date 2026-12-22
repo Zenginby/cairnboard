@@ -166,12 +166,32 @@ test('schema needs no data and matches the public snapshot', async (t) => {
       since: { type: 'string', summary: 'Export days since YYYY-MM-DD.' } },
     mode: 'read', needsData: true, dangerous: false, agentVisible: false,
   });
+  // Additive: backup and restore (#77), owner commands before `doctor`, left out of the agent skill.
+  const where = (summary) => ({ type: 'string', summary });
+  expected.commands.splice(expected.commands.findIndex(({ name }) => name === 'doctor'), 0,
+    { name: 'backup', summary: 'Save a dated snapshot of the data folder, without the search index.', args: [],
+      options: { ...common,
+        to: where('Write the snapshot under this folder, outside the data folder (default: .cairn/backup).'),
+        keep: where('Keep only this many newest snapshots in that folder.') },
+      mode: 'read', needsData: true, dangerous: false, actor: false, agentVisible: false },
+    { name: 'backup list', summary: 'List snapshots, newest first.', args: [],
+      options: { ...common, from: where('List snapshots in this folder (default: .cairn/backup in the data folder).') },
+      mode: 'read', needsData: false, dangerous: false, actor: false, agentVisible: false },
+    { name: 'restore', summary: 'Restore a snapshot into a new folder; --replace overwrites the data folder.',
+      args: ['<snapshot>'], options: { ...common,
+        from: where('Find the snapshot name in this folder (default: .cairn/backup in the data folder).'),
+        to: where('Restore into this new or empty folder (default: a new folder beside the data folder).'),
+        replace: { type: 'boolean',
+          summary: 'Replace the data folder with the snapshot; saves its current state first. Needs confirmation.' } },
+      mode: 'read', needsData: false, dangerous: { option: 'replace' }, agentVisible: false, writeOption: 'replace' });
   assert.deepEqual(response.json.data, expected);
   assert.deepEqual(response.json.data.errors, Object.entries(ERRORS).map(([code, exit]) => ({ code, exit })));
   const commands = response.json.data.commands;
   assert.ok(commands.filter((item) => item.mode === 'read' && !item.writeOption).every((item) => item.dangerous === false));
   assert.deepEqual(commands.filter((item) => item.dangerous !== false).map((item) => [item.name, item.dangerous]),
-    [['mentions', { option: 'link' }], ['project rm', true], ['card claim', { option: 'steal' }], ['init', { option: 'set-default' }], ['link', true], ['agent install', true]]);
+    [['mentions', { option: 'link' }], ['project rm', true], ['card claim', { option: 'steal' }],
+      ['init', { option: 'set-default' }], ['link', true], ['agent install', true],
+      ['restore', { option: 'replace' }]]);
 });
 
 test('strict parsing accepts common flags anywhere and rejects invalid input', () => {
