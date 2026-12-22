@@ -1,5 +1,9 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { gt } from 'semver';
 import { packageVersion, repoRoot } from '../core/agent.mjs';
 import { features } from '../core/config.mjs';
+import { notesBetween } from '../core/release-notes.mjs';
 import { stateDir } from '../core/roots.mjs';
 import { cleanMain, installType, readUpdate, updateAvailable, updateCommands, updateNpm, validVersion,
   writeUpdate } from '../core/updates.mjs';
@@ -8,6 +12,18 @@ const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const BODY_LIMIT = 64 * 1024;
 const REGISTRY = 'https://registry.npmjs.org/cairnboard/latest';
+
+function readVersion(dir) {
+  const state = readUpdate(dir, 'version');
+  if (!validVersion(state?.running)) return null;
+  const { running, from = null, at = null } = state;
+  if (from !== null && !validVersion(from)) return null;
+  if (at !== null) {
+    const time = typeof at === 'string' ? Date.parse(at) : NaN;
+    if (!Number.isFinite(time) || new Date(time).toISOString() !== at) return null;
+  }
+  return { running, from, at };
+}
 
 async function registryVersion(response, controller) {
   if (!response.ok || !response.body) {
@@ -35,9 +51,41 @@ async function registryVersion(response, controller) {
   return validVersion(version) ? version : null;
 }
 
-export function createUpdates({ dir = stateDir(), root = repoRoot, now = Date.now, fetch = globalThis.fetch,
+export function createUpdates({ dir = stateDir(), root = repoRoot, version = packageVersion,
+  now = Date.now, fetch = globalThis.fetch,
   spawnSync, home, npm = updateNpm({ spawnSync, home }), shutdown } = {}) {
-  let checking, unwritten, requested = false;
+  let checking, unwritten, recorded, requested = false;
+
+  function recordVersion() {
+    if (!validVersion(version)) return;
+    const previous = readVersion(dir);
+    if (previous?.running === version) {
+      recorded = previous;
+      return;
+    }
+    const from = previous && gt(version, previous.running) ? previous.running : null;
+    const legacy = !previous && ['check', 'result'].some((name) => existsSync(join(dir, `update-${name}.json`)));
+    // Without a saved time the notes would be new again at every start, so an unsaved update only fills Settings.
+    recorded = { running: version, from, at: null };
+    try {
+      const at = from || legacy ? new Date(now()).toISOString() : null;
+      const state = { running: version, from, at };
+      writeUpdate(dir, 'version', state);
+      recorded = state;
+    } catch { /* Read-only state never stops the server. */ }
+  }
+
+  function notes() {
+    try {
+      const items = notesBetween(recorded?.from ?? null, version, root);
+      if (items[0]?.version !== version) return null;
+      const at = recorded?.at ?? '';
+      const age = now() - Date.parse(at);
+      return { version, at, fresh: age >= 0 && age < 14 * DAY, items };
+    } catch {
+      return null;
+    }
+  }
 
   async function refresh() {
     let latest = null;
@@ -97,5 +145,5 @@ export function createUpdates({ dir = stateDir(), root = repoRoot, now = Date.no
     return shutdown;
   }
 
-  return { status, view, check, request };
+  return { status, view, check, request, recordVersion, notes };
 }

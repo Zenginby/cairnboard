@@ -70,6 +70,7 @@ async function start() {
     process.exitCode = 75;
     shutdown();
   } : undefined });
+  updates.recordVersion();
   const settings = createSettings({ key, port, updates, open: openRead, home,
     openWrite: () => openContext({ mode: 'write', actor: 'web:owner' }) });
   const cards = createCards({ key, port, open: openRead,
