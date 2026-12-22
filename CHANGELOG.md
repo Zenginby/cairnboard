@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-22
+
+### Added
+
+- `cairn backup [--to <folder>] [--keep <n>]` saves a dated, checksummed snapshot of the data folder without the
+  search index or temporary files; `cairn backup list` lists snapshots and `cairn restore <snapshot>` restores one
+  into a new folder, or over the data folder with `--replace` after confirmation and an automatic snapshot.
+  Backup retries concurrent changes. Replace locks out Cairn writers and resets agent read cursors (#77).
+- `cairn journal add --key <key>` replaces the items written earlier that day with the same key instead of adding
+  them again. An unchanged retry keeps the latest change undoable (#78).
+- `cairn journal export --to <folder> [--since <date>]` writes one Markdown file per journal day into a folder outside
+  the data folder, one way; it marks and hashes its own files and on the next run rewrites only those still as it
+  wrote them. It preserves notes created during export and reads the data folder without writing its index (#78).
+- Refresh individual outdated agent skills in Settings → Updates. Edited or unsealed skills require
+  confirmation and are backed up before replacement (#229).
+
+### Fixed
+
+- Settings → Updates shows installed agent skill versions and refresh commands on the page and in the dialog.
+  Manual update steps appear only for newer releases, respect the install type, and include skill refresh and
+  restart (#226).
+
 ## [0.10.0] - 2026-12-18
 
 ### Added
