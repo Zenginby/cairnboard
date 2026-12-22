@@ -4,12 +4,12 @@ What we plan to work on, in rough order. This is a direction, not a promise: pla
 Items under **Now** and **Next** link to an issue; add a 👍 there to show interest, or open a [feature request] for
 something that is missing. Shipped work is listed in the [CHANGELOG](CHANGELOG.md).
 
-Last reviewed: 0.10.0.
+Last reviewed: 0.11.0.
 
 ## Now
 
 - **Release notes after an update** ([#69], [#151]). Since 0.10.0 Cairnboard checks for a new release and updates
-  with one button; next, show what changed once the server comes back, and back up the data folder before an
+  with one button; next, show what changed once the server comes back, and run `cairn backup` (0.11.0) before an
   update.
 
 ## Next
