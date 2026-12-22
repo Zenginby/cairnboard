@@ -1,0 +1,14 @@
+{
+  "en": [
+    "Back up your data folder with cairn backup and bring it back with cairn restore.",
+    "Scripts can retry a journal entry the same day with --key without writing it twice.",
+    "Export the journal as one Markdown file per day with cairn journal export.",
+    "Refresh outdated agent skills one by one in Settings → Updates."
+  ],
+  "tr": [
+    "Veri klasörünü cairn backup ile yedekle, cairn restore ile geri yükle.",
+    "Betikler aynı gün içinde --key ile günlük kaydını iki kez yazmadan yeniden deneyebilir.",
+    "Günlüğü cairn journal export ile her gün için bir Markdown dosyası olarak dışa aktar.",
+    "Eskiyen ajan yeteneklerini Ayarlar → Güncellemeler'den tek tek yenile."
+  ]
+}

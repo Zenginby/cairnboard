@@ -115,11 +115,13 @@ function verifyTarball(tarball, scratch) {
   mkdirSync(unpack);
   execFileSync('tar', ['-xf', tarball, '-C', unpack], { stdio: 'inherit' });
   const pkg = join(unpack, 'package');
-  for (const path of ['dist/cairn.mjs', 'dist/cairnboard.mjs', 'dist/app/server/entry.mjs']) {
-    assert.ok(lstatSync(join(pkg, path), { throwIfNoEntry: false })?.isFile(), `Tarball is missing ${path}.`);
-  }
+  const need = (path) => assert.ok(lstatSync(join(pkg, path), { throwIfNoEntry: false })?.isFile(),
+    `Tarball is missing ${path}.`);
+  for (const path of ['dist/cairn.mjs', 'dist/cairnboard.mjs', 'dist/app/server/entry.mjs']) need(path);
   assertNoPaths(unpack, [root, homedir(), process.env.HOME, process.env.USERPROFILE]);
-  return JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8')).version;
+  const { version } = JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8'));
+  need(`release-notes/${version}.json`);
+  return version;
 }
 
 async function installAndRun(tarball, version, scratch, cache) {
@@ -139,6 +141,11 @@ async function installAndRun(tarball, version, scratch, cache) {
       console.warn(`npm install failed (attempt ${attempt} of 3); trying again.`);
     }
   }
+
+  const notesPath = `release-notes/${version}.json`;
+  const installedNotes = join(install, 'node_modules', 'cairnboard', notesPath);
+  assert.ok(lstatSync(installedNotes, { throwIfNoEntry: false })?.isFile(),
+    `Installed package is missing ${notesPath}.`);
 
   const env = { ...process.env, HOME: home, USERPROFILE: home, XDG_STATE_HOME: home, LOCALAPPDATA: home,
     CAIRN_DATA: '', CAIRN_NO_OPEN: '1', NODE_DISABLE_COMPILE_CACHE: '1' };
