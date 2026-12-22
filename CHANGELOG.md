@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-22
+
+### Added
+
+- The Update button in Settings saves a snapshot of the data folder first and keeps the newest three; if the backup
+  fails, nothing is installed (#69).
+- After an update, the notification panel and Settings → Updates show what changed in a few lines,
+  in English or Turkish (#151).
+
+### Changed
+
+- The agent skill installs from any folder: it names the CLI path once and keeps its command list in a second file,
+  `commands.md`, that agents open when needed. Run `cairn post-update` to refresh installed skills (#238).
+- `cairn card`, `cairn card --help` and `cairn help card` list the commands of a group. Command help shows its own
+  options first, marks required ones and leaves out general options without effect (#238).
+- CLI errors name the wrong option, suggest the closest command or option and list valid columns, priorities, statuses
+  and research kinds. `--json` errors carry the same text in `error.hint` (#238).
+- `card list` reports an unknown `--column`, `--column-role` or `--priority` instead of returning an empty list, and
+  `wiki lint --code` and `--evidence` work again (#238).
+- Settings has six sections instead of eleven, and older section links still open the right one. A choice saves as soon
+  as you pick it, a text or number field shows Save only after you change it, and each board column takes one line. The
+  claim lease is now under Agents.
+
 ## [0.11.0] - 2026-12-22
 
 ### Added
