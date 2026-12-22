@@ -12,6 +12,7 @@ import { acceptanceCounts, parseFile } from '../../core/frontmatter.mjs';
 import { checkedPath, readChecked, realRoot } from '../../core/paths.mjs';
 import { findDataDir, initDataDir, findRepoRoot, recordRepo, writeProjectLink } from '../../core/roots.mjs';
 import { defaultConfig, loadConfig } from '../../core/config.mjs';
+import { openContext } from '../../core/context.mjs';
 import { PRESETS } from '../../core/presets.mjs';
 import { exportBoard } from '../../core/export.mjs';
 import { CairnError } from '../../core/errors.mjs';
@@ -223,12 +224,16 @@ async function initDetected(root, opts, io, settings, current) {
     initDataDir(detectedRoot, { ...settings, language: opts.language, register: false });
     checkRoot();
     const expected = current ?? Buffer.from(JSON.stringify(defaultConfig(opts.language ?? 'en'), null, 2) + '\n');
-    fs.writeFileAtomic(checkedPath(detectedRoot, '.cairn/config.json'), text, () => {
-      checkRoot();
-      const bytes = readChecked(detectedRoot, '.cairn/config.json');
-      if (bytes === null || !bytes.equals(expected)) {
-        throw new CairnError('conflict', 'Configuration changed during detection.');
-      }
+    const live = openContext({ mode: 'inspect', dataDir: detectedRoot, env: io.env,
+      home: io.env.HOME ?? io.env.USERPROFILE, clock: io.clock });
+    withLock({ ...live, mode: 'write' }, '_config', () => {
+      fs.writeFileAtomic(checkedPath(detectedRoot, '.cairn/config.json'), text, () => {
+        checkRoot();
+        const bytes = readChecked(detectedRoot, '.cairn/config.json');
+        if (bytes === null || !bytes.equals(expected)) {
+          throw new CairnError('conflict', 'Configuration changed during detection.');
+        }
+      });
     });
   }
   const data = { path: root, config, revision: opts['dry-run'] ? currentRevision : revision(text),

@@ -28,7 +28,7 @@ may still change. The interface speaks the data folder's language, English or Tu
 ## Why Cairnboard
 
 - **Plain files.** Cards, notes and journal days are Markdown with frontmatter. Read them in any editor or Obsidian,
-  back them up with Git.
+  back them up with Git or `cairn backup` ([CLI](docs/cli.md#backup-and-restore)).
 - **Built for agents.** A versioned `--json` envelope with revisions, leases and exit codes, so an agent can claim a
   card, tick its acceptance checks and close it without stepping on your edits.
 - **One place for many projects.** A board, a wiki with backlinks, a journal and a separate agent board.
