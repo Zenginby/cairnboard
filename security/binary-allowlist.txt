@@ -1,7 +1,11 @@
 # Reviewed binary files that release:check may publish, one repository path per line.
 # A file containing a NUL byte is a finding unless its exact path is listed here.
+src/styles/fonts/atkinson-latin-wght-normal.woff2
+src/styles/fonts/atkinson-latin-ext-wght-normal.woff2
+# The interface font up to 0.12.0, still in history.
 src/styles/fonts/inter-latin-wght-normal.woff2
 src/styles/fonts/inter-latin-ext-wght-normal.woff2
+# README screenshots.
 docs/images/agents-light.png
 docs/images/agents-dark.png
 docs/images/board-light.png
