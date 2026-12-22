@@ -96,6 +96,9 @@ test('Updates shows the app and installed skill versions in both languages', { s
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, target === 'claude' ? renderSkill({ version, invocation: 'node "/install/dist/cairn.mjs"',
       actor: 'claude', commands: [] }) : `---\nname: cairnboard\n---\n<!-- cairnboard-skill ${version} -->\n`);
+    if (version === packageVersion) {
+      writeFileSync(join(dirname(path), 'commands.md'), `<!-- cairnboard-skill ${version} -->\n`);
+    }
   }
   const refresh = '<code>cairn post-update</code>';
   const install = '<code>cairn agent install --target antigravity-cli</code>';

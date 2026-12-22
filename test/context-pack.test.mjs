@@ -56,6 +56,10 @@ function writeSkill(home, target, text) {
   const path = join(home, TARGETS[target].path.slice(2));
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
+  // Releases up to 0.11.0 wrote SKILL.md alone; the current one comes with its command list.
+  if (text.includes(`cairnboard-skill ${packageVersion} `)) {
+    writeFileSync(join(dirname(path), 'commands.md'), `<!-- cairnboard-skill ${packageVersion} -->\n`);
+  }
 }
 
 test('context warns about mismatched and missing stamps even if another skill cannot be read', async (t) => {

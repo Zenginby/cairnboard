@@ -83,7 +83,8 @@ export async function main(argv, io) {
   } catch (error) {
     if (failOpen) return 0;
     const known = error instanceof CairnError;
-    const envelope = errorEnvelope(error, ctx?.warnings ?? [], opts);
+    const hint = errorHint(error, opts);
+    const envelope = errorEnvelope(error, ctx?.warnings ?? [], opts, hint);
     const { code, message } = envelope.error;
     if (json) io.stdout.write(`${JSON.stringify(envelope)}\n`);
     else {
@@ -91,7 +92,6 @@ export async function main(argv, io) {
       const last = envelope.error.current?.last;
       const label = (value) => oneLine(clean(typeof value === 'string' ? value : 'unknown'));
       if (last) io.stderr.write(`Changed by ${label(last.actor)} at ${label(last.ts)} (${label(last.op)}).\n`);
-      const hint = errorHint(error, opts);
       if (hint) io.stderr.write(`hint: ${hint}\n`);
     }
     if (!known && io.env.CAIRN_DEBUG === '1') io.stderr.write(`${error?.stack ?? error}\n`);

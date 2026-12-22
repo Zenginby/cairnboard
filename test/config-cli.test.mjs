@@ -10,7 +10,7 @@ import { stateDir } from '../core/roots.mjs';
 import { revision } from '../core/store.mjs';
 import { main } from '../cli/main.mjs';
 import { commands } from '../cli/registry.mjs';
-import { cliInvocation, prepareInstall, renderSkill } from '../core/agent.mjs';
+import { cliInvocation, prepareInstall, renderCommands, renderSkill } from '../core/agent.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
 import { runCli } from './support/cli.mjs';
 
@@ -394,23 +394,19 @@ test('manual config edits produce config.external on cairn config', async (t) =>
 test('renderSkill excludes agentVisible: false and respects disabled mentions in skill, help and CLI', async (t) => {
   const f = fixture(t);
   const invocation = cliInvocation(f.home);
-  const fullSkill = renderSkill({ version: '1.2.3', invocation, actor: null, commands });
+  const both = (features) => renderSkill({ version: '1.2.3', invocation, actor: null, commands, features })
+    + renderCommands({ version: '1.2.3', actor: null, commands, features });
+  const fullSkill = both();
   assert.ok(!fullSkill.includes('config set'));
   assert.ok(!fullSkill.includes('clear-shadow'));
-  assert.ok(fullSkill.includes(`${invocation} config --json`));
-  assert.ok(fullSkill.includes(`${invocation} config get <feature> --json`));
-  assert.ok(fullSkill.includes(`${invocation} mentions <note-id> --json`));
+  assert.ok(fullSkill.includes('cairn config --json'));
+  assert.ok(fullSkill.includes('cairn config get <feature> --json'));
+  assert.ok(fullSkill.includes('cairn mentions <note-id> --json'));
 
-  const withoutMentions = renderSkill({
-    version: '1.2.3',
-    invocation,
-    actor: null,
-    commands,
-    features: { changeTrail: true, changeContent: true, liveUpdates: true, mentions: false },
-  });
+  const withoutMentions = both({ changeTrail: true, changeContent: true, liveUpdates: true, mentions: false });
   assert.ok(!withoutMentions.includes('mentions'));
-  assert.ok(withoutMentions.includes(`${invocation} wiki check - --path <target-path> --json`));
-  assert.ok(withoutMentions.includes(`${invocation} config get <feature> --json`));
+  assert.ok(withoutMentions.includes('cairn wiki check - --path <target-path> --json'));
+  assert.ok(withoutMentions.includes('cairn config get <feature> --json'));
 
   const fakeRepo = tempDir(t);
   fs.mkdirSync(join(fakeRepo, 'dist'));
@@ -425,6 +421,7 @@ test('renderSkill excludes agentVisible: false and respects disabled mentions in
   const installed = fs.readFileSync(join(f.home, '.claude/skills/cairnboard/SKILL.md'), 'utf8');
   assert.ok(!installed.includes('mentions'));
   assert.ok(!installed.includes('config set'));
+  assert.ok(!fs.readFileSync(join(f.home, '.claude/skills/cairnboard/commands.md'), 'utf8').includes('mentions'));
 
   const disabledSet = await f.run(['config', 'set', 'mentions', 'off', '--json'],
     { isTTY: true, stdin: 'mentions\n' });

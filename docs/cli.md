@@ -65,7 +65,9 @@ cairn card add --title "Next step"
 ```
 
 Run `cairn help` (or `cairn --help`, `cairn -h`) to list commands, and `cairn help card add`
-or `cairn card add --help` for options. The list is grouped (Getting started, Board, Wiki and research, Journal,
+or `cairn card add --help` for options. `cairn card` (or `cairn help card`) lists the commands of one group.
+A command's help shows its own options first and marks required ones. The list is
+grouped (Getting started, Board, Wiki and research, Journal,
 Agents, Settings and data) and starts with `start`, `init`, `doctor` and `agent install`. Help works before
 initialization and supports `--json`, which keeps the flat command list.
 `--project` accepts an id, an existing `@path` selector, or an exact title or alias (case-insensitive).
@@ -148,14 +150,14 @@ refreshes any other target whose skill file already exists (such as the Antigrav
 `--target claude` selects only the first; `--target agents` selects the second (Codex, Gemini CLI,
 Cursor and Antigravity desktop). `--target antigravity-cli` selects `~/.gemini/config/skills/`, the Antigravity
 CLI's machine-wide skills folder, writing `cairnboard/SKILL.md` there. Repeat `--target` to select several.
-The generated skill contains the quoted full CLI path. On Windows, a clone on a network share
+Each target gets two files: `SKILL.md`, the instructions, and `commands.md` beside it, the command list an agent opens
+when it needs it. `SKILL.md` gives the quoted full CLI path once and writes `cairn` after that. To remove a skill,
+delete its `cairnboard` folder. On Windows, a clone on a network share
 (UNC path) is written with forward slashes, `//server/share/...`, which Git Bash and PowerShell both pass to Node
 unchanged. For a stable path, `agent install`, `agent check`,
 and `agent print` require a global install when run from the `npx` cache.
 `agent check` reports installed versions and path validity. `agent print` prints a fragment you can
 copy into a project's `AGENTS.md` without editing the file.
-Generated skills must fit within 24 KB of UTF-8 text. If a long clone path makes them exceed that
-limit, installation and dry-run fail before changing any skill files. Move the clone to a shorter path and rebuild.
 
 ## Journal retries and export
 
@@ -263,8 +265,10 @@ searches only documents; the other types leave them out. A compact line is `doc`
 {"v":1,"ok":false,"error":{"code":"conflict","message":"...","current":{}},"warnings":[]}
 ```
 
-`data` varies by command; `error.current` is optional. `--compact --json` returns one text line per
-item inside `data.items`. Writes return a revision for `--if-revision`. `schema --json` lists commands,
+`data` varies by command; `error.current` is optional. `error.hint` appears when there is a next step to suggest:
+the closest command or option, the accepted values, or what to pass. Plain output prints it on a `hint:` line.
+`--compact --json` returns one text line per item
+inside `data.items`. Writes return a revision for `--if-revision`. `schema --json` lists commands,
 options, fields and error codes. `doctor` can return `ok: true` with exit 5 when a check fails. Without `--json`,
 `cairn doctor` prints a readable list of checks and exits 5 when a check fails.
 
@@ -310,8 +314,7 @@ entry date for each note, and groups of possible repeats. Possible repeats have 
 with fewer than three words of three letters or more count only when their words are the same.
 Entry text is marked like outside content.
 `--compact` prints one line per entry (day, type, project, `path:line`, repeat group, section title) without the
-text. The command is not listed in the generated agent skill, which is at its 24 KB limit; agents find it with
-`cairn help`.
+text.
 
 A lesson can also live in a note: a line that ends with a block id ` ^d-<id>` (lowercase letters, digits and
 dashes, unique in the note). Code blocks and notes larger than 5 MiB are skipped. A journal entry supports the lesson

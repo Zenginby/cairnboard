@@ -59,7 +59,9 @@ Veri keşif sırası: `--data` > `CAIRN_DATA` > `init` ile platformun `state.jso
 (`agent install` hariç). Olaylarda `cli:owner`, kartın sahip alanında `owner` tutulur.
 
 `cairn help` (veya `cairn --help`, `cairn -h`) komutları listeler; `cairn help card add`
-ya da `cairn card add --help` seçenekleri gösterir. Liste gruplanmıştır (Getting started, Board, Wiki and research,
+ya da `cairn card add --help` seçenekleri gösterir. `cairn card` (ya da `cairn help card`) tek bir grubun
+komutlarını listeler. Komut yardımı önce komutun kendi seçeneklerini gösterir, zorunluları işaretler. Liste
+gruplanmıştır (Getting started, Board, Wiki and research,
 Journal, Agents, Settings and data) ve `start`, `init`, `doctor`, `agent install` ile başlar. Yardım başlatmadan
 önce çalışır ve `--json` destekler; `--json` düz komut listesini korur.
 `--project` kimlik, mevcut `@path` seçicisi veya büyük/küçük harf duyarsız tam başlık ya da takma ad kabul eder.
@@ -143,15 +145,15 @@ cairn agent print
 `--target agents` ikincisini seçer (Codex, Gemini CLI, Cursor ve Antigravity masaüstü).
 `--target antigravity-cli`, Antigravity CLI'nin makine geneli yetenek klasörü `~/.gemini/config/skills/`
 altında `cairnboard/SKILL.md` yazar.
-Birden çok hedef için `--target` tekrarlanabilir. Üretilen skill, CLI'nin tırnaklanmış tam yolunu içerir.
+Birden çok hedef için `--target` tekrarlanabilir. Her hedefe iki dosya yazılır: yönergeleri içeren `SKILL.md` ve
+yanında ajanın gerektiğinde açtığı komut listesi `commands.md`. `SKILL.md`, CLI'nin tırnaklanmış tam yolunu bir kez
+verir, sonrasında `cairn` yazar. Bir yeteneği kaldırmak için `cairnboard` klasörünü sil.
 Windows'ta ağ paylaşımındaki (UNC yolu) bir klon, Git Bash ile PowerShell'in Node'a değiştirmeden ilettiği
 `//sunucu/paylasim/...` biçiminde, düz eğik çizgiyle yazılır.
 `npx` önbelleğinden çalıştırılan `agent install`, `agent check` ve `agent print`, kalıcı bir yol için
 genel kurulum ister.
 `agent check` kurulu sürümleri ve yol geçerliliğini bildirir. `agent print`, projenin `AGENTS.md` dosyasına
 kopyalayabileceğiniz bir parça basar.
-Üretilen skill UTF-8 olarak en fazla 24 KB olabilir. Uzun klon yolu sınırı aştırırsa kurulum ve
-önizleme hiçbir skill dosyasını değiştirmeden hata verir. Klonu daha kısa bir yola taşıyıp yeniden derleyin.
 
 ## Günlükte yeniden deneme ve dışa aktarma
 
@@ -261,7 +263,9 @@ türler belgeleri dışarıda bırakır. Kısa satır `doc`, proje kimliği, yol
 {"v":1,"ok":false,"error":{"code":"conflict","message":"...","current":{}},"warnings":[]}
 ```
 
-`data` komuta göre değişir; `error.current` isteğe bağlıdır. `--compact --json`, `data.items` içinde
+`data` komuta göre değişir; `error.current` isteğe bağlıdır. Önerilecek bir sonraki adım
+varsa `error.hint` gelir: en yakın komut ya da seçenek, geçerli değerler ya da verilmesi gereken seçenek. Düz çıktı
+bunu `hint:` satırında yazar. `--compact --json`, `data.items` içinde
 öğe başına tek metin satırı döndürür. Yazmalar `--if-revision` için revision döndürür. `schema --json`
 komutları, seçenekleri, alanları ve hata kodlarını listeler. `doctor`, denetim başarısızsa `ok: true`
 yanında çıkış 5 döndürebilir. `--json` olmadan
@@ -308,8 +312,7 @@ Kayıtlardan sonra bağlandıkları notlar gelir. Her not için kaç kaydın ona
 yazar. Kelimeleri en az %60 örtüşen kayıtlar olası tekrar sayılır. Üç harfli ya da daha uzun kelimesi üçten az olan
 kayıtlar yalnız kelimeleri aynıysa sayılır. Kayıt metni dış içerik gibi işaretlenir. `--compact` her kayıt için
 metinsiz bir satır yazar (gün,
-tür, proje, `yol:satır`, tekrar grubu, bölüm başlığı). Komut, 24 KB sınırında olan ajan becerisinde listelenmez;
-ajanlar onu `cairn help` ile bulur.
+tür, proje, `yol:satır`, tekrar grubu, bölüm başlığı).
 
 Bir ders bir notta da durabilir: ` ^d-<kimlik>` blok kimliğiyle biten bir satır (küçük harf, rakam ve tire; not
 içinde tek). Kod blokları ve 5 MiB üzerindeki notlar atlanır. Bir günlük kaydı `→ [[not#^d-<kimlik>]]` gibi bir

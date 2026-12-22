@@ -38,7 +38,8 @@ Güncellemeler bölümü, Ayarlar sayfasında ve penceresinde çalışan Cairnbo
 yeteneğinin güncel mi eski mi olduğunu gösterir. Eski bir yeteneği **Yenile** düğmesiyle Cairnboard’u
 yeniden başlatmadan tek başına güncelleyebilirsin. Mührü sağlamsa tek tıklama yeterli. Dosyayı düzenlediysen
 veya mührü yoksa önce onayın istenir. Onayladığında mevcut dosya aynı klasöre `SKILL.md.bak-<zaman damgası>`
-adıyla yedeklenir, ardından yeni yetenek kurulur. Ayarlar açıkken dosya değiştiyse Ayarları yeniden yükle
+ya da `commands.md.bak-<zaman damgası>` adıyla yedeklenir, ardından
+yeni yetenek kurulur. Ayarlar açıkken dosya değiştiyse Ayarları yeniden yükle
 ve yeteneği tekrar gözden geçir.
 
 Terminalde mührü sağlam yetenekler için `cairn post-update` komutunu, tek bir yetenekteki değişiklikleri
