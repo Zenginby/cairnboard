@@ -48,7 +48,6 @@
 [data-theme="cam"] body,
 [data-theme="cam"] body.surface-page {
   background-color: var(--color-canvas);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
 .scene { display: none; }

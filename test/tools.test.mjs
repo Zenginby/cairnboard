@@ -248,7 +248,7 @@ test('/tools browser smoke: filters, axe and console clean, 375px without sidewa
       await page.reload();
     }
     assert.equal(await page.locator('.app-shell').getAttribute('data-tab-count'), String(count));
-    // Measure with Inter loaded: before it swaps in, a wider fallback font (DejaVu Sans on Linux) pushes the tabs over.
+    // Measure with the web font loaded: before that, a wider fallback font (DejaVu Sans on Linux) pushes the tabs over.
     await page.evaluate(() => document.fonts.ready.then(() => true));
     for (const width of [1280, 1366, 1440, 1600]) {
       await page.setViewportSize({ width, height: 900 });

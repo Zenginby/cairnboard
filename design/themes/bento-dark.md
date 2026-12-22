@@ -70,20 +70,27 @@ colors:
   danger: "#ff8a80"
   danger-bg: "#3d1a1e"
 typography:
-  hero: { fontFamily: Inter Variable, fontSize: 72px, fontWeight: 700, lineHeight: 1, letterSpacing: -0.045em }
-  page-title: { fontFamily: Inter Variable, fontSize: 46.4px, fontWeight: 700, lineHeight: 1.06, letterSpacing: -0.03em }
-  display: { fontFamily: Inter Variable, fontSize: 32px, fontWeight: 650, lineHeight: 1.15, letterSpacing: -0.02em }
-  stat: { fontFamily: Inter Variable, fontSize: 28px, fontWeight: 700, lineHeight: 1.1, letterSpacing: -0.02em }
-  project-title: { fontFamily: Inter Variable, fontSize: 24px, fontWeight: 700, lineHeight: 1.1, letterSpacing: -0.025em }
-  title: { fontFamily: Inter Variable, fontSize: 20px, fontWeight: 600, lineHeight: 1.3, letterSpacing: -0.01em }
-  box-title: { fontFamily: Inter Variable, fontSize: 19px, fontWeight: 650, lineHeight: 1.25, letterSpacing: -0.015em }
-  lead: { fontFamily: Inter Variable, fontSize: 17px, fontWeight: 400, lineHeight: 1.6 }
-  body: { fontFamily: Inter Variable, fontSize: 16px, fontWeight: 400, lineHeight: 1.7 }
-  row: { fontFamily: Inter Variable, fontSize: 15.5px, fontWeight: 400, lineHeight: 1.5 }
-  ui: { fontFamily: Inter Variable, fontSize: 15px, fontWeight: 500, lineHeight: 1.4 }
-  small: { fontFamily: Inter Variable, fontSize: 14px, fontWeight: 400, lineHeight: 1.45 }
-  label: { fontFamily: Inter Variable, fontSize: 13px, fontWeight: 550, lineHeight: 1.3 }
-  caption: { fontFamily: Inter Variable, fontSize: 12px, fontWeight: 500, lineHeight: 1.3 }
+  hero: { fontFamily: Atkinson Hyperlegible Next Variable, fontSize: 72px, fontWeight: 700,
+    lineHeight: 1, letterSpacing: -0.0225em }
+  page-title: { fontFamily: Atkinson Hyperlegible Next Variable, fontSize: 46.4px, fontWeight: 700,
+    lineHeight: 1.06, letterSpacing: -0.015em }
+  display: { fontFamily: Atkinson Hyperlegible Next Variable, fontSize: 32px, fontWeight: 650,
+    lineHeight: 1.15, letterSpacing: -0.01em }
+  stat: { fontFamily: Atkinson Hyperlegible Next Variable, fontSize: 28px, fontWeight: 700,
+    lineHeight: 1.1, letterSpacing: -0.01em }
+  project-title: { fontFamily: Atkinson Hyperlegible Next Variable, fontSize: 24px, fontWeight: 700,
+    lineHeight: 1.1, letterSpacing: -0.0125em }
+  title: { fontFamily: Atkinson Hyperlegible Next Variable, fontSize: 20px, fontWeight: 600,
+    lineHeight: 1.3, letterSpacing: -0.005em }
+  box-title: { fontFamily: Atkinson Hyperlegible Next Variable, fontSize: 19px, fontWeight: 650,
+    lineHeight: 1.25, letterSpacing: -0.0075em }
+  lead: { fontFamily: Atkinson Hyperlegible Next Variable, fontSize: 17px, fontWeight: 400, lineHeight: 1.6 }
+  body: { fontFamily: Atkinson Hyperlegible Next Variable, fontSize: 16px, fontWeight: 400, lineHeight: 1.7 }
+  row: { fontFamily: Atkinson Hyperlegible Next Variable, fontSize: 15.5px, fontWeight: 400, lineHeight: 1.5 }
+  ui: { fontFamily: Atkinson Hyperlegible Next Variable, fontSize: 15px, fontWeight: 500, lineHeight: 1.4 }
+  small: { fontFamily: Atkinson Hyperlegible Next Variable, fontSize: 14px, fontWeight: 400, lineHeight: 1.45 }
+  label: { fontFamily: Atkinson Hyperlegible Next Variable, fontSize: 13px, fontWeight: 550, lineHeight: 1.3 }
+  caption: { fontFamily: Atkinson Hyperlegible Next Variable, fontSize: 12px, fontWeight: 500, lineHeight: 1.3 }
   code: { fontFamily: ui-monospace, fontSize: 14px, fontWeight: 400, lineHeight: 1.6 }
 rounded:
   xs: 6px
