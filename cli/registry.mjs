@@ -1,8 +1,9 @@
 import { platform } from 'node:os';
-import { isAbsolute } from 'node:path';
+import { isAbsolute, resolve } from 'node:path';
 import { CairnError, ERRORS } from '../core/errors.mjs';
 import * as entity from '../core/entity.mjs';
 import * as journal from '../core/journal.mjs';
+import { exportJournal } from '../core/journal-export.mjs';
 import * as index from '../core/index.mjs';
 import * as trash from '../core/trash.mjs';
 import { listCards, effectiveColumn } from '../core/card.mjs';
@@ -133,7 +134,7 @@ export const HELP_GROUPS = [
   ['Wiki and research', ['wiki index', 'wiki lint', 'wiki check', 'note list', 'note show', 'note add',
     'note update', 'note rm', 'research list', 'research show', 'research add', 'research update', 'research rm',
     'ingest', 'search', 'mentions']],
-  ['Journal', ['journal list', 'journal show', 'journal add', 'lesson match', 'lesson list']],
+  ['Journal', ['journal list', 'journal show', 'journal add', 'journal export', 'lesson match', 'lesson list']],
   ['Agents', ['context', 'agent check', 'agent print', 'agent archive', 'post-update']],
   ['Settings and data', ['config', 'config get', 'config set', 'config clear-shadow', 'changes', 'trash list',
     'trash restore', 'undo', 'backup', 'backup list', 'restore', 'schema']],
@@ -375,6 +376,24 @@ const withSections = (item) => (typeof item.body === 'string'
   ? { ...item, data: { ...item.data, sections: journal.sections(item.body) } } : item);
 read('journal show', 'Show a journal day or reference.', ['<date|ref>'], {}, (ctx, [ref], opts) => result(ctx,
   [withSections(ref.startsWith('@') ? entity.resolve(ctx, 'journal', ref) : journal.show(ctx, ref))], opts, false));
+
+// One-way Markdown copy of the journal for another notes app (#78); left out of the agent skill, which is at its limit.
+read('journal export', 'Write one Markdown file per journal day into a folder outside the data folder.', [], {
+  to: string('Write the files into this folder; created when missing, relative to the current folder.'),
+  since: string('Export days since YYYY-MM-DD.'),
+}, (ctx, args, opts, io) => {
+  if (opts.to === undefined || opts.to === '') throw new CairnError('usage', 'journal export needs --to <folder>.');
+  const done = exportJournal(ctx, { to: resolve(io.cwd, opts.to), since: opts.since,
+    dryRun: opts['dry-run'] === true });
+  if (opts.json) return { data: { to: done.to, dryRun: done.dryRun, files: done.files }, warnings: done.warnings };
+  const count = (status) => done.files.filter((file) => file.status === status).length;
+  const lines = [`${done.dryRun ? 'Would export' : 'Exported'} ${done.files.length} journal days to ${done.to}: `
+    + `${count('created')} created, ${count('updated')} updated, ${count('unchanged')} unchanged, `
+    + `${count('skipped')} skipped.`,
+  ...done.files.filter((file) => file.status === 'skipped').map((file) => `  skipped ${file.file}: ${file.reason}`)];
+  return { data: `${lines.join('\n')}\n`, warnings: done.warnings };
+});
+commands.at(-1).agentVisible = false;
 
 read('lesson match', 'Find lessons in notes that already say what a new discovery or pitfall says.', ['<text>'], {
   limit: string('Most lessons to return (1 to 50, default 5).'),

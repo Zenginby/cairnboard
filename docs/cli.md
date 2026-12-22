@@ -156,6 +156,40 @@ copy into a project's `AGENTS.md` without editing the file.
 Generated skills must fit within 24 KB of UTF-8 text. If a long clone path makes them exceed that
 limit, installation and dry-run fail before changing any skill files. Move the clone to a shorter path and rebuild.
 
+## Journal retries and export
+
+`cairn journal add --key <key>` makes a retried call safe. The items go between two comment lines,
+`<!-- cairn:key <key> -->` and `<!-- /cairn:key <key> -->`, under the job's heading. When the same key is already in
+that day, the new items replace the ones between the comments, in place, instead of being added again. A retry that
+changes nothing returns the current revision and leaves the latest change undoable. A key is 1 to 128 letters,
+digits, dots, colons, dashes or underscores, starting with a letter or digit. It is unique within its day and stays in
+its job, so the same key with another `--title` or `--label` is refused. With `--json`, `data.keyed` is `added`,
+`updated` or `unchanged`. A start comment without its end, or the
+same key twice in a day, is refused rather than guessed, and so is a keyed entry in a day with an unclosed code block.
+Keyed titles and labels are trimmed. An item can begin with a code fence if the block is closed.
+The comments render as nothing in the web interface and in Obsidian's reading view.
+
+```sh
+cairn journal add --title "Nightly sync" --key sync-2026-11-01 --item "3 cards moved" --actor script --json
+```
+
+`cairn journal export --to <folder> [--since YYYY-MM-DD]` writes one Markdown file per journal day, named
+`YYYY-MM-DD.md`, into a folder outside the data folder, for example a daily-notes folder in an Obsidian vault. The
+export is one way: each file is the day's journal file with two fields added to its frontmatter,
+`cairnboard: journal-export` and `cairnboard-rev`, the first 16 hex digits of the SHA-256 of the file without its
+revision field. The journal stays the only place to edit. A relative `--to` is resolved from the current folder.
+The folder is created when missing, and files are written readable by others (mode 644). On the next run, a file
+that carries the mark and still matches its `cairnboard-rev` is rewritten when the day changed and left untouched
+otherwise. Other files with a day's name are reported as `skipped` with the warning `journal_export_skipped`.
+The reason is `edited` for changes to a marked file, including changes to frontmatter comments. Delete the file to
+export the day again. Other reasons are `not_generated` for missing marks, `not_a_file` for folders or symbolic links,
+and `changed` for a concurrent change.
+Files of days removed from the journal stay. When two journal files carry the same date, the one named after the
+date is exported and the warning `journal_export_duplicate_date` is given.
+`--dry-run` reports what would be written. Both modes refuse a dangling symbolic link in `--to` or its parents and
+read the data folder without writing its index. The command needs no actor and is not listed in the generated
+agent skill.
+
 ## What happens to agent skills on update
 
 After moving or updating the CLI, run `cairn post-update`. It re-renders every installed skill and overwrites the

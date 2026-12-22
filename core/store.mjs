@@ -439,6 +439,7 @@ export function writeMany(ctx, options) {
   if (dryRun) return resultFor(prepare(ctx, options, items, tx).intent, true);
   return locks(ctx, items, () => {
     const { staged, intent, history } = prepare(ctx, options, items, tx);
+    if (options.skipUnchanged && staged.every(({ before, after }) => before === after)) return resultFor(intent, false);
     ctx.faults?.('after-check');
     for (const dir of ['.cairn/pending', '.cairn/history', '.cairn/trash']) mkdir(ctx, dir);
     save(ctx, pendingPath(tx), intent);
