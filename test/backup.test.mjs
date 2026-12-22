@@ -6,9 +6,10 @@ import { hostname } from 'node:os';
 import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import * as fs from '../core/fsx.mjs';
+import { openContext } from '../core/context.mjs';
 import { tempDir, fixedClock, seedDataDir } from './support/env.mjs';
 import { runCli } from './support/cli.mjs';
-import { snapshotName } from '../core/backup.mjs';
+import { BEFORE_UPDATE, createBackup, snapshotName } from '../core/backup.mjs';
 
 function fixture(t) {
   const home = tempDir(t), parent = tempDir(t), cwd = tempDir(t);
@@ -343,6 +344,39 @@ test('backup --keep leaves the snapshot saved before a replace and other data fo
   const ours = await backup(f, ['--to', shared, '--keep', '1']);
   assert.equal(ours.removed.length, 1);
   assert.ok(fs.existsSync(theirs.path), 'another data folder\'s snapshot stays');
+});
+
+test('update retention prunes only complete snapshots of this source with the exact suffix', async (t) => {
+  const f = fixture(t);
+  const ctx = openContext({ mode: 'read', dataDir: f.data, home: f.home, env: {}, clock: f.clock });
+  const suffix = '-before-update';
+  const save = (suffix) => createBackup(ctx, { suffix }).data;
+  const kept = ['', '', '-before-restore', '-other-before-update', '-before-update-extra'].map(save);
+  const old = Array.from({ length: 4 }, () => {
+    f.clock.advance(1000);
+    return save(suffix);
+  });
+  const dir = dirname(old[0].path);
+  const other = fixture(t);
+  const otherCtx = openContext({ mode: 'read', dataDir: other.data, home: other.home, env: {}, clock: other.clock });
+  const foreign = createBackup(otherCtx, { to: dir, suffix }).data;
+  const incomplete = snapshotName(new Date('2026-10-01T12:00:00Z')) + BEFORE_UPDATE;
+  fs.mkdirSync(join(dir, incomplete));
+
+  // A snapshot dated after this one, taken before the clock was set back, never pushes out the latest ones.
+  f.clock.advance(3_600_000);
+  const future = save(suffix);
+  f.clock.advance(-3_599_000);
+  const latest = createBackup(ctx, { keep: 3, suffix }).data;
+  assert.deepEqual(latest.removed, old.slice(0, 2).reverse().map(({ name }) => name));
+  const automatic = [latest, ...old.slice(2), future, foreign];
+  assert.deepEqual(fs.readdirSync(dir).sort(), [...kept, ...automatic, { name: incomplete }].map(({ name }) => name)
+    .sort());
+
+  f.clock.advance(1000);
+  const manual = await backup(f, ['--keep', '1']);
+  assert.equal(manual.removed.length, 2);
+  for (const { path } of automatic) assert.ok(fs.existsSync(path));
 });
 
 const replace = (f, snapshot, args = []) =>

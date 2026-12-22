@@ -11,7 +11,8 @@ import { createApi } from '../server/api.mjs';
 import { createGuard } from '../server/guard.mjs';
 import { createSettings } from '../server/settings.mjs';
 import { createUpdates } from '../server/updates.mjs';
-import { writeUpdate } from '../core/updates.mjs';
+import { BEFORE_UPDATE, createBackup, snapshotName } from '../core/backup.mjs';
+import { readUpdate, writeUpdate } from '../core/updates.mjs';
 import { createWrites } from '../server/writes.mjs';
 import { loginUrl, siteHost } from '../server/session.mjs';
 import { openContext } from '../core/context.mjs';
@@ -70,9 +71,17 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   writeFileSync(join(notesDir, '0.10.0.json'),
     JSON.stringify({ en: ['Earlier change.'], tr: ['Önceki değişiklik.'] }));
   writeUpdate(home, 'version', { running: '0.9.0' });
+  let backupBlocked = true;
   const updates = createUpdates({ dir: home, root, npm: { cli: 'npm-cli.js', globalRoot: () => globalRoot },
     fetch: async () => Response.json({ version: '99.0.0' }),
-    shutdown: () => writeUpdate(home, 'result', { ok: true, postUpdate: 'skills refreshed' }) });
+    backup(ctx, options) {
+      if (backupBlocked) throw Object.assign(new Error('Backup folder is read-only'), { code: 'EROFS' });
+      return createBackup(ctx, options);
+    },
+    shutdown() {
+      const { snapshot } = readUpdate(home, 'request', { consume: true });
+      writeUpdate(home, 'result', { ok: true, postUpdate: 'skills refreshed', snapshot });
+    } });
   updates.recordVersion();
   const settings = createSettings({ key, port, open, openWrite, home, updates });
   const { handler } = await import('../dist/app/server/entry.mjs');
@@ -100,8 +109,13 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   cleanup(() => context.close());
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
   const origin = `http://${siteHost(key)}:${port}`;
+  const installPath = '/settings/updates/install';
+  page.on('console', (message) => {
+    if (message.type() !== 'error') return;
+    if (message.location().url === `${origin}${installPath}` && /status of 503/u.test(message.text())) return;
+    errors.push(message.text());
+  });
   await page.goto(loginUrl(port, key, instance));
   await page.waitForURL(`${origin}/`, { timeout: 10_000 });
   assert.equal(await page.locator('script[src*="live-updates"]').count(), 1, 'live updates load while on');
@@ -612,9 +626,45 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   await page.locator('[data-notify-source="updates"]').getByText('Cairnboard 99.0.0 is available').click();
   await page.waitForURL(`${origin}/settings#settings-updates`);
   await page.getByRole('button', { name: 'Check now' }).click();
-  await page.getByRole('button', { name: 'Update to 99.0.0 and restart' }).click();
+  const updateButton = 'Update to 99.0.0 and restart';
+  const backupMessage = 'The backup failed because a file or folder could not be read or written. '
+    + 'Nothing was installed.';
+  await fallback.goto(`${origin}/settings#settings-updates`);
+  const nativePanel = fallback.locator('#settings-updates');
+  const nativeManual = nativePanel.locator('[data-backup-manual]');
+  assert.equal(await nativeManual.count(), 1);
+  assert.equal(await nativeManual.isVisible(), false);
+  assert.equal(await nativePanel.getByText('cairn post-update', { exact: true }).filter({ visible: true }).count(), 1,
+    'without scripts the commands are always listed');
+  const nativePost = fallback.waitForResponse(`${origin}${installPath}`);
+  await nativePanel.getByRole('button', { name: updateButton }).click();
+  assert.equal((await nativePost).status(), 503);
+  await fallback.getByText(backupMessage, { exact: true }).waitFor();
+  assert.equal(await fallback.locator('main a').getAttribute('href'), '/settings#settings-updates');
+
+  const updatePanel = page.locator('#settings-updates-panel');
+  const button = updatePanel.getByRole('button', { name: updateButton });
+  const manual = updatePanel.locator('[data-backup-manual]');
+  assert.equal(await manual.count(), 1);
+  assert.equal(await manual.isVisible(), false);
+  await button.click();
+  const status = updatePanel.getByRole('status').filter({ hasText: backupMessage });
+  await status.waitFor();
+  assert.equal(await status.textContent(), backupMessage);
+  assert.equal(await button.isEnabled(), true);
+  assert.equal(await page.getByRole('tab', { name: 'Updates', exact: true }).getAttribute('aria-selected'), 'true');
+  assert.equal(await manual.isVisible(), true);
+  assert.match(await manual.innerText(), /cairn post-update/u);
+  assert.equal(readUpdate(home, 'request'), null);
+
+  backupBlocked = false;
+  await button.click();
   await page.locator('.update-result').waitFor();
-  assert.match(await page.locator('.update-result').innerText(), /skills refreshed/u);
+  const result = await page.locator('.update-result').innerText();
+  assert.match(result, /skills refreshed/u);
+  const snapshot = snapshotName(new Date('2026-11-08T12:00:00Z')) + BEFORE_UPDATE;
+  assert.ok(result.includes(`Backup before the update: ${snapshot}`));
+  assert.ok(existsSync(join(dataDir, '.cairn/backup', snapshot, 'cairn-backup.json')));
   await page.reload();
   assert.equal(await page.locator('.update-result').count(), 0);
 

@@ -13,6 +13,7 @@ import { createGuard, guard } from '../server/guard.mjs';
 import { createSettings } from '../server/settings.mjs';
 import { createUpdates } from '../server/updates.mjs';
 import { readUpdate, writeUpdate } from '../core/updates.mjs';
+import { BEFORE_UPDATE, createBackup, snapshotName } from '../core/backup.mjs';
 import { createWrites } from '../server/writes.mjs';
 import { cookieName, csrfToken, mintCookie, siteHost, verifyCsrf } from '../server/session.mjs';
 import { openContext } from '../core/context.mjs';
@@ -902,8 +903,40 @@ test('update writes share the guard, CSRF and rate limit and recheck eligibility
   assert.equal(stops, 1);
   const { requestedAt, ...request } = readUpdate(dir, 'request');
   assert.ok(Number.isFinite(Date.parse(requestedAt)));
-  assert.deepEqual(request, { from: packageVersion, to: '99.0.0', type: 'global' });
+  const snapshot = snapshotName(new Date('2026-11-08T12:00:00Z')) + BEFORE_UPDATE;
+  assert.deepEqual(request, { from: packageVersion, to: '99.0.0', type: 'global', snapshot });
+  assert.ok(existsSync(join(f.dataDir, '.cairn/backup', snapshot, 'cairn-backup.json')));
   assert.equal((await install()).status, 409, 'one handoff only');
+  const { routes } = createSettings({ key, port, open: f.open, home: f.home, updates,
+    openWrite: () => assert.fail('a refused update must not open the data folder for writing') });
+  assert.equal(routes.find(({ path }) => path === '/settings/updates/install').run({ values: {} }).status, 409);
+});
+
+test('a backup failure uses the message page and allows another install request', async (t) => {
+  const dir = tempDir(t), root = join(dir, 'node_modules/cairnboard');
+  mkdirSync(root, { recursive: true });
+  writeUpdate(dir, 'check', { checkedAt: new Date().toISOString(), latest: '99.0.0' });
+  let stops = 0, attempts = 0;
+  const updates = createUpdates({ dir, root, npm: { cli: 'npm-cli.js', globalRoot: () => dirname(root) },
+    shutdown: () => { stops++; }, backup(ctx, options) {
+      if (++attempts === 1) throw Object.assign(new Error('Disk full'), { code: 'ENOSPC' });
+      assert.equal(ctx.mode, 'write');
+      return createBackup(ctx, options);
+    } });
+  const f = fixture(t, { updates });
+  const cookie = f.session();
+  const post = () => f.post(null, { path: '/settings/updates/install', cookie,
+    body: f.form({ csrf: csrfToken(key, port, cookie) }) });
+  const failure = await post();
+  assert.equal(failure.status, 503);
+  assert.equal(failure.headers['x-cairn-refused'], 'backup-space');
+  assert.match(failure.body, /<h1>Güncellemeler<\/h1>/u);
+  assert.match(failure.body, /Disk dolu olduğu için yedek alınamadı\. Hiçbir şey kurulmadı\./u);
+  assert.match(failure.body, /href="\/settings#settings-updates"/u);
+  assert.equal(stops, 0);
+  assert.equal(existsSync(join(dir, 'update-request.json')), false);
+  assert.equal((await post()).status, 202);
+  assert.equal(stops, 1);
 });
 
 test('Settings renders manual update steps only for a newer version and explains unknown installs', async (t) => {
@@ -955,10 +988,21 @@ test('Settings and notifications share update availability and only Settings con
   const page = await get('/settings');
   assert.match(page.body, /releases\/tag\/v99\.0\.0/u);
   assert.match(page.body, /action="\/settings\/updates\/install"/u);
+  assert.match(page.body, /<div[^>]*data-backup-manual[^>]*hidden[^>]*>/u);
   assert.match(page.body, /&lt;failure&gt;/u);
+  assert.doesNotMatch(page.body, /Güncelleme öncesi yedek:/u);
   assert.doesNotMatch((await get('/settings')).body, /&lt;failure&gt;/u);
-  writeUpdate(dir, 'result', { ok: true, postUpdate: 'skills refreshed' });
-  assert.match((await get('/settings')).body, /skills refreshed/u);
+  const snapshot = `${snapshotName(new Date('2026-11-08T12:00:00Z'))}-2${BEFORE_UPDATE}`;
+  writeUpdate(dir, 'result', { ok: true, postUpdate: 'skills refreshed', snapshot });
+  const success = await get('/settings');
+  assert.match(success.body, /skills refreshed/u);
+  assert.ok(success.body.includes(`Güncelleme öncesi yedek: ${snapshot}`));
+  writeUpdate(dir, 'result', { ok: false, snapshot });
+  assert.ok((await get('/settings')).body.includes(`Güncelleme öncesi yedek: ${snapshot}`));
+  for (const badName of [`../${snapshot}`, `${snapshot}\n`, `${snapshot}-other`, 'snapshot-2026-11-08T120000Z']) {
+    writeUpdate(dir, 'result', { ok: false, snapshot: badName });
+    assert.doesNotMatch((await get('/settings')).body, /Güncelleme öncesi yedek:/u);
+  }
   assert.equal((await f.post({ name: 'updateCheck', value: 'off' })).status, 303);
   assert.deepEqual(await items(), []);
   assert.doesNotMatch((await get('/settings')).body, /action="\/settings\/updates\//u);

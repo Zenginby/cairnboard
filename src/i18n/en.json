@@ -153,6 +153,14 @@
   "settings.updates.refused": "Could not start the update. Check the installation and reload Settings.",
   "settings.updates.success": "Updated to Cairnboard {version}.",
   "settings.updates.failed": "Update failed. Check the terminal output.",
+  "settings.updates.backup.busy":
+    "The backup failed because files were changing. Nothing was installed. Try again in a moment.",
+  "settings.updates.backup.space": "The backup failed because the disk is full. Nothing was installed.",
+  "settings.updates.backup.permission":
+    "The backup failed because a file or folder could not be read or written. Nothing was installed.",
+  "settings.updates.backup.failed":
+    "The backup failed. Nothing was installed. Run cairn backup in a terminal to see why.",
+  "settings.updates.snapshot": "Backup before the update: {name}",
   "settings.features": "Features",
   "settings.features.about": "Switch workspace trackers and helpers on or off.",
   "settings.extensions": "Extensions",

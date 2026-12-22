@@ -251,14 +251,19 @@ document.addEventListener('submit', async (event) => {
     history.replaceState(null, '', '/settings#settings-updates');
     location.reload();
   };
+  const refused = (header) => {
+    const reason = ['busy', 'space', 'permission', 'failed'].find((reason) => header === `backup-${reason}`);
+    status.textContent = (reason && form.getAttribute(`data-backup-${reason}`)) || form.dataset.refused;
+    if (reason) form.parentElement.querySelector('[data-backup-manual]').hidden = false;
+    button.disabled = false;
+  };
   try {
     const response = await fetch(form.action, { method: 'POST', referrerPolicy: 'same-origin',
       body: new URLSearchParams(new FormData(form)) });
     if (response.status === 401) return reopen();
-    if (response.status !== 202) throw new Error('Update refused');
+    if (response.status !== 202) return refused(response.headers.get('X-Cairn-Refused'));
   } catch {
-    status.textContent = form.dataset.refused;
-    return;
+    return refused();
   }
   // This small, session-protected static response needs no data folder or page render.
   const poll = async () => {

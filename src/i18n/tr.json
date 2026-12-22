@@ -154,6 +154,14 @@
   "settings.updates.refused": "Güncelleme başlatılamadı. Kurulumu kontrol et ve Ayarlar sayfasını yenile.",
   "settings.updates.success": "Cairnboard {version} sürümüne güncellendi.",
   "settings.updates.failed": "Güncelleme başarısız oldu. Terminal çıktısını kontrol et.",
+  "settings.updates.backup.busy":
+    "Dosyalar değiştiği için yedek alınamadı. Hiçbir şey kurulmadı. Biraz sonra yeniden dene.",
+  "settings.updates.backup.space": "Disk dolu olduğu için yedek alınamadı. Hiçbir şey kurulmadı.",
+  "settings.updates.backup.permission":
+    "Bir dosya ya da klasör okunamadığı veya yazılamadığı için yedek alınamadı. Hiçbir şey kurulmadı.",
+  "settings.updates.backup.failed":
+    "Yedek alınamadı. Hiçbir şey kurulmadı. Nedenini görmek için terminalde cairn backup çalıştır.",
+  "settings.updates.snapshot": "Güncelleme öncesi yedek: {name}",
   "settings.features": "Özellikler",
   "settings.features.about": "Çalışma alanındaki izleyicileri ve yardımcıları açıp kapat.",
   "settings.extensions": "Eklentiler",

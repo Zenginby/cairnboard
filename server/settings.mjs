@@ -11,6 +11,7 @@ import { normalizeId } from '../core/ids.mjs';
 import * as entity from '../core/entity.mjs';
 import { cookieName, csrfToken, readCookie } from './session.mjs';
 import { BODY_LIMIT, createWrites } from './writes.mjs';
+import { backupFailureReason } from './updates.mjs';
 import { useLanguage } from '../src/i18n/index.mjs';
 
 export { BODY_LIMIT };
@@ -22,6 +23,9 @@ const HOME = Object.freeze({ href: '/', label: 'error.home' });
 // (the form layer refuses repeated names, so each project has its own field names).
 const PROJECT_FIELD = /^(listed|project):(.+)$/u;
 const BAD = Object.freeze({ status: 400, title: 'write.badRequestTitle', message: 'write.badRequest' });
+
+const backupRefusal = (reason) => ({ status: 503, title: 'settings.updates',
+  message: `settings.updates.backup.${reason}`, headers: { 'X-Cairn-Refused': `backup-${reason}` } });
 
 const only = (values, names) => Object.keys(values).every((name) => names.includes(name));
 /** Exactly these fields, no more and no fewer. */
@@ -220,8 +224,13 @@ export function createSettings({ key, port, open, openWrite, home, updates, now 
     { path: '/settings/updates/install', form: 'settings', back: settingsBack('updates'), failure,
       run({ values }) {
         if (!exactly(values, [])) return BAD;
-        const afterFinish = updates?.request(open().config);
-        if (!afterFinish) return { status: 409, title: 'settings.updates', message: 'settings.updates.refused' };
+        const refused = { status: 409, title: 'settings.updates', message: 'settings.updates.refused' };
+        if (!updates?.pending(open().config)) return refused;
+        let ctx;
+        try { ctx = openWrite(); } catch (error) { return backupRefusal(backupFailureReason(error)); }
+        const { backup, afterFinish } = updates.request(ctx);
+        if (backup) return backupRefusal(backup);
+        if (!afterFinish) return refused;
         return { status: 202, title: 'settings.updates', message: 'settings.updates.updating', afterFinish };
       } },
     { path: '/settings/feature', form: 'settings', back: settingsBack('features'), failure,

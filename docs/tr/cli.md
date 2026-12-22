@@ -24,6 +24,11 @@ Sistem yerel ayarı `tr` ile başlıyorsa Türkçe, diğer durumlarda İngilizce
 `--no-open` kullanın. Çalışan sunucuyu sonradan tarayıcıda açmak için `cairn open` komutunu çalıştırın.
 `~/Cairn` zaten varsa ve Cairnboard yapılandırması içermiyorsa `--data` ile başlatılmış bir klasör seçin.
 
+`cairn start`, [Ayarlar'dan](ayarlar.md#güncellemeler) başlatılan güncellemeleri yönetir. Sunucu önce veri klasörünü
+yedekler. Sunucu durunca başlatıcı kurulumu terminalde çalıştırır, kurulum başarılıysa yeni CLI ile `post-update`
+komutunu çalıştırır ve yeni sekme açmadan sunucuyu yeniden başlatır. Kurulum komutu başarısız olursa da sunucuyu
+yeniden başlatmayı dener. Ctrl-C başlatıcıyı durdurur.
+
 Başka bir veri klasörü başlatmak için aşağıdaki komutu kullanın (boşluklu yolları tırnaklayın):
 
 ```sh
@@ -403,8 +408,9 @@ hatalı düzenlemelere karşı korur, klasörün kaybına karşı korumaz. Bunun
 da eşitlenen bir klasörde) bir `--to` verin. Veri klasörü içindeki bir `--to` reddedilir. `--keep <n>`, o klasörde bu
 veri klasörünün en yeni `n` anlık görüntüsü dışındakileri siler. Yalnız manifesti bu veri klasörünü gösteren
 `snapshot-*` klasörlerini sayar; aynı `--to` klasörünü kullanan başka bir veri klasörünün anlık görüntülerine, aşağıda
-anlatılan `-before-restore` anlık görüntülerine ve başka adlı klasörlere, örneğin `.cairn/backup/` içindeki biçim
-geçişi yedeklerine dokunmaz. Veri klasörü taşınırsa önceki anlık görüntüleri artık sayılmaz; onları kendiniz silin.
+anlatılan `-before-restore` ve `-before-update` anlık görüntülerine ve `.cairn/backup/` içindeki biçim geçişi
+yedekleri gibi başka adlı klasörlere dokunmaz. Veri klasörü taşınırsa önceki anlık görüntüleri artık sayılmaz.
+Onları kendiniz silin.
 Her işlem yalnızca kendi yedeğinden daha eski olanları siler. Eşzamanlı işlemlerde veya zaman damgaları aynı
 olduğunda `n` taneden fazla yedek kalabilir. Bir `restore --replace` sürerken `backup` `locked` hatasıyla durur; tam
 silme öncesinde başlarsa ya da veri klasörü salt okunursa eski yedekler kalır ve `backup_prune_skipped` uyarısı verilir.

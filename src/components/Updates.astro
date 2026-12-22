@@ -49,16 +49,26 @@ const [beforeRestart, afterRestart] = t('settings.updates.restart').split('{comm
     {type === 'linked' && <p class="panel-subtitle">{t('settings.updates.linked')}</p>}
     {type === 'npx' ? <p class="panel-subtitle">{t('settings.updates.npx')}</p>
       : canInstall ? <form method="post" action="/settings/updates/install" data-install
-        data-updating={t('settings.updates.updating')} data-refused={t('settings.updates.refused')}>
+        data-updating={t('settings.updates.updating')} data-refused={t('settings.updates.refused')}
+        data-backup-busy={t('settings.updates.backup.busy')} data-backup-space={t('settings.updates.backup.space')}
+        data-backup-permission={t('settings.updates.backup.permission')}
+        data-backup-failed={t('settings.updates.backup.failed')}>
         <input type="hidden" name="csrf" value={view.csrf} />
         <button type="submit" class="action-link">{t('settings.updates.install', { version: latest })}</button>
         <p class="panel-subtitle" role="status"></p>
       </form> : unknown ? <p class="panel-subtitle">{t('settings.updates.unknown')}</p>
-      : commands.length > 0 && <>
+      : null}
+    {type !== 'npx' && !unknown && commands.length > 0 &&
+      <div data-backup-manual={canInstall ? '' : undefined} hidden={canInstall}>
         <p class="panel-subtitle">{t('settings.updates.manual')}</p>
         {commands.map((command) => <p><code>{command}</code></p>)}
         <p class="panel-subtitle">{beforeRestart}<code>cairn start</code>{afterRestart}</p>
-      </>}
+      </div>}
+    {canInstall && <noscript>
+      <p class="panel-subtitle">{t('settings.updates.manual')}</p>
+      {commands.map((command) => <p><code>{command}</code></p>)}
+      <p class="panel-subtitle">{beforeRestart}<code>cairn start</code>{afterRestart}</p>
+    </noscript>}
   </li>}
   {view.agentSkills.length > 0 && <li class="settings-item settings-info settings-versions">
     <div class="settings-text">

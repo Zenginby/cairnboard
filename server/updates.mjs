@@ -2,9 +2,11 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { gt } from 'semver';
 import { packageVersion, repoRoot } from '../core/agent.mjs';
-import { features } from '../core/config.mjs';
+import { BEFORE_UPDATE, createBackup, isSnapshotName } from '../core/backup.mjs';
+import { features, loadConfig } from '../core/config.mjs';
 import { notesBetween } from '../core/release-notes.mjs';
 import { stateDir } from '../core/roots.mjs';
+import { stripHidden } from '../core/text.mjs';
 import { cleanMain, installType, readUpdate, updateAvailable, updateCommands, updateNpm, validVersion,
   writeUpdate } from '../core/updates.mjs';
 
@@ -12,6 +14,14 @@ const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const BODY_LIMIT = 64 * 1024;
 const REGISTRY = 'https://registry.npmjs.org/cairnboard/latest';
+
+export function backupFailureReason(error) {
+  const code = error?.code;
+  if (['conflict', 'locked'].includes(code)) return 'busy';
+  if (['ENOSPC', 'EDQUOT'].includes(code)) return 'space';
+  if (['EACCES', 'EPERM', 'EROFS'].includes(code)) return 'permission';
+  return 'failed';
+}
 
 function readVersion(dir) {
   const state = readUpdate(dir, 'version');
@@ -53,8 +63,8 @@ async function registryVersion(response, controller) {
 
 export function createUpdates({ dir = stateDir(), root = repoRoot, version = packageVersion,
   now = Date.now, fetch = globalThis.fetch,
-  spawnSync, home, npm = updateNpm({ spawnSync, home }), shutdown } = {}) {
-  let checking, unwritten, recorded, requested = false;
+  spawnSync, home, npm = updateNpm({ spawnSync, home }), shutdown, backup = createBackup } = {}) {
+  let checking, unwritten, recorded, requested = false, backingUp = false;
 
   function recordVersion() {
     if (!validVersion(version)) return;
@@ -126,24 +136,51 @@ export function createUpdates({ dir = stateDir(), root = repoRoot, version = pac
     const type = installType(root, npm.globalRoot);
     const install = cached?.available ? updateCommands(type, cached.latest) : [];
     const commands = install.length ? [...install.map((args) => args.join(' ')), 'cairn post-update'] : [];
-    const canInstall = Boolean(shutdown && npm.cli && install.length && !requested);
-    return { ...cached, running: packageVersion, type, commands, canInstall, notes: notes(),
-      result: showResult ? readUpdate(dir, 'result', { consume: true }) : null };
+    const canInstall = Boolean(shutdown && npm.cli && install.length && !requested && !backingUp);
+    const result = showResult ? readUpdate(dir, 'result', { consume: true }) : null;
+    if (result?.snapshot !== undefined && !isSnapshotName(result.snapshot, BEFORE_UPDATE)) delete result.snapshot;
+    return { ...cached, running: packageVersion, type, commands, canInstall, notes: notes(), result };
   }
 
-  function request(config) {
-    if (!shutdown || !npm.cli || requested) return false;
+  function eligible(config) {
     const cache = status(config, { background: false });
-    if (!cache?.available) return false;
+    if (!cache?.available) return null;
     const type = installType(root, npm.globalRoot);
     if (!updateCommands(type, cache.latest).length || (type === 'linked' && !cleanMain(root, spawnSync))) {
-      return false;
+      return null;
     }
-    writeUpdate(dir, 'request', { requestedAt: new Date(now()).toISOString(), from: packageVersion,
-      to: cache.latest, type });
-    requested = true;
-    return shutdown;
+    return { to: cache.latest, type };
   }
 
-  return { status, view, check, request, recordVersion, notes };
+  /** The update a request would install now, or null. Reads only, so the caller can ask before it opens for writing. */
+  function pending(config) {
+    return shutdown && npm.cli && !requested && !backingUp ? eligible(config) : null;
+  }
+
+  function request(ctx) {
+    const update = pending(ctx.config);
+    if (!update) return { refused: true };
+    backingUp = true;
+    let snapshot;
+    try {
+      const { data, warnings = [] } = backup(ctx, { keep: 3, suffix: BEFORE_UPDATE });
+      snapshot = data.name;
+      // Files the snapshot leaves out, such as symbolic links; their names must not control the terminal.
+      if (warnings.length) console.error('Backup before the update:', stripHidden(JSON.stringify(warnings)).text);
+      const current = eligible(loadConfig(ctx.root));
+      if (current?.to !== update.to || current.type !== update.type) return { refused: true };
+      writeUpdate(dir, 'request', { requestedAt: new Date(now()).toISOString(), from: packageVersion,
+        ...update, snapshot });
+      requested = true;
+      return { afterFinish: shutdown };
+    } catch (error) {
+      if (snapshot === undefined) return { backup: backupFailureReason(error) };
+      console.error(error);
+      return { refused: true };
+    } finally {
+      backingUp = false;
+    }
+  }
+
+  return { status, view, check, pending, request, recordVersion, notes };
 }

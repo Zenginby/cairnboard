@@ -47,11 +47,19 @@ versions, it also shows the notes for those releases. Each version links to its 
 These notes are available even when **Check for updates** is off.
 
 With `cairn start`, a newer version offers an update and restart for a global npm install or a clean checkout
-on `main`. When a newer version is available and you update a global npm install or a linked checkout manually,
+on `main`. The button first saves a snapshot of the active data folder in `.cairn/backup` with the suffix
+`-before-update` and keeps the newest three automatic snapshots for that folder. If the backup fails, the server
+keeps running and Settings shows the reason and the manual commands. The running version takes the snapshot, so
+the first automatic backup happens on the update after you install a version with this feature. After installing
+that version, stop `cairn start` once and run it again; until then Settings cannot name the snapshot, but
+`cairn backup list` does. Files a snapshot leaves out, such as symbolic links, are named in the terminal.
+After the restart, Settings shows the result and the snapshot name once. Pass that name to `cairn restore` to
+restore a copy. Run `cairn open` if the browser needs to sign in again.
+
+When a newer version is available and you update a global npm install or a linked checkout manually,
 stop the server, run the listed install commands and `cairn post-update`, then start the server again with
 `cairn start`. If Cairnboard cannot identify the installation, update it with the tool you used to install it,
 then run `cairn post-update`. With npx, start again to use the latest version.
-After a restart, Settings shows the result once. Run `cairn open` if the browser needs to sign in again.
 
 ## Extensions
 
