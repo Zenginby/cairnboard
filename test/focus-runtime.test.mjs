@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addToDay, localDay } from '../src/scripts/focus-plan.js';
-import { initialState, pause, start, storageKey } from '../src/scripts/focus-state.js';
+import { initialState, isActive, pause, start, storageKey } from '../src/scripts/focus-state.js';
 import { disableWorkspace, workspaceActive } from '../src/scripts/focus-sync.js';
 
 test('workspace runtime uses current tasks and serializes handoff and cancellation', async (t) => {
@@ -46,12 +46,12 @@ test('workspace runtime uses current tasks and serializes handoff and cancellati
   assert.equal(timer.state.prefs.notifications, false);
 
   const { createPlanner } = await import('../src/scripts/focus-planner.js');
-  const box = new EventTarget();
-  box.dataset = { focusAddToday: 'c-000001' };
-  createPlanner({ timer, root: { querySelector: () => new EventTarget(), querySelectorAll: () => [box] } });
-  box.checked = true;
-  box.dispatchEvent(new Event('change'));
-  box.checked = false; // A redraw while the change is waiting for the lock.
+  const button = new EventTarget();
+  button.dataset = { focusAddToday: 'c-000001', planned: 'false' };
+  createPlanner({ timer, active: isActive, tasks: new Map(), texts: { planAdded: '', planRemoved: '' },
+    root: { querySelector: () => new EventTarget(), querySelectorAll: () => [button] } });
+  button.dispatchEvent(new Event('click'));
+  button.dataset.planned = 'true'; // A redraw while the change is waiting for the lock.
   await navigator.locks.request(key, () => {
     assert.equal(timer.state.plans[0].items[0].taskId, 'c-000001');
   });

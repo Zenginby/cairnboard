@@ -21,17 +21,19 @@ Preview: `http://127.0.0.1:4391/prototypes/pomodoro/`.
   is paused; presets only apply to Odak, and Mola and Uzun mola cap the dial at 60 and 90 minutes. When every planned
   target is reached the start button reads "Plan tamamlandı" and is disabled. The end time is shown while running.
 - **Plan:** "Bugün" lists the day's tasks, one short row each: title, then "done/target pomodoro" and the project.
-  "Bugüne ekle" in the task list adds a task. The timer's task is chosen only here, by its row: it carries a filled
+  "Bugüne ekle" in the task list adds a task. The timer's task is chosen only here: it carries a filled
   dot, a tint and the word "Sayaçta". With none chosen, the first task added becomes it, and a hint asks for a choice
   while the plan has open tasks. Removing the chosen task clears the choice, unless a phase is active.
-  - "⋯" opens one row's options, all written out: the target (1–24, − and +), Kartı tamamla, Yukarı taşı and Bugünden
+  - Pressing a row puts its task on the timer (unless a phase is active) and opens its options; pressing it again
+    closes them. One row is open at a time. The options are written out: the target (1–24, − and +), Kartı tamamla, Yukarı taşı and Bugünden
     çıkar. Kartı tamamla asks first; the row then reads "Kart tamamlandı" and leaves the timer.
   - A reached target reads "Hedef doldu" with a green dot. The heading's summary is "done/target pomodoro · minutes dk",
     where minutes is the planned targets times the focus length.
   - The panel is at most as wide as the timer and sits next to it, so the dial stays centred.
 - **List:** only the search (title and project) stays in view. **Filtre** opens project, status, priority, sorting with
   a reverse button, project visibility and "Gizlenenleri göster". The button shows how many filters are on, and each
-  one is a removable chip under the search while the panel is closed too; sorting is not counted as a filter.
+  one is a removable chip under the search while the panel is closed too; hidden projects share one chip
+  ("2 proje gizli"), and sorting is not counted as a filter.
   - Cards are grouped by status: Sürüyor first, then Yapılacak, in board order unless another sorting is chosen. A
     group shows its first five tasks and "N görev daha göster"; opening moves focus to the first new task.
   - A row has the title, its project and priority in small text, and one action: "Bugüne ekle", which reads "✓ Bugün"

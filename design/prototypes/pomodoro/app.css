@@ -195,7 +195,7 @@
   gap: var(--space-6);
   min-height: var(--space-lg);
   padding: var(--space-2xs) var(--space-10);
-  border: 0;
+  border: var(--space-hairline) solid var(--color-line-strong);
   border-radius: var(--radius-full);
   background: var(--color-focus-bg);
   color: var(--color-text);
@@ -283,7 +283,7 @@
   border: var(--space-hairline) solid var(--color-line-strong);
   border-radius: var(--radius-full);
 }
-[aria-pressed="true"] > .focus-task-dot { background: var(--color-focus); border-color: var(--color-focus); }
+[data-selected="true"] .focus-task-dot { background: var(--color-focus); border-color: var(--color-focus); }
 .focus-count { margin-top: var(--space-md); color: var(--color-text-3); font-size: var(--font-caption-size); }
 .focus-empty { text-align: center; padding: var(--space-xl) var(--space-md); color: var(--color-text-2); }
 .focus-empty button { margin-top: var(--space-sm); }
@@ -299,14 +299,7 @@
 .focus-plan-summary { margin: 0; color: var(--color-text-2); font-size: var(--font-label-size); font-variant-numeric: tabular-nums; }
 .focus-plan-hint { margin-block: var(--space-xs) 0; color: var(--color-text-2); font-size: var(--font-small-size); }
 .focus-plan-list { display: grid; gap: var(--space-2xs); margin: var(--space-sm) calc(-1 * var(--space-sm)) 0; padding: 0; list-style: none; }
-.focus-plan-item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: var(--space-xs);
-  padding: var(--space-sm);
-  border-radius: var(--radius-sm);
-}
+.focus-plan-item { border-radius: var(--radius-sm); }
 .focus-plan-item[data-selected="true"] { background: var(--color-focus-bg); }
 .focus-plan-text { display: grid; min-width: 0; }
 .focus-plan-name { font-size: var(--font-ui-size); font-weight: var(--font-ui-weight); line-height: var(--font-ui-line-height); overflow-wrap: anywhere; }
@@ -314,27 +307,24 @@
 .focus-plan-current { color: var(--color-link); font-weight: var(--font-title-weight); }
 .focus-plan-status { color: var(--color-done); }
 .focus-plan-item:is([data-finished="true"], [data-card-done="true"]) .focus-task-dot { background: var(--color-done); border-color: var(--color-done); }
-.focus-workspace .focus-plan-item .focus-task-select:disabled { opacity: 1; }
-.focus-plan-more {
-  width: calc(var(--space-md) * 2);
-  height: calc(var(--space-md) * 2);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-full);
-  background: transparent;
-  color: var(--color-text-2);
-  font-size: var(--font-title-size);
-  line-height: 1;
-  cursor: pointer;
+.focus-plan-item .focus-task-select { padding: var(--space-sm); border-radius: var(--radius-sm); }
+.focus-plan-chevron {
+  flex-shrink: 0;
+  width: var(--space-sm);
+  height: var(--space-sm);
+  margin-inline: auto var(--space-xs);
+  border: solid var(--color-text-3);
+  border-width: 0 var(--space-2xs) var(--space-2xs) 0;
+  transform: rotate(45deg);
+  transition: transform var(--motion-duration-quick) var(--motion-ease-out);
 }
-.focus-plan-more:hover, .focus-plan-more[aria-expanded="true"] { background: var(--color-glass-surface-inset-2); }
+[aria-expanded="true"] > .focus-plan-chevron { transform: rotate(225deg); }
 .focus-plan-options {
-  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-xs);
-  padding-top: var(--space-sm);
+  padding: 0 var(--space-sm) var(--space-sm);
 }
 .focus-plan-action {
   min-width: calc(var(--space-md) * 2);
@@ -366,7 +356,8 @@
   margin-inline: auto;
 }
 .focus-workspace[data-focus-motion="less"] .focus-hand,
-html[data-motion="less"] .focus-hand { transition: none; }
+html[data-motion="less"] .focus-hand,
+html[data-motion="less"] .focus-plan-chevron { transition: none; }
 .focus-workspace[data-focus-motion="less"] :is(.focus-plan, .focus-tasks),
 html[data-motion="less"] .focus-workspace :is(.focus-plan, .focus-tasks) {
   transform: none;
@@ -413,7 +404,7 @@ html[data-motion="less"] .focus-workspace :is(.focus-plan, .focus-tasks) {
 .focus-art[data-hand-color="tone-7"] { --focus-hand-color: var(--color-tone-7); }
 .focus-art[data-hand-color="tone-8"] { --focus-hand-color: var(--color-tone-8); }
 @media (prefers-reduced-motion: reduce) {
-  .focus-hand { transition: none; }
+  .focus-hand, .focus-plan-chevron { transition: none; }
   .focus-workspace[data-tasks-hidden] :is(.focus-plan, .focus-tasks) {
     transform: none;
     transition: opacity var(--motion-duration-quick) var(--motion-ease-out);

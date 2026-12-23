@@ -323,8 +323,8 @@ function renderPlan() {
     const current = page.selected === item.id;
     const choose = keyed(el('button', 'focus-task-select'), `plan-select:${item.id}`);
     choose.type = 'button';
-    choose.disabled = active() || task.done;
-    choose.setAttribute('aria-pressed', String(current));
+    const open = openItem === item.id;
+    choose.setAttribute('aria-expanded', String(open));
     const dot = el('span', 'focus-task-dot');
     dot.setAttribute('aria-hidden', 'true');
     const text = el('span', 'focus-plan-text');
@@ -335,15 +335,11 @@ function renderPlan() {
     else meta.append(`${item.done}/${item.target} pomodoro`);
     meta.append(` · ${task.project}`);
     text.append(el('span', 'focus-plan-name', task.title), meta);
-    choose.append(dot, text);
-    choose.addEventListener('click', () => select(item.id));
-    const open = openItem === item.id;
-    const more = keyed(el('button', 'focus-plan-more', '⋯'), `plan-more:${item.id}`);
-    more.type = 'button';
-    more.setAttribute('aria-label', `Seçenekler: ${task.title}`);
-    more.setAttribute('aria-expanded', String(open));
-    more.addEventListener('click', () => { openItem = open ? null : item.id; keepFocus(renderPlan); });
-    row.append(choose, more);
+    const chevron = el('span', 'focus-plan-chevron');
+    chevron.setAttribute('aria-hidden', 'true');
+    choose.append(dot, text, chevron);
+    choose.addEventListener('click', () => openPlanItem(item.id));
+    row.append(choose);
     if (open) row.append(planOptions(item, task, index));
     list.append(row);
   });
@@ -380,12 +376,12 @@ function planOptions(item, task, index) {
     page.plan.splice(index - 1, 0, page.plan.splice(index, 1)[0]);
     render();
     ui.announce(`Bugünün planında ${task.title} taşındı.`);
-    focusKey(`plan-up:${item.id}`, `plan-more:${item.id}`);
+    focusKey(`plan-up:${item.id}`, `plan-select:${item.id}`);
   }, index === 0), action('Bugünden çıkar', 'plan-remove', () => {
     const next = page.plan[index + 1] ?? page.plan[index - 1];
     openItem = null;
     removeToday(task);
-    if (next) focusKey(`plan-more:${next.id}`); else $('#search').focus();
+    if (next) focusKey(`plan-select:${next.id}`); else $('#search').focus();
   }));
   return box;
 }
@@ -408,9 +404,10 @@ function confirmComplete(task) {
     }, { once: true });
   }, false, 'Tamamla');
 }
-function select(id) {
-  if (active()) return;
-  page.selected = page.selected === id ? null : id;
+// Pressing a row opens its options and, while no phase is active, puts the task on the timer; pressing it again closes.
+function openPlanItem(id) {
+  openItem = openItem === id ? null : id;
+  if (openItem && !active() && !taskOf(id).done) page.selected = id;
   keepFocus(render);
 }
 
@@ -499,6 +496,12 @@ function renderFilters() {
   const chips = ['#filter-project', '#filter-status', '#filter-priority'].filter((id) => $(id).value)
     .map((id) => [$(id).selectedOptions[0].textContent, () => { $(id).value = ''; }]);
   if ($('#show-hidden').checked) chips.push(['Gizlenenler görünüyor', () => { $('#show-hidden').checked = false; }]);
+  else if (hiddenProjects.size) {
+    chips.push([`${hiddenProjects.size} proje gizli`, () => {
+      hiddenProjects.clear();
+      document.querySelectorAll('#project-visibility input').forEach((box) => { box.checked = true; });
+    }]);
+  }
   const list = $('#active-filters');
   list.hidden = chips.length === 0;
   list.replaceChildren(...chips.map(([text, clear]) => {

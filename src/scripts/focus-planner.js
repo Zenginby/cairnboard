@@ -1,5 +1,5 @@
-import { addToDay, dayItems, localDay, markCardDone, moveInDay, pendingTask,
-  removeFromDay, setTarget } from './focus-plan.js';
+import { chooseTask, dayItems, localDay, markCardDone, MAX_TARGET, moveInDay, pendingTask, planTask,
+  setTarget, unplanTask } from './focus-plan.js';
 import { reset } from './focus-state.js';
 import { ask } from './confirm-dialog.js';
 import { toast } from './toast.js';
@@ -11,6 +11,7 @@ export function createPlanner({ root, timer, tasks, texts, active, changed }) {
   const nodes = new Map();
   const busy = new Set();
   let signature = '';
+  let openId = null;
   const date = () => localDay();
   const items = () => dayItems(timer.state, date());
   const update = (change) => timer.update(change);
@@ -18,12 +19,14 @@ export function createPlanner({ root, timer, tasks, texts, active, changed }) {
 
   function render(s) {
     const next = JSON.stringify([date(), s.plans, s.taskId, active(s), timer.disabled,
-      s.prefs.focusMinutes, [...busy]]);
+      s.prefs.focusMinutes, [...busy], openId]);
     if (signature === next) return;
     signature = next;
     const plan = dayItems(s, date());
     root.querySelector('[data-focus-plan-empty]').hidden = plan.length !== 0;
-    root.querySelector('[data-focus-plan-summary]').textContent = texts.planSummary
+    root.querySelector('[data-focus-plan-hint]').hidden = active(s) || !plan.some(pendingTask)
+      || plan.some((item) => item.taskId === s.taskId);
+    root.querySelector('[data-focus-plan-summary]').textContent = plan.length === 0 ? '' : texts.planSummary
       .replace('{done}', String(plan.reduce((n, item) => n + item.done, 0)))
       .replace('{target}', String(plan.reduce((n, item) => n + item.target, 0)))
       .replace('{minutes}', String(plan.reduce((n, item) => n + item.target, 0) * s.prefs.focusMinutes));
@@ -36,33 +39,47 @@ export function createPlanner({ root, timer, tasks, texts, active, changed }) {
       if (!node) {
         node = template.content.firstElementChild.cloneNode(true);
         node.dataset.planId = item.taskId;
-        node.querySelector('[data-plan-select]').textContent = title;
-        node.querySelector('[data-plan-project]').textContent = task?.project ?? '';
-        for (const button of node.querySelectorAll('button')) {
+        node.querySelector('[data-plan-name]').textContent = title;
+        const options = node.querySelector('[data-plan-options]');
+        options.id = 'focus-plan-options-' + item.taskId;
+        options.setAttribute('aria-label', title);
+        node.querySelector('[data-plan-select]').setAttribute('aria-controls', options.id);
+        for (const button of options.querySelectorAll('button')) {
           button.setAttribute('aria-label', (button.getAttribute('aria-label') || button.textContent)
             + ': ' + title);
         }
-        node.querySelector('[data-plan-target]').setAttribute('aria-label',
-          texts.planTarget + ': ' + title);
         nodes.set(item.taskId, node);
       }
       node.dataset.selected = String(s.taskId === item.taskId);
       node.dataset.finished = String(item.done >= item.target);
       node.dataset.cardDone = String(Boolean(item.cardDone));
-      const select = node.querySelector('[data-plan-select]');
-      select.disabled = active(s) || timer.disabled || unavailable || item.cardDone;
-      select.setAttribute('aria-pressed', String(s.taskId === item.taskId));
-      const input = node.querySelector('[data-plan-target]');
-      if (document.activeElement !== input) input.value = String(item.target);
-      input.disabled = timer.disabled || unavailable || item.cardDone;
-      const status = node.querySelector('[data-plan-status]');
-      status.hidden = !unavailable && !item.cardDone && item.done < item.target;
-      status.textContent = unavailable ? texts.unavailable : item.cardDone ? texts.cardCompleted : texts.targetReached;
+      const open = openId === item.taskId;
+      node.querySelector('[data-plan-select]').setAttribute('aria-expanded', String(open));
+      node.querySelector('[data-plan-options]').hidden = !open;
+      const count = texts.planProgress.replace('{done}', String(item.done)).replace('{target}', String(item.target));
+      const part = (text, name) => {
+        const span = document.createElement('span');
+        span.textContent = text;
+        if (name) {
+          span.className = 'focus-plan-' + name;
+          span.setAttribute('data-plan-' + name, '');
+        }
+        return span;
+      };
+      const state = unavailable ? texts.unavailable : item.cardDone ? texts.cardCompleted
+        : item.done >= item.target ? texts.targetReached : '';
+      const parts = [s.taskId === item.taskId && part(texts.onTimer, 'current'), state && part(state, 'status'),
+        part(count), task?.project && part(task.project)].filter(Boolean);
+      node.querySelector('[data-plan-meta]').replaceChildren(
+        ...parts.flatMap((span, at) => at ? [' · ', span] : [span]));
+      const closed = unavailable || Boolean(item.cardDone);
+      node.querySelector('[data-plan-goal]').hidden = closed;
+      node.querySelector('[data-plan-target]').textContent = String(item.target);
+      node.querySelector('[data-plan-less]').disabled = timer.disabled || item.target <= 1;
+      node.querySelector('[data-plan-more]').disabled = timer.disabled || item.target >= MAX_TARGET;
       const complete = node.querySelector('[data-plan-complete]');
-      complete.hidden = unavailable || Boolean(item.cardDone);
+      complete.hidden = closed;
       complete.disabled = timer.disabled || busy.has(item.taskId);
-      node.querySelector('[data-plan-progress]').textContent = texts.planProgress
-        .replace('{done}', String(item.done)).replace('{target}', String(item.target));
       node.querySelector('[data-plan-up]').disabled = timer.disabled || index === 0;
       node.querySelector('[data-plan-remove]').disabled = timer.disabled;
     });
@@ -70,12 +87,14 @@ export function createPlanner({ root, timer, tasks, texts, active, changed }) {
     // Do not detach focused inputs on the per-second timer tick.
     if (ordered.some((node, index) => list.children[index] !== node)) list.append(...ordered);
     const selected = new Set(plan.map((item) => item.taskId));
-    for (const box of root.querySelectorAll('[data-focus-add-today]')) {
-      box.checked = selected.has(box.dataset.focusAddToday);
-      box.disabled = timer.disabled || tasks.get(box.dataset.focusAddToday).status === 'done'
-        || (!box.checked && plan.length >= 100);
-      box.setAttribute('aria-label', (box.checked ? texts.removeToday : texts.addToday)
-        + ': ' + tasks.get(box.dataset.focusAddToday).title);
+    for (const button of root.querySelectorAll('[data-focus-add-today]')) {
+      const task = tasks.get(button.dataset.focusAddToday);
+      const planned = selected.has(task.taskId);
+      button.dataset.planned = String(planned);
+      button.disabled = timer.disabled || task.status === 'done' || (!planned && plan.length >= 100);
+      button.querySelector('[data-today-tick]').hidden = !planned;
+      button.querySelector('[data-today-text]').textContent = planned ? texts.today : texts.addToday;
+      button.setAttribute('aria-label', (planned ? texts.todayRemove : texts.addToday) + ': ' + task.title);
     }
   }
 
@@ -131,27 +150,37 @@ export function createPlanner({ root, timer, tasks, texts, active, changed }) {
     }
   }
 
-  for (const box of root.querySelectorAll('[data-focus-add-today]')) box.addEventListener('change', () => {
-    const id = box.dataset.focusAddToday;
-    const checked = box.checked;
-    void update((s) => checked ? addToDay(s, date(), id) : removeFromDay(s, date(), id));
-  });
-  list.addEventListener('change', (event) => {
-    const input = event.target.closest('[data-plan-target]');
-    if (!input) return;
-    if (!input.reportValidity()) return;
-    void update((s) => setTarget(s, date(), input.closest('[data-plan-id]').dataset.planId, Number(input.value)));
+  for (const button of root.querySelectorAll('[data-focus-add-today]')) button.addEventListener('click', () => {
+    const id = button.dataset.focusAddToday;
+    const planned = button.dataset.planned === 'true';
+    void update((s) => (planned ? unplanTask : planTask)(s, date(), id, active(s)))
+      .then(() => announce(planned ? texts.planRemoved : texts.planAdded, id));
   });
   list.addEventListener('click', (event) => {
     const button = event.target.closest('button');
     const id = button?.closest('[data-plan-id]')?.dataset.planId;
     if (!id || button.disabled) return;
     if (button.hasAttribute('data-plan-complete')) void completeCard(id);
-    if (button.hasAttribute('data-plan-select')) void update((s) => active(s) ? s
-      : { ...s, explicitTask: false, taskId: s.taskId === id ? null : id });
+    if (button.hasAttribute('data-plan-select')) {
+      // Opening a row also puts its task on the timer; closing it only closes it.
+      openId = openId === id ? null : id;
+      render(timer.state);
+      if (openId && tasks.has(id)) void update((s) => chooseTask(s, date(), id, active(s)));
+    }
+    const step = button.hasAttribute('data-plan-more') ? 1 : button.hasAttribute('data-plan-less') ? -1 : 0;
+    if (step) void update((s) => {
+      const item = dayItems(s, date()).find((entry) => entry.taskId === id);
+      return item ? setTarget(s, date(), id, item.target + step) : s;
+    }).then(() => {
+      const target = items().find((entry) => entry.taskId === id)?.target;
+      if (target) announce(texts.planTargetSet.replace('{n}', String(target)), id);
+      // At a limit the pressed button is disabled; continue on the other one.
+      if (button.disabled) nodes.get(id)?.querySelector(step > 0 ? '[data-plan-less]' : '[data-plan-more]').focus();
+    });
     if (button.hasAttribute('data-plan-remove')) {
       const next = button.closest('li').nextElementSibling ?? button.closest('li').previousElementSibling;
-      void update((s) => removeFromDay(s, date(), id)).then(() => {
+      openId = null;
+      void update((s) => unplanTask(s, date(), id, active(s))).then(() => {
         (next?.querySelector('[data-plan-select]') ?? root.querySelector('[data-focus-search]')).focus();
         announce(texts.planRemoved, id);
       });
@@ -160,7 +189,9 @@ export function createPlanner({ root, timer, tasks, texts, active, changed }) {
       const plan = items();
       const anchor = plan[plan.findIndex((item) => item.taskId === id) - 1];
       if (anchor) void update((s) => moveInDay(s, date(), id, anchor.taskId)).then(() => {
-        nodes.get(id)?.querySelector('[data-plan-select]').focus({ preventScroll: true });
+        const node = nodes.get(id);
+        (node?.querySelector('[data-plan-up]:not(:disabled)') ?? node?.querySelector('[data-plan-select]'))
+          ?.focus({ preventScroll: true });
         announce(texts.planMoved, id);
       });
     }
