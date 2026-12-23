@@ -4,7 +4,19 @@ import { oneLine, stripHidden } from '../core/text.mjs';
 
 // Variables set by coding agents' shells. A terminal alone is no proof of a human: agents can drive a
 // pseudo-terminal, so dangerous commands refuse outright inside a known agent. This is a speed bump, not a boundary.
-const AGENT_MARKERS = ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CODEX_SANDBOX', 'CODEX_THREAD_ID', 'GEMINI_CLI', 'CURSOR_AGENT'];
+export const AGENT_MARKERS = [
+  'CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CODEX_SANDBOX', 'CODEX_THREAD_ID', 'GEMINI_CLI', 'CURSOR_AGENT',
+];
+
+/**
+ * 'owner' when no actor was named and a person most likely typed this command: a terminal on every stream, no known
+ * coding agent, no machine-readable output. An empty --actor is a mistake, not a missing one.
+ */
+export function defaultActor(io, opts) {
+  if (opts.actor !== undefined || io.env.CAIRN_ACTOR || opts.json === true) return null;
+  if (io.isTTY !== true || io.stdout?.isTTY !== true) return null;
+  return AGENT_MARKERS.some((name) => io.env[name]) ? null : 'owner';
+}
 
 export async function confirm(io, message) {
   const agent = AGENT_MARKERS.find((name) => io.env?.[name]);

@@ -14,6 +14,7 @@ import {
 import { shadowStats } from '../../core/shadow.mjs';
 import { revision } from '../../core/store.mjs';
 import { oneLine, stripHidden } from '../../core/text.mjs';
+import { AGENT_MARKERS } from '../confirm.mjs';
 import { actorPattern } from '../output.mjs';
 
 const FEATURES = [
@@ -25,9 +26,6 @@ const FEATURES = [
 ];
 const cliToKey = new Map(FEATURES);
 const keyToCli = new Map(FEATURES.map(([cli, key]) => [key, cli]));
-const AGENT_MARKERS = [
-  'CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CODEX_SANDBOX', 'CODEX_THREAD_ID', 'GEMINI_CLI', 'CURSOR_AGENT',
-];
 const OWNER_ONLY = 'Change settings from your own terminal or the Settings page.';
 
 function dataLocation(opts, io) {

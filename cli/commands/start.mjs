@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { cleanMain, installType, readUpdate, updateAvailable, updateCommands,
   updateNpm, validVersion, writeUpdate } from '../../core/updates.mjs';
-import { repoRoot } from '../../core/agent.mjs';
+import { installedAgentSkills, repoRoot, stableAgentRoot } from '../../core/agent.mjs';
 import { loadConfig } from '../../core/config.mjs';
 import { CairnError } from '../../core/errors.mjs';
 import { realRoot } from '../../core/paths.mjs';
@@ -21,7 +21,14 @@ export function serverHome(env) {
   return home || userInfo().homedir;
 }
 
-function initDefault(path, settings, language, stdout) {
+// Shown once, with the new data folder: the skill is what lets a coding agent find and use this board.
+function skillTip(home, root, stdout) {
+  if (installedAgentSkills(home).length) return;
+  const command = stableAgentRoot(root) ? '`cairn agent install`' : '`npm i -g cairnboard`, then `cairn agent install`';
+  stdout.write(`To let your coding agent use this board, run ${command} in another terminal.\n`);
+}
+
+function initDefault(path, settings, language, root, stdout) {
   let created = true;
   try {
     // Reserve the name before initializing so a directory created by someone else is checked first.
@@ -39,6 +46,7 @@ function initDefault(path, settings, language, stdout) {
   initDataDir(path, { ...settings, language, register: 'if-unset' });
   if (created) {
     stdout.write(`Created the data folder at ${oneLine(clean(path))}. Use --data <path> to choose another.\n`);
+    skillTip(settings.home, root, stdout);
   }
 }
 
@@ -59,7 +67,7 @@ export async function runStart(ctx, args, opts, io, { root = repoRoot, launch = 
   const found = findDataDir({ ...settings, flag: opts.data && resolve(io.cwd, opts.data) });
   if (found.source === 'default') {
     const language = opts.language ?? (Intl.DateTimeFormat().resolvedOptions().locale.startsWith('tr') ? 'tr' : 'en');
-    initDefault(found.path, settings, language, io.stdout);
+    initDefault(found.path, settings, language, root, io.stdout);
   }
 
   // A separate POSIX process group ensures that only the launcher gets terminal Ctrl-C.

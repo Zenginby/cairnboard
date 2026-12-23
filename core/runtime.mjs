@@ -12,10 +12,13 @@ export function nodeAtLeast(version, min = MIN_NODE) {
 }
 
 export async function checkRuntime({ nodeVersion = process.versions.node, sqlite = () => import('node:sqlite') } = {}) {
-  const unsupported = () => new CairnError('runtime_unsupported',
-    `Cairnboard needs Node ${MIN_NODE.join('.')} or newer with SQLite FTS5 (found ${nodeVersion}). ` +
-    'Upgrade at https://nodejs.org.');
-  if (!nodeAtLeast(nodeVersion)) throw unsupported();
+  const unsupported = (message, hint) => new CairnError('runtime_unsupported', message, { hint });
+  if (!nodeAtLeast(nodeVersion)) {
+    const [major] = MIN_NODE;
+    throw unsupported(`Cairnboard needs Node.js ${MIN_NODE.join('.')} or newer; this is ${nodeVersion}.`,
+      `Install the current LTS from https://nodejs.org and open a new terminal. With nvm: \`nvm install ${major}\`, ` +
+      `then \`nvm use ${major}\`; fnm has the same two commands. Then run the command again.`);
+  }
 
   try {
     const { DatabaseSync } = await sqlite();
@@ -26,6 +29,7 @@ export async function checkRuntime({ nodeVersion = process.versions.node, sqlite
       db.close();
     }
   } catch {
-    throw unsupported();
+    throw unsupported(`This Node.js ${nodeVersion} has no working SQLite with full-text search (FTS5).`,
+      'Install the official build from https://nodejs.org and run the command again.');
   }
 }

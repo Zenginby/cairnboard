@@ -18,7 +18,7 @@ import { exportBoard } from '../../core/export.mjs';
 import { CairnError } from '../../core/errors.mjs';
 import { clean, initHuman, toJson } from '../output.mjs';
 import { oneLine } from '../../core/text.mjs';
-import { confirm } from '../confirm.mjs';
+import { confirm, defaultActor } from '../confirm.mjs';
 import { detectSchema, extendDetection } from '../../core/detect.mjs';
 import { destination, resolveSchema } from '../../core/schema.mjs';
 import { readBody, readFileBytes, readStdinBytes } from '../body.mjs';
@@ -470,10 +470,14 @@ export function writeCommands({ string, boolean }) {
     }
     return { data: { ...summary(ctx, project, opts, []), revision: revision(text) } };
   }, { dangerous: true });
-  add('export board', 'Export the derived Obsidian board; writing board.md needs an actor.', [], { stdout: boolean('Return board text instead of writing board.md.') }, (ctx, args, opts) => {
+  add('export board', 'Export the derived Obsidian board; writing board.md needs an actor.', [], {
+    stdout: boolean('Return board text instead of writing board.md.'),
+  }, (ctx, args, opts, io) => {
     const text = exportBoard(ctx);
     if (opts.stdout) return { data: text };
-    if (!ctx.actor) throw new CairnError('actor_required', 'Writing board.md requires an actor.');
+    if (!ctx.actor && !defaultActor(io, opts)) {
+      throw new CairnError('actor_required', 'Writing board.md requires an actor.');
+    }
     const path = checkedPath(ctx.root, 'board.md');
     // board.md is derived and kept out of history, so only a board this command generated may be replaced.
     const before = readChecked(ctx.root, 'board.md', 'utf8');

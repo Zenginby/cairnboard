@@ -55,8 +55,13 @@ Başlatılmış kasalarda tespit yalnız eksik şema girdilerini ekler; mevcut k
 
 Veri keşif sırası: `--data` > `CAIRN_DATA` > `init` ile platformun `state.json` dosyasına kaydedilen yol
 > `~/Cairn`. Başlatma klasörü kaydeder; kabuğun ortam değişkenlerini değiştirmez. Aşağıdaki örnekler
-`--data` kullanır. Okumalarda aktör gerekmez; yazmalarda `--actor` ya da `CAIRN_ACTOR` zorunludur
+`--data` kullanır. Okumalarda aktör gerekmez; yazmalar onu `--actor` ya da `CAIRN_ACTOR` ile alır
 (`agent install` hariç). Olaylarda `cli:owner`, kartın sahip alanında `owner` tutulur.
+
+Kendi terminalinizde aktör varsayılan olarak `owner` olur; `cairn card add --title "Sonraki adım"` olduğu gibi
+çalışır. Başka bir ad için `CAIRN_ACTOR` ayarlayın. Betiklerde, yönlendirilen ya da `--json` çıktıda ve kod
+ajanlarının kabuklarında varsayılan yoktur: aktörsüz yazma `actor_required` ile durur, böylece ajanın değişikliği
+sizin adınıza kaydedilmez.
 
 `cairn help` (veya `cairn --help`, `cairn -h`) komutları listeler; `cairn help card add`
 ya da `cairn card add --help` seçenekleri gösterir. `cairn card` (ya da `cairn help card`) tek bir grubun

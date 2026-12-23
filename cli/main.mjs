@@ -4,7 +4,7 @@ import { checkRuntime } from '../core/runtime.mjs';
 import { CairnError, ERRORS } from '../core/errors.mjs';
 import { findDataDir, findProjectLink } from '../core/roots.mjs';
 import { oneLine } from '../core/text.mjs';
-import { confirm } from './confirm.mjs';
+import { confirm, defaultActor } from './confirm.mjs';
 import { isSessionHookInvocation } from './options.mjs';
 import { actorPattern, clean, human, okEnvelope, errorEnvelope } from './output.mjs';
 
@@ -31,9 +31,11 @@ export async function main(argv, io) {
     json = opts.json === true;
     const sessionHook = command.name === 'context' && opts.hook === 'session-start';
     failOpen = sessionHook;
-    const actor = sessionHook ? null : opts.actor ?? io.env.CAIRN_ACTOR;
+    let actor = sessionHook ? null : opts.actor ?? io.env.CAIRN_ACTOR;
     const mode = command.writeOption && opts[command.writeOption] !== undefined ? 'write' : command.mode;
     if ((mode === 'write' && command.actor !== false) || opts.assignee === 'me') {
+      // Commands that read opts.actor themselves must see the same name.
+      if (!actor && defaultActor(io, opts)) actor = opts.actor = defaultActor(io, opts);
       if (!actor) throw new CairnError('actor_required', 'An actor is required.');
       if (!actorPattern.test(actor)) throw new CairnError('usage', 'Invalid actor name.');
     }

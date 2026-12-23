@@ -54,15 +54,12 @@ Overlapping roots warn and are skipped. Observed kind spellings are stored as ex
 
 Data discovery order is `--data` > `CAIRN_DATA` > the path registered by `init` in the platform's
 `state.json` > `~/Cairn`. Initialization registers the folder; it does not change your shell's environment.
-The examples below use `--data` explicitly. Reads need no actor; writes require `--actor` or
+The examples below use `--data` explicitly. Reads need no actor; writes take it from `--actor` or
 `CAIRN_ACTOR` (except `agent install`). Events record `cli:owner`, while card ownership stores `owner`.
 
-In your own terminal, set `CAIRN_ACTOR` once instead of passing `--actor` on every write:
-
-```sh
-export CAIRN_ACTOR=owner
-cairn card add --title "Next step"
-```
+In your own terminal the actor defaults to `owner`, so `cairn card add --title "Next step"` works as it is. Set
+`CAIRN_ACTOR` to use another name. Scripts, redirected or `--json` output and coding agents' shells get no default: a
+write without an actor stops there with `actor_required`, so an agent's change is not recorded as yours.
 
 Run `cairn help` (or `cairn --help`, `cairn -h`) to list commands, and `cairn help card add`
 or `cairn card add --help` for options. `cairn card` (or `cairn help card`) lists the commands of one group.

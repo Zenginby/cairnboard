@@ -57,11 +57,16 @@ function windowsCommandPath(path) {
   return plain.replaceAll('\\', '/');
 }
 
-export function requireStableAgentRoot(root = repoRoot) {
+/** False when the package runs from npx's cache, whose path changes and can be cleaned at any time. */
+export function stableAgentRoot(root = repoRoot) {
   const path = resolve(root);
   const parts = (process.platform === 'win32' ? path.toLowerCase() : path).split(sep);
   const [cache, hash, modules, name] = parts.slice(-4);
-  if (cache === '_npx' && /^[a-f0-9]{16}$/u.test(hash) && modules === 'node_modules' && name === 'cairnboard') {
+  return !(cache === '_npx' && /^[a-f0-9]{16}$/u.test(hash) && modules === 'node_modules' && name === 'cairnboard');
+}
+
+export function requireStableAgentRoot(root = repoRoot) {
+  if (!stableAgentRoot(root)) {
     throw new CairnError('usage',
       'Agent setup needs a stable CLI path. Install globally (npm i -g cairnboard), then run cairn agent install.');
   }

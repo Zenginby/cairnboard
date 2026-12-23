@@ -3,23 +3,27 @@ import assert from 'node:assert/strict';
 import { CairnError } from '../core/errors.mjs';
 import { checkRuntime } from '../core/runtime.mjs';
 
-function unsupported(version) {
+function unsupported(message, hint) {
   return (error) => {
     assert.ok(error instanceof CairnError);
     assert.equal(error.code, 'runtime_unsupported');
     assert.equal(error.exit, 5);
-    assert.equal(error.message, `Cairnboard needs Node 24.24.0 or newer with SQLite FTS5 (found ${version}). ` +
-      'Upgrade at https://nodejs.org.');
+    assert.equal(error.message, message);
+    assert.match(error.details.hint, hint);
     return true;
   };
 }
+const tooOld = (version) => unsupported(`Cairnboard needs Node.js 24.24.0 or newer; this is ${version}.`,
+  /https:\/\/nodejs\.org.*`nvm install 24`/u);
+const noSearch = (version) => unsupported(
+  `This Node.js ${version} has no working SQLite with full-text search (FTS5).`, /official build/u);
 
 test('old Node versions fail before loading SQLite', async () => {
   for (const nodeVersion of ['20.19.0', '22.23.4', '22.24.0', '24.0.0', '24.23.9']) {
     await assert.rejects(checkRuntime({
       nodeVersion,
       sqlite: () => assert.fail('SQLite must not load on an unsupported Node version'),
-    }), unsupported(nodeVersion));
+    }), tooOld(nodeVersion));
   }
 });
 
@@ -37,7 +41,7 @@ test('missing FTS5 fails and closes the in-memory database', async () => {
         close() { closed = true; }
       },
     }),
-  }), unsupported('24.24.0'));
+  }), noSearch('24.24.0'));
   assert.equal(closed, true);
 });
 
@@ -46,7 +50,7 @@ test('SQLite import and database creation failures become runtime errors', async
     async () => { throw new Error('module unavailable'); },
     () => ({ DatabaseSync: class { constructor() { throw new Error('cannot open'); } } }),
   ]) {
-    await assert.rejects(checkRuntime({ nodeVersion: '24.24.0', sqlite }), unsupported('24.24.0'));
+    await assert.rejects(checkRuntime({ nodeVersion: '24.24.0', sqlite }), noSearch('24.24.0'));
   }
 });
 

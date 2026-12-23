@@ -13,6 +13,8 @@ test('package.json is publishable, ESM, MIT, Node >= 24.24.0 with exactly pinned
   assert.equal(p.license, 'MIT');
   assert.ok(Array.isArray(p.files));
   assert.ok(!p.files.includes('scripts/build-app.mjs'));
+  // The built app is in dist/app; of its sources only the interface texts are read at run time.
+  assert.deepEqual(p.files.filter((path) => path.startsWith('src')), ['src/i18n/']);
   assert.ok(!Object.hasOwn(p.scripts, 'prepack'));
   // Names only: a new package needs a test change, a version update from Dependabot does not (#160).
   assert.deepEqual(Object.keys(p.dependencies).sort(), ['@astrojs/node', 'astro', 'chokidar', 'rehype-sanitize',
