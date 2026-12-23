@@ -9,7 +9,7 @@
 
 [![CI](https://github.com/Zenginby/cairnboard/actions/workflows/ci.yml/badge.svg)](https://github.com/Zenginby/cairnboard/actions/workflows/ci.yml)
 [![Lisans: MIT](https://img.shields.io/badge/lisans-MIT-blue.svg)](LICENSE)
-![Node.js ≥ 24.24.0](https://img.shields.io/badge/node-%E2%89%A5%2024.24.0-green.svg)
+![Node.js ≥ 22.23.4](https://img.shields.io/badge/node-%E2%89%A5%2022.23.4-green.svg)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.png">
@@ -74,7 +74,7 @@ flowchart LR
 
 ## Hızlı başlangıç
 
-Node.js ≥ 24.24.0 gerekir.
+Node.js ≥ 22.23.4 gerekir.
 
 ```sh
 npx cairnboard

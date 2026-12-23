@@ -18,7 +18,7 @@
     "coding-agents"
   ],
   "engines": {
-    "node": ">=24.24.0"
+    "node": ">=22.23.4"
   },
   "files": [
     "dist/app/",
@@ -81,7 +81,7 @@
   },
   "devDependencies": {
     "@google/design.md": "0.5.0",
-    "@types/node": "24.19.5",
+    "@types/node": "22.20.8",
     "axe-core": "4.14.1",
     "esbuild": "0.28.2",
     "playwright-core": "1.66.0",

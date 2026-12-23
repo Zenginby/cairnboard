@@ -27,8 +27,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-          # The runner images cache an older Node 24 than the engines floor; fetch the latest 24 instead (#188).
-          check-latest: true
       - run: npm ci
       # The browser tests need Playwright's Chromium; npm test below fails instead of skipping them without it.
       - run: npx --no-install playwright-core install chromium
@@ -63,8 +61,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-          # The runner images cache an older Node 24 than the engines floor; fetch the latest 24 instead (#188).
-          check-latest: true
       - run: npm ci
       # The browser tests need Playwright's Chromium; npm test below fails instead of skipping them without it.
       - run: npx --no-install playwright-core install chromium
@@ -89,8 +85,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-          # The runner images cache an older Node 24 than the engines floor; fetch the latest 24 instead (#188).
-          check-latest: true
       - run: npm ci
       # The browser tests need Playwright's Chromium; npm test below fails instead of skipping them without it.
       - run: npx --no-install playwright-core install chromium

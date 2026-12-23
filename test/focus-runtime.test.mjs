@@ -10,7 +10,9 @@ test('workspace runtime uses current tasks and serializes handoff and cancellati
   const data = new Map();
   const events = new EventTarget();
   const context = { dataset: { scope } };
-  let notifications = 0;
+  let notifications = 0, tail = Promise.resolve();
+  // Node 22 has no navigator.locks; this one runs the holders of the test's single key one after another.
+  const locks = { request: (_name, run) => (tail = tail.catch(() => {}).then(run)) };
   const globals = {
     window: events, addEventListener: events.addEventListener.bind(events),
     document: { querySelector: (selector) => selector === '[data-focus-runtime]' ? context : null,
@@ -32,9 +34,11 @@ test('workspace runtime uses current tasks and serializes handoff and cancellati
   };
   events.Notification = globals.Notification;
   Object.assign(globalThis, globals);
+  Object.defineProperty(navigator, 'locks', { value: locks, configurable: true });
   t.after(async () => {
     await disableWorkspace(scope);
     for (const name of Object.keys(globals)) delete globalThis[name];
+    delete navigator.locks;
   });
   t.mock.method(globalThis, 'fetch', async () => new Response(''));
   t.mock.property(globalThis, 'BroadcastChannel', undefined);
