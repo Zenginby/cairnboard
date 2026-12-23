@@ -112,11 +112,10 @@ cairn agent install
   yapıştıracağınız kısa bir parça basar; o projede çalışan ajanlar panoyu böylece bilir.
 - **Antigravity CLI:** ilk kez `cairn agent install --target antigravity-cli`; sonraki düz kurulumlar onu da günceller.
 
-Yazma komutları bir aktör adı ister. Ajanlar `--actor agent` verir; kendi terminalinizde her seferinde yazmak yerine
-bir kez ayarlayın:
+Her yazma bir aktör adıyla kaydedilir. Ajanlar `--actor agent` verir; kendi terminalinizde başka bir ad vermediğiniz
+sürece aktör `owner` olur:
 
 ```sh
-export CAIRN_ACTOR=owner
 cairn card add --title "Sonraki adım"
 ```
 

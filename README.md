@@ -90,7 +90,7 @@ cairnboard
 
 Use `cairn open` to reopen a running instance. To choose a data folder, run `cairn start --data <path>`.
 Already have an Obsidian vault? Preview how its folders would map with
-`cairn init --detect "./vault" --dry-run --actor owner`. See [CLI](docs/cli.md).
+`cairn init --detect "./vault" --dry-run`. See [CLI](docs/cli.md).
 
 ## Use it with your agent
 
@@ -111,11 +111,10 @@ Without `--target` it installs the skill for Claude Code (`~/.claude/skills`) an
 - **Antigravity CLI:** `cairn agent install --target antigravity-cli` the first time; later plain installs keep it
   current.
 
-Writes need an actor name. Agents pass `--actor agent`; in your own terminal set it once instead of typing it each
-time:
+Every write is recorded with an actor name. Agents pass `--actor agent`; in your own terminal you are `owner` unless
+you say otherwise:
 
 ```sh
-export CAIRN_ACTOR=owner
 cairn card add --title "Next step"
 ```
 

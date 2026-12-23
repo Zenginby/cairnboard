@@ -25,7 +25,7 @@
     "dist/cairn.mjs",
     "dist/cairnboard.mjs",
     "dist/cairn-main.mjs",
-    "src/",
+    "src/i18n/",
     "core/",
     "cli/",
     "server/",

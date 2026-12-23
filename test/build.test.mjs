@@ -29,6 +29,9 @@ test('the bundled SessionStart command exits silently when its runtime is unsupp
     assert.equal(normal.status, 5, normal.stderr);
     assert.equal(JSON.parse(normal.stdout).error.code, 'runtime_unsupported');
   }
+  const human = cli(oldVersion, ['card', 'list']);
+  assert.equal(human.stdout, '');
+  assert.match(human.stderr, /^runtime_unsupported: [^\n]*24\.24\.0 or newer; this is 20\.19\.0\.\nhint: [^\n]+\n$/u);
   assert.deepEqual(fs.readdirSync(home), []);
 });
 
@@ -121,9 +124,10 @@ test('start initializes and registers the default folder, forwards flags and ret
   const [created] = started.stdout.split('\n');
   assert.ok(created.includes(path));
   assert.match(created, /--data <path>/u);
+  assert.match(started.stdout, /\n[^\n]*coding agent[^\n]*run `cairn agent install`/u);
   const restarted = run(['start', '--language', 'en']);
   assert.equal(restarted.status, 23, restarted.stderr);
-  assert.doesNotMatch(restarted.stdout, /Created/u);
+  assert.doesNotMatch(restarted.stdout, /Created|agent install/u);
   assert.equal(languageAt(path), 'tr');
 });
 

@@ -86,6 +86,35 @@ test('actor_required hints --actor and CAIRN_ACTOR=owner in human and JSON outpu
   }
 });
 
+test('a write without an actor is the owner\'s only in a person\'s own terminal', async (t) => {
+  const f = fixture(t);
+  const add = (title, extra = [], opts = {}) => f.run(['card', 'add', '--title', title, ...extra], opts);
+  const own = await add('Own', [], { isTTY: true });
+  assert.equal(own.code, 0, own.stderr);
+  assert.equal((await add('Named', [], { isTTY: true, env: { CAIRN_ACTOR: 'acme' } })).code, 0);
+  const actors = (await f.run(['changes', '--json'])).json.data.changes.map((item) => item.actor);
+  assert.deepEqual([...new Set(actors)].sort(), ['cli:acme', 'cli:owner']);
+  assert.equal((await f.run(['card', 'list', '--assignee', 'me'], { isTTY: true })).code, 0);
+  assert.equal((await f.run(['export', 'board'], { isTTY: true })).code, 0);
+  for (const actor of ['', 'Not Valid']) {
+    const refused = await f.run(['export', 'board', '--actor', actor], { isTTY: true });
+    assert.match(refused.stderr, /^actor_required: /u);
+  }
+
+  for (const [extra, opts] of [
+    [[], {}],
+    [['--json'], { isTTY: true }],
+    [['--actor', ''], { isTTY: true }],
+    [[], { isTTY: true, stdout: { isTTY: false } }],
+    [[], { isTTY: true, env: { CLAUDECODE: '1' } }],
+    [[], { isTTY: true, env: { CODEX_THREAD_ID: 'fixture' } }],
+  ]) {
+    const refused = await add('Refused', extra, opts);
+    assert.equal(refused.code, 2, JSON.stringify([extra, opts]));
+    assert.match(refused.stdout + refused.stderr, /actor_required/u);
+  }
+});
+
 test('not_found repeats the searched ref in human and JSON output', async (t) => {
   const f = fixture(t);
   for (const [args, ref, message] of [
