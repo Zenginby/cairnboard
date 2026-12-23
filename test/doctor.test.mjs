@@ -31,7 +31,7 @@ const healthy = {
 const byName = (checks) => Object.fromEntries(checks.map((c) => [c.name, c]));
 
 test('all checks pass on a healthy setup', (t) => {
-  const checks = doctor({ env: { CAIRN_DENYLIST: list(t) }, exec: fakeExec(healthy), nodeVersion: '24.24.0' });
+  const checks = doctor({ env: { CAIRN_DENYLIST: list(t) }, exec: fakeExec(healthy), nodeVersion: '22.23.4' });
   assert.deepEqual(checks.map((c) => c.name), ['node-version', 'hooks-path', 'denylist', 'gitleaks', 'git-identity', 'sqlite']);
   for (const c of checks) assert.equal(c.ok, true, c.name);
 });
@@ -50,22 +50,22 @@ test('each failing check says what to do', (t) => {
 
 test('unreadable or invalid denylist fails without printing its content', (t) => {
   const short = byName(doctor({
-    env: { CAIRN_DENYLIST: list(t, 'zorblax\nab\n') }, exec: fakeExec(healthy), nodeVersion: '24.24.0',
+    env: { CAIRN_DENYLIST: list(t, 'zorblax\nab\n') }, exec: fakeExec(healthy), nodeVersion: '22.23.4',
   }));
   assert.equal(short.denylist.ok, false);
   assert.doesNotMatch(short.denylist.hint, /zorblax/);
   const missing = byName(doctor({
-    env: { CAIRN_DENYLIST: '/nonexistent/list.txt' }, exec: fakeExec(healthy), nodeVersion: '24.24.0',
+    env: { CAIRN_DENYLIST: '/nonexistent/list.txt' }, exec: fakeExec(healthy), nodeVersion: '22.23.4',
   }));
   assert.equal(missing.denylist.ok, false);
 });
 
 test('node version comparison is numeric', () => {
   const ok = (v) => byName(doctor({ env: {}, exec: fakeExec(healthy), nodeVersion: v }))['node-version'].ok;
-  assert.equal(ok('24.24.0'), true);
-  assert.equal(ok('24.23.9'), false);
-  assert.equal(ok('22.23.4'), false); // the floor before #188
-  assert.equal(ok('24.100.0'), true);
-  assert.equal(ok('25.0.0'), true);
-  assert.equal(ok('24.9.0'), false);
+  assert.equal(ok('22.23.4'), true);
+  assert.equal(ok('22.23.3'), false);
+  assert.equal(ok('20.19.5'), false);
+  assert.equal(ok('22.100.0'), true);
+  assert.equal(ok('24.0.0'), true);
+  assert.equal(ok('22.9.0'), false);
 });

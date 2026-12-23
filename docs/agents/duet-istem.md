@@ -16,7 +16,7 @@ bir dal, bir taslak PR ve oturum sonunda bir rapor.
 1. Depoyu klonla; zaten varsa `git fetch` ve `main`'i `origin/main`'e getir. Bulut klonu çoğu zaman sığdır ve
    `pre-push` kancası sığ geçmişten push'u reddeder: `git rev-parse --is-shallow-repository` `true` yazarsa
    `git fetch --unshallow origin` çalıştır.
-2. `node --version` ≥ 24.24.0 olmalı; değilse dur ve söyle.
+2. `node --version` ≥ 22.23.4 olmalı; değilse dur ve söyle.
 3. `npm run hooks:install`, `npm ci`, `npm run build:cli`, `npm run build:app`. Uygulama derlemesi olmadan
    arayüz testleri atlanır.
 4. Commit ve push kancaları `PATH` üzerinde `gitleaks` ve bir denylist dosyasını gösteren `CAIRN_DENYLIST` ister;

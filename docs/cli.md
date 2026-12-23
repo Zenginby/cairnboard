@@ -2,7 +2,7 @@
 
 [← README](../README.md)
 
-Requires Node.js ≥ 24.24.0. Install the CLI globally:
+Requires Node.js ≥ 22.23.4. Install the CLI globally:
 
 ```sh
 npm i -g cairnboard

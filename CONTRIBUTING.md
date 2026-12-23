@@ -2,7 +2,8 @@
 
 ## Development setup
 
-Requires Node.js ≥ 24.24.0.
+Requires Node.js ≥ 22.23.4. Use the latest release of its line: the tests need newer test runner features than the first
+Node 24 releases have.
 
 ```sh
 git clone https://github.com/Zenginby/cairnboard.git

@@ -31,7 +31,7 @@ test('the bundled SessionStart command exits silently when its runtime is unsupp
   }
   const human = cli(oldVersion, ['card', 'list']);
   assert.equal(human.stdout, '');
-  assert.match(human.stderr, /^runtime_unsupported: [^\n]*24\.24\.0 or newer; this is 20\.19\.0\.\nhint: [^\n]+\n$/u);
+  assert.match(human.stderr, /^runtime_unsupported: [^\n]*22\.23\.4 or newer; this is 20\.19\.0\.\nhint: [^\n]+\n$/u);
   assert.deepEqual(fs.readdirSync(home), []);
 });
 
@@ -295,10 +295,7 @@ test('agent setup from an npx cache exits 2 before previewing or writing skills 
     const { error } = JSON.parse(result.stdout);
     assert.equal(error.code, 'usage');
     assert.match(error.message, /npm i -g cairnboard.*cairn agent install/u);
-    // Node 22 prints an ExperimentalWarning for SQLite; anything else on stderr is a failure.
-    const stderr = result.stderr.split(/\r?\n/u)
-      .filter((line) => line && !/ExperimentalWarning|--trace-warnings/u.test(line));
-    assert.deepEqual(stderr, []);
+    assert.equal(result.stderr, '');
     assert.deepEqual(fs.readdirSync(home), []);
   }
 });
