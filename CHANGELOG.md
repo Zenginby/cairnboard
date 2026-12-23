@@ -2,6 +2,37 @@
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-24
+
+### Added
+
+- Settings → Updates refreshes all outdated agent skills with one button. Skills you edited, or installed before 0.10.0,
+  are listed for one confirmation and backed up first (#245).
+
+### Changed
+
+- In your own terminal, writes no longer need `--actor` or `CAIRN_ACTOR`: the actor defaults to `owner`. Scripts,
+  `--json` output and coding agents' shells still have to name one (#215).
+- An older Node.js now gets one readable error that says which version is needed and how to install it, and the first
+  start tells how to install the skill for your coding agent (#215).
+- The npm package is about a fifth smaller: source files that only the build needs are left out (#215).
+- Cairnboard runs on Node.js 22.23.4 or newer again, instead of 24.24.0. Node 22 gets security fixes until 2027-04-30;
+  the minimum will rise again before then. Older supported versions no longer print Node's SQLite warning (#215).
+- The Pomodoro workspace is easier to read (#248). The task list is grouped by column, cards in progress first, five
+  at a time; filters and sorting sit behind one Filter button, and active filters show as chips you can remove. Each
+  task has one action, Add to today. Today's plan is a short list: press a task to put it on the timer and to open its
+  target, order, completion and removal. Sorting starts again in board order.
+- The interface uses Atkinson Hyperlegible Next, a font drawn to keep similar letters and digits apart, instead of Inter
+  (#250).
+
+### Fixed
+
+- The background picture covers tall windows too, instead of ending in a straight line near the bottom (#246).
+- On the Pomodoro page the gear in the header opens the general settings, as on every other page. Timer settings have
+  their own button on the timer (#247).
+- The floating Pomodoro panel and its button have an opaque background, so the cards behind them no longer show through
+  the text (#249).
+
 ## [0.12.0] - 2026-12-22
 
 ### Added

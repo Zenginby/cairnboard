@@ -1,0 +1,16 @@
+{
+  "en": [
+    "The Pomodoro workspace is easier to read: tasks are grouped by column, and today's plan is a short list.",
+    "In your own terminal, commands no longer need --actor. Agents and scripts still have to name one.",
+    "One button in Settings → Updates refreshes all outdated agent skills.",
+    "Cairnboard also runs on Node.js 22.23.4 and later, and the download is smaller.",
+    "The interface has a new font that keeps similar letters and digits apart."
+  ],
+  "tr": [
+    "Pomodoro çalışma alanı daha kolay okunuyor: görevler sütunlara göre gruplanır, bugünün planı kısa bir listedir.",
+    "Kendi terminalinde komutlar artık --actor istemez. Ajanlar ve betikler yine bir ad vermelidir.",
+    "Ayarlar → Güncellemeler bölümündeki tek düğme, eskimiş bütün ajan yeteneklerini yeniler.",
+    "Cairnboard artık Node.js 22.23.4 ve sonrasında da çalışır; indirilen paket küçüldü.",
+    "Arayüzün yeni yazı tipi, birbirine benzeyen harf ve rakamları ayırt etmeyi kolaylaştırır."
+  ]
+}
