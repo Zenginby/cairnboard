@@ -1,11 +1,13 @@
 import { showDialog } from '../_shared/components.js';
 import { $, el, loadData, setupUI, renderState } from '../_shared/app-ui.js';
 
-// Frozen reference for /pomodoro (the optional Pomodoro workspace). Plan on the left, dial in the centre, the filtered
+// Frozen reference for /pomodoro (the optional Pomodoro workspace). Plan on the left, dial in the centre, the grouped
 // task list on the right. Timer, plan and filters live in this page's memory only; nothing is written.
 const priorities = { urgent: 'Acil', important: 'Önemli', low: 'Düşük', none: 'Önceliksiz' };
 const priorityRank = { urgent: 0, important: 1, low: 2, none: 3 };
-const statuses = { todo: 'Bekleyen', doing: 'Yapılıyor' };
+// Cards in progress come first, then the to-do column; each group opens with a short first set.
+const groups = { doing: 'Sürüyor', todo: 'Yapılacak' };
+const firstSet = 5;
 const phaseNames = { focus: 'Odak', shortBreak: 'Mola', longBreak: 'Uzun mola' };
 const field = { focus: 'focusMinutes', shortBreak: 'breakMinutes', longBreak: 'longBreakMinutes' };
 const limits = { focusMinutes: [1, 180], breakMinutes: [1, 60], longBreakMinutes: [1, 90], longBreakEvery: [2, 12] };
@@ -33,16 +35,29 @@ let ui;
 let page;
 let ticker;
 let panels;
-const sort = { key: 'priority', reverse: false };
+const sort = { key: 'board', reverse: false };
+const expanded = new Set();
+const hiddenProjects = new Set();
 
-function freshPage(long = false) {
-  const tasks = data.cards.filter((card) => ['planned', 'doing'].includes(card.status)).map((card) => {
+// "100 açık kart": the sample's open cards plus numbered ones made from the fixture's templates.
+function manyCards() {
+  const open = data.cards.filter((card) => ['planned', 'doing'].includes(card.status));
+  return Array.from({ length: 100 - open.length }, (_, index) => {
+    const [projectId, title] = data.many[index % data.many.length];
+    return { id: `card-many-${index}`, projectId, title: title.replace('{n}', String(Math.floor(index / data.many.length) + 1)),
+      status: index % 14 === 3 ? 'doing' : 'planned', priority: ['', 'important', '', 'low', ''][index % 5] };
+  });
+}
+function freshPage(value) {
+  const long = value === 'long';
+  const cards = value === 'many' ? [...data.cards, ...manyCards()] : data.cards;
+  const tasks = cards.filter((card) => ['planned', 'doing'].includes(card.status)).map((card) => {
     const project = data.projects.find((item) => item.id === card.projectId);
     return { id: card.id, title: long && card.id === 'card-41' ? data.longTitle : card.title,
       role: card.status === 'doing' ? 'doing' : 'todo', priority: card.priority || 'none',
       projectId: project?.id || 'unassigned', project: project?.name || 'Projesiz', done: false };
   });
-  return { tasks, plan: structuredClone(data.plan), selected: data.plan[0]?.id || null, explicit: false, phase: 'focus', status: 'idle',
+  return { tasks, plan: structuredClone(data.plan), selected: data.plan[0]?.id || null, phase: 'focus', status: 'idle',
     remaining: 0, endsAt: 0, completed: 0,
     prefs: { focusMinutes: 25, breakMinutes: 5, longBreakMinutes: 15, longBreakEvery: 4, autoBreak: false,
       autoFocus: false, hideTasks: false } };
@@ -141,8 +156,6 @@ const startsFocus = () => (page.status === 'complete' ? page.phase !== 'focus' :
 // Keep an unfinished selected task until its target is reached, then continue in plan order.
 function nextTask() {
   const index = page.plan.findIndex((item) => item.id === page.selected);
-  // A task picked from the list stays chosen even when it is not in the plan.
-  if (index < 0 && page.selected && page.explicit && !taskOf(page.selected)?.done) return page.selected;
   if (index >= 0 && pending(page.plan[index])) return page.selected;
   return [...page.plan.slice(index + 1), ...page.plan.slice(0, index + 1)].find(pending)?.id ?? null;
 }
@@ -227,7 +240,6 @@ function start() {
       render();
       return;
     }
-    page.explicit = page.explicit && id === page.selected;
     page.selected = id;
   }
   page.remaining = 0;
@@ -299,6 +311,7 @@ function renderPlan() {
   const done = page.plan.reduce((sum, item) => sum + item.done, 0);
   $('#plan-summary').textContent = page.plan.length ? `${done}/${target} Pomodoro · ${target * page.prefs.focusMinutes} dk odak` : '';
   $('#plan-empty').hidden = page.plan.length > 0;
+  $('#plan-hint').hidden = Boolean(page.selected) || !page.plan.some(pending);
   page.plan.forEach((item, index) => {
     const task = taskOf(item.id);
     if (!task) return;
@@ -314,8 +327,9 @@ function renderPlan() {
     const dot = el('span', 'focus-task-dot');
     dot.setAttribute('aria-hidden', 'true');
     choose.append(dot, document.createTextNode(task.title));
-    choose.addEventListener('click', () => select(item.id, false));
+    choose.addEventListener('click', () => select(item.id));
     info.append(choose, el('p', '', task.project));
+    if (page.selected === item.id) info.append(el('span', 'focus-plan-current', 'Sayaçtaki görev'));
     if (task.done) info.append(el('span', 'focus-plan-status', 'Kart tamamlandı'));
     else if (item.done >= item.target) info.append(el('span', 'focus-plan-status', 'Hedef doldu'));
     const goal = el('label', 'focus-plan-target', 'Hedef');
@@ -348,9 +362,7 @@ function renderPlan() {
     }, 'plan-up');
     up.disabled = index === 0;
     const remove = action('×', 'Bugünden çıkar', () => {
-      page.plan.splice(index, 1);
-      render();
-      ui.announce(`Bugünün planından ${task.title} çıkarıldı.`);
+      removeToday(task);
       $('#search').focus();
     }, 'plan-remove');
     actions.append(complete, up, remove);
@@ -377,74 +389,128 @@ function confirmComplete(task) {
     }, { once: true });
   }, false, 'Tamamla');
 }
-function select(id, explicit) {
+function select(id) {
   if (active()) return;
   page.selected = page.selected === id ? null : id;
-  page.explicit = explicit && page.selected === id;
   keepFocus(render);
 }
 
-function visibleTasks() {
+// The timer's task is chosen in today's plan; with none chosen, the first task added becomes it.
+function addToday(task) {
+  page.plan.push({ id: task.id, target: 1, done: 0 });
+  const chosen = !page.selected && !active();
+  if (chosen) page.selected = task.id;
+  keepFocus(render);
+  ui.announce(`Bugünün planına ${task.title} eklendi.${chosen ? ' Sayaçtaki görev bu.' : ''}`);
+}
+function removeToday(task) {
+  page.plan.splice(page.plan.findIndex((item) => item.id === task.id), 1);
+  if (page.selected === task.id && !active()) page.selected = null;
+  keepFocus(render);
+  ui.announce(`Bugünün planından ${task.title} çıkarıldı.`);
+}
+
+const isHidden = (task) => hiddenProjects.has(task.projectId);
+const openTasks = () => page.tasks.filter((task) => !task.done);
+function matchingTasks() {
   const query = $('#search').value.trim().toLocaleLowerCase('tr');
   const project = $('#filter-project').value;
   const status = $('#filter-status').value;
   const priority = $('#filter-priority').value;
+  const byTitle = (a, b) => a.title.localeCompare(b.title, 'tr');
   const order = {
-    priority: (a, b) => priorityRank[a.priority] - priorityRank[b.priority],
-    title: (a, b) => a.title.localeCompare(b.title, 'tr'),
-    project: (a, b) => a.project.localeCompare(b.project, 'tr'),
-    status: (a, b) => a.role.localeCompare(b.role, 'tr'),
+    board: () => 0,
+    priority: (a, b) => priorityRank[a.priority] - priorityRank[b.priority] || byTitle(a, b),
+    title: byTitle,
+    project: (a, b) => a.project.localeCompare(b.project, 'tr') || byTitle(a, b),
   }[sort.key];
-  return page.tasks.filter((task) => !task.done)
+  const shown = openTasks()
+    .filter((task) => !isHidden(task) || $('#show-hidden').checked)
     .filter((task) => !query || `${task.title} ${task.project}`.toLocaleLowerCase('tr').includes(query))
     .filter((task) => (!project || task.projectId === project) && (!status || task.role === status) && (!priority || task.priority === priority))
-    .sort((a, b) => (sort.reverse ? -1 : 1) * (order(a, b) || a.title.localeCompare(b.title, 'tr')));
+    .sort(order);
+  return sort.reverse ? shown.reverse() : shown;
 }
-function renderTable() {
-  const rows = $('#task-rows');
-  const shown = visibleTasks();
-  rows.replaceChildren();
-  shown.forEach((task) => {
-    const row = el('tr');
-    row.dataset.selected = String(page.selected === task.id);
-    const head = el('th');
-    head.scope = 'row';
-    const choice = el('div', 'focus-task-choice');
-    const today = el('label', 'focus-add-today');
-    today.title = 'Bugüne ekle';
-    const box = keyed(el('input'), `today:${task.id}`);
-    box.type = 'checkbox';
-    box.checked = Boolean(planItem(task.id));
-    box.setAttribute('aria-label', `${box.checked ? 'Bugünden çıkar' : 'Bugüne ekle'}: ${task.title}`);
-    box.addEventListener('change', () => {
-      if (box.checked) page.plan.push({ id: task.id, target: 1, done: 0 });
-      else page.plan.splice(page.plan.findIndex((item) => item.id === task.id), 1);
-      keepFocus(render);
-      ui.announce(box.checked ? `Bugünün planına ${task.title} eklendi.` : `Bugünün planından ${task.title} çıkarıldı.`);
+function taskRow(task) {
+  const row = el('li', 'focus-task');
+  row.dataset.excluded = String(isHidden(task));
+  const info = el('div', 'focus-task-info');
+  const meta = el('p', 'focus-task-meta', task.project);
+  if (task.priority !== 'none') meta.append(' · ', el('span', `focus-priority-${task.priority}`, priorities[task.priority]));
+  info.append(el('p', 'focus-task-title', task.title), meta);
+  const planned = Boolean(planItem(task.id));
+  const today = keyed(el('button', 'focus-today', planned ? 'Bugün' : 'Bugüne ekle'), `today:${task.id}`);
+  today.type = 'button';
+  today.dataset.planned = String(planned);
+  if (planned) {
+    const tick = el('span', '', '✓ ');
+    tick.setAttribute('aria-hidden', 'true');
+    today.prepend(tick);
+  }
+  today.setAttribute('aria-label', `${planned ? 'Bugün planında, çıkar' : 'Bugüne ekle'}: ${task.title}`);
+  today.addEventListener('click', () => (planned ? removeToday(task) : addToday(task)));
+  row.append(info, today);
+  return row;
+}
+function renderGroup(role, tasks) {
+  const section = el('section', 'focus-group');
+  const heading = el('h3', 'focus-group-title', groups[role]);
+  heading.id = `group-${role}`;
+  heading.append(' ', el('span', 'focus-group-count', String(tasks.length)));
+  section.setAttribute('aria-labelledby', heading.id);
+  const list = el('ul', 'focus-task-list');
+  list.append(...(expanded.has(role) ? tasks : tasks.slice(0, firstSet)).map(taskRow));
+  section.append(heading, list);
+  if (tasks.length > firstSet) {
+    const open = expanded.has(role);
+    const more = keyed(el('button', 'focus-more', open ? 'Daha az göster' : `${tasks.length - firstSet} görev daha göster`), `more:${role}`);
+    more.type = 'button';
+    more.setAttribute('aria-expanded', String(open));
+    more.addEventListener('click', () => {
+      if (open) expanded.delete(role); else expanded.add(role);
+      renderTasks();
+      // Opening continues at the first new task; closing returns to the button.
+      focusKey(open ? `more:${role}` : `today:${tasks[firstSet].id}`);
     });
-    today.append(box);
-    const choose = keyed(el('button', 'focus-task-select'), `select:${task.id}`);
-    choose.type = 'button';
-    choose.disabled = active();
-    choose.setAttribute('aria-pressed', String(page.selected === task.id));
-    const dot = el('span', 'focus-task-dot');
-    dot.setAttribute('aria-hidden', 'true');
-    choose.append(dot, document.createTextNode(task.title));
-    choose.addEventListener('click', () => select(task.id, true));
-    choice.append(today, choose);
-    head.append(choice);
-    const state = el('td');
-    state.append(el('span', `focus-state focus-state-${task.role}`, statuses[task.role]));
-    row.append(head, el('td', '', task.project), state, el('td', '', priorities[task.priority]));
-    rows.append(row);
-  });
-  $('#table-empty').hidden = shown.length > 0;
-  // Hiding tasks and projects is left out of the prototype, so nothing is counted as hidden.
-  $('#task-count').textContent = `${shown.length} görünür · 0 gizli`;
+    section.append(more);
+  }
+  return section;
+}
+function renderFilters() {
+  const chips = ['#filter-project', '#filter-status', '#filter-priority'].filter((id) => $(id).value)
+    .map((id) => [$(id).selectedOptions[0].textContent, () => { $(id).value = ''; }]);
+  if ($('#show-hidden').checked) chips.push(['Gizlenenler görünüyor', () => { $('#show-hidden').checked = false; }]);
+  const list = $('#active-filters');
+  list.hidden = chips.length === 0;
+  list.replaceChildren(...chips.map(([text, clear]) => {
+    const item = el('li');
+    const chip = el('button', 'focus-filter-chip', text);
+    chip.type = 'button';
+    chip.setAttribute('aria-label', `Filtreyi kaldır: ${text}`);
+    const cross = el('span', '', '×');
+    cross.setAttribute('aria-hidden', 'true');
+    chip.append(cross);
+    chip.addEventListener('click', () => { clear(); renderTasks(); ($('#active-filters button') ?? $('#filter-toggle')).focus(); });
+    item.append(chip);
+    return item;
+  }));
+  const count = $('#filter-count');
+  count.hidden = chips.length === 0;
+  count.textContent = String(chips.length);
+  $('#filter-toggle').setAttribute('aria-label', chips.length ? `Filtre, ${chips.length} açık` : 'Filtre');
+}
+function renderTasks() {
+  const shown = matchingTasks();
+  $('#task-groups').replaceChildren(...Object.keys(groups).map((role) => [role, shown.filter((task) => task.role === role)])
+    .filter(([, tasks]) => tasks.length).map(([role, tasks]) => renderGroup(role, tasks)));
+  $('#list-empty').hidden = shown.length > 0;
+  const hidden = openTasks().filter(isHidden).length;
+  $('#task-count').textContent = `${shown.length} görev${hidden ? ` · ${hidden} gizli` : ''}`;
+  renderFilters();
 }
 function render() {
   renderPlan();
-  renderTable();
+  renderTasks();
   renderTimer();
 }
 
@@ -514,18 +580,30 @@ function setupControls() {
   $('#reset').addEventListener('click', () => { stop(); render(); $('#start').focus(); ui.announce('Sayaç sıfırlandı.'); });
   // Skipping a break starts the next planned focus at once; it never counts as a finished focus.
   $('#skip-break').addEventListener('click', () => { skipBreak(); if (page.status === 'running') $('#pause').focus(); else focusStart(); });
-  ['#search', '#filter-project', '#filter-status', '#filter-priority'].forEach((id) => $(id).addEventListener('input', renderTable));
-  $('#sort').addEventListener('change', (event) => { sort.key = event.target.value; renderTable(); });
+  $('#filter-toggle').addEventListener('click', () => {
+    const open = $('#filter-panel').hidden;
+    $('#filter-panel').hidden = !open;
+    $('#filter-toggle').setAttribute('aria-expanded', String(open));
+  });
+  ['#search', '#filter-project', '#filter-status', '#filter-priority', '#show-hidden']
+    .forEach((id) => $(id).addEventListener('input', renderTasks));
+  $('#sort').addEventListener('change', (event) => { sort.key = event.target.value; renderTasks(); });
   $('#reverse').addEventListener('click', (event) => {
     sort.reverse = !sort.reverse;
     event.currentTarget.setAttribute('aria-pressed', String(sort.reverse));
-    renderTable();
+    renderTasks();
   });
   $('#clear-filters').addEventListener('click', () => {
-    ['#search', '#filter-project', '#filter-status', '#filter-priority'].forEach((id) => { $(id).value = ''; });
-    renderTable();
+    clearFilters();
+    renderTasks();
     $('#search').focus();
   });
+}
+function clearFilters() {
+  ['#search', '#filter-project', '#filter-status', '#filter-priority'].forEach((id) => { $(id).value = ''; });
+  $('#show-hidden').checked = false;
+  hiddenProjects.clear();
+  document.querySelectorAll('#project-visibility input').forEach((box) => { box.checked = true; });
 }
 // The project filter lists only projects that have tasks on this page.
 function fillProjects() {
@@ -535,6 +613,14 @@ function fillProjects() {
   [...seen].filter(([id]) => id !== 'unassigned').sort((a, b) => a[1].localeCompare(b[1], 'tr'))
     .forEach(([id, name]) => select.append(new Option(name, id)));
   if (seen.has('unassigned')) select.append(new Option('Projesiz', 'unassigned'));
+  $('#project-visibility').replaceChildren(...[...seen].filter(([id]) => id !== 'unassigned').map(([id, name]) => {
+    const label = el('label', 'focus-check');
+    const box = el('input');
+    Object.assign(box, { type: 'checkbox', checked: true });
+    box.addEventListener('change', () => { if (box.checked) hiddenProjects.delete(id); else hiddenProjects.add(id); renderTasks(); });
+    label.append(box, ` ${name}`);
+    return label;
+  }));
 }
 function setupSettings() {
   const dialog = $('#focus-settings');
@@ -572,10 +658,12 @@ function setupSettings() {
 function setState(value) {
   clearInterval(ticker);
   $('#prototype-state').value = value;
-  page = freshPage(value === 'long');
+  page = freshPage(value);
+  expanded.clear();
   $('#hide-tasks').checked = false;
   dialogReset();
   fillProjects();
+  clearFilters();
   $('#nav-clock').hidden = true;
   renderState(['empty', 'loading', 'error'].includes(value) ? value : 'full', () => setState('full'), () => { location.href = '../board/'; }, copy);
   if (['empty', 'loading', 'error'].includes(value)) return;

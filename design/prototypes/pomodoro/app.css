@@ -1,4 +1,6 @@
 /* /pomodoro reference. Values match the merged screen (src/styles/focus-workspace.css); every value is a token. */
+.skip-link { position: fixed; top: var(--space-sm); left: var(--space-md); z-index: 100; transform: translateY(-200%); }
+.skip-link:focus { transform: none; }
 .workspace { --workspace-max: calc(var(--space-focus-column) + var(--space-focus-table) * 2 + var(--space-lg) * 2 + var(--space-md) * 2); }
 .focus-nav-clock { margin-left: var(--space-xs); font-variant-numeric: tabular-nums; }
 .focus-workspace .box { padding: var(--space-md); }
@@ -10,7 +12,7 @@
 .focus-settings-group legend { font-weight: var(--font-title-weight); padding: 0 var(--space-sm) 0 0; }
 .focus-workspace { padding-block: var(--space-lg) var(--space-xl); }
 .focus-workspace [hidden] { display: none !important; }
-.focus-table-tools, .focus-duration-control,
+.focus-duration-control,
 .focus-presets, .focus-controls {
   display: flex;
   align-items: center;
@@ -148,18 +150,58 @@
 .focus-reset { font-size: var(--font-small-size); }
 .focus-tasks {
   grid-area: tasks;
-  container-type: inline-size;
   padding: var(--space-md);
   align-self: start;
 }
-.focus-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-sm); }
-.focus-search { grid-column: 1 / -1; }
-.focus-filters label, .focus-table-tools > label:first-child {
+.focus-find { display: flex; align-items: center; gap: var(--space-sm); }
+.focus-search { flex: 1; min-width: 0; }
+.focus-filter-count {
+  min-width: var(--space-18);
+  padding-inline: var(--space-xs);
+  border-radius: var(--radius-full);
+  background: var(--color-focus);
+  color: var(--color-on-accent);
+  font-size: var(--font-caption-size);
+  font-variant-numeric: tabular-nums;
+}
+.focus-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12);
+  margin-top: var(--space-sm);
+  padding: var(--space-12);
+  border-radius: var(--radius-sm);
+  background: var(--color-glass-surface-inset);
+}
+.focus-filters label {
   display: grid;
   gap: var(--space-xs);
   color: var(--color-text-2);
   font-size: var(--font-small-size);
   min-width: 0;
+}
+.focus-filters select { width: 100%; }
+.focus-sort { display: flex; align-items: end; gap: var(--space-xs); min-width: 0; }
+.focus-sort label { flex: 1; }
+.focus-sort .button { padding-inline: var(--space-sm); }
+.focus-sort [aria-pressed="true"] { background: var(--color-focus-bg); border-color: var(--color-focus); }
+.focus-projects, .focus-filters > .focus-check { grid-column: 1 / -1; }
+.focus-projects summary { font-size: var(--font-small-size); color: var(--color-text-2); cursor: pointer; }
+.focus-projects > div { display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-md); padding-top: var(--space-sm); }
+.focus-active-filters { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin: var(--space-sm) 0 0; padding: 0; list-style: none; }
+.focus-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: var(--space-lg);
+  padding: var(--space-2xs) var(--space-10);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-focus-bg);
+  color: var(--color-text);
+  font-size: var(--font-label-size);
+  text-align: start;
+  cursor: pointer;
 }
 .focus-workspace input, .focus-workspace select {
   border: var(--space-hairline) solid var(--color-line-strong);
@@ -171,22 +213,56 @@
   accent-color: var(--color-focus);
 }
 .focus-workspace input[type="checkbox"] { width: auto; flex-shrink: 0; margin: 0; }
-.focus-table-tools { flex-wrap: wrap; gap: var(--space-sm); margin-block: var(--space-md); }
-.focus-table-tools > label:first-child { display: flex; align-items: center; gap: var(--space-sm); }
 .focus-check { display: flex !important; align-items: center; gap: var(--space-sm); font-size: var(--font-small-size); }
-.focus-table { width: 100%; border-collapse: collapse; margin-top: var(--space-sm); table-layout: fixed; }
-.focus-table th, .focus-table td {
-  text-align: left;
+.focus-group { margin-top: var(--space-md); }
+.focus-group-title { margin: 0; font-size: var(--font-small-size); font-weight: var(--font-title-weight); }
+.focus-group-count { color: var(--color-text-3); font-weight: var(--font-row-weight); font-variant-numeric: tabular-nums; }
+.focus-task-list { margin: 0; padding: 0; list-style: none; }
+.focus-task {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding-block: var(--space-10);
   border-bottom: var(--space-hairline) solid var(--color-line);
-  padding: var(--space-12) var(--space-sm);
-  font-size: var(--font-small-size);
+}
+.focus-task-list > :last-child { border-bottom: 0; }
+.focus-task[data-excluded="true"] .focus-task-title { color: var(--color-text-3); }
+.focus-task-info { flex: 1; min-width: 0; }
+.focus-task-title {
+  margin: 0;
+  font-size: var(--font-ui-size);
+  font-weight: var(--font-ui-weight);
+  line-height: var(--font-ui-line-height);
   overflow-wrap: anywhere;
 }
-.focus-table thead th { color: var(--color-text-3); font-weight: var(--font-label-weight); }
-.focus-table th:first-child { width: 44%; }
-.focus-table td { color: var(--color-text-2); }
-.focus-table tbody th { font-weight: var(--font-ui-weight); }
-.focus-table tbody tr[data-selected="true"] { background: var(--color-focus-bg); }
+.focus-task-meta { margin: 0; color: var(--color-text-3); font-size: var(--font-label-size); overflow-wrap: anywhere; }
+.focus-priority-urgent { color: var(--color-urgent); }
+.focus-priority-important { color: var(--color-important); }
+.focus-today {
+  flex-shrink: 0;
+  min-height: calc(var(--space-md) * 2);
+  padding: var(--space-xs) var(--space-12);
+  border: var(--space-hairline) solid var(--color-line-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-glass-surface);
+  color: var(--color-link);
+  font-size: var(--font-label-size);
+  font-weight: var(--font-label-weight);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.focus-today[data-planned="true"] { border-color: var(--color-done-bg); background: var(--color-done-bg); color: var(--color-done); }
+.focus-more {
+  width: 100%;
+  min-height: calc(var(--space-md) * 2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-glass-surface-inset);
+  color: var(--color-text-2);
+  font-size: var(--font-label-size);
+  font-weight: var(--font-label-weight);
+  cursor: pointer;
+}
 .focus-task-select {
   display: flex;
   align-items: center;
@@ -249,8 +325,6 @@
   background: var(--color-done);
   color: var(--color-on-accent);
 }
-.focus-state { font-size: var(--font-caption-size); }
-.focus-state-doing { color: var(--color-doing); }
 .focus-count { margin-top: var(--space-md); color: var(--color-text-3); font-size: var(--font-caption-size); }
 .focus-empty { text-align: center; padding: var(--space-xl) var(--space-md); color: var(--color-text-2); }
 .focus-empty button { margin-top: var(--space-sm); }
@@ -281,6 +355,8 @@
 }
 .focus-plan-item[data-finished="true"] .focus-plan-progress { color: var(--color-done); }
 .focus-plan-status { font-size: var(--font-caption-size); color: var(--color-done); }
+.focus-plan-hint { margin-block: 0 var(--space-sm); color: var(--color-text-2); font-size: var(--font-small-size); }
+.focus-plan-current { display: block; color: var(--color-link); font-size: var(--font-caption-size); font-weight: var(--font-title-weight); }
 .focus-plan-task { min-width: 0; }
 .focus-plan-task button { font-size: var(--font-small-size); overflow-wrap: anywhere; }
 .focus-plan-task p { font-size: var(--font-caption-size); color: var(--color-text-3); }
@@ -298,8 +374,6 @@
 }
 .focus-plan-actions { display: flex; justify-content: flex-end; gap: var(--space-xs); }
 .focus-plan-empty { color: var(--color-text-3); font-size: var(--font-small-size); padding-block: var(--space-sm); }
-.focus-task-choice { display: flex; align-items: flex-start; gap: var(--space-sm); }
-.focus-add-today { display: flex; padding-block: var(--space-xs); }
 .focus-workspace button:disabled { opacity: 0.5; cursor: default; }
 .focus-workspace button:focus-visible, .focus-dial:focus-visible, .focus-workspace a:focus-visible,
 .focus-workspace input:focus-visible, .focus-workspace select:focus-visible {
@@ -367,13 +441,6 @@ html[data-motion="less"] .focus-workspace :is(.focus-plan, .focus-tasks) {
     transform: none;
     transition: opacity var(--motion-duration-quick) var(--motion-ease-out);
   }
-}
-@container (max-width: 420px) {
-  .focus-filters { grid-template-columns: 1fr; }
-  .focus-table th:nth-child(2), .focus-table td:nth-child(2),
-  .focus-table th:nth-child(4), .focus-table td:nth-child(4) { display: none; }
-  .focus-table th:first-child { width: auto; }
-  .focus-table th:nth-child(3) { width: var(--space-header-height-wide); }
 }
 @media (max-width: 1100px) {
   .focus-columns {

@@ -14,5 +14,15 @@
     { "id": "card-41", "target": 3, "done": 0 },
     { "id": "card-43", "target": 1, "done": 1 }
   ],
+  "many": [
+    ["tez-taslagi", "{n}. görüşmenin dökümünü gözden geçir"],
+    ["mutfak-defteri", "{n}. haftanın yemek listesini hazırla"],
+    ["okuma-listesi", "Okuma notlarının {n}. sayfasını temize çek"],
+    ["haftalik-plan", "{n}. hafta için takvimi düzenle"],
+    ["bahce-notlari", "{n}. sıradaki fideleri seyrelt"],
+    ["kucuk-araclar", "Çeviri betiğinin {n}. testini yaz"],
+    ["tasarim-denemesi", "Afişin {n}. taslağını bastırıp karşılaştır"],
+    ["sonbahar-albumu", "Albümün {n}. sayfasına fotoğraf seç"]
+  ],
   "longTitle": "Görüşme notlarındaki bütün alıntıları kaynak, tarih ve sayfa numarasıyla eşleştirip tez taslağının ikinci bölümüne taşı, sonra danışmanın işaretlediği yerleri tek tek kontrol et"
 }

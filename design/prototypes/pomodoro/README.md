@@ -1,10 +1,11 @@
 # Pomodoro workspace (Pomodoro)
 
 The optional `/pomodoro` screen (Settings → Extensions → Pomodoro workspace, #209). It was built and merged before
-this prototype existed; the prototype is frozen from the screen as merged (#220), so later changes have a reference.
+this prototype existed. The plan, the dial and the settings are frozen from the screen as merged (#220); the task list
+is the owner's new layout, decided on 2026-12-22 (#248), and the screen follows it.
 Preview: `http://127.0.0.1:4391/prototypes/pomodoro/`.
 
-- **Layout:** today's plan on the left, the dial in the centre, the filtered task list on the right
+- **Layout:** today's plan on the left, the dial in the centre, the grouped task list on the right
   (`--space-focus-column` and `--space-focus-table`). Below 1100px the dial sits on top with the plan and the list side
   by side; below 650px everything stacks. The page has a "Pomodoro" tab, and the tab shows the remaining time while a
   phase runs.
@@ -19,16 +20,24 @@ Preview: `http://127.0.0.1:4391/prototypes/pomodoro/`.
   at once and never counts as a finished focus. Phases, presets and task selection are locked while a phase runs or
   is paused; presets only apply to Odak, and Mola and Uzun mola cap the dial at 60 and 90 minutes. When every planned
   target is reached the start button reads "Plan tamamlandı" and is disabled. The end time is shown while running.
-- **Plan:** tick a task in the list to add it (the box then reads "Bugünden çıkar"); select a task by its dot; set a
+- **Plan:** "Bugüne ekle" in the list adds a task. The timer's task is chosen only here, by its title: it carries a
+  filled dot and the words "Sayaçtaki görev". With none chosen, the first task added becomes it, and a hint asks for a
+  choice while the plan has open tasks. Removing the chosen task clears the choice, unless a phase is active. Set a
   whole-number target of 1–24; move it up; remove it; ✓ asks before completing the card, which then shows
   "Kart tamamlandı" and leaves the timer's task. Reaching a target turns the item green. The summary reads
   "done/target Pomodoro · minutes dk odak", where minutes is the planned targets times the focus length.
-- **List:** search (title and project), project, status and priority filters; sort by priority, task, project or
-  status with a reverse button; "n görünür · m gizli"; an empty message with Filtreleri temizle.
-- **Settings dialog:** the gear in the top bar opens Sayaç ayarları. Lengths, long-break interval and the two automatic
+- **List:** only the search (title and project) stays in view. **Filtre** opens project, status, priority, sorting with
+  a reverse button, project visibility and "Gizlenenleri göster". The button shows how many filters are on, and each
+  one is a removable chip under the search while the panel is closed too; sorting is not counted as a filter.
+  - Cards are grouped by status: Sürüyor first, then Yapılacak, in board order unless another sorting is chosen. A
+    group shows its first five tasks and "N görev daha göster"; opening moves focus to the first new task.
+  - A row has the title, its project and priority in small text, and one action: "Bugüne ekle", which reads "✓ Bugün"
+    once added and then removes it.
+  - The count reads "n görev · m gizli"; an empty result offers Filtreleri temizle.
+- **Settings dialog:** "Sayaç ayarları" under the timer opens it. Lengths, long-break interval and the two automatic
   switches drive the timer; dial and hand colour use the eight tones; "Görev panellerini gizle" hides both panels the
   same way a running phase does; Animasyon switches the panels' motion.
-- **States:** dolu, boş, yükleniyor, hata, sayaç çalışıyor (a focus running with the panels hidden) and uzun metin.
+- **States:** dolu, boş, yükleniyor, hata, sayaç çalışıyor (a focus running with the panels hidden), 100 açık kart and uzun metin.
   The real page has no empty or loading state and shows the generic page error when the board cannot be read; the
   boş, yükleniyor and hata texts here follow the prototype convention. The page writes only through ✓ (completing a
   card), which asks first, so it has no locked or 409 conflict state.
@@ -39,8 +48,7 @@ Preview: `http://127.0.0.1:4391/prototypes/pomodoro/`.
 
 Sound, desktop notifications, the card comment and the cross-tab lock are browser capabilities of the real screen;
 their controls (Bitişte ses çal, Ses seviyesi, Sesi dene, Masaüstü bildirimleri, Bildirimi dene, the card comment) are
-shown, but nothing rings or is sent, and their status lines show one fixed text. Hiding single tasks or projects
-(project visibility, "Gizlenenleri göster") is left out, so the count always shows 0 hidden. Timer, plan and filters
+shown, but nothing rings or is sent, and their status lines show one fixed text. Timer, plan and filters
 stay in this page's memory; the real screen keeps them in browser storage scoped to the data folder. The Araçlar tab
 appears as in the other prototypes; the real app shows it only when the data folder has tool snapshots.
 

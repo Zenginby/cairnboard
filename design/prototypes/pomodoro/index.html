@@ -20,7 +20,6 @@
       <div class="shell-actions">
         <button class="shell-search" id="search-open" aria-label="Ara" aria-keyshortcuts="Meta+K Control+K /"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"></circle><path d="m15 15 5 5"></path></svg><span class="search-caption">Ara</span><kbd class="search-caption">⌘K</kbd></button>
         <a class="shell-graph" href="../graph/" aria-label="Bağlantı grafiği" title="Bağlantı grafiği"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="7" r="2.5"></circle><circle cx="18" cy="6" r="2.5"></circle><circle cx="12" cy="18" r="2.5"></circle><path d="M8.3 8.2 10.8 15.8M15.8 7.4 13.2 15.9M8.5 6.8h7"></path></svg></a>
-        <button type="button" class="shell-graph" id="focus-settings-open" aria-label="Sayaç ayarları" title="Sayaç ayarları" aria-haspopup="dialog" aria-controls="focus-settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"></path></svg></button>
         <button type="button" class="theme-toggle" data-theme-toggle aria-label="Koyu görünüme geç">
           <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
           <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
@@ -54,7 +53,8 @@
         <section class="box focus-plan" aria-label="Seçilen görevler">
           <p class="focus-plan-summary" id="plan-summary"></p>
           <ol class="focus-plan-list" id="plan-list" aria-label="Seçilen görevler"></ol>
-          <p class="focus-plan-empty" id="plan-empty">Görev listesinden seçtiklerin burada görünür.</p>
+          <p class="focus-plan-hint" id="plan-hint" hidden>Sayaçta görev yok. Birini seçmek için adına bas.</p>
+          <p class="focus-plan-empty" id="plan-empty">Bugün için görev yok. Listeden “Bugüne ekle” ile seç.</p>
         </section>
         <section class="box focus-timer" aria-label="Pomodoro">
           <div class="focus-phases" role="group" aria-label="Odak ve molalar">
@@ -84,34 +84,36 @@
             <button type="button" class="focus-secondary" id="resume" hidden>Devam et</button>
             <button type="button" class="focus-secondary" id="skip-break" hidden>Molayı atla</button>
             <button type="button" class="focus-reset" id="reset">Sayacı sıfırla</button>
+            <button type="button" class="focus-reset" id="focus-settings-open" aria-haspopup="dialog" aria-controls="focus-settings">Sayaç ayarları</button>
           </div>
         </section>
         <section class="box focus-tasks" aria-label="Görevler">
           <h2 class="sr-only">Görevler</h2>
-          <div class="focus-filters">
-            <label class="focus-search">Görevlerde ara<input class="input" type="search" id="search"></label>
+          <div class="focus-find">
+            <label class="focus-search"><span class="sr-only">Görevlerde ara</span><input class="input" type="search" id="search" placeholder="Görevlerde ara"></label>
+            <button type="button" class="button" id="filter-toggle" aria-expanded="false" aria-controls="filter-panel">Filtre<span class="focus-filter-count" id="filter-count" hidden></span></button>
+          </div>
+          <div class="focus-filters" id="filter-panel" role="group" aria-label="Filtreler" hidden>
             <label>Proje<select class="input" id="filter-project"><option value="">Bütün projeler</option></select></label>
-            <label>Durum<select class="input" id="filter-status"><option value="">Bekleyen ve yapılan</option><option value="todo">Bekleyen</option><option value="doing">Yapılıyor</option></select></label>
+            <label>Durum<select class="input" id="filter-status"><option value="">Sürüyor ve Yapılacak</option><option value="doing">Sürüyor</option><option value="todo">Yapılacak</option></select></label>
             <label>Öncelik<select class="input" id="filter-priority"><option value="">Bütün öncelikler</option><option value="urgent">Acil</option><option value="important">Önemli</option><option value="low">Düşük</option><option value="none">Önceliksiz</option></select></label>
+            <div class="focus-sort">
+              <label>Sırala<select class="input" id="sort"><option value="board">Pano sırası</option><option value="priority">Öncelik</option><option value="title">Görev adı</option><option value="project">Proje</option></select></label>
+              <button type="button" class="button" id="reverse" aria-label="Sıralama yönünü değiştir" aria-pressed="false">↑↓</button>
+            </div>
+            <details class="focus-projects"><summary>Bu görünümdeki projeler</summary><div id="project-visibility"></div></details>
+            <label class="focus-check"><input type="checkbox" id="show-hidden"> Gizlenenleri göster</label>
           </div>
-          <div class="focus-table-tools">
-            <label>Sırala<select class="input" id="sort"><option value="priority">Öncelik</option><option value="title">Görev</option><option value="project">Proje</option><option value="status">Durum</option></select></label>
-            <button type="button" class="button" id="reverse" aria-label="Sıralama yönünü değiştir" aria-pressed="false">↑↓</button>
-          </div>
-          <div class="focus-table-wrap">
-            <table class="focus-table">
-              <thead><tr><th scope="col">Görev</th><th scope="col">Proje</th><th scope="col">Durum</th><th scope="col">Öncelik</th></tr></thead>
-              <tbody id="task-rows"></tbody>
-            </table>
-            <div class="focus-empty" id="table-empty" hidden><p>Bu filtrelere uyan görev yok.</p><button type="button" class="button" id="clear-filters">Filtreleri temizle</button></div>
-          </div>
+          <ul class="focus-active-filters" id="active-filters" aria-label="Açık filtreler" hidden></ul>
+          <div id="task-groups"></div>
+          <div class="focus-empty" id="list-empty" hidden><p>Bu arama ve filtrelere uyan görev yok.</p><button type="button" class="button" id="clear-filters">Filtreleri temizle</button></div>
           <p class="focus-count" id="task-count" role="status"></p>
         </section>
       </div>
     </div>
     <section id="state-content" class="box empty-state" aria-labelledby="state-title" hidden></section>
   </main>
-  <aside class="prototype-controls" aria-label="Prototip denetimleri"><label class="row type-label">Prototip durumu <select id="prototype-state"><option value="full">dolu</option><option value="empty">boş</option><option value="loading">yükleniyor</option><option value="error">hata</option><option value="running">sayaç çalışıyor</option><option value="long">uzun metin</option></select></label></aside>
+  <aside class="prototype-controls" aria-label="Prototip denetimleri"><label class="row type-label">Prototip durumu <select id="prototype-state"><option value="full">dolu</option><option value="empty">boş</option><option value="loading">yükleniyor</option><option value="error">hata</option><option value="running">sayaç çalışıyor</option><option value="many">100 açık kart</option><option value="long">uzun metin</option></select></label></aside>
   <dialog class="modal focus-settings" id="focus-settings" aria-labelledby="focus-settings-title">
     <form method="dialog" class="stack">
       <div class="row focus-settings-head"><h2 id="focus-settings-title">Sayaç ayarları</h2><button class="button" id="focus-settings-close" type="submit">Ayarları kapat</button></div>
