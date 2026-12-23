@@ -96,6 +96,9 @@ test('Updates shows the app and installed skill versions in both languages', { s
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, target === 'claude' ? renderSkill({ version, invocation: 'node "/install/dist/cairn.mjs"',
       actor: 'claude', commands: [] }) : `---\nname: cairnboard\n---\n<!-- cairnboard-skill ${version} -->\n`);
+    if (version === packageVersion) {
+      writeFileSync(join(dirname(path), 'commands.md'), `<!-- cairnboard-skill ${version} -->\n`);
+    }
   }
   const refresh = '<code>cairn post-update</code>';
   const install = '<code>cairn agent install --target antigravity-cli</code>';
@@ -123,45 +126,49 @@ test('Settings sections follow the documented order, with the section list outsi
     const f = await fixture(t);
     const { status, body } = await f.page();
     assert.equal(status, 200);
-    const order = ['settings-language', 'settings-board', 'settings-agents', 'settings-home', 'settings-wiki',
-      'settings-features', 'settings-extensions', 'settings-updates', 'settings-shadow', 'settings-danger'];
+    const order = ['settings-general', 'settings-board', 'settings-agents', 'settings-wiki', 'settings-features',
+      'settings-updates'];
     const positions = order.map((id) => body.indexOf(`<section id="${id}"`));
     assert.ok(positions.every((position, index) => position > 0 && (index === 0 || position > positions[index - 1])),
       order.join(' < '));
     for (const id of order) {
       assert.doesNotMatch(body.match(new RegExp(`<section id="${id}"[^>]*>`, 'u'))[0], /\bhidden\b/u, id);
     }
-    for (const id of [...order, 'settings-look']) {
-      assert.equal([...body.matchAll(new RegExp(`id="${id}"`, 'gu'))].length, 1, id);
+    // Links from before the sections were merged keep a target inside the section that took them over.
+    for (const [id, section] of [['look', 'general'], ['language', 'general'], ['home', 'general'],
+      ['extensions', 'features'], ['shadow', 'features'], ['danger', 'features']]) {
+      assert.equal([...body.matchAll(new RegExp(`id="settings-${id}"`, 'gu'))].length, 1, id);
+      const next = positions[order.indexOf(`settings-${section}`) + 1];
+      const at = body.indexOf(`id="settings-${id}"`);
+      assert.ok(at > positions[order.indexOf(`settings-${section}`)] && at < next, `${id} is inside ${section}`);
     }
     const nav = body.match(/<nav class="settings-nav" aria-label="Settings sections">([^]*?)<\/nav>/u)?.[1];
     assert.ok(nav, 'the section list renders');
-    assert.deepEqual([...nav.matchAll(/href="#([^"]+)"/gu)].map((match) => match[1]), ['settings-look', ...order]);
-    assert.match(nav, /<a class="action-link" href="#settings-look" data-glass-choice-link hidden>Appearance<\/a>/u);
+    assert.deepEqual([...nav.matchAll(/href="#([^"]+)"/gu)].map((match) => match[1]), order);
+    assert.match(nav, /<a class="action-link" href="#settings-general">General<\/a>/u);
     assert.match(nav, /<ol>/u);
     assert.doesNotMatch(body, /role="tab(?:list|panel)?"/u, 'the server renders section links and stacked cards');
-    const panel = body.match(/<div class="settings" data-settings-panel>[^]*?<p class="settings-last">/u)[0];
-    assert.doesNotMatch(panel, /settings-nav|data-mode-value|data-glass-choice/u, 'the dialog gets no list');
+    const panel = body.match(/<div class="settings" data-settings-panel>[^]*<section id="settings-updates"/u)[0];
+    assert.doesNotMatch(panel, /settings-nav/u, 'the dialog gets no list');
     assert.ok(body.indexOf('class="settings-nav"') < body.indexOf('data-settings-panel'));
     // The look card carries the mode row before glass, and stays hidden until script shows it.
-    const look = body.match(/<section[^>]*id="settings-look"[^]*?<\/section>/u)[0];
+    const look = body.match(/<div[^>]*id="settings-look"[^]*?<\/ul>/u)[0];
     assert.match(look, /data-glass-choice hidden/u);
     const radios = [...look.matchAll(/name="(cairn-[a-z-]+)" value="([a-z]+)"/gu)];
     assert.deepEqual(radios.map((match) => match.slice(1, 3).join(':')),
       ['cairn-mode-page:system', 'cairn-mode-page:light', 'cairn-mode-page:dark', 'cairn-glass-page:system',
         'cairn-glass-page:on', 'cairn-glass-page:off', 'cairn-scene-motion-page:system', 'cairn-scene-motion-page:on',
-        'cairn-scene-motion-page:off', 'cairn-browser-notify-page:off', 'cairn-browser-notify-page:on']);
+        'cairn-scene-motion-page:off', 'cairn-browser-notify-page:on', 'cairn-browser-notify-page:off']);
     assert.ok(look.indexOf('cairn-mode-page') < look.indexOf('cairn-glass-page'));
     assert.doesNotMatch(body, /<style\b|\sstyle=/u, 'no inline styles: the CSP stays as it is');
     assert.doesNotMatch(body, /<script(?![^>]*src=)/u, 'no inline script: the CSP stays as it is');
   });
 
-test('Settings lists Extensions after Features with Pomodoro off', { skip }, async (t) => {
+test('Settings lists Extensions inside Features with Pomodoro off', { skip }, async (t) => {
   const f = await fixture(t, 'tr');
   const { status, body } = await f.page();
   assert.equal(status, 200);
-  assert.match(body, /href="#settings-features"[^]*?<\/li>\s*<li>\s*<a[^>]*href="#settings-extensions"/u);
-  assert.match(body, /<h2 id="settings-extensions-title">Eklentiler<\/h2>/u);
+  assert.match(body, /<h3 id="settings-extensions-title">Eklentiler<\/h3>/u);
   const markup = form(body, '/settings/extension');
   assert.match(markup, /<h3>Pomodoro sayacı<\/h3>/u);
   assert.match(markup, /data-state="off">Kapalı<\/p>/u);
@@ -169,7 +176,7 @@ test('Settings lists Extensions after Features with Pomodoro off', { skip }, asy
   assert.match(markup, /name="name" value="pomodoro"/u);
   assert.match(markup, /name="value" value="on"/u);
   const saved = await f.page('/settings?saved=extension-pomodoro');
-  assert.match(saved.body, /data-settings-saved-for="settings-extensions">Kaydedildi: Pomodoro sayacı/u);
+  assert.match(saved.body, /data-settings-saved-for="settings-features">Kaydedildi: Pomodoro sayacı/u);
 });
 
 test('The Agents and Home cards post one project choice each, with the stored one selected', { skip }, async (t) => {
@@ -185,18 +192,18 @@ test('The Agents and Home cards post one project choice each, with the stored on
       ['csrf', 'revision', 'project']);
     assert.match(markup, /<button type="submit" class="action-link">/u);
   }
-  assert.match(agents, /<select name="project" aria-labelledby="settings-agents-title">/u);
+  assert.match(agents, /<select name="project" aria-labelledby="settings-agents-project">/u);
   assert.match(home, /<select name="project" aria-labelledby="settings-home-title">/u);
-  const none = 'No project chosen. The Agents board shows setup steps. Choosing none changes no card files.';
+  const none = 'No project chosen';
   assert.deepEqual(options(agents), [['', false, none], ['p-000001', true, 'Alpha'],
     ['p-000002', false, 'Beta &lt;b&gt;'], ['p-000003', false, 'Gamma']]);
   // Home never offers the agents project.
-  const auto = 'Automatic: the active project with the most open cards';
+  const auto = 'Automatic';
   assert.deepEqual(options(home),
     [['', false, auto], ['p-000002', false, 'Beta &lt;b&gt;'], ['p-000003', true, 'Gamma']]);
   assert.match(body, /<a href="\/">Choose which projects Home shows<\/a>/u);
-  assert.ok(agents.includes('Choosing a project moves its cards and notes off your own boards onto the Agents board.'));
-  assert.ok(home.includes('Home features this project.'));
+  assert.ok(agents.includes('cards and notes move off your own boards onto the Agents board.'));
+  assert.ok(home.includes('Automatic picks the one with the most open cards.'));
 });
 
 test('Without a stored project the empty option is selected, and a vanished one gets a missing option', { skip },
@@ -224,9 +231,9 @@ test('Without a stored project the empty option is selected, and a vanished one 
 
 test('Saved notices for the agents and Home choices, and the headings in English and Turkish', { skip }, async (t) => {
   const f = await fixture(t);
-  for (const [language, nav, picker, agents, home, saved, look] of [
-    ['en', 'Settings sections', 'Settings section', 'Agents project', 'Home project', 'Saved', 'Appearance'],
-    ['tr', 'Ayar bölümleri', 'Ayarlar bölümü', 'Ajan projesi', 'Ana sayfa projesi', 'Kaydedildi', 'Görünüm'],
+  for (const [language, nav, picker, agents, home, saved, general] of [
+    ['en', 'Settings sections', 'Settings section', 'Agents', 'Home project', 'Saved', 'General'],
+    ['tr', 'Ayar bölümleri', 'Ayarlar bölümü', 'Ajanlar', 'Ana sayfa projesi', 'Kaydedildi', 'Genel'],
   ]) {
     process.env.CAIRN_LANGUAGE = language;
     const { body } = await f.page();
@@ -235,19 +242,18 @@ test('Saved notices for the agents and Home choices, and the headings in English
     assert.match(field,
       new RegExp(`<label for="settings-section">${picker}</label>\\s*<select id="settings-section">`, 'u'));
     assert.ok(body.includes(`<h2 id="settings-agents-title">${agents}</h2>`), language);
-    assert.ok(body.includes(`<h2 id="settings-home-title">${home}</h2>`), language);
+    assert.ok(body.includes(`<h3 id="settings-home-title">${home}</h3>`), language);
     assert.ok(body.includes(`href="#settings-agents">${agents}</a>`), language);
-    assert.ok(body.includes(`href="#settings-home">${home}</a>`), language);
-    assert.ok(body.includes(`data-glass-choice-link hidden>${look}</a>`), language);
-    for (const [name, title] of [['agents', agents], ['home', home]]) {
+    assert.ok(body.includes(`href="#settings-general">${general}</a>`), language);
+    for (const [name, title, section] of [['agents', agents, 'agents'], ['home', home, 'general']]) {
       assert.match((await f.page(`/settings?saved=${name}`)).body,
-        new RegExp(`role="status" data-settings-saved-for="settings-${name}">${saved}: ${title}`, 'u'),
+        new RegExp(`role="status" data-settings-saved-for="settings-${section}">${saved}: ${title}`, 'u'),
         `${language} ${name}`);
     }
   }
   process.env.CAIRN_LANGUAGE = 'en';
-  for (const [saved, section] of [['board', 'board'], ['language', 'language'], ['mentions', 'features'],
-    ['updateCheck', 'updates'], ['shadow', 'danger']]) {
+  for (const [saved, section] of [['board', 'board'], ['language', 'general'], ['mentions', 'features'],
+    ['updateCheck', 'updates'], ['shadow', 'features']]) {
     const { body } = await f.page(`/settings?saved=${saved}`);
     assert.ok(body.includes(`data-settings-saved-for="settings-${section}"`));
   }
@@ -273,7 +279,7 @@ test('The Agents card has an archive days form with the stored value and a saved
   assert.ok(body.includes('<h3>Archive after days</h3>'));
   assert.ok(body.includes('0 turns it off.'));
   assert.ok(form(body, '/settings/agents/project'));
-  assert.ok((await f.page('/settings?saved=agents')).body.includes('Saved: Agents project'));
+  assert.ok((await f.page('/settings?saved=agents')).body.includes('Saved: Agents'));
   f.setConfig({ agents: {} });
   assert.match(form((await f.page()).body, '/settings/agents/archive-days'), /name="days" value="0" min="0"/u);
 });
@@ -288,14 +294,14 @@ test('The Wiki checks card has a stale days form and a severity choice per write
   assert.ok(verifyCsrf(key, port, f.session, markup.match(/name="csrf" value="([^"]+)"/u)[1]));
   assert.ok(markup.includes(`<input type="hidden" name="revision" value="${revision(readFileSync(f.configFile))}"`));
   assert.match(markup, /name="days" value="30" min="0"/u);
-  assert.match(body, /<h2 id="settings-wiki-title">Wiki checks<\/h2>/u);
+  assert.match(body, /<h2 id="settings-wiki-title">Wiki<\/h2>/u);
   const links = form(body, '/settings/wiki/rules/links');
   assert.match(links, /<option value="error" selected>/u);
   assert.match(links, /<option value="default">Default: Warning<\/option>/u);
   const sources = form(body, '/settings/wiki/rules/sources');
   assert.match(sources, /<option value="default" selected>/u);
   for (const name of ['required', 'filename']) assert.ok(form(body, `/settings/wiki/rules/${name}`), name);
-  assert.ok((await f.page('/settings?saved=wiki')).body.includes('Saved: Wiki checks'));
+  assert.ok((await f.page('/settings?saved=wiki')).body.includes('Saved: Wiki'));
 });
 
 test('The Agents card has a stalled days form, 7 until set', { skip }, async (t) => {

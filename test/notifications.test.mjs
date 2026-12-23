@@ -14,6 +14,12 @@ import { notificationsView } from '../cli/views.mjs';
 import { tempDir, fixedClock, seedDataDir } from './support/env.mjs';
 
 const port = 4331, key = Buffer.alloc(32, 9), instance = 'run-bbbbbbbbbbbbbbbb';
+const releaseLines = { en: ['See what changed.'], tr: ['Nelerin değiştiğini gör.'] };
+const notes = { version: '0.12.0', at: '2026-11-19T08:00:00Z', fresh: true, items: [
+  { version: '0.12.0', ...releaseLines }, { version: '0.11.0', en: ['Earlier.'], tr: ['Önceki sürüm.'] },
+] };
+const notesItem = { key: 'notes:0.12.0', kind: 'notes', version: notes.version, at: notes.at,
+  href: '/settings#settings-updates', notes: releaseLines };
 
 function fixture(t, { agents = true } = {}) {
   const home = tempDir(t), data = tempDir(t);
@@ -84,6 +90,20 @@ test('the list keeps the 50 newest items', (t) => {
   assert.equal(items[0].key, 'waiting:c-000004');
   assert.equal(items[1].key, 'failed:c-000003');
   assert.equal(items.at(-1).key, 'waiting:c-100012');
+
+  const update = { available: true, latest: '0.13.0', checkedAt: '2026-11-18T08:00:00Z' };
+  const withUpdates = notificationsView(open(), update, notes);
+  assert.equal(withUpdates.items.length, 50);
+  assert.equal(withUpdates.total, 64);
+  assert.deepEqual(withUpdates.items.slice(0, 3).map((item) => item.key),
+    ['update:0.13.0', 'notes:0.12.0', 'waiting:c-000004']);
+});
+
+test('only fresh notes for the running version are listed, even without an available update', (t) => {
+  const { open } = fixture(t);
+  const ctx = open();
+  assert.deepEqual(notificationsView(ctx, null, notes).items[0], notesItem);
+  assert.deepEqual(notificationsView(ctx, null, { ...notes, fresh: false }), notificationsView(ctx));
 });
 
 async function request(app, path, { signedIn = true } = {}) {
@@ -123,4 +143,14 @@ test('GET /api/notifications reports a data folder that is not ready as 409', as
   const app = createApp({ root, api: createApi({ open: () => { throw new Error('not ready'); } }),
     guard: createGuard({ port, key, instance }), handler: () => assert.fail('API must not reach Astro') });
   assert.equal((await request(app, '/api/notifications')).status, 409);
+});
+
+test('GET /api/notifications includes fresh notes when the update check returns no status', async (t) => {
+  const { open } = fixture(t);
+  const app = createApp({ root: tempDir(t), guard: createGuard({ port, key, instance }),
+    api: createApi({ open, updates: { status: () => null, notes: () => notes } }),
+    handler: () => assert.fail('API must not reach Astro') });
+  const response = await request(app, '/api/notifications');
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.json.data.items[0], notesItem);
 });

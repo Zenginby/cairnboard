@@ -21,14 +21,14 @@ projects in one folder of plain Markdown files that you can also open in Obsidia
 command-line tool so it can pick up a card, report progress and log what it did. Cairnboard never starts agents
 itself; your agent runs in its own terminal and uses the board as shared state.
 
-**Status:** early (0.10.0), under active development. The board, wiki, journal, web interface and CLI work; file formats
+**Status:** early (0.12.0), under active development. The board, wiki, journal, web interface and CLI work; file formats
 may still change. The interface speaks the data folder's language, English or Turkish
 (`init --language en|tr`).
 
 ## Why Cairnboard
 
 - **Plain files.** Cards, notes and journal days are Markdown with frontmatter. Read them in any editor or Obsidian,
-  back them up with Git.
+  back them up with Git or `cairn backup` ([CLI](docs/cli.md#backup-and-restore)).
 - **Built for agents.** A versioned `--json` envelope with revisions, leases and exit codes, so an agent can claim a
   card, tick its acceptance checks and close it without stepping on your edits.
 - **One place for many projects.** A board, a wiki with backlinks, a journal and a separate agent board.

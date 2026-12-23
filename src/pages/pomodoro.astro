@@ -28,8 +28,7 @@ const copyKeys = ['finishAt', 'start', 'startBreak', 'resume', 'taskCount',
   'targetReached', 'planFinished', 'completeCard', 'confirmComplete', 'confirmActiveComplete', 'cardCompleted',
   'cardCompleteFailed', 'unavailable'];
 ---
-<AppShell title={t('focus.title')} current="/pomodoro" quickNoteFab={false} showPinned={false}
-  focusSettings={Boolean(board)}>
+<AppShell title={t('focus.title')} current="/pomodoro" quickNoteFab={false} showPinned={false}>
   {board ? <div class="focus-workspace" data-focus-workspace data-scope={context.scope} data-lang={uiLanguage()}>
     <div hidden data-focus-copy {...Object.fromEntries(copyKeys.map((key) =>
       ['data-' + key.replace(/[A-Z]/gu, (letter) => '-' + letter.toLowerCase()), t('focus.' + key)]))}
@@ -115,6 +114,8 @@ const copyKeys = ['finishAt', 'start', 'startBreak', 'resume', 'taskCount',
           <button class="focus-secondary" type="button" data-focus-resume hidden>{t('focus.resume')}</button>
           <button class="focus-secondary" type="button" data-focus-skip-break hidden>{t('focus.skipBreak')}</button>
           <button class="focus-reset" type="button" data-focus-reset>{t('focus.reset')}</button>
+          <button class="focus-reset" type="button" data-focus-settings-open aria-haspopup="dialog"
+            aria-controls="focus-settings-dialog">{t('focus.settings')}</button>
         </div>
       </section>
       <section class="focus-tasks panel" data-focus-tasks aria-label={t('focus.allTasks')}>

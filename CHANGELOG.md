@@ -2,6 +2,51 @@
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-22
+
+### Added
+
+- The Update button in Settings saves a snapshot of the data folder first and keeps the newest three; if the backup
+  fails, nothing is installed (#69).
+- After an update, the notification panel and Settings → Updates show what changed in a few lines,
+  in English or Turkish (#151).
+
+### Changed
+
+- The agent skill installs from any folder: it names the CLI path once and keeps its command list in a second file,
+  `commands.md`, that agents open when needed. Run `cairn post-update` to refresh installed skills (#238).
+- `cairn card`, `cairn card --help` and `cairn help card` list the commands of a group. Command help shows its own
+  options first, marks required ones and leaves out general options without effect (#238).
+- CLI errors name the wrong option, suggest the closest command or option and list valid columns, priorities, statuses
+  and research kinds. `--json` errors carry the same text in `error.hint` (#238).
+- `card list` reports an unknown `--column`, `--column-role` or `--priority` instead of returning an empty list, and
+  `wiki lint --code` and `--evidence` work again (#238).
+- Settings has six sections instead of eleven, and older section links still open the right one. A choice saves as soon
+  as you pick it, a text or number field shows Save only after you change it, and each board column takes one line. The
+  claim lease is now under Agents.
+
+## [0.11.0] - 2026-12-22
+
+### Added
+
+- `cairn backup [--to <folder>] [--keep <n>]` saves a dated, checksummed snapshot of the data folder without the
+  search index or temporary files; `cairn backup list` lists snapshots and `cairn restore <snapshot>` restores one
+  into a new folder, or over the data folder with `--replace` after confirmation and an automatic snapshot.
+  Backup retries concurrent changes. Replace locks out Cairn writers and resets agent read cursors (#77).
+- `cairn journal add --key <key>` replaces the items written earlier that day with the same key instead of adding
+  them again. An unchanged retry keeps the latest change undoable (#78).
+- `cairn journal export --to <folder> [--since <date>]` writes one Markdown file per journal day into a folder outside
+  the data folder, one way; it marks and hashes its own files and on the next run rewrites only those still as it
+  wrote them. It preserves notes created during export and reads the data folder without writing its index (#78).
+- Refresh individual outdated agent skills in Settings → Updates. Edited or unsealed skills require
+  confirmation and are backed up before replacement (#229).
+
+### Fixed
+
+- Settings → Updates shows installed agent skill versions and refresh commands on the page and in the dialog.
+  Manual update steps appear only for newer releases, respect the install type, and include skill refresh and
+  restart (#226).
+
 ## [0.10.0] - 2026-12-18
 
 ### Added

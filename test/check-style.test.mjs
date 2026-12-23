@@ -18,6 +18,8 @@ before(() => {
   git('config', 'user.email', 'runner@example.com');
   git('config', 'core.autocrlf', 'false');
   git('config', 'commit.gpgsign', 'false');
+  // A commit starts background maintenance that can change .git/objects while the template is copied.
+  git('config', 'maintenance.auto', 'false');
   writeFileSync(join(templateRoot, 'old.mjs'), `${long}\nconst value = 1;\n`);
   git('add', '.');
   git('commit', '-qm', 'Initial fixture');

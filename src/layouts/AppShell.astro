@@ -22,7 +22,7 @@ const language = uiLanguage();
 // `newCardProject`: the project a page belongs to, preselected in that form.
 const { title = t('shell.home'), current, surface = false, live = '', searchPage = false,
   cardDialog = false, quickNoteFab = true, newCardFab = true, newCardProject = '',
-  showPinned = true, focusSettings = false } = Astro.props;
+  showPinned = true } = Astro.props;
 const showNewCard = quickNoteFab && newCardFab;
 const focusContext = (await Astro.locals.settings?.focusWorkspace?.()) ?? { enabled: false, scope: '' };
 const focusCsrf = focusContext.enabled
@@ -121,12 +121,8 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
           <kbd class="search-key" data-shortcut aria-hidden="true">⌘K</kbd>
         </a>
         {/* Settings and the agent board are round icon buttons beside search, not tabs. */}
-        <a class="shell-icon" href="/settings" data-settings-open={focusSettings ? undefined : ''}
-          data-focus-settings-open={focusSettings ? '' : undefined}
-          aria-label={t(focusSettings ? 'focus.settings' : 'shell.settings')}
-          title={t(focusSettings ? 'focus.settings' : 'shell.settings')}
-          aria-haspopup={focusSettings ? 'dialog' : undefined}
-          aria-controls={focusSettings ? 'focus-settings-dialog' : undefined}
+        <a class="shell-icon" href="/settings" data-settings-open aria-label={t('shell.settings')}
+          title={t('shell.settings')}
           aria-current={current === '/settings' ? 'page' : undefined}>
           <svg class="settings-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path fill-rule="evenodd" d="M21.408 13.320
@@ -240,8 +236,7 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
     </dialog>
     <dialog class="settings-dialog" data-settings-dialog aria-labelledby="settings-dialog-title"
       data-settings-sections={JSON.stringify({ nav: t('settings.nav'), picker: t('settings.section'),
-        items: [{ name: 'look', label: t('settings.look') },
-          ...settingsSections.map((name) => ({ name, label: t(sectionKey(name)) }))] })}>
+        items: settingsSections.map((name) => ({ name, label: t(sectionKey(name)) })) })}>
       <header class="settings-dialog-header">
         <h2 id="settings-dialog-title">{t('settings.title')}</h2>
         <button type="button" class="action-link" data-settings-close aria-label={t('settings.close')} autofocus>
@@ -249,7 +244,10 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
         </button>
       </header>
       <div class="settings-dialog-body" data-settings-body>
-        <GlassChoice group="dialog" />
+        <div class="panel" data-settings-stand-in>
+          <h2>{t(sectionKey(settingsSections[0]))}</h2>
+          <GlassChoice group="dialog" />
+        </div>
         <div class="settings-skeleton" data-settings-skeleton aria-hidden="true">
           {[0, 1, 2, 3].map(() => <div class="settings-skeleton-row">
             <span class="settings-skeleton-copy"><span /><span /></span><span class="settings-skeleton-switch" />

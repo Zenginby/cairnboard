@@ -212,7 +212,7 @@ test('task selection and saved project, status, priority and sort filters surviv
   assert.deepEqual(env.errors, []);
 });
 
-test('minimal workspace opens timer preferences from the header and retains access to general settings', async (t) => {
+test('the timer panel opens timer preferences and the header gear opens the general settings', async (t) => {
   const env = await boot(t);
   if (!env) return;
   const { page, origin } = env;
@@ -221,9 +221,17 @@ test('minimal workspace opens timer preferences from the header and retains acce
     + '[data-focus-completed], [data-focus-hide], .focus-row-actions, [data-focus-refresh], '
     + '[data-focus-plan-date], .focus-plan-heading').count(), 0);
   assert.ok((await page.locator('[data-focus-workspace] h1').boundingBox()).width <= 1);
-  const opener = page.locator('.app-shell [data-focus-settings-open]');
+  const opener = page.locator('.focus-timer [data-focus-settings-open]');
   assert.equal(await opener.count(), 1);
-  await click(page, '[data-focus-settings-open]');
+  const gear = page.locator('.app-shell [data-settings-open]');
+  assert.equal(await gear.getAttribute('aria-label'), 'Settings');
+  await gear.click();
+  assert.equal(await page.locator('[data-settings-dialog]').evaluate((node) => node.open), true);
+  assert.equal(await page.locator('[data-focus-settings]').evaluate((node) => node.open), false);
+  await page.keyboard.press('Escape');
+  assert.equal(await gear.evaluate((node) => node === document.activeElement), true);
+  await opener.focus();
+  await page.keyboard.press('Enter');
   assert.equal(await page.locator('[data-focus-settings]').evaluate((node) => node.open), true);
   assert.equal(await page.locator('[data-focus-settings] a[href="/settings"]').textContent(), 'General settings');
   await page.locator('[data-focus-pref="hideTasks"]').check();

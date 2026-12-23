@@ -28,7 +28,9 @@ const site = `${siteHost(key)}:${port}`;
 const escape = (text) => String(text).replace(/[&<>"']/gu, (c) => `&#${c.charCodeAt(0)};`);
 const column = (name, action) => `/settings/board/columns/${name}/${action}`;
 const LEASE = '/settings/board/lease';
-const SAVED = '/settings?saved=board#settings-board';
+// The lease form sits in the Agents section; the columns are the Board section.
+const saved = (path) => (path === LEASE ? '/settings?saved=agents#settings-agents'
+  : '/settings?saved=board#settings-board');
 
 async function call(app, { method = 'GET', path = '/', headers = {}, body, length = true }) {
   const req = new IncomingMessage(new Socket());
@@ -107,7 +109,7 @@ test('every board route stores its value, redirects to the card and records the 
   for (const [path, fields, changed] of steps) {
     const response = await f.send(path, fields);
     assert.equal(response.status, 303, path);
-    assert.equal(response.headers.location, SAVED);
+    assert.equal(response.headers.location, saved(path));
     const last = f.events().at(-1);
     assert.deepEqual([last.op, last.actor, last.fields], ['config.change', 'web:owner', changed], path);
     assert.equal(last.before, undefined);
@@ -137,7 +139,7 @@ test('saving an unchanged value redirects and writes nothing', async (t) => {
     [LEASE, { minutes: '120' }]]) {
     const response = await f.send(path, fields);
     assert.equal(response.status, 303, JSON.stringify(fields));
-    assert.equal(response.headers.location, SAVED);
+    assert.equal(response.headers.location, saved(path));
   }
   assert.equal(f.stored(), before);
   assert.deepEqual(f.events(), []);
@@ -193,7 +195,7 @@ test('board fields are exactly the listed ones; anything else is 400 and an old 
     const response = await f.send(path, { ...fields, revision: stale });
     assert.equal(response.status, 409, path);
     assert.ok(response.body.includes(message('settings.conflict')));
-    assert.match(response.body, /<a href="\/settings#settings-board">/u);
+    assert.ok(response.body.includes(`<a href="/settings#settings-${path === LEASE ? 'agents' : 'board'}">`), path);
   }
   assert.equal(f.stored(), before);
   assert.deepEqual(f.events(), []);

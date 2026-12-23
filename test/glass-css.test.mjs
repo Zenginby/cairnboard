@@ -42,7 +42,7 @@ const liveBlur = ['.app-shell::before', '.brand', '.app-tabs', '.shell-search', 
 const boxes = ['.panel', '.board-column', '.screen-heading', '.board-toolbar', '.projects-group-title', '.agents-empty',
   '.journal-filters', '.journal-preview', '.journal-prompt', '.journal-day-layout .empty-copy', '.research-header',
   '.research-toolbar', '.research-summary', '.research-list', '.research-page .empty-state',
-  '.research-page > .empty-copy', '.settings-last', '.search-page', '.document', '.document-sidebar',
+  '.research-page > .empty-copy', '.search-page', '.document', '.document-sidebar',
   '.page-frame .doc-toc', '.page-frame > .card-form', '.page-frame > .card-panel:not(.card-read-panel)', '.warnings',
   '.pinned-rail'];
 
@@ -59,6 +59,15 @@ test('large boxes blur live by default and drop the blur only where the frost is
   for (const keep of liveBlur) assert.ok(!none.includes(keep), `${keep} keeps its live blur`);
 });
 
+test('forms and messages that float over content have an opaque background', () => {
+  const paint = 'background: linear-gradient(var(--color-surface), var(--color-surface)), var(--color-canvas);';
+  const opaque = rules(restCss).filter(({ body }) => body.includes(paint))
+    .flatMap(({ selectors }) => selectors).filter(glassOn).map(bare);
+  for (const item of ['.pomodoro-panel', '.pomodoro-toggle:not([data-state="done"])', '.journal-note:not(:empty)']) {
+    assert.ok(opaque.includes(item), `${item} does not show what is behind it`);
+  }
+});
+
 test('glass boxes draw their tint over the fixed frosted scene, placed like the scene itself', () => {
   const frost = rules(frostCss).filter(({ body }) => body.includes('var(--scene-frost-layer)'));
   assert.deepEqual(rules(restCss).filter(({ body }) => body.includes('var(--scene-frost-layer)')
@@ -73,10 +82,12 @@ test('glass boxes draw their tint over the fixed frosted scene, placed like the 
   // One definition of the layer: the frost image, fixed to the window, drawn like .scene-stage, canvas under it.
   const layer = /--scene-frost-layer:\s*([^;]+);/u.exec(glass)[1].replace(/\s+/gu, ' ');
   assert.equal(layer,
-    'var(--scene-frost) 50% 0 / max(100%, var(--scene-min-width)) auto no-repeat fixed var(--color-canvas)');
+    'var(--scene-frost) 50% 0 / max(100%, var(--scene-min-width), var(--scene-cover-width)) auto no-repeat fixed '
+      + 'var(--color-canvas)');
   const stage = rules(glass).find(({ selectors }) => selectors.includes('[data-theme="cam"] .scene-stage')).body;
-  assert.match(stage, /left:\s*min\(0px, \(100% - var\(--scene-min-width\)\) \/ 2\)/u);
-  assert.match(stage, /width:\s*max\(100%, var\(--scene-min-width\)\)/u);
+  const width = 'max(100%, var(--scene-min-width), var(--scene-cover-width))';
+  assert.ok(stage.includes(`width: ${width};`));
+  assert.ok(stage.includes(`left: calc((100% - ${width}) / 2);`));
   // The layer only exists with glass on, so glass off, reduced transparency and more contrast stay opaque.
   const defined = rules(glass).filter(({ body }) => body.includes('--scene-frost-layer:'));
   assert.deepEqual(defined.flatMap(({ selectors }) => selectors), [':root[data-theme="cam"][data-glass="on"]']);

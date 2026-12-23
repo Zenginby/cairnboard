@@ -407,14 +407,9 @@ function jobLines(body) {
   let current = null;
   let fence = null;
   for (const content of body.split(/\r?\n/u)) {
-    const marker = content.match(/^ {0,3}(`{3,}|~{3,})(.*)$/u);
-    if (fence) {
-      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = null;
-      current?.push(content);
-      continue;
-    }
-    if (marker && (marker[1][0] === '~' || !marker[2].includes('`'))) {
-      fence = marker[1];
+    const wasFenced = fence !== null;
+    fence = journal.nextFence(content, fence);
+    if (wasFenced || fence) {
       current?.push(content);
       continue;
     }
@@ -428,19 +423,20 @@ function jobLines(body) {
 // Without the project mark line (a comment that renders as nothing); the first items as plain text.
 function jobParts(lines) {
   const kept = [];
+  const items = [];
   let marked = false;
+  let fence = null;
   for (const content of lines) {
     if (!marked && content.trim()) {
       marked = true;
       if (/^<!--[\t ]*cairn:project[\t ]/u.test(content)) continue;
     }
+    const wasFenced = fence !== null;
+    fence = journal.nextFence(content, fence);
+    // A keyed entry's start and end comments (#78) render as nothing and are not items; inside code they are text.
+    if (!fence && journal.isKeyMark(content)) continue;
     kept.push(content);
-  }
-  const items = [];
-  let fence = false;
-  for (const content of kept) {
-    if (/^ {0,3}(`{3,}|~{3,})/u.test(content)) { fence = !fence; continue; }
-    if (fence || !content.trim()) continue;
+    if (wasFenced || fence || !content.trim()) continue;
     const bullet = content.match(/^[-*+][\t ]+(.*)$/u);
     if (bullet) items.push(bullet[1]);
     else if (/^\s/u.test(content) && items.length) items[items.length - 1] += ` ${content.trim()}`;

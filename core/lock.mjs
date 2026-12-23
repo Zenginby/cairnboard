@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { join } from 'node:path';
 import * as fs from './fsx.mjs';
 import { CairnError } from './errors.mjs';
 import { checkedPath, readChecked, safeRelative } from './paths.mjs';
@@ -141,6 +142,55 @@ function acquire(ctx, rel) {
   }
 }
 
+// Synchronous nested locks (including _events after a rename) must finish while a folder lock drains.
+const heldRoots = new Set();
+const folderLock = '.cairn/locks/_folder.lock';
+
+function requireIdle(ctx, rel) {
+  const current = readOwner(ctx, rel);
+  if (current && !stale(ctx, current)) throw locked(current);
+}
+
+// A replace that was killed leaves its lock behind. Remove it, or the folder would look locked again once the system
+// reuses that pid. Throws `locked` when the owner is alive.
+function clearFolderLock(ctx) {
+  requireIdle(ctx, folderLock);
+  const guard = '.cairn/locks/_folder.reclaim';
+  try {
+    acquire(ctx, guard);
+  } catch (error) {
+    // Someone else is reclaiming the same stale lock; a new folder lock waits for the lock we already hold.
+    if (error.code === 'locked') return;
+    throw error;
+  }
+  try {
+    // Unlink only what this one read found stale: with the lock already gone, a new replace may create its own.
+    const current = readOwner(ctx, folderLock);
+    if (!current) return;
+    if (!stale(ctx, current)) throw locked(current);
+    fs.unlinkSync(checkedPath(ctx.root, folderLock));
+  } finally {
+    release(ctx, guard);
+  }
+}
+
+/** Throws `locked` while another operation holds the whole folder; works in any mode. */
+export function requireNoFolderLock(ctx) {
+  const current = readOwner(ctx, folderLock);
+  if (current && current.owner?.instance !== ctx.instance && !stale(ctx, current)) throw locked(current);
+}
+
+export function withFolderLock(ctx, fn, options = {}) {
+  return withLock(ctx, '_folder', () => {
+    retryWhileLocked(() => {
+      for (const name of fs.readdirSync(checkedPath(ctx.root, '.cairn/locks'))) {
+        if (name.endsWith('.lock') && name !== '_folder.lock') requireIdle(ctx, `.cairn/locks/${name}`);
+      }
+    }, options);
+    return fn();
+  });
+}
+
 export function withLock(ctx, name, fn) {
   if (ctx.mode !== 'write') throw new TypeError('Locks require write mode.');
   if (typeof name !== 'string' || !name || /[/\\]/u.test(name)) throw new TypeError('Invalid lock name.');
@@ -148,9 +198,18 @@ export function withLock(ctx, name, fn) {
   for (const rel of ['.cairn', '.cairn/locks']) fs.mkdirSync(checkedPath(ctx.root, rel), { recursive: true, mode: 0o700 });
   const rel = `.cairn/locks/${name}.lock`;
   acquire(ctx, rel);
+  const outer = !heldRoots.has(ctx.root);
   try {
+    if (outer) {
+      // Acquire first so a concurrent folder lock either sees us or is visible here.
+      if (rel !== folderLock && fs.lstatSync(join(ctx.root, folderLock), { throwIfNoEntry: false })) {
+        clearFolderLock(ctx);
+      }
+      heldRoots.add(ctx.root);
+    }
     return fn();
   } finally {
+    if (outer) heldRoots.delete(ctx.root);
     release(ctx, rel);
   }
 }

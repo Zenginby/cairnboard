@@ -22,14 +22,15 @@ dosyalarından oluşan tek bir klasörde tutar; ajanınıza bir komut satırı a
 ilerlemesini yazar ve yaptığını günlüğe kaydeder. Cairnboard ajan başlatmaz; ajanınız kendi terminalinde
 çalışır ve panoyu ortak durum olarak kullanır.
 
-**Durum:** erken sürüm (0.10.0), geliştirme sürüyor. Pano, wiki, günlük, web arayüzü ve komut satırı aracı
+**Durum:** erken sürüm (0.12.0), geliştirme sürüyor. Pano, wiki, günlük, web arayüzü ve komut satırı aracı
 çalışıyor; dosya biçimleri değişebilir. Arayüz, veri klasörünün diline göre Türkçe ya da İngilizce açılır
 (`init --language tr|en`). Görseller İngilizce örnek veriyle çekildi.
 
 ## Neden Cairnboard
 
 - **Düz dosyalar.** Kartlar, notlar ve günlük günleri ön bilgili (frontmatter) Markdown dosyalarıdır. Her
-  düzenleyicide ya da Obsidian'da açılır, Git ile yedeklenir.
+  düzenleyicide ya da Obsidian'da açılır, Git ya da `cairn backup` ile yedeklenir
+  ([CLI](docs/tr/cli.md#yedekleme-ve-geri-yükleme)).
 - **Ajanlar için yapıldı.** Sürüm numarası, kira süresi ve çıkış kodlarıyla sürümlü bir `--json` çıktısı; ajan
   kartı alır, kabul ölçütlerini işaretler ve sizin düzenlemelerinizi ezmeden kapatır.
 - **Birçok proje tek yerde.** Pano, geri bağlantılı wiki, günlük ve ayrı bir ajan panosu.

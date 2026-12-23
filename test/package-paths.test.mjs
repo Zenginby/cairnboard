@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, win32 } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { makeAppPortable } from '../scripts/lib/package-paths.mjs';
@@ -59,4 +59,9 @@ test('the tarball guard checks required entry points and scans even binary files
   const leak = check();
   assert.equal(leak.status, 1, leak.stderr);
   assert.match(leak.stderr, /Local build or home path found in package[\\/]leak\.bin/u);
+  rmSync(join(pkg, 'leak.bin'));
+  writeFileSync(join(pkg, 'package.json'), JSON.stringify({ version: '1.2.3' }));
+  const notes = check();
+  assert.equal(notes.status, 1, notes.stderr);
+  assert.match(notes.stderr, /Tarball is missing release-notes\/1\.2\.3\.json/u);
 });

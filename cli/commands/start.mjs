@@ -158,7 +158,7 @@ function installedVersion(root) {
 }
 
 // Tee both streams to the terminal and keep only the last 4 KiB for Settings.
-async function install({ from, to, type }, commands, root, io, launch) {
+async function install({ from, to, type, snapshot }, commands, root, io, launch) {
   let output = Buffer.alloc(0), installed = '', postUpdate = '', ok = false;
   const tail = () => oneLine(clean(stripVTControlCharacters(output.toString('utf8')))).trim();
   async function run([command, ...args]) {
@@ -185,5 +185,6 @@ async function install({ from, to, type }, commands, root, io, launch) {
     io.stderr.write(oneLine(clean(error.message)) + '\n');
     output = Buffer.concat([output, Buffer.from(' ' + error.message)]).subarray(-4096);
   }
-  return { ok, from, to, finishedAt: new Date().toISOString(), output: ok ? installed : tail(), postUpdate };
+  return { ok, from, to, finishedAt: new Date().toISOString(), output: ok ? installed : tail(), postUpdate,
+    ...(typeof snapshot === 'string' && { snapshot }) };
 }

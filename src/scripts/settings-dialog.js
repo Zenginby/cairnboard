@@ -1,7 +1,9 @@
 // The page remains the no-script fallback; its shared panel and section list are imported into this native dialog.
 import { disableWorkspace } from './focus-sync.js';
 import { settingsTabList } from './settings-tab-list.js';
+import './settings-save.js';
 
+const SKILL_FORMS = ['/settings/updates/skill', '/settings/updates/skills'];
 const dialog = document.querySelector('[data-settings-dialog]');
 const opener = document.querySelector('[data-settings-open]');
 
@@ -15,22 +17,35 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
   let changed = false;
   // The section the reader last picked stays open across saves and reopening.
   let current = null;
-  const glassBox = body.querySelector('[data-glass-choice]');
-  const glassLabel = glassBox?.getAttribute('aria-labelledby');
+  // Appearance needs no data from the server: the window shows it in a stand-in for General until the sections load,
+  // then the same rows move into that section, so a choice or focus made meanwhile stays.
+  const standIn = body.querySelector('[data-settings-stand-in]');
+  const glassBox = standIn.querySelector('[data-glass-choice]');
+  const moveGlass = (move) => {
+    const focused = glassBox.contains(document.activeElement) ? document.activeElement : null;
+    move();
+    focused?.focus({ preventScroll: true });
+  };
 
-  // Back to the stacked layout: no section list, every section shown (loading, errors, no list from the server).
+  // After a language change the kept rows take their words from the page's copy, which has the same markup.
+  const words = (root) => {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), found = [];
+    while (walker.nextNode()) if (walker.currentNode.data.trim()) found.push(walker.currentNode);
+    return found;
+  };
+  const translate = (copy) => {
+    const next = words(copy), own = words(glassBox);
+    if (next.length === own.length) own.forEach((node, index) => { node.data = next[index].data; });
+  };
+
+  // Back to the stacked layout: no section list (loading, errors, no list from the server).
   const untab = () => {
     body.querySelector(':scope > .settings-nav')?.remove();
     delete body.dataset.settingsTabs;
-    if (!glassBox) return;
-    glassBox.removeAttribute('id');
-    for (const name of ['role', 'tabindex']) glassBox.removeAttribute(name);
-    if (glassLabel) glassBox.setAttribute('aria-labelledby', glassLabel);
-    glassBox.hidden = false;
+    standIn.hidden = false;
+    if (!standIn.contains(glassBox)) moveGlass(() => standIn.append(glassBox));
   };
   const place = (nav) => {
-    const lookLink = nav.querySelector('[data-glass-choice-link]');
-    if (lookLink) lookLink.hidden = !glassBox;
     // A new-tab or middle click opens the section on the Settings page, not the page under the window.
     for (const link of nav.querySelectorAll('ol a')) link.setAttribute('href', `/settings${link.hash}`);
     nav.querySelector('select').id = 'settings-dialog-section';
@@ -38,7 +53,7 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
     body.prepend(nav);
   };
   // While the sections load, the window already has its final layout: the section list (named by the shell) with
-  // the open section marked, and that section's place held by Appearance or the loading rows.
+  // the open section marked, and that section's place held by the Appearance rows or the loading rows.
   const listed = (() => {
     try { return JSON.parse(dialog.dataset.settingsSections ?? ''); } catch { return null; }
   })();
@@ -50,10 +65,9 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
     const ol = nav.appendChild(document.createElement('ol'));
     for (const { name, label } of listed.items) {
       const link = ol.appendChild(document.createElement('li')).appendChild(document.createElement('a'));
-      link.className = name === 'danger' ? 'action-link action-danger' : 'action-link';
+      link.className = 'action-link';
       link.href = `#settings-${name}`;
       link.textContent = label;
-      if (name === 'look') link.dataset.glassChoiceLink = '';
     }
     const picker = nav.appendChild(document.createElement('div'));
     picker.className = 'panel card-field settings-section-picker';
@@ -66,7 +80,7 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
     nav.setAttribute('aria-hidden', 'true');
     const list = nav.querySelector('ol');
     const select = nav.querySelector('select');
-    const links = [...list.querySelectorAll('a')].filter((link) => !link.hidden);
+    const links = [...list.querySelectorAll('a')];
     list.setAttribute('role', 'tablist');
     list.setAttribute('aria-label', nav.getAttribute('aria-label'));
     list.setAttribute('aria-orientation', 'vertical');
@@ -86,9 +100,9 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
         link.tabIndex = -1;
       }
       select.value = id;
-      const look = id === 'settings-look';
-      if (glassBox) glassBox.hidden = !look;
-      skeleton.hidden = look;
+      const first = id === links[0]?.hash.slice(1);
+      standIn.hidden = !first;
+      skeleton.hidden = first;
     };
     // A tab picked before the sections arrive opens once they do.
     list.addEventListener('click', (event) => {
@@ -105,7 +119,7 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
     place(nav);
     const tabs = settingsTabList({
       nav,
-      panelFor: (id) => (id === 'settings-look' ? glassBox : imported.querySelector(`#${CSS.escape(id)}`)),
+      panelFor: (id) => imported.querySelector(`#${CSS.escape(id)}`),
       onSelect: ({ id }) => {
         current = id;
         // A newly picked section starts at its top, not where the previous one was scrolled to.
@@ -126,7 +140,9 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
     skeleton.hidden = !pending;
     body.setAttribute('aria-busy', String(pending));
   };
-  const failed = () => {
+  const loadError = error.firstChild.textContent;
+  const failed = (message = loadError) => {
+    error.firstChild.textContent = message;
     untab();
     content.replaceChildren();
     loading(false);
@@ -145,8 +161,12 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
         changed = true;
         if (!dialog.open && focusName !== 'focusWorkspace') return;
       }
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+      if (!response.ok) {
+        if (id !== sequence || !dialog.open) return;
+        const message = SKILL_FORMS.includes(focusName) && page.querySelector('main p')?.textContent;
+        return failed(message ? `${message} ` : undefined);
+      }
       const off = page.querySelector('[data-focus-off]');
       if (off && options.method === 'POST' && response.redirected
         && returned.searchParams.get('saved') === 'extension-focusWorkspace') {
@@ -166,13 +186,32 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
       }
       untab();
       content.replaceChildren(imported);
+      // The page's own copy of the Appearance rows makes way for the window's, whose controls already work.
+      const slot = imported.querySelector('[data-glass-choice]');
+      if (slot) {
+        translate(slot);
+        moveGlass(() => slot.replaceWith(glassBox));
+        standIn.hidden = true;
+      }
       const nav = page.querySelector('.settings-nav');
       if (nav) tab(document.importNode(nav, true), imported, focusName);
       loading(false);
-      if (focusName) {
+      // Focus the owner moved elsewhere while the save ran stays there.
+      const idle = !dialog.contains(document.activeElement) || document.activeElement === dialog;
+      if (focusName && idle) {
         const form = [...content.querySelectorAll('form')].find((item) =>
           (item.querySelector('[name="name"]')?.value ?? item.getAttribute('action')) === focusName);
-        form?.querySelector('button[type="submit"]')?.focus();
+        if (SKILL_FORMS.includes(focusName)) {
+          const confirm = content.querySelector(
+            ':is([aria-describedby="skill-warning"], [aria-describedby="skills-warning"])');
+          (confirm ?? content.querySelector('#settings-updates-panel'))?.focus();
+        } else {
+          // A saved field has no Save button left, and a column at the edge loses its arrow.
+          const targets = [form?.querySelector('button[type="submit"]'),
+            form?.querySelector('select, input:not([type="hidden"], [type="radio"]), input[type="radio"]:checked'),
+            content.querySelector('[role="tabpanel"]:not([hidden])')];
+          targets.find((target) => target?.checkVisibility())?.focus();
+        }
       }
     } catch {
       if (id === sequence && dialog.open) failed();
@@ -204,7 +243,7 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
     writing = true;
     error.hidden = true;
     body.setAttribute('aria-busy', 'true');
-    for (const button of content.querySelectorAll('button[type="submit"]')) button.disabled = true;
+    for (const field of content.querySelectorAll('form :is(button, select, input)')) field.disabled = true;
     try {
       // Send once: on any failure the owner gets the page link, never a second native form submission.
       await load(form.action, { method: 'POST', body: data }, focusName);
@@ -242,14 +281,19 @@ document.addEventListener('submit', async (event) => {
     history.replaceState(null, '', '/settings#settings-updates');
     location.reload();
   };
+  const refused = (header) => {
+    const reason = ['busy', 'space', 'permission', 'failed'].find((reason) => header === `backup-${reason}`);
+    status.textContent = (reason && form.getAttribute(`data-backup-${reason}`)) || form.dataset.refused;
+    if (reason) form.parentElement.querySelector('[data-backup-manual]').hidden = false;
+    button.disabled = false;
+  };
   try {
     const response = await fetch(form.action, { method: 'POST', referrerPolicy: 'same-origin',
       body: new URLSearchParams(new FormData(form)) });
     if (response.status === 401) return reopen();
-    if (response.status !== 202) throw new Error('Update refused');
+    if (response.status !== 202) return refused(response.headers.get('X-Cairn-Refused'));
   } catch {
-    status.textContent = form.dataset.refused;
-    return;
+    return refused();
   }
   // This small, session-protected static response needs no data folder or page render.
   const poll = async () => {

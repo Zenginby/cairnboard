@@ -12,6 +12,7 @@ import { acceptanceCounts, parseFile } from '../../core/frontmatter.mjs';
 import { checkedPath, readChecked, realRoot } from '../../core/paths.mjs';
 import { findDataDir, initDataDir, findRepoRoot, recordRepo, writeProjectLink } from '../../core/roots.mjs';
 import { defaultConfig, loadConfig } from '../../core/config.mjs';
+import { openContext } from '../../core/context.mjs';
 import { PRESETS } from '../../core/presets.mjs';
 import { exportBoard } from '../../core/export.mjs';
 import { CairnError } from '../../core/errors.mjs';
@@ -115,7 +116,7 @@ function patchFields(ctx, type, opts) {
     patch.project = project.id ?? project.ref;
   }
   if (type === 'card' && patch.column !== undefined && !ctx.config.columns.some(({ key }) => key === patch.column)) {
-    throw new CairnError('validation', 'Unknown card column.');
+    throw card.unknownColumn(ctx.config);
   }
   return patch;
 }
@@ -223,12 +224,16 @@ async function initDetected(root, opts, io, settings, current) {
     initDataDir(detectedRoot, { ...settings, language: opts.language, register: false });
     checkRoot();
     const expected = current ?? Buffer.from(JSON.stringify(defaultConfig(opts.language ?? 'en'), null, 2) + '\n');
-    fs.writeFileAtomic(checkedPath(detectedRoot, '.cairn/config.json'), text, () => {
-      checkRoot();
-      const bytes = readChecked(detectedRoot, '.cairn/config.json');
-      if (bytes === null || !bytes.equals(expected)) {
-        throw new CairnError('conflict', 'Configuration changed during detection.');
-      }
+    const live = openContext({ mode: 'inspect', dataDir: detectedRoot, env: io.env,
+      home: io.env.HOME ?? io.env.USERPROFILE, clock: io.clock });
+    withLock({ ...live, mode: 'write' }, '_config', () => {
+      fs.writeFileAtomic(checkedPath(detectedRoot, '.cairn/config.json'), text, () => {
+        checkRoot();
+        const bytes = readChecked(detectedRoot, '.cairn/config.json');
+        if (bytes === null || !bytes.equals(expected)) {
+          throw new CairnError('conflict', 'Configuration changed during detection.');
+        }
+      });
     });
   }
   const data = { path: root, config, revision: opts['dry-run'] ? currentRevision : revision(text),
@@ -267,7 +272,8 @@ export function writeCommands({ string, boolean }) {
         category: string('Set the one-line research category; an empty value removes it.') } : {}),
     };
     const addOptions = type === 'card' ? { ...options, before: string('Place before this card in the column.'),
-      after: string('Place after this card in the column.') } : options;
+      after: string('Place after this card in the column.') } : { ...options };
+    addOptions.title = { ...options.title, required: true };
     add(`${type} add`, `Create a ${type}.`, [], addOptions, async (ctx, args, opts, io) => {
       const { body, warnings } = await entityBody(type, opts, io);
       if (opts.project === undefined && opts.linkedProjectError) throw opts.linkedProjectError;
@@ -339,18 +345,23 @@ export function writeCommands({ string, boolean }) {
   add('journal add', 'Append a journal job with ordered items.', [], {
     title: string('Set the job title.'), label: string('Set the job label.'), date: string('Use YYYY-MM-DD; defaults to today.'),
     summary: string('Set the day summary, one line; an empty value removes it. May be given without --title.'),
+    key: string('Replace the items added earlier that day with this key instead of adding them again.'),
     ...Object.fromEntries(['decision', 'discovery', 'pitfall', 'lesson', 'item'].map((type) => [type, multiple(`Append a ${type}; repeat as needed.`)])),
   }, (ctx, args, opts) => {
     const date = opts.date ?? entity.localDate(ctx);
     // Only an explicit --project links the job; a repository's linked project is not applied here.
     const changed = journal.addEntry(ctx, { title: opts.title, label: opts.label, date, entries: opts.entries,
-      project: opts.project, summary: opts.summary }, mutationOptions(opts));
-    return mutation(ctx, changed, opts, { type: 'journal', path: changed.path,
+      project: opts.project, summary: opts.summary, key: opts.key }, mutationOptions(opts));
+    const done = mutation(ctx, changed, opts, { type: 'journal', path: changed.path,
       ref: `@${changed.path.slice(0, -3)}`, title: date, data: { date } });
+    // With --key: whether the items were added, replaced or already there (a retry that changed nothing).
+    if (changed.keyed !== undefined && done.data && typeof done.data === 'object') done.data.keyed = changed.keyed;
+    return done;
   });
 
   add('ingest', 'Store a raw source and an unprocessed research record in one operation.', [], {
-    title: string('Set the source title.'), file: string('Read the source from a .md or .txt file relative to cwd.'),
+    title: { ...string('Set the source title.'), required: true },
+    file: string('Read the source from a .md or .txt file relative to cwd.'),
     body: string('Read the source from stdin; accepts only -.'), url: string('Record the source url (never fetched).'),
     date: string('Set the source date, YYYY-MM-DD; defaults to today.'), into: string('Store under this raw/ subfolder.'),
   }, async (ctx, args, opts, io) => {

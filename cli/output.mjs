@@ -239,13 +239,13 @@ export function okEnvelope(data, warnings = [], opts = {}) {
   return clean({ v: 1, ok: true, data, warnings: [...new Set(warnings)] }, opts);
 }
 
-export function errorEnvelope(error, warnings = [], opts = {}) {
+export function errorEnvelope(error, warnings = [], opts = {}, hint = null) {
   const known = error instanceof CairnError;
   const code = known ? error.code : 'internal';
   const message = oneLine(clean(known ? error.message : 'An internal error occurred.'));
   const current = known ? error.details.current : undefined;
   const rules = known ? error.details.rules : undefined;
-  return { v: 1, ok: false, error: { code, message,
+  return { v: 1, ok: false, error: { code, message, ...(hint ? { hint } : {}),
     ...(current === undefined ? {} : { current: clean(current, opts) }),
     ...(rules === undefined ? {} : { rules: clean(rules, opts) }) }, warnings: [...new Set(warnings)] };
 }

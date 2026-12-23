@@ -1,6 +1,6 @@
 {
   "name": "cairnboard",
-  "version": "0.10.0",
+  "version": "0.12.0",
   "description": "Local project board, notes and journal for developers working with coding agents.",
   "type": "module",
   "license": "MIT",
@@ -30,6 +30,7 @@
     "cli/",
     "server/",
     "agents/",
+    "release-notes/",
     "README.md",
     "LICENSE"
   ],
@@ -62,6 +63,7 @@
     "dev:doctor": "node security/doctor.mjs",
     "release:check": "node security/release-check.mjs",
     "release:verify": "node scripts/release-version.mjs",
+    "release:notes": "node scripts/release-notes.mjs",
     "release:changelog": "node scripts/changelog.mjs --release"
   },
   "dependencies": {

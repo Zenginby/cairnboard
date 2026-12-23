@@ -76,7 +76,7 @@ node dist/cairn.mjs wiki lint --verify --evidence --code --data "./cairn-data" -
 
 `wiki check` taslağı kaydetmez; hata varsa çıkış 5 döner. `required`, `sources`, `links`, `filename`
 kuralları `config.rules` ciddiyetlerini kullanır; zorunlu alanlar, kaynaklar ve bağlantılar varsayılan
-olarak uyarıdır. Bunlar ve `lint.staleDays` ile gelen `stale` yaşı `/settings` sayfasındaki Wiki denetimleri
+olarak uyarıdır. Bunlar ve `lint.staleDays` ile gelen `stale` yaşı `/settings` sayfasındaki Wiki
 bölümünden ya da `cairn config set` ile değiştirilir. `wiki lint` dosyaları onarmadan raporlar; `--strict` hata ya
 da uyarıda çıkış 5 döndürür.
 `--verify` ham kaynak özetlerini yeniden hesaplar, `--evidence` alıntı ve sayıları yerel ham metinle

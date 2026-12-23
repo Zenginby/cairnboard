@@ -17,6 +17,84 @@ const SUMMARY_MAX = 2000;
 const PROJECT_MARK = /^<!--[\t ]*cairn:project[\t ]+([^\s<>]+)[\t ]*-->[\t ]*$/u;
 const projectMark = (id) => `<!-- cairn:project ${id} -->`;
 
+// A keyed entry (#78): the items of one `journal add --key` call between two comment lines, so a retried call finds
+// and replaces them instead of adding them again. The key is unique within its day and stays in its job.
+const KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
+const KEY_START = /^<!--[\t ]*cairn:key[\t ]+(\S+?)[\t ]*-->[\t ]*$/u;
+const KEY_END = /^<!--[\t ]*\/cairn:key[\t ]+(\S+?)[\t ]*-->[\t ]*$/u;
+const keyStart = (key) => `<!-- cairn:key ${key} -->`;
+const keyEnd = (key) => `<!-- /cairn:key ${key} -->`;
+
+/** Whether a line is a keyed entry's start or end comment, which readers hide like the project mark. */
+export const isKeyMark = (content) => KEY_START.test(content) || KEY_END.test(content);
+
+const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/u;
+const unclosedItem = () => invalid('Journal items with a key must close every code block they open.');
+
+// The fence still open after this line, or null.
+export function nextFence(content, fence) {
+  const marker = content.match(FENCE);
+  if (fence) {
+    return marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim() ? null : fence;
+  }
+  return marker && (marker[1][0] === '~' || !marker[2].includes('`')) ? marker[1] : null;
+}
+
+// Put a leading code block on a continuation line with its code indentation intact.
+function leadingCodeBlock(lines) {
+  const fence = nextFence(lines[0], null);
+  if (!fence) return lines;
+  const end = lines.findIndex((content, index) => index > 0 && nextFence(content, fence) === null);
+  if (end < 0) throw unclosedItem();
+  const indent = lines[0].indexOf(fence);
+  const code = lines.slice(1, end).map((content) => content.slice(Math.min(indent, content.match(/^ */u)[0].length)));
+  // Removing the opener's indentation can expose a fence-shaped line inside the code.
+  let width = fence.length;
+  for (const content of code) {
+    const marker = content.match(FENCE);
+    if (marker?.[1][0] === fence[0] && !marker[2].trim()) width = Math.max(width, marker[1].length + 1);
+  }
+  const delimiter = fence[0].repeat(width);
+  return ['', delimiter + lines[0].slice(indent + fence.length), ...code, delimiter, ...lines.slice(end + 1)];
+}
+
+/**
+ * The keyed block for `key` in a journal file's text, outside fenced blocks: `start` is the offset of its start line,
+ * `inner` and `innerEnd` bound the item lines between the two comments. Null when the key is not there.
+ */
+function keyBlock(text, key) {
+  const file = parseFile(text);
+  let found = null;
+  let open = null;
+  let fence = null;
+  let at = file.bodyStart;
+  while (at < text.length) {
+    const end = text.indexOf('\n', at);
+    const next = end < 0 ? text.length : end + 1;
+    const content = text.slice(at, end < 0 ? text.length : end).replace(/\r$/u, '');
+    const wasFenced = fence !== null;
+    fence = nextFence(content, fence);
+    if (wasFenced || fence) { at = next; continue; }
+    if (open) {
+      if (KEY_END.exec(content)?.[1] === key) {
+        if (found) throw invalid('Journal key appears more than once.');
+        found = { start: open.start, inner: open.inner, innerEnd: at };
+        open = null;
+      } else if (/^#{1,2}[\t ]/u.test(content) || KEY_START.test(content)) {
+        throw invalid('Journal key block is not closed.');
+      }
+    } else if (KEY_START.exec(content)?.[1] === key) {
+      if (found) throw invalid('Journal key appears more than once.');
+      open = { start: at, inner: next };
+    }
+    at = next;
+  }
+  // Everything after an unclosed fence reads as code, so a key written there could not be found again.
+  if (fence) throw invalid('Journal day has an unclosed code block; a keyed entry cannot be found in it safely.');
+  if (open) throw invalid('Journal key block is not closed.');
+  return found;
+}
+
 // The section's project mark: the first non-blank line after the heading, when it is one.
 function markIn(text, range) {
   const eol = text.indexOf('\n', range[0]);
@@ -77,13 +155,9 @@ export function sections(body) {
   let current = null;
   let fence = null;
   for (const content of body.split(/\r?\n/u)) {
-    const marker = content.match(/^ {0,3}(`{3,}|~{3,})(.*)$/u);
-    if (fence) {
-      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = null;
-      continue;
-    }
-    if (marker && (marker[1][0] === '~' || !marker[2].includes('`'))) {
-      fence = marker[1];
+    const wasFenced = fence !== null;
+    fence = nextFence(content, fence);
+    if (wasFenced || fence) {
       if (current) current.open = false;
       continue;
     }
@@ -117,11 +191,14 @@ function summaryValue(summary) {
   return value;
 }
 
-export function addEntry(ctx, { date = localDate(ctx), title, label, entries, project, summary }, opts = {}) {
+export function addEntry(ctx, { date = localDate(ctx), title, label, entries, project, summary, key }, opts = {}) {
   validateDate(date);
+  if (key !== undefined && (typeof key !== 'string' || !KEY.test(key))) {
+    throw invalid('Journal key must be 1 to 128 letters, digits, dots, colons, dashes or underscores.');
+  }
   const summaryText = summaryValue(summary);
   // A summary alone sets the day's summary and adds no job; anything else needs a job title.
-  const jobless = title === undefined && summaryText !== undefined && project === undefined
+  const jobless = title === undefined && summaryText !== undefined && project === undefined && key === undefined
     && label === undefined && Array.isArray(entries) && !entries.length;
   if (!jobless && (!line(title) || (label !== undefined && !line(label)) || !Array.isArray(entries))) {
     throw invalid('Invalid journal entry.');
@@ -132,13 +209,23 @@ export function addEntry(ctx, { date = localDate(ctx), title, label, entries, pr
     const labels = ctx.schema.entryTypes[type] ?? [];
     const name = labels[ctx.config.language === 'tr' ? 0 : 1] ?? labels[0];
     if (type !== null && !line(name)) throw invalid('Missing journal item label.');
-    const body = text.replace(/\r\n|\r/gu, '\n').replace(/\n/gu, '\n  ');
-    return `- ${type === null ? '' : `**${name}:** `}${body}`;
+    const body = text.replace(/\r\n|\r/gu, '\n').split('\n');
+    const content = key === undefined ? body : leadingCodeBlock(body);
+    return `- ${type === null ? '' : `**${name}:** `}${content.join('\n  ')}`;
   });
+  if (key !== undefined && lines.flatMap((value) => value.split('\n'))
+    .reduce((fence, content) => nextFence(content, fence), null)) {
+    throw unclosedItem();
+  }
   const path = destination(ctx.schema, 'journal', null, date);
   if (isRawPath(ctx.schema, path)) throw invalid('Raw sources cannot be journals.');
-  const heading = title + (label === undefined ? '' : ` · ${label}`);
-  return write(ctx, { ...opts, path, target: `@${path.slice(0, -3)}`, op: 'journal.add', apply: (before) => {
+  const originalHeading = title + (label === undefined ? '' : ` · ${label}`);
+  const heading = key === undefined ? originalHeading
+    : title.trim() + (label === undefined ? '' : ` · ${label.trim()}`);
+  /** @type {'added'|'updated'|'unchanged'|undefined} */
+  let keyed;
+  const written = write(ctx, { ...opts, path, target: `@${path.slice(0, -3)}`, op: 'journal.add',
+    skipUnchanged: key !== undefined, apply: (before) => {
     let text = before ?? '';
     const file = parseFile(text);
     if (file.error) throw invalid(file.error);
@@ -151,7 +238,17 @@ export function addEntry(ctx, { date = localDate(ctx), title, label, entries, pr
     if (data.date !== undefined && data.date !== date) throw invalid('Journal date does not match its path.');
     if (Object.keys(patch).length) text = setFields(text, patch);
     if (jobless) return text;
-    const range = sectionRange(text, heading);
+    let range = sectionRange(text, heading);
+    const found = key === undefined ? null : keyBlock(text, key);
+    if (found) {
+      const hasKey = (section) => section && found.start >= section[0] && found.start < section[1];
+      // Older headings could retain spaces between the title and separator.
+      const previousHeading = originalHeading.trim();
+      if (!hasKey(range) && previousHeading !== heading) range = sectionRange(text, previousHeading);
+      if (!hasKey(range)) throw invalid('This journal key belongs to another job.');
+    }
+    const added = key === undefined || found ? lines : [keyStart(key), ...lines, keyEnd(key)];
+    if (key !== undefined) keyed = found ? 'updated' : 'added';
     if (projectRef !== null) {
       const mark = range ? markIn(text, range) : null;
       if (mark && mark.id !== projectRef) throw invalid('This journal job is linked to another project.');
@@ -162,12 +259,22 @@ export function addEntry(ctx, { date = localDate(ctx), title, label, entries, pr
         text = eol < 0 ? `${text}${newline}${newline}${projectMark(projectRef)}${newline}`
           : `${text.slice(0, eol + 1)}${newline}${projectMark(projectRef)}${newline}${text.slice(eol + 1)}`;
       }
-      if (!range) return appendToSection(text, heading, [projectMark(projectRef), '', ...lines]);
+      if (!range) return appendToSection(text, heading, [projectMark(projectRef), '', ...added]);
+    }
+    if (found) {
+      // Found again, since a project mark written above moves the offsets.
+      const block = keyBlock(text, key);
+      const newline = parseFile(text).eol;
+      const items = lines.map((value) => value.replace(/\n/gu, newline) + newline).join('');
+      const replaced = text.slice(0, block.inner) + items + text.slice(block.innerEnd);
+      if (replaced === before) keyed = 'unchanged';
+      return replaced;
     }
     // An empty new job still needs a heading; an existing empty job needs no additional bytes.
-    if (!lines.length && range) return text;
-    return appendToSection(text, heading, lines.length ? lines : ['']);
+    if (!added.length && range) return text;
+    return appendToSection(text, heading, added.length ? added : ['']);
   } });
+  return key === undefined ? written : { ...written, keyed };
 }
 
 export function show(ctx, date = localDate(ctx)) {

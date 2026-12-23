@@ -1,21 +1,18 @@
 ---
+import GlassChoice from './GlassChoice.astro';
+import Switches from './Switches.astro';
 import Updates from './Updates.astro';
-import { t } from '../i18n/index.mjs';
+import { t, uiLanguage } from '../i18n/index.mjs';
 
 const { view, requested } = Astro.props;
 const names = ['changeTrail', 'changeContent', 'liveUpdates', 'mentions'];
 const languages = ['en', 'tr'];
 const extensionNames = Object.keys(view.extensions ?? {});
 const savedExtension = extensionNames.find((name) => requested === `extension-${name}`);
-const saved = savedExtension ?? ([...names, 'updateCheck', 'shadow', 'language', 'board', 'agents', 'home', 'wiki']
-  .includes(requested) ? requested : null);
-const savedSection = savedExtension ? 'extensions'
-  : saved === 'updateCheck' ? 'updates' : names.includes(saved) ? 'features' : saved === 'shadow' ? 'danger' : saved;
-const switchSections = [
-  { section: 'features', route: '/settings/feature', names, values: view.features },
-  { section: 'extensions', route: '/settings/extension', names: extensionNames, values: view.extensions },
-  { section: 'updates', route: '/settings/feature', names: ['updateCheck'], values: view.features },
-];
+const saved = savedExtension ?? ([...names, 'updateCheck', 'shadow', 'language', 'board', 'agents', 'home', 'wiki',
+  'updates'].includes(requested) ? requested : null);
+const savedSection = savedExtension || names.includes(saved) || saved === 'shadow' ? 'features'
+  : saved === 'updateCheck' ? 'updates' : ['language', 'home'].includes(saved) ? 'general' : saved;
 const label = (name) => t(`settings.${name}`);
 const board = (name) => t(`settings.board.${name}`);
 const wiki = (name) => t(`settings.wiki.${name}`);
@@ -30,6 +27,7 @@ const featuredStored = view.featuredProject?.id && !view.featuredProject.missing
 const featuredList = [...featuredStored, ...(view.featuredOptions ?? [])];
 const kib = (bytes) => `${(bytes / 1024).toFixed(1)} KiB`;
 const ready = view.state === 'ready';
+const snapshot = view.updates?.result?.snapshot;
 const firstByRole = new Map();
 for (const column of ready ? view.columns : []) {
   if (!firstByRole.has(column.role)) firstByRole.set(column.role, column.key);
@@ -46,22 +44,24 @@ const lastState = lastAfter.every(Boolean) ? t('settings.on') : t('settings.off'
       {view.updates.result.ok ? t('settings.updates.success', { version: view.updates.running })
         : t('settings.updates.failed')}
       {' '}{view.updates.result.ok ? view.updates.result.postUpdate : view.updates.result.output}
+      {snapshot && <><br />{t('settings.updates.snapshot', { name: snapshot })}</>}
     </p>}
     {saved && <p class="settings-saved panel" role="status" data-settings-saved-for={`settings-${savedSection}`}>
       {t('settings.saved')}: {saved === 'shadow' ? t('settings.shadowTitle') : label(saved)}
     </p>}
-    <section id="settings-language" class="panel settings-language" aria-labelledby="settings-language-title">
-      <h2 id="settings-language-title">{t('settings.language')}</h2>
-      <p class="panel-subtitle">{t('settings.language.about')}</p>
+    <section id="settings-general" class="panel" aria-labelledby="settings-general-title">
+      <h2 id="settings-general-title">{t('settings.general')}</h2>
+      <GlassChoice />
       <ul class="settings-list">
-        <li class="settings-item">
-          <form method="post" action="/settings/language">
+        {/* After a change from the CLI the stored language is not the running one: Save stays, to apply it again. */}
+        <li class="settings-item" id="settings-language">
+          <form method="post" action="/settings/language" class="settings-fields"
+            data-settings-save={view.language === uiLanguage() ? '' : 'keep'}>
             <input type="hidden" name="csrf" value={view.csrf} />
             <input type="hidden" name="revision" value={view.revision} />
             <div class="settings-text">
               <h3 id="settings-language-choice">{t('settings.language.choice')}</h3>
-              <p class="panel-subtitle">{t('settings.language.columns')}</p>
-              <p class="panel-subtitle">{t('settings.language.follows')}</p>
+              <p class="panel-subtitle">{t('settings.language.about')}</p>
             </div>
             <div class="settings-control">
               <div class="glass-choice-options" role="radiogroup" aria-labelledby="settings-language-choice">
@@ -74,144 +74,15 @@ const lastState = lastAfter.every(Boolean) ? t('settings.on') : t('settings.off'
             </div>
           </form>
         </li>
-      </ul>
-    </section>
-    <section id="settings-board" class="panel settings-board" aria-labelledby="settings-board-title">
-      <h2 id="settings-board-title">{t('settings.board')}</h2>
-      <p class="panel-subtitle">{board('about')}</p>
-      <p class="panel-subtitle">{board('archiveNote')}</p>
-      <ul class="settings-list">
-        {view.columns.map((column, index) => {
-          const path = `/settings/board/columns/${column.key}`;
-          const firstVisible = !column.hidden && firstByRole.get(column.role) === column.key;
-          const restricted = (!column.canToggle && !firstVisible)
-            || (!column.canUp && index > 0) || (!column.canDown && index < view.columns.length - 1);
-          const actions = [
-            { allowed: column.canToggle, route: 'hidden', name: column.hidden ? 'show' : 'hide' },
-            { allowed: column.canUp, route: 'up', name: 'moveUp' },
-            { allowed: column.canDown, route: 'down', name: 'moveDown' },
-          ];
-          return <li class="settings-item">
-            <div class="settings-text">
-              <h3>{column.label}</h3>
-              <p class="panel-subtitle">{board(`role.${column.role}`)} · <code>{column.key}</code></p>
-              {column.hidden && <p class="panel-subtitle">{board('hiddenNote')}</p>}
-              {column.editable ? <>
-                {firstVisible && !column.canToggle && <p class="panel-subtitle">{board('firstVisibleNote')}</p>}
-                {restricted && <p class="panel-subtitle">{board('restrictedNote')}</p>}
-              </> : <p class="panel-subtitle">{board('legacyKeyNote')}</p>}
-            </div>
-            {column.editable && <div class="settings-control">
-              <form method="post" action={`${path}/label`}>
-                <input type="hidden" name="csrf" value={view.csrf} />
-                <input type="hidden" name="revision" value={view.revision} />
-                <div class="card-field">
-                  <input type="text" name="label" value={column.label} required
-                    aria-label={`${board('nameLabel')}: ${column.label}`} />
-                </div>
-                <button type="submit" class="action-link" aria-label={`${board('rename')}: ${column.label}`}>
-                  {board('rename')}
-                </button>
-              </form>
-              {actions.filter(({ allowed }) => allowed).map(({ route, name }) => <form method="post"
-                action={`${path}/${route}`}>
-                <input type="hidden" name="csrf" value={view.csrf} />
-                <input type="hidden" name="revision" value={view.revision} />
-                {route === 'hidden' && <input type="hidden" name="value" value={column.hidden ? 'off' : 'on'} />}
-                <button type="submit" class="action-link" aria-label={`${board(name)}: ${column.label}`}>
-                  {board(name)}
-                </button>
-              </form>)}
-            </div>}
-          </li>;
-        })}
-        <li class="settings-item">
-          <div class="settings-text">
-            <h3>{board('lease')}</h3>
-            <p class="panel-subtitle" id="settings-lease-hint">{board('lease.about')}</p>
-          </div>
-          <form method="post" action="/settings/board/lease" class="settings-control">
-            <input type="hidden" name="csrf" value={view.csrf} />
-            <input type="hidden" name="revision" value={view.revision} />
-            <div class="card-field">
-              <input type="number" name="minutes" value={view.leaseMinutes} step="1" required
-                aria-label={board('lease')} aria-describedby="settings-lease-hint" />
-            </div>
-            <button type="submit" class="action-link">{board('lease.save')}</button>
-          </form>
-        </li>
-      </ul>
-    </section>
-    <section id="settings-agents" class="panel settings-agents" aria-labelledby="settings-agents-title">
-      <h2 id="settings-agents-title">{t('settings.agents')}</h2>
-      <ul class="settings-list">
-        <li class="settings-item">
-          <form method="post" action="/settings/agents/project">
+        <li class="settings-item" id="settings-home">
+          <form method="post" action="/settings/home/featured" class="settings-fields" data-settings-save>
             <input type="hidden" name="csrf" value={view.csrf} />
             <input type="hidden" name="revision" value={view.revision} />
             <div class="settings-text">
-              <p class="panel-subtitle">{t('settings.agents.about')}</p>
+              <h3 id="settings-home-title">{t('settings.home')}</h3>
+              <p class="panel-subtitle">{t('settings.home.about')} <a href="/">{t('settings.home.hiddenLink')}</a></p>
             </div>
-            <div class="settings-control">
-              <div class="card-field">
-                <select name="project" aria-labelledby="settings-agents-title">
-                  <option value="" selected={!view.agentsProject.id}>{t('settings.agents.none')}</option>
-                  {view.agentsProject.missing && <option value={view.agentsProject.id} selected>
-                    {t('settings.agents.missing')}
-                  </option>}
-                  {view.projects.map((project) => <option value={project.id}
-                    selected={project.id === view.agentsProject.id}>
-                    {project.title}
-                  </option>)}
-                </select>
-              </div>
-              <button type="submit" class="action-link">{t('settings.agents.save')}</button>
-            </div>
-          </form>
-        </li>
-        <li class="settings-item settings-days">
-          <div class="settings-text">
-            <h3>{t('settings.agents.archiveDays')}</h3>
-            <p class="panel-subtitle" id="settings-archive-days-hint">{t('settings.agents.archiveDaysHint')}</p>
-          </div>
-          <form method="post" action="/settings/agents/archive-days" class="settings-control">
-            <input type="hidden" name="csrf" value={view.csrf} />
-            <input type="hidden" name="revision" value={view.revision} />
-            <div class="card-field">
-              <input type="number" name="days" value={view.agentsArchiveDays} min="0" max="365" step="1" required
-                aria-label={t('settings.agents.archiveDays')} aria-describedby="settings-archive-days-hint" />
-            </div>
-            <button type="submit" class="action-link">{t('settings.agents.archiveDaysSave')}</button>
-          </form>
-        </li>
-        <li class="settings-item settings-days">
-          <div class="settings-text">
-            <h3>{t('settings.agents.staleDays')}</h3>
-            <p class="panel-subtitle" id="settings-stale-days-hint">{t('settings.agents.staleDaysHint')}</p>
-          </div>
-          <form method="post" action="/settings/agents/stale-days" class="settings-control">
-            <input type="hidden" name="csrf" value={view.csrf} />
-            <input type="hidden" name="revision" value={view.revision} />
-            <div class="card-field">
-              <input type="number" name="days" value={view.agentsStaleDays} min="0" max="365" step="1" required
-                aria-label={t('settings.agents.staleDays')} aria-describedby="settings-stale-days-hint" />
-            </div>
-            <button type="submit" class="action-link">{t('settings.agents.staleDaysSave')}</button>
-          </form>
-        </li>
-      </ul>
-    </section>
-    <section id="settings-home" class="panel settings-home" aria-labelledby="settings-home-title">
-      <h2 id="settings-home-title">{t('settings.home')}</h2>
-      <ul class="settings-list">
-        <li class="settings-item">
-          <form method="post" action="/settings/home/featured">
-            <input type="hidden" name="csrf" value={view.csrf} />
-            <input type="hidden" name="revision" value={view.revision} />
-            <div class="settings-text">
-              <p class="panel-subtitle">{t('settings.home.about')}</p>
-            </div>
-            <div class="settings-control">
+            <div class="settings-control settings-choice">
               <div class="card-field">
                 <select name="project" aria-labelledby="settings-home-title">
                   <option value="" selected={!view.featuredProject.id}>{t('settings.home.auto')}</option>
@@ -227,20 +98,147 @@ const lastState = lastAfter.every(Boolean) ? t('settings.on') : t('settings.off'
               <button type="submit" class="action-link">{t('settings.home.save')}</button>
             </div>
           </form>
-          <p class="panel-subtitle"><a href="/">{t('settings.home.hiddenLink')}</a></p>
         </li>
       </ul>
     </section>
-    <section id="settings-wiki" class="panel settings-wiki" aria-labelledby="settings-wiki-title">
+    <section id="settings-board" class="panel settings-board" aria-labelledby="settings-board-title">
+      <h2 id="settings-board-title">{t('settings.board')}</h2>
+      <p class="panel-subtitle">{board('about')}</p>
+      <ul class="settings-list">
+        {view.columns.map((column, index) => {
+          const path = `/settings/board/columns/${column.key}`;
+          const firstVisible = !column.hidden && firstByRole.get(column.role) === column.key;
+          const restricted = (!column.canToggle && !firstVisible)
+            || (!column.canUp && index > 0) || (!column.canDown && index < view.columns.length - 1);
+          const actions = [
+            { allowed: column.canToggle, route: 'hidden', name: column.hidden ? 'show' : 'hide' },
+            { allowed: column.canUp, route: 'up', name: 'moveUp', icon: 'm6 14 6-6 6 6' },
+            { allowed: column.canDown, route: 'down', name: 'moveDown', icon: 'm6 10 6 6 6-6' },
+          ];
+          return <li class="settings-item settings-fields">
+            <div class="settings-text">
+              {column.editable ? <form method="post" action={`${path}/label`} class="settings-column-name"
+                data-settings-save>
+                <input type="hidden" name="csrf" value={view.csrf} />
+                <input type="hidden" name="revision" value={view.revision} />
+                <div class="card-field">
+                  <input type="text" name="label" value={column.label} required
+                    aria-label={`${board('nameLabel')}: ${column.label}`} />
+                </div>
+                <button type="submit" class="action-link" aria-label={`${board('rename')}: ${column.label}`}>
+                  {board('rename')}
+                </button>
+              </form> : <h3>{column.label}</h3>}
+              <p class="panel-subtitle">{board(`role.${column.role}`)} · <code>{column.key}</code></p>
+              {column.hidden && <p class="panel-subtitle settings-column-note">{board('hiddenNote')}</p>}
+              {!column.editable ? <p class="panel-subtitle settings-column-note">{board('legacyKeyNote')}</p>
+                : restricted && <p class="panel-subtitle settings-column-note">{board('restrictedNote')}</p>}
+            </div>
+            {column.editable && <div class="settings-control settings-column-actions">
+              {actions.filter(({ allowed }) => allowed).map(({ route, name, icon }) => <form method="post"
+                action={`${path}/${route}`} class={`settings-column-${route}`}>
+                <input type="hidden" name="csrf" value={view.csrf} />
+                <input type="hidden" name="revision" value={view.revision} />
+                {route === 'hidden' && <input type="hidden" name="value" value={column.hidden ? 'off' : 'on'} />}
+                <button type="submit" class:list={['action-link', { 'settings-move': icon }]}
+                  title={icon && board(name)} aria-label={`${board(name)}: ${column.label}`}>
+                  {icon ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg> : board(name)}
+                </button>
+              </form>)}
+            </div>}
+          </li>;
+        })}
+      </ul>
+    </section>
+    <section id="settings-agents" class="panel" aria-labelledby="settings-agents-title">
+      <h2 id="settings-agents-title">{t('settings.agents')}</h2>
+      <ul class="settings-list">
+        <li class="settings-item">
+          <form method="post" action="/settings/agents/project" class="settings-fields" data-settings-save>
+            <input type="hidden" name="csrf" value={view.csrf} />
+            <input type="hidden" name="revision" value={view.revision} />
+            <div class="settings-text">
+              <h3 id="settings-agents-project">{t('settings.agents.project')}</h3>
+              <p class="panel-subtitle">{t('settings.agents.about')}</p>
+            </div>
+            <div class="settings-control settings-choice">
+              <div class="card-field">
+                <select name="project" aria-labelledby="settings-agents-project">
+                  <option value="" selected={!view.agentsProject.id}>{t('settings.agents.none')}</option>
+                  {view.agentsProject.missing && <option value={view.agentsProject.id} selected>
+                    {t('settings.agents.missing')}
+                  </option>}
+                  {view.projects.map((project) => <option value={project.id}
+                    selected={project.id === view.agentsProject.id}>
+                    {project.title}
+                  </option>)}
+                </select>
+              </div>
+              <button type="submit" class="action-link">{t('settings.agents.save')}</button>
+            </div>
+          </form>
+        </li>
+        <li class="settings-item settings-fields">
+          <div class="settings-text">
+            <h3>{t('settings.agents.archiveDays')}</h3>
+            <p class="panel-subtitle" id="settings-archive-days-hint">{t('settings.agents.archiveDaysHint')}</p>
+          </div>
+          <form method="post" action="/settings/agents/archive-days" class="settings-control settings-number"
+            data-settings-save>
+            <input type="hidden" name="csrf" value={view.csrf} />
+            <input type="hidden" name="revision" value={view.revision} />
+            <div class="card-field">
+              <input type="number" name="days" value={view.agentsArchiveDays} min="0" max="365" step="1" required
+                aria-label={t('settings.agents.archiveDays')} aria-describedby="settings-archive-days-hint" />
+            </div>
+            <button type="submit" class="action-link">{t('settings.agents.archiveDaysSave')}</button>
+          </form>
+        </li>
+        <li class="settings-item settings-fields">
+          <div class="settings-text">
+            <h3>{t('settings.agents.staleDays')}</h3>
+            <p class="panel-subtitle" id="settings-stale-days-hint">{t('settings.agents.staleDaysHint')}</p>
+          </div>
+          <form method="post" action="/settings/agents/stale-days" class="settings-control settings-number"
+            data-settings-save>
+            <input type="hidden" name="csrf" value={view.csrf} />
+            <input type="hidden" name="revision" value={view.revision} />
+            <div class="card-field">
+              <input type="number" name="days" value={view.agentsStaleDays} min="0" max="365" step="1" required
+                aria-label={t('settings.agents.staleDays')} aria-describedby="settings-stale-days-hint" />
+            </div>
+            <button type="submit" class="action-link">{t('settings.agents.staleDaysSave')}</button>
+          </form>
+        </li>
+        <li class="settings-item settings-fields">
+          <div class="settings-text">
+            <h3>{board('lease')}</h3>
+            <p class="panel-subtitle" id="settings-lease-hint">{board('lease.about')}</p>
+          </div>
+          <form method="post" action="/settings/board/lease" class="settings-control settings-number"
+            data-settings-save>
+            <input type="hidden" name="csrf" value={view.csrf} />
+            <input type="hidden" name="revision" value={view.revision} />
+            <div class="card-field">
+              <input type="number" name="minutes" value={view.leaseMinutes} step="1" required
+                aria-label={board('lease')} aria-describedby="settings-lease-hint" />
+            </div>
+            <button type="submit" class="action-link">{board('lease.save')}</button>
+          </form>
+        </li>
+      </ul>
+    </section>
+    <section id="settings-wiki" class="panel" aria-labelledby="settings-wiki-title">
       <h2 id="settings-wiki-title">{t('settings.wiki')}</h2>
       <p class="panel-subtitle">{wiki('about')}</p>
       <ul class="settings-list">
-        <li class="settings-item settings-days">
+        <li class="settings-item settings-fields">
           <div class="settings-text">
             <h3>{wiki('staleDays')}</h3>
             <p class="panel-subtitle" id="settings-wiki-stale-days-hint">{wiki('staleDaysHint')}</p>
           </div>
-          <form method="post" action="/settings/wiki/stale-days" class="settings-control">
+          <form method="post" action="/settings/wiki/stale-days" class="settings-control settings-number"
+            data-settings-save>
             <input type="hidden" name="csrf" value={view.csrf} />
             <input type="hidden" name="revision" value={view.revision} />
             <div class="card-field">
@@ -250,12 +248,13 @@ const lastState = lastAfter.every(Boolean) ? t('settings.on') : t('settings.off'
             <button type="submit" class="action-link">{wiki('staleDaysSave')}</button>
           </form>
         </li>
-        {view.wikiRules.map((rule) => <li class="settings-item">
+        {view.wikiRules.map((rule) => <li class="settings-item settings-fields">
           <div class="settings-text">
             <h3 id={`settings-wiki-rule-${rule.name}`}>{wiki(`rule.${rule.name}`)}</h3>
             <p class="panel-subtitle">{wiki(`rule.${rule.name}.about`)} · <code>{rule.name}</code></p>
           </div>
-          <form method="post" action={`/settings/wiki/rules/${rule.name}`} class="settings-control">
+          <form method="post" action={`/settings/wiki/rules/${rule.name}`} class="settings-control settings-choice"
+            data-settings-save>
             <input type="hidden" name="csrf" value={view.csrf} />
             <input type="hidden" name="revision" value={view.revision} />
             <div class="card-field">
@@ -274,76 +273,43 @@ const lastState = lastAfter.every(Boolean) ? t('settings.on') : t('settings.off'
         </li>)}
       </ul>
     </section>
-    {switchSections.map(({ section, route, names, values }) => <section id={`settings-${section}`}
-      class={`panel settings-${section}`} aria-labelledby={`settings-${section}-title`}>
-      <h2 id={`settings-${section}-title`}>{label(section)}</h2>
-      <p class="panel-subtitle">{t(`settings.${section}.about`)}</p>
-      <ul class="settings-list">
-        {names.map((name) => {
-          const on = values[name];
-          const passive = name === 'changeContent' && !view.features.changeTrail;
-          const action = on ? t('settings.turnOff') : t('settings.turnOn');
-          return <li class="settings-row">
-            <form method="post" action={route}>
-              <input type="hidden" name="csrf" value={view.csrf} />
-              <input type="hidden" name="name" value={name} />
-              <input type="hidden" name="value" value={on ? 'off' : 'on'} />
-              <input type="hidden" name="revision" value={view.revision} />
-              <div class="settings-text">
-                <h3>{label(name)}</h3>
-                <p class="panel-subtitle">{t(`settings.${name}.about`)}</p>
-                {passive && <p class="settings-hint">{t('settings.needsTrail')}</p>}
-              </div>
-              <div class="settings-control">
-                <p class="settings-state" data-state={on ? 'on' : 'off'}>{on ? t('settings.on') : t('settings.off')}</p>
-                <button type="submit" class="settings-switch" role="switch" aria-checked={String(on)}
-                  disabled={passive} aria-label={`${label(name)}: ${action}`}>
-                  <span class="settings-switch-track" aria-hidden="true"><span /></span>
-                </button>
-              </div>
-            </form>
-          </li>;
-        })}
-      </ul>
-      {section === 'updates' && <Updates view={view} />}
-    </section>)}
-    <section id="settings-shadow" class="panel settings-shadow" aria-labelledby="settings-shadow-title">
-      <h2 id="settings-shadow-title">{t('settings.shadowTitle')}</h2>
-      <p class="panel-subtitle">{t('settings.shadowStoreAbout')}</p>
-      <ul class="settings-list">
-        <li class="settings-item settings-info">
-          <p class="settings-facts">
-            {t('settings.shadowBlobs')}: {view.shadow.blobs} · {t('settings.shadowSize')}: {kib(view.shadow.bytes)}
-          </p>
-        </li>
-      </ul>
+    <section id="settings-features" class="panel" aria-labelledby="settings-features-title">
+      <h2 id="settings-features-title">{t('settings.features')}</h2>
+      <Switches view={view} route="/settings/feature" names={names} values={view.features} />
+      <section id="settings-extensions" class="settings-group" aria-labelledby="settings-extensions-title">
+        <h3 id="settings-extensions-title">{t('settings.extensions')}</h3>
+        <p class="panel-subtitle">{t('settings.extensions.about')}</p>
+        <Switches view={view} route="/settings/extension" names={extensionNames} values={view.extensions} />
+      </section>
+      <section id="settings-danger" class="settings-group settings-danger" aria-labelledby="settings-danger-title">
+        <form method="post" action="/settings/clear-shadow" class="settings-fields">
+          <input type="hidden" name="csrf" value={view.csrf} />
+          <div class="settings-text">
+            <h3 id="settings-danger-title">{t('settings.shadowClearTitle')}</h3>
+            <p class="panel-subtitle">{t('settings.shadowAbout')}</p>
+            <p class="settings-facts" id="settings-shadow">
+              {t('settings.shadowBlobs')}: {view.shadow.blobs} · {t('settings.shadowSize')}: {kib(view.shadow.bytes)}
+            </p>
+          </div>
+          <div class="settings-danger-actions">
+            <label class="settings-confirm">
+              <input type="checkbox" name="confirm" value="yes" />
+              <span>{t('settings.shadowConfirm')}</span>
+            </label>
+            <button type="submit" class="action-link">{t('settings.shadowClear')}</button>
+          </div>
+        </form>
+      </section>
+      {last && <p class="settings-last">
+        {t('settings.lastChange')}: {lastFeatures} → {lastState} · {last.actor ?? t('settings.unknownActor')} ·
+        <time datetime={last.ts}>{last.ts.slice(0, 16).replace('T', ' ')} UTC</time>
+      </p>}
     </section>
-    <section id="settings-danger" class="panel settings-danger" aria-labelledby="settings-danger-title">
-      <h2 id="settings-danger-title">{t('settings.dangerTitle')}</h2>
-      <p class="panel-subtitle">{t('settings.dangerAbout')}</p>
-      <ul class="settings-list">
-        <li class="settings-item">
-          <form method="post" action="/settings/clear-shadow">
-            <input type="hidden" name="csrf" value={view.csrf} />
-            <div class="settings-text">
-              <h3>{t('settings.shadowClearTitle')}</h3>
-              <p class="panel-subtitle">{t('settings.shadowAbout')}</p>
-            </div>
-            <div class="settings-danger-actions">
-              <label class="settings-confirm">
-                <input type="checkbox" name="confirm" value="yes" />
-                <span>{t('settings.shadowConfirm')}</span>
-              </label>
-              <button type="submit" class="action-link">{t('settings.shadowClear')}</button>
-            </div>
-          </form>
-        </li>
-      </ul>
+    <section id="settings-updates" class="panel settings-updates" aria-labelledby="settings-updates-title">
+      <h2 id="settings-updates-title">{t('settings.updates')}</h2>
+      <Switches view={view} route="/settings/feature" names={['updateCheck']} values={view.features} />
+      <Updates view={view} />
     </section>
-    <p class="settings-last">{last
-      ? <>{t('settings.lastChange')}: {lastFeatures} → {lastState} · {last.actor ?? t('settings.unknownActor')} ·
-        <time datetime={last.ts}>{last.ts.slice(0, 16).replace('T', ' ')} UTC</time></>
-      : t('settings.noChange')}</p>
   </> : view.state === 'invalid' ? <section class="panel page-state" aria-labelledby="settings-state-title">
     <h2 id="settings-state-title">{t('settings.invalidTitle')}</h2>
     <p>{t('settings.invalidBody')}</p>

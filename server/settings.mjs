@@ -2,7 +2,9 @@
 // body size, CSRF token) live in writes.mjs; a route here checks only its own fields.
 import { createHmac } from 'node:crypto';
 import { CairnError } from '../core/errors.mjs';
-import { installedAgentSkills, packageVersion } from '../core/agent.mjs';
+import { commands } from '../cli/registry.mjs';
+import { installedAgentSkills, packageVersion, refreshAgentSkill, refreshAgentSkills, skillsFingerprint,
+  TARGETS } from '../core/agent.mjs';
 import { extensionNames, extensions as readExtensions, features, HOME_PROJECTS_MAX } from '../core/config.mjs';
 import { clearShadow, LANGUAGES, previewConfig, readSettings, setConfig, setFeature, setHomeProjects,
   setLanguage } from '../core/settings.mjs';
@@ -10,6 +12,7 @@ import { normalizeId } from '../core/ids.mjs';
 import * as entity from '../core/entity.mjs';
 import { cookieName, csrfToken, readCookie } from './session.mjs';
 import { BODY_LIMIT, createWrites } from './writes.mjs';
+import { backupFailureReason } from './updates.mjs';
 import { useLanguage } from '../src/i18n/index.mjs';
 
 export { BODY_LIMIT };
@@ -21,6 +24,9 @@ const HOME = Object.freeze({ href: '/', label: 'error.home' });
 // (the form layer refuses repeated names, so each project has its own field names).
 const PROJECT_FIELD = /^(listed|project):(.+)$/u;
 const BAD = Object.freeze({ status: 400, title: 'write.badRequestTitle', message: 'write.badRequest' });
+
+const backupRefusal = (reason) => ({ status: 503, title: 'settings.updates',
+  message: `settings.updates.backup.${reason}`, headers: { 'X-Cairn-Refused': `backup-${reason}` } });
 
 const only = (values, names) => Object.keys(values).every((name) => names.includes(name));
 /** Exactly these fields, no more and no fewer. */
@@ -67,6 +73,18 @@ function failure(error) {
     return { status: 409, title: 'settings.invalidTitle', message: 'settings.invalidWrite' };
   }
   return null;
+}
+
+function skillFailure(error) {
+  if (error.code === 'conflict') {
+    return { status: 409, title: 'settings.updates', message: 'settings.versions.changed' };
+  }
+  if (error.code === 'not_found') return refused('settings.versions.missing');
+  if (error.code === 'unsafe_path') return refused('settings.versions.unsafe');
+  if (error.code === 'usage') return refused('settings.versions.unstable');
+  if (error.details?.reason === 'cli_missing') return refused('settings.versions.build');
+  if (error.code === 'validation') return refused('settings.versions.failed');
+  return failure(error);
 }
 
 /** A board write's refusal: a known reason code first, then the settings wording above. */
@@ -192,11 +210,45 @@ export function createSettings({ key, port, open, openWrite, home, updates, now 
         await updates.check();
         return '/settings#settings-updates';
       } },
+    { path: '/settings/updates/skill', form: 'settings', back: settingsBack('updates'), failure: skillFailure,
+      run({ values }) {
+        const { target, fingerprint, confirm } = values;
+        const confirmed = confirm === 'yes';
+        if (!exactly(values, confirmed ? ['target', 'fingerprint', 'confirm'] : ['target', 'fingerprint'])
+          || !/^[0-9a-f]{64}$/u.test(fingerprint)) return BAD;
+        if (!Object.hasOwn(TARGETS, target)) return refused('settings.versions.target');
+        const result = refreshAgentSkill({ home, target, fingerprint, confirmed, commands,
+          features: features(open().config) });
+        if (result === 'confirm') return `/settings?confirmSkill=${fingerprint}#settings-updates`;
+        return '/settings?saved=updates#settings-updates';
+      } },
+    // Refresh all: edited or unsealed skills are left for a second, confirmed form that names them.
+    { path: '/settings/updates/skills', form: 'settings', back: settingsBack('updates'), failure: skillFailure,
+      run({ values }) {
+        const confirmed = values.confirm === 'yes';
+        if (!exactly(values, confirmed ? ['fingerprint', 'confirm'] : ['fingerprint'])
+          || !/^[0-9a-f]{64}$/u.test(values.fingerprint)) return BAD;
+        const { failed, remaining } = refreshAgentSkills({ home, fingerprint: values.fingerprint, confirmed, commands,
+          features: features(open().config) });
+        const query = new URLSearchParams();
+        if (failed.length) query.set('failedSkills', failed.join(','));
+        const edited = remaining.filter(({ refresh }) => refresh === 'agent-install');
+        if (!confirmed && edited.length) {
+          if (remaining.length > 1) query.set('confirmSkills', skillsFingerprint(remaining));
+          else query.set('confirmSkill', edited[0].fingerprint);
+        } else if (!failed.length) query.set('saved', 'updates');
+        return `/settings?${query}#settings-updates`;
+      } },
     { path: '/settings/updates/install', form: 'settings', back: settingsBack('updates'), failure,
       run({ values }) {
         if (!exactly(values, [])) return BAD;
-        const afterFinish = updates?.request(open().config);
-        if (!afterFinish) return { status: 409, title: 'settings.updates', message: 'settings.updates.refused' };
+        const refused = { status: 409, title: 'settings.updates', message: 'settings.updates.refused' };
+        if (!updates?.pending(open().config)) return refused;
+        let ctx;
+        try { ctx = openWrite(); } catch (error) { return backupRefusal(backupFailureReason(error)); }
+        const { backup, afterFinish } = updates.request(ctx);
+        if (backup) return backupRefusal(backup);
+        if (!afterFinish) return refused;
         return { status: 202, title: 'settings.updates', message: 'settings.updates.updating', afterFinish };
       } },
     { path: '/settings/feature', form: 'settings', back: settingsBack('features'), failure,
@@ -260,13 +312,13 @@ export function createSettings({ key, port, open, openWrite, home, updates, now 
         setConfig(openWrite(), { changes: { columns }, expectedRevision: values.revision, actor: 'web:owner' });
         return BOARD_SAVED;
       } },
-    { path: '/settings/board/lease', form: 'settings', back: settingsBack('board'), failure: boardFailure,
+    { path: '/settings/board/lease', form: 'settings', back: settingsBack('agents'), failure: boardFailure,
       run({ values }) {
         if (!exactly(values, ['minutes', 'revision']) || !REVISION.test(values.revision)) return BAD;
         if (!MINUTES.test(values.minutes)) return BOARD_REASONS.lease_range;
         setConfig(openWrite(), { changes: { leaseMinutes: Number(values.minutes) }, expectedRevision: values.revision,
           actor: 'web:owner' });
-        return BOARD_SAVED;
+        return AGENTS_SAVED;
       } },
     { path: '/settings/agents/archive-days', form: 'settings', back: settingsBack('agents'), failure: archiveFailure,
       run({ values }) {
@@ -356,11 +408,13 @@ export function createSettings({ key, port, open, openWrite, home, updates, now 
     // is not active. `agentsProject` and `featuredProject`:
     // `{ id, missing }`, the stored id (or null) and whether no such project exists. `featuredOptions`: `projects`
     // without the agents project, which Home never features.
+    const skills = installedAgentSkills(home, { fingerprint: true });
     return { state: 'ready', csrf, ...settings, columns, projects, agentsProject, featuredProject,
       updates: updates?.view(settings, showResult) ?? { running: packageVersion },
-      agentSkills: installedAgentSkills(home).map(({ target, installed, current, refresh }) => ({
-        target, version: installed, outdated: installed !== current, ...(refresh ? { refresh } : {}),
+      agentSkills: skills.map(({ target, installed, current, refresh, fingerprint }) => ({
+        target, version: installed, outdated: installed !== current, ...(refresh ? { refresh, fingerprint } : {}),
       })),
+      skillsFingerprint: skillsFingerprint(skills),
       featuredOptions: projects.filter((item) => normalizeId(item.id) !== agentsProject.id) };
   }
 
