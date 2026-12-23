@@ -4,7 +4,8 @@
 
 **A local project board, wiki and journal that your coding agents can use too.**
 
-[Quick start](#quick-start) · [Documentation](#documentation) · [Türkçe](README.tr.md)
+[Quick start](#quick-start) · [Compare](#compared-with-similar-tools) ·
+[Documentation](#documentation) · [Türkçe](README.tr.md)
 
 [![CI](https://github.com/Zenginby/cairnboard/actions/workflows/ci.yml/badge.svg)](https://github.com/Zenginby/cairnboard/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -18,8 +19,8 @@
 
 Cairnboard is for developers who work with coding agents (Claude Code, Codex, Gemini CLI, Cursor). It keeps many
 projects in one folder of plain Markdown files that you can also open in Obsidian, and gives your agent a
-command-line tool so it can pick up a card, report progress and log what it did. Cairnboard never starts agents
-itself; your agent runs in its own terminal and uses the board as shared state.
+command-line tool so it can pick up a card, report progress and log what it did. Your agent runs in its own terminal
+and uses the board as shared state.
 
 **Status:** early (0.12.0), under active development. The board, wiki, journal, web interface and CLI work; file formats
 may still change. The interface speaks the data folder's language, English or Turkish
@@ -27,12 +28,35 @@ may still change. The interface speaks the data folder's language, English or Tu
 
 ## Why Cairnboard
 
+Cairnboard is the shared state and memory for you and your agents: what is planned, who is on it, what was decided and
+why. It does not launch agents today.
+
+- **One place for many projects.** One board, wiki and journal for all your repositories, and a separate agent board.
+- **Memory that lasts.** Notes with backlinks, saved sources, decisions and lessons. `cairn context` gives an agent the
+  current picture at the start of a session.
+- **Safe to share.** An agent claims a card for a limited time, and a write that names the revision it read is refused
+  if the card has changed since, so agents and you do not overwrite each other. Output is a versioned `--json`
+  envelope with stable exit codes.
 - **Plain files.** Cards, notes and journal days are Markdown with frontmatter. Read them in any editor or Obsidian,
   back them up with Git or `cairn backup` ([CLI](docs/cli.md#backup-and-restore)).
-- **Built for agents.** A versioned `--json` envelope with revisions, leases and exit codes, so an agent can claim a
-  card, tick its acceptance checks and close it without stepping on your edits.
-- **One place for many projects.** A board, a wiki with backlinks, a journal and a separate agent board.
-- **Local only.** The server listens on loopback and every page needs a sign-in cookie; your data stays on your machine.
+- **Local only.** The server listens on loopback and every page needs a sign-in cookie; your data stays on your machine
+  ([security model](#security-model)).
+
+### Compared with similar tools
+
+From each project's own documentation, December 2026. Please open an issue if a row is out of date.
+
+| | Where data lives | How agents connect | Interface | Scope |
+| --- | --- | --- | --- | --- |
+| **Cairnboard** | One folder of Markdown files for all projects | CLI with `--json`, taught by a skill | Web, CLI | Board, wiki and journal across projects |
+| [Backlog.md](https://github.com/MrLesk/Backlog.md) | [Markdown in the repository](https://github.com/MrLesk/Backlog.md#2-initialize), or a folder without Git | [CLI with `--json`](https://github.com/MrLesk/Backlog.md#cli--json) | [Web, terminal, CLI](https://github.com/MrLesk/Backlog.md#one-project-three-ways-to-work) | Tasks, docs and decisions of a repository or a [multi-repo workspace](https://github.com/MrLesk/Backlog.md#multi-repo-workspaces) |
+| [Beads](https://github.com/gastownhall/beads) | [Dolt database in `.beads/`](https://github.com/gastownhall/beads/blob/main/docs/architecture/dolt.md) | CLI with JSON, or an [MCP server](https://github.com/gastownhall/beads/blob/main/docs/integrations/mcp-server.md) | CLI; [community UIs](https://github.com/gastownhall/beads/blob/main/docs/community-tools.md) | Dependency graph of issues, with [claims and leases](https://github.com/gastownhall/beads/blob/main/docs/multi-agent/coordination.md) and project memories |
+| [Vibe Kanban](https://github.com/BloopAI/vibe-kanban) | [Local app data](https://www.vibekanban.com/docs/troubleshooting); issues on a [server you host](https://www.vibekanban.com/docs/self-hosting/overview) | Starts the agents itself; also an [MCP server](https://www.vibekanban.com/docs/integrations/vibe-kanban-mcp-server) | Web | Runs agents in workspaces and reviews their diffs. The company closed; the project is [community maintained](https://www.vibekanban.com/blog/shutdown) |
+| [Task Master](https://github.com/eyaltoledano/claude-task-master) | [`tasks.json`](https://github.com/eyaltoledano/claude-task-master/blob/main/docs/task-structure.md) in the project | [MCP server or CLI](https://github.com/eyaltoledano/claude-task-master#quick-start) | CLI, [VS Code extension](https://github.com/eyaltoledano/claude-task-master/blob/main/apps/extension/README.md) | Turns a requirements document into tasks; its [`loop` command](https://github.com/eyaltoledano/claude-task-master/blob/main/apps/docs/capabilities/loop.mdx) runs Claude Code |
+
+Another tool may suit you better: Backlog.md if tasks should live and merge with the code, Beads if agents work through
+a large dependency graph, Vibe Kanban if you want one app to run agents and review their changes, Task Master if you
+start from a requirements document.
 
 ## How it works
 

@@ -4,7 +4,8 @@
 
 **Kodlama ajanlarınızın da kullanabildiği yerel proje panosu, wiki ve günlük.**
 
-[Hızlı başlangıç](#hızlı-başlangıç) · [Belgeler](#belgeler) · [English](README.md)
+[Hızlı başlangıç](#hızlı-başlangıç) · [Karşılaştırma](#benzer-araçlarla-karşılaştırma) ·
+[Belgeler](#belgeler) · [English](README.md)
 
 [![CI](https://github.com/Zenginby/cairnboard/actions/workflows/ci.yml/badge.svg)](https://github.com/Zenginby/cairnboard/actions/workflows/ci.yml)
 [![Lisans: MIT](https://img.shields.io/badge/lisans-MIT-blue.svg)](LICENSE)
@@ -19,8 +20,8 @@
 Cairnboard, kodlama ajanlarıyla (Claude Code, Codex, Gemini CLI, Cursor) çalışan geliştiriciler için yerel bir
 proje panosu, not ve günlük uygulamasıdır. Birden çok projeyi, Obsidian'da da açılabilen düz Markdown
 dosyalarından oluşan tek bir klasörde tutar; ajanınıza bir komut satırı aracı verir, ajan bir kartı alır,
-ilerlemesini yazar ve yaptığını günlüğe kaydeder. Cairnboard ajan başlatmaz; ajanınız kendi terminalinde
-çalışır ve panoyu ortak durum olarak kullanır.
+ilerlemesini yazar ve yaptığını günlüğe kaydeder. Ajanınız kendi terminalinde çalışır ve
+panoyu ortak durum olarak kullanır.
 
 **Durum:** erken sürüm (0.12.0), geliştirme sürüyor. Pano, wiki, günlük, web arayüzü ve komut satırı aracı
 çalışıyor; dosya biçimleri değişebilir. Arayüz, veri klasörünün diline göre Türkçe ya da İngilizce açılır
@@ -28,14 +29,36 @@ ilerlemesini yazar ve yaptığını günlüğe kaydeder. Cairnboard ajan başlat
 
 ## Neden Cairnboard
 
+Cairnboard, sizin ve ajanlarınızın ortak durumu ve hafızasıdır: ne planlandı, kim üzerinde çalışıyor, neye neden
+karar verildi. Bugün ajan başlatmaz.
+
+- **Birçok proje tek yerde.** Bütün depolarınız için tek pano, wiki ve günlük; ayrıca ayrı bir ajan panosu.
+- **Kalıcı hafıza.** Geri bağlantılı notlar, saklanan kaynaklar, kararlar ve dersler. `cairn context`, oturum başında
+  ajana güncel durumu verir.
+- **Birlikte çalışmaya uygun.** Ajan bir kartı belirli bir süre için üzerine alır; okuduğu sürümü belirterek
+  yazdığında kart o arada değiştiyse yazma reddedilir. Böylece ajanlar ve siz birbirinizin yazdığını ezmezsiniz. Çıktı,
+  sabit çıkış kodları olan sürümlü bir `--json` biçimidir.
 - **Düz dosyalar.** Kartlar, notlar ve günlük günleri ön bilgili (frontmatter) Markdown dosyalarıdır. Her
   düzenleyicide ya da Obsidian'da açılır, Git ya da `cairn backup` ile yedeklenir
   ([CLI](docs/tr/cli.md#yedekleme-ve-geri-yükleme)).
-- **Ajanlar için yapıldı.** Sürüm numarası, kira süresi ve çıkış kodlarıyla sürümlü bir `--json` çıktısı; ajan
-  kartı alır, kabul ölçütlerini işaretler ve sizin düzenlemelerinizi ezmeden kapatır.
-- **Birçok proje tek yerde.** Pano, geri bağlantılı wiki, günlük ve ayrı bir ajan panosu.
 - **Yalnız yerel.** Sunucu yalnız bu bilgisayardan erişilir, her sayfa oturum çerezi ister; verileriniz
-  bilgisayarınızda kalır.
+  bilgisayarınızda kalır ([güvenlik modeli](#güvenlik-modeli)).
+
+### Benzer araçlarla karşılaştırma
+
+Bilgiler her projenin kendi belgelerinden, Aralık 2026. Eskiyen bir satır görürseniz issue açın.
+
+| | Veri nerede | Ajan nasıl bağlanır | Arayüz | Kapsam |
+| --- | --- | --- | --- | --- |
+| **Cairnboard** | Bütün projeler için tek Markdown klasörü | `--json` çıktılı komut satırı, yetenek (skill) ile öğretilir | Web, komut satırı | Projeler arası pano, wiki ve günlük |
+| [Backlog.md](https://github.com/MrLesk/Backlog.md) | [Depodaki Markdown dosyaları](https://github.com/MrLesk/Backlog.md#2-initialize) ya da Git'siz bir klasör | [`--json` çıktılı komut satırı](https://github.com/MrLesk/Backlog.md#cli--json) | [Web, terminal, komut satırı](https://github.com/MrLesk/Backlog.md#one-project-three-ways-to-work) | Bir deponun ya da [çok depolu çalışma alanının](https://github.com/MrLesk/Backlog.md#multi-repo-workspaces) görevleri, belgeleri ve kararları |
+| [Beads](https://github.com/gastownhall/beads) | [`.beads/` içinde Dolt veritabanı](https://github.com/gastownhall/beads/blob/main/docs/architecture/dolt.md) | JSON çıktılı komut satırı ya da [MCP sunucusu](https://github.com/gastownhall/beads/blob/main/docs/integrations/mcp-server.md) | Komut satırı; [topluluk arayüzleri](https://github.com/gastownhall/beads/blob/main/docs/community-tools.md) | İş bağımlılık grafiği, [süreli üstlenme](https://github.com/gastownhall/beads/blob/main/docs/multi-agent/coordination.md) ve proje hafızası |
+| [Vibe Kanban](https://github.com/BloopAI/vibe-kanban) | [Yerel uygulama verisi](https://www.vibekanban.com/docs/troubleshooting); işler [kendi kurduğunuz sunucuda](https://www.vibekanban.com/docs/self-hosting/overview) | Ajanları kendisi başlatır; ayrıca [MCP sunucusu](https://www.vibekanban.com/docs/integrations/vibe-kanban-mcp-server) | Web | Ajanları çalışma alanlarında çalıştırır, değişikliklerini inceletir. Şirket kapandı; projeyi [topluluk sürdürüyor](https://www.vibekanban.com/blog/shutdown) |
+| [Task Master](https://github.com/eyaltoledano/claude-task-master) | Projedeki [`tasks.json`](https://github.com/eyaltoledano/claude-task-master/blob/main/docs/task-structure.md) | [MCP sunucusu ya da komut satırı](https://github.com/eyaltoledano/claude-task-master#quick-start) | Komut satırı, [VS Code eklentisi](https://github.com/eyaltoledano/claude-task-master/blob/main/apps/extension/README.md) | Gereksinim belgesini görevlere böler; [`loop` komutu](https://github.com/eyaltoledano/claude-task-master/blob/main/apps/docs/capabilities/loop.mdx) Claude Code'u çalıştırır |
+
+Başka bir araç size daha uygun olabilir: görevler kodla aynı depoda durup birlikte birleşsin istiyorsanız Backlog.md,
+ajanlar büyük bir bağımlılık grafiği üzerinde çalışıyorsa Beads, ajanları tek uygulamadan çalıştırıp değişikliklerini
+incelemek istiyorsanız Vibe Kanban, işe bir gereksinim belgesiyle başlıyorsanız Task Master.
 
 ## Nasıl çalışır
 
