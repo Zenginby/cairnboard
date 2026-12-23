@@ -18,6 +18,14 @@ docs/images/journal-light.png
 docs/images/journal-dark.png
 docs/images/note-light.png
 docs/images/note-dark.png
+docs/images/pomodoro-light.png
+docs/images/pomodoro-dark.png
+docs/images/project-light.png
+docs/images/project-dark.png
+docs/images/project-wiki-light.png
+docs/images/project-wiki-dark.png
+docs/images/search-light.png
+docs/images/search-dark.png
 # Removed design prototypes (direction A/B/C), still in history: screenshots of sample-data, generated
 # backgrounds, and copies of the Inter fonts above (same blobs). Reviewed 2026-11-15.
 design/prototypes/yon-a/background-dark.png

@@ -24,7 +24,7 @@ import { createRenderPool } from '../server/render-pool.mjs';
 import { listenLoopback, serverGroup } from '../server/listen.mjs';
 import { cookieName, mintToken, newInstanceId, sessionKey, siteHost } from '../server/session.mjs';
 import { resolveBrowser } from './lib/design-check/config.mjs';
-import { buildDemoData } from './lib/demo-data.mjs';
+import { buildDemoData, setPomodoro } from './lib/demo-data.mjs';
 import { useLanguage } from '../src/i18n/index.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -102,8 +102,12 @@ async function main() {
       { name: 'card', path: '/board', click: 'Move secrets to the vault' },
       { name: 'agents', path: '/agents' },
       { name: 'home', path: '/' },
+      { name: 'project', path: `/projects/${demo.atlas}`, open: 'Wiki' },
+      { name: 'project-wiki', path: `/projects/${demo.atlas}/docs/vault-team-wiki/atlas/authentication.md` },
       { name: 'note', path: `/notes/${byTitle('note', 'Release checklist')}` },
       { name: 'journal', path: `/journal/${demo.today}` },
+      { name: 'search', path: '/board', search: 'vault' },
+      { name: 'pomodoro', path: '/pomodoro', plan: 3 },
     ];
 
     const target = resolveBrowser('chromium', { downloadedPath: chromium.executablePath() });
@@ -116,12 +120,23 @@ async function main() {
         sameSite: 'Strict' }]);
       const page = await context.newPage();
       for (const shot of shots) {
+        setPomodoro(dataDir, shot.name === 'pomodoro');
         const response = await page.goto(`${baseURL}${shot.path}`, { waitUntil: 'networkidle' });
         if (!response?.ok()) throw new Error(`${shot.name}: HTTP ${response?.status()}`);
+        if (shot.open) await page.locator('summary', { hasText: shot.open }).first().click();
         if (shot.click) {
           await page.getByText(shot.click, { exact: true }).first().click();
           // The dialog opens first and loads the card after; wait for its title, not just the frame.
           await page.locator('dialog[open]').getByText(shot.click, { exact: true }).waitFor();
+        }
+        if (shot.search) {
+          await page.locator('[data-search-open]').first().click();
+          await page.locator('[data-search-input]').fill(shot.search);
+          await page.locator('[data-search-results] [role="option"]').first().waitFor();
+        }
+        for (let at = 0; at < (shot.plan ?? 0); at++) {
+          await page.locator('[data-focus-add-today][data-planned="false"]').first().click();
+          await page.waitForFunction((count) => document.querySelectorAll('[data-plan-id]').length === count, at + 1);
         }
         await page.evaluate(() => document.fonts.ready);
         const file = join(outDir, `${shot.name}-${mode}.png`);

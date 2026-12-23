@@ -33,8 +33,8 @@ Cairnboard, sizin ve ajanlarınızın ortak durumu ve hafızasıdır: ne planlan
 karar verildi. Bugün ajan başlatmaz.
 
 - **Birçok proje tek yerde.** Bütün depolarınız için tek pano, wiki ve günlük; ayrıca ayrı bir ajan panosu.
-- **Kalıcı hafıza.** Geri bağlantılı notlar, saklanan kaynaklar, kararlar ve dersler. `cairn context`, oturum başında
-  ajana güncel durumu verir.
+- **Kalıcı hafıza.** Her projenin wiki'si, notlar, saklanan kaynaklar, kararlar ve dersler. `cairn context`, oturum
+  başında ajana güncel durumu verir.
 - **Birlikte çalışmaya uygun.** Ajan bir kartı belirli bir süre için üzerine alır; okuduğu sürümü belirterek
   yazdığında kart o arada değiştiyse yazma reddedilir. Böylece ajanlar ve siz birbirinizin yazdığını ezmezsiniz. Çıktı,
   sabit çıkış kodları olan sürümlü bir `--json` biçimidir.
@@ -147,28 +147,51 @@ ayrı bir ajan panosuna taşınır; ajan işi sizinkinden ayrı durur.
 
 ## Güncelleme
 
-Kurulan yetenek bir kopyadır; Cairnboard güncellenince değişmez. Güncellemeden sonra ajanların yeni komutları
-öğrenmesi için yeteneği yeniden kurun, sonra kurulumu denetleyin:
+Cairnboard günde bir kez npm'de yeni sürüm arar (kapatabilirsiniz) ve bulunca bildirim gösterir. **Ayarlar →
+Güncellemeler** nelerin değiştiğini gösterir. `cairn start` ile çalışan genel npm kurulumu ya da `main` üzerindeki temiz
+bir kopya tek düğmeyle güncellenir: Cairnboard veri klasörünüzün bir yedeğini alır, sürümü kurar ve yeniden başlar.
+
+Genel npm kurulumunu terminalden güncellemek için sunucuyu durdurup şunları çalıştırın:
 
 ```sh
 npm i -g cairnboard
-cairn agent install
-cairn doctor
+cairn post-update
+cairn start
 ```
 
-`cairn doctor` veri klasörünü (yazılabilirlik, yapılandırma, kilitler, arama dizini, yinelenen kimlikler, bilinmeyen
-sütunlar) ve ajan kurulumunu denetler: her yeteneğin sürümünü Cairnboard'unkiyle ve çağırdığı CLI yolunu.
-`cairn agent check` yalnız ajan kısmını gösterir. Kurulu yetenek Cairnboard'dan eskiyse komutlar uyarır;
-`cairn doctor --board` panodaki kart sorunlarını bildirir.
+Depo kopyası için gereken komutları **Ayarlar → Güncellemeler** listeler. Ajanlarınızın kullandığı yetenek bir kopyadır,
+kendiliğinden değişmez: `cairn post-update` onu yeniler, sizin düzenlediğiniz yeteneklere dokunmaz. **Ayarlar →
+Güncellemeler** de yetenekleri yeniler; düzenlenmiş olanı değiştirmeden önce sorar ve yedeğini saklar. `cairn doctor`
+veri klasörünü ve ajan kurulumunu denetler, `cairn doctor --board` panodaki kart sorunlarını bildirir. Ayrıntı:
+[Ayarlar](docs/tr/ayarlar.md#güncellemeler).
 
-## Ekran görüntüleri
+## Neler var
+
+- **Pano ve kartlar:** öncelik, kabul ölçütleri, Şimdi / Sonra / Senden satırları, yorumlar ve ölçütler için kanıt.
+- **Proje wiki'si:** her projenin kendi wiki'si olabilir; depoda ya da Obsidian kasasında zaten tuttuğunuz
+  Markdown dosyalarından oluşur. Sayfalar Cairnboard içinde açılır: sayfa ağacı, içindekiler, uyarı kutuları ve
+  wikilink'ler çalışır. Salt okunurdur; ajanlar aynı sayfaları `cairn project docs` ile okur
+  ([klasör bağlama](docs/tr/ayarlar.md#belge-kaynakları)).
+- **Notlar:** ayrı sayfası olan kısa notlar. Projeye ya da birbirine bağlanır, sık bakılanlar sabitlenir.
+- **Araştırma:** saklanan kaynaklar ve bulgular; eskiyen sayfaları ve kırık bağlantıları bulan denetimlerle
+  ([Wiki komutları](docs/tr/wiki.md)).
+- **Günlük:** günün işleri; kararlar, bulgular, tuzaklar ve derslerle.
+- **Arama:** ⌘K / Ctrl+K kartları, notları, araştırmaları, projeleri ve proje wiki'si sayfalarını bulur.
+- **Bildirimler:** biten ya da incelemenizi bekleyen ajan kartları ile `waiting` ya da `failed` etiketli bütün kartlar.
+- **Yedek:** `cairn backup` ve `cairn restore` ([CLI](docs/tr/cli.md#yedekleme-ve-geri-yükleme)).
+- **Pomodoro:** küçük bir sayaç ya da bugünün planını da tutan tam bir çalışma alanı. İkisi de varsayılan olarak
+  kapalıdır ([Pomodoro çalışma alanı](docs/pomodoro-workspace.md), İngilizce).
 
 | | |
 | --- | --- |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png"><img src="docs/images/home-light.png" alt="Ana sayfa: çalışma alanı özeti, günlük takvimi ve proje ilerlemesi"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/card-dark.png"><img src="docs/images/card-light.png" alt="Pencerede açılmış bir kart, Şimdi ve Sonra satırlarıyla"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png"><img src="docs/images/home-light.png" alt="Ana sayfa: çalışma alanı özeti, günlük takvimi, proje ilerlemesi ve sabitlenen notlar"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/card-dark.png"><img src="docs/images/card-light.png" alt="Pencerede açılmış bir kart: Şimdi ve Sonra satırları, kabul ölçütleri"></picture> |
 | Ana sayfa | Kart |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/note-dark.png"><img src="docs/images/note-light.png" alt="Proje bağlantısı ve başka bir nottan gelen geri bağlantısıyla bir wiki notu"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/journal-dark.png"><img src="docs/images/journal-light.png" alt="İki işin, bir kararın ve bir bulgunun yazılı olduğu günlük günü"></picture> |
-| Wiki notu | Günlük |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/project-dark.png"><img src="docs/images/project-light.png" alt="Proje sayfası: solda wiki, yanında açık kartlar ve notlar"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/project-wiki-dark.png"><img src="docs/images/project-wiki-light.png" alt="Proje wiki'sinden bir sayfa: tablo, uyarı kutusu, sayfa içi başlıklar ve Obsidian'da aç düğmesi"></picture> |
+| Proje | Proje wiki'si |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/note-dark.png"><img src="docs/images/note-light.png" alt="Tablosu ve başka bir nota bağlantısı olan, sabitlenmiş bir not"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/journal-dark.png"><img src="docs/images/journal-light.png" alt="İki işin, bir kararın ve bir bulgunun yazılı olduğu günlük günü"></picture> |
+| Not | Günlük |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/search-dark.png"><img src="docs/images/search-light.png" alt="Eşleşen projeyi, kartı ve proje wiki'si sayfalarını gösteren arama penceresi"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/pomodoro-dark.png"><img src="docs/images/pomodoro-light.png" alt="Pomodoro çalışma alanı: bugünün görevleri, sayaç kadranı ve görev listesi"></picture> |
+| Arama | Pomodoro çalışma alanı (isteğe bağlı) |
 
 Görseller kurgusal veriyle `npm run screenshots` komutuyla üretilir.
 
