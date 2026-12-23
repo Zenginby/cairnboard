@@ -126,3 +126,12 @@ test('each completed hour adds a full layer and the current hour adds only its s
   assert.deepEqual(dialLayers(-1), [0, 0, 0]);
   assert.deepEqual(dialLayers(240), [1, 1, 1]);
 });
+
+test('the list opens in board order; a sort saved before grouping is left behind with its direction', () => {
+  const saved = (view) => parseState(JSON.stringify({ ...initialState(), view })).view;
+  const old = saved({ sort: 'priority', descending: true, project: 'p-000001' });
+  assert.deepEqual([old.order, old.descending, old.project, old.sort], ['board', false, 'p-000001', undefined]);
+  const current = saved({ order: 'title', descending: true });
+  assert.deepEqual([current.order, current.descending], ['title', true]);
+  assert.equal(saved({ order: 'status' }).order, 'board');
+});

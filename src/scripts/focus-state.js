@@ -15,12 +15,12 @@ const object = (value) => value !== null && typeof value === 'object' && !Array.
 export function initialState() {
   return {
     v: 1, phase: 'focus', status: 'idle', endsAt: null, remainingMs: null,
-    sessionId: null, sessionDay: null, completed: 0, taskId: null, explicitTask: false, lastCompletion: null, plans: [],
+    sessionId: null, sessionDay: null, completed: 0, taskId: null, lastCompletion: null, plans: [],
     prefs: { focusMinutes: 25, breakMinutes: 5, longBreakMinutes: 15, longBreakEvery: 4,
       autoBreak: false, autoFocus: false, sound: false, volume: 0.35, notifications: false, comment: false,
       dialColor: 'tone-6', handColor: 'tone-6', motion: 'system', hideTasks: false },
     view: { hiddenProjects: [], hiddenTasks: [], project: '', status: '', priority: '',
-      query: '', sort: 'priority', descending: false, showHidden: false },
+      query: '', order: 'board', descending: false, showHidden: false },
   };
 }
 
@@ -89,7 +89,6 @@ export function parseState(raw) {
   s.plans = parsePlans(input.plans);
   s.completed = integer(input.completed, 0, 1_000_000) ? input.completed : 0;
   s.taskId = cardId.test(input.taskId) ? input.taskId : null;
-  s.explicitTask = Boolean(s.taskId) && input.explicitTask === true;
   s.lastCompletion = typeof input.lastCompletion === 'string' ? input.lastCompletion.slice(0, 80) : null;
   const view = object(input.view) ? input.view : {};
   const ids = (values, pattern) => Array.isArray(values)
@@ -100,8 +99,10 @@ export function parseState(raw) {
   s.view.status = ['todo', 'doing'].includes(view.status) ? view.status : '';
   s.view.priority = ['urgent', 'important', 'low', 'none'].includes(view.priority) ? view.priority : '';
   // Search text is deliberately not persisted: it may contain private task text.
-  s.view.sort = ['title', 'project', 'priority', 'status'].includes(view.sort) ? view.sort : 'priority';
-  s.view.descending = view.descending === true;
+  // `order` replaced `sort` when the list became grouped; an old `sort` and its direction are left behind.
+  const ordered = ['board', 'priority', 'title', 'project'].includes(view.order);
+  s.view.order = ordered ? view.order : 'board';
+  s.view.descending = ordered && view.descending === true;
   s.view.showHidden = view.showHidden === true;
   return s;
 }
@@ -118,7 +119,7 @@ export function start(s, now, id) {
   if (phase === 'focus' && !taskId && dayItems(s, localDay(now)).some((item) => !item.unavailable)) {
     return { ...reset(s), phase, taskId: null };
   }
-  const next = { ...s, phase, taskId, explicitTask: s.explicitTask && taskId === s.taskId,
+  const next = { ...s, phase, taskId,
     status: 'running', remainingMs: null, sessionId: id,
     sessionDay: phase === 'focus' ? localDay(now) : null };
   next.endsAt = now + duration(next);

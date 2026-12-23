@@ -26,6 +26,7 @@ Open them with `npm run design:serve` → `http://127.0.0.1:4391/prototypes/`.
 | Trash | `trash/` | C | Restore only; nothing is deleted for good |
 | Settings | `settings/` | C | Light/dark lives only in the top bar |
 | Setup | `setup/` | C | Folder validation instead of locked/409 states |
+| Pomodoro | `pomodoro/` | 0.10.0 (#209, frozen afterwards in #220) | Optional page; only ✓ (complete a card) writes, so no locked/409 state |
 | 404, 500 | `not-found/`, `error/` | B | No path or stack trace |
 | Graph | `graph/` + local panel | **v1.1** | Reference for the Obsidian-like graph; spec §3.2 |
 | Tools | `tools/` | **v1.1 plugin** | Outside v1 (spec §1) |

@@ -39,9 +39,6 @@ export const pendingTask = (item) => !item.cardDone && !item.unavailable && item
 export function nextTask(s, date) {
   const items = dayItems(s, date);
   const index = items.findIndex((item) => item.taskId === s.taskId);
-  const closed = s.plans.some((day) => day.items.some((item) => item.taskId === s.taskId
-    && (item.cardDone || item.unavailable)));
-  if (index < 0 && s.taskId && s.explicitTask && !closed) return s.taskId;
   if (index >= 0 && pendingTask(items[index])) return s.taskId;
   return [...items.slice(index + 1), ...items.slice(0, index + 1)].find(pendingTask)?.taskId ?? null;
 }
@@ -84,6 +81,26 @@ export function addToDay(s, date, taskId) {
 
 export function removeFromDay(s, date, taskId) {
   return changeDay(s, date, (items) => items.filter((item) => item.taskId !== taskId));
+}
+
+// The timer's task is chosen in the day's plan. Without one there, the task just added becomes it; removing it clears
+// the choice. A running or paused phase keeps its task.
+export function planTask(s, date, taskId, active) {
+  const chosen = dayItems(s, date).some((item) => item.taskId === s.taskId);
+  const next = addToDay(s, date, taskId);
+  return !active && !chosen && dayItems(next, date).some((item) => item.taskId === taskId)
+    ? { ...next, taskId } : next;
+}
+
+export function unplanTask(s, date, taskId, active) {
+  const next = removeFromDay(s, date, taskId);
+  return !active && s.taskId === taskId ? { ...next, taskId: null } : next;
+}
+
+// Another tab may have removed or completed the task since its row was drawn, so check the state being changed.
+export function chooseTask(s, date, taskId, active) {
+  const item = dayItems(s, date).find((entry) => entry.taskId === taskId);
+  return active || !item || item.cardDone || item.unavailable ? s : { ...s, taskId };
 }
 
 export function setTarget(s, date, taskId, target) {
