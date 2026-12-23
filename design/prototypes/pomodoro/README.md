@@ -20,12 +20,15 @@ Preview: `http://127.0.0.1:4391/prototypes/pomodoro/`.
   at once and never counts as a finished focus. Phases, presets and task selection are locked while a phase runs or
   is paused; presets only apply to Odak, and Mola and Uzun mola cap the dial at 60 and 90 minutes. When every planned
   target is reached the start button reads "Plan tamamlandı" and is disabled. The end time is shown while running.
-- **Plan:** "Bugüne ekle" in the list adds a task. The timer's task is chosen only here, by its title: it carries a
-  filled dot and the words "Sayaçtaki görev". With none chosen, the first task added becomes it, and a hint asks for a
-  choice while the plan has open tasks. Removing the chosen task clears the choice, unless a phase is active. Set a
-  whole-number target of 1–24; move it up; remove it; ✓ asks before completing the card, which then shows
-  "Kart tamamlandı" and leaves the timer's task. Reaching a target turns the item green. The summary reads
-  "done/target Pomodoro · minutes dk odak", where minutes is the planned targets times the focus length.
+- **Plan:** "Bugün" lists the day's tasks, one short row each: title, then "done/target pomodoro" and the project.
+  "Bugüne ekle" in the task list adds a task. The timer's task is chosen only here, by its row: it carries a filled
+  dot, a tint and the word "Sayaçta". With none chosen, the first task added becomes it, and a hint asks for a choice
+  while the plan has open tasks. Removing the chosen task clears the choice, unless a phase is active.
+  - "⋯" opens one row's options, all written out: the target (1–24, − and +), Kartı tamamla, Yukarı taşı and Bugünden
+    çıkar. Kartı tamamla asks first; the row then reads "Kart tamamlandı" and leaves the timer.
+  - A reached target reads "Hedef doldu" with a green dot. The heading's summary is "done/target pomodoro · minutes dk",
+    where minutes is the planned targets times the focus length.
+  - The panel is at most as wide as the timer and sits next to it, so the dial stays centred.
 - **List:** only the search (title and project) stays in view. **Filtre** opens project, status, priority, sorting with
   a reverse button, project visibility and "Gizlenenleri göster". The button shows how many filters are on, and each
   one is a removable chip under the search while the panel is closed too; sorting is not counted as a filter.
@@ -39,7 +42,7 @@ Preview: `http://127.0.0.1:4391/prototypes/pomodoro/`.
   same way a running phase does; Animasyon switches the panels' motion.
 - **States:** dolu, boş, yükleniyor, hata, sayaç çalışıyor (a focus running with the panels hidden), 100 açık kart and uzun metin.
   The real page has no empty or loading state and shows the generic page error when the board cannot be read; the
-  boş, yükleniyor and hata texts here follow the prototype convention. The page writes only through ✓ (completing a
+  boş, yükleniyor and hata texts here follow the prototype convention. The page writes only through Kartı tamamla (completing a
   card), which asks first, so it has no locked or 409 conflict state.
 - **Motion:** OS reduced motion, "Hareket: az" and Animasyon "Hareketi azalt" keep the panels' fade but drop their
   movement, and the hand moves without a transition.

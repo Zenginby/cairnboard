@@ -38,6 +38,7 @@ let panels;
 const sort = { key: 'board', reverse: false };
 const expanded = new Set();
 const hiddenProjects = new Set();
+let openItem = null;
 
 // "100 açık kart": the sample's open cards plus numbered ones made from the fixture's templates.
 function manyCards() {
@@ -309,7 +310,7 @@ function renderPlan() {
   list.replaceChildren();
   const target = page.plan.reduce((sum, item) => sum + item.target, 0);
   const done = page.plan.reduce((sum, item) => sum + item.done, 0);
-  $('#plan-summary').textContent = page.plan.length ? `${done}/${target} Pomodoro · ${target * page.prefs.focusMinutes} dk odak` : '';
+  $('#plan-summary').textContent = page.plan.length ? `${done}/${target} pomodoro · ${target * page.prefs.focusMinutes} dk` : '';
   $('#plan-empty').hidden = page.plan.length > 0;
   $('#plan-hint').hidden = Boolean(page.selected) || !page.plan.some(pending);
   page.plan.forEach((item, index) => {
@@ -319,56 +320,74 @@ function renderPlan() {
     row.dataset.selected = String(page.selected === item.id);
     row.dataset.finished = String(item.done >= item.target);
     row.dataset.cardDone = String(task.done);
-    const info = el('div', 'focus-plan-task');
+    const current = page.selected === item.id;
     const choose = keyed(el('button', 'focus-task-select'), `plan-select:${item.id}`);
     choose.type = 'button';
     choose.disabled = active() || task.done;
-    choose.setAttribute('aria-pressed', String(page.selected === item.id));
+    choose.setAttribute('aria-pressed', String(current));
     const dot = el('span', 'focus-task-dot');
     dot.setAttribute('aria-hidden', 'true');
-    choose.append(dot, document.createTextNode(task.title));
+    const text = el('span', 'focus-plan-text');
+    const meta = el('span', 'focus-plan-meta');
+    if (current) meta.append(el('span', 'focus-plan-current', 'Sayaçta'), ' · ');
+    if (task.done) meta.append(el('span', 'focus-plan-status', 'Kart tamamlandı'));
+    else if (item.done >= item.target) meta.append(el('span', 'focus-plan-status', `Hedef doldu, ${item.done}/${item.target}`));
+    else meta.append(`${item.done}/${item.target} pomodoro`);
+    meta.append(` · ${task.project}`);
+    text.append(el('span', 'focus-plan-name', task.title), meta);
+    choose.append(dot, text);
     choose.addEventListener('click', () => select(item.id));
-    info.append(choose, el('p', '', task.project));
-    if (page.selected === item.id) info.append(el('span', 'focus-plan-current', 'Sayaçtaki görev'));
-    if (task.done) info.append(el('span', 'focus-plan-status', 'Kart tamamlandı'));
-    else if (item.done >= item.target) info.append(el('span', 'focus-plan-status', 'Hedef doldu'));
-    const goal = el('label', 'focus-plan-target', 'Hedef');
-    const input = keyed(el('input', 'input'), `plan-target:${item.id}`);
-    Object.assign(input, { type: 'number', min: 1, max: 24, step: 1, value: String(item.target), disabled: task.done });
-    input.setAttribute('aria-label', `Hedef: ${task.title}`);
-    input.addEventListener('change', () => {
-      const value = Math.round(Number(input.value));
-      if (Number.isFinite(value) && value >= 1 && value <= 24) item.target = value;
-      keepFocus(render);
-    });
-    goal.append(input);
-    const actions = el('div', 'focus-plan-actions');
-    const action = (text, label, handler, name) => {
-      const node = keyed(el('button', '', text), `${name}:${item.id}`);
-      node.type = 'button';
-      node.setAttribute(`data-${name}`, '');
-      node.setAttribute('aria-label', `${label}: ${task.title}`);
-      node.title = label;
-      node.addEventListener('click', handler);
-      return node;
-    };
-    const complete = action('✓', 'Kartı tamamla', () => confirmComplete(task), 'plan-complete');
-    complete.hidden = task.done;
-    const up = action('↑', 'Görevi yukarı taşı', () => {
-      page.plan.splice(index - 1, 0, page.plan.splice(index, 1)[0]);
-      render();
-      ui.announce(`Bugünün planında ${task.title} taşındı.`);
-      focusKey(`plan-select:${item.id}`, `plan-target:${item.id}`, `plan-remove:${item.id}`);
-    }, 'plan-up');
-    up.disabled = index === 0;
-    const remove = action('×', 'Bugünden çıkar', () => {
-      removeToday(task);
-      $('#search').focus();
-    }, 'plan-remove');
-    actions.append(complete, up, remove);
-    row.append(info, goal, el('p', 'focus-plan-progress', `${item.done} / ${item.target} tamamlandı`), actions);
+    const open = openItem === item.id;
+    const more = keyed(el('button', 'focus-plan-more', '⋯'), `plan-more:${item.id}`);
+    more.type = 'button';
+    more.setAttribute('aria-label', `Seçenekler: ${task.title}`);
+    more.setAttribute('aria-expanded', String(open));
+    more.addEventListener('click', () => { openItem = open ? null : item.id; keepFocus(renderPlan); });
+    row.append(choose, more);
+    if (open) row.append(planOptions(item, task, index));
     list.append(row);
   });
+}
+// One plan item's options, opened by its "⋯"; every action is written out.
+function planOptions(item, task, index) {
+  const box = el('div', 'focus-plan-options');
+  box.setAttribute('role', 'group');
+  box.setAttribute('aria-label', `Seçenekler: ${task.title}`);
+  const action = (text, name, handler, disabled = false) => {
+    const node = keyed(el('button', 'focus-plan-action', text), `${name}:${item.id}`);
+    Object.assign(node, { type: 'button', disabled });
+    node.addEventListener('click', handler);
+    return node;
+  };
+  if (!task.done) {
+    const goal = el('div', 'focus-plan-goal');
+    const step = (text, label, change, disabled) => {
+      const node = action(text, `plan-goal${change}`, () => {
+        item.target += change;
+        keepFocus(render);
+        ui.announce(`Hedef ${item.target} pomodoro.`);
+        // At a limit the pressed button is disabled; continue on the other one.
+        if (!document.activeElement?.dataset?.key) focusKey(`plan-goal${-change}:${item.id}`);
+      }, disabled);
+      node.setAttribute('aria-label', label);
+      return node;
+    };
+    goal.append(el('span', '', 'Hedef'), step('−', 'Hedefi azalt', -1, item.target <= 1),
+      el('span', 'focus-plan-goal-value', String(item.target)), step('+', 'Hedefi artır', 1, item.target >= 24));
+    box.append(goal, action('Kartı tamamla', 'plan-complete', () => confirmComplete(task)));
+  }
+  box.append(action('Yukarı taşı', 'plan-up', () => {
+    page.plan.splice(index - 1, 0, page.plan.splice(index, 1)[0]);
+    render();
+    ui.announce(`Bugünün planında ${task.title} taşındı.`);
+    focusKey(`plan-up:${item.id}`, `plan-more:${item.id}`);
+  }, index === 0), action('Bugünden çıkar', 'plan-remove', () => {
+    const next = page.plan[index + 1] ?? page.plan[index - 1];
+    openItem = null;
+    removeToday(task);
+    if (next) focusKey(`plan-more:${next.id}`); else $('#search').focus();
+  }));
+  return box;
 }
 function confirmComplete(task) {
   const content = [el('p', '', `Bu görev tamamlandı yapılsın mı? “${task.title}”`)];
@@ -384,7 +403,7 @@ function confirmComplete(task) {
     $('#editor').addEventListener('close', () => {
       const next = page.plan.find((item) => item.id !== task.id && !taskOf(item.id)?.done);
       if (active()) $(page.status === 'running' ? '#pause' : '#resume').focus();
-      else if (next) focusKey(`plan-select:${next.id}`, `plan-target:${next.id}`);
+      else if (next) focusKey(`plan-select:${next.id}`);
       else $('#search').focus();
     }, { once: true });
   }, false, 'Tamamla');
@@ -660,6 +679,7 @@ function setState(value) {
   $('#prototype-state').value = value;
   page = freshPage(value);
   expanded.clear();
+  openItem = null;
   $('#hide-tasks').checked = false;
   dialogReset();
   fillProjects();

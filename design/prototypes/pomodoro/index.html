@@ -50,9 +50,9 @@
     <h1 class="sr-only">Pomodoro</h1>
     <div id="screen-content" class="focus-workspace" data-focus-motion="system">
       <div class="focus-columns">
-        <section class="box focus-plan" aria-label="Seçilen görevler">
-          <p class="focus-plan-summary" id="plan-summary"></p>
-          <ol class="focus-plan-list" id="plan-list" aria-label="Seçilen görevler"></ol>
+        <section class="box focus-plan" aria-labelledby="plan-title">
+          <div class="focus-plan-head"><h2 id="plan-title">Bugün</h2><p class="focus-plan-summary" id="plan-summary"></p></div>
+          <ol class="focus-plan-list" id="plan-list" aria-labelledby="plan-title"></ol>
           <p class="focus-plan-hint" id="plan-hint" hidden>Sayaçta görev yok. Birini seçmek için adına bas.</p>
           <p class="focus-plan-empty" id="plan-empty">Bugün için görev yok. Listeden “Bugüne ekle” ile seç.</p>
         </section>

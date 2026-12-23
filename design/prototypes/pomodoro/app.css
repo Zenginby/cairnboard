@@ -284,95 +284,72 @@
   border-radius: var(--radius-full);
 }
 [aria-pressed="true"] > .focus-task-dot { background: var(--color-focus); border-color: var(--color-focus); }
-.focus-plan-actions button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: calc(var(--space-md) * 2);
-  height: calc(var(--space-md) * 2);
-  padding: 0;
-  border: var(--space-hairline) solid currentColor;
-  border-radius: var(--radius-full);
-  font-size: var(--font-title-size);
-  font-weight: var(--font-title-weight);
-  text-decoration: none;
-  cursor: pointer;
-  transition: color var(--motion-duration-quick) var(--motion-ease-out),
-    background-color var(--motion-duration-quick) var(--motion-ease-out);
-}
-.focus-plan-actions button {
-  background: var(--color-tone-4-bg);
-  color: var(--color-tone-4-text);
-}
-.focus-plan-actions [data-plan-remove] {
-  background: var(--color-tone-3-bg);
-  color: var(--color-tone-3-text);
-}
-.focus-plan-actions [data-plan-complete] {
-  background: var(--color-done-bg);
-  color: var(--color-done);
-}
-.focus-plan-actions button:not(:disabled):hover {
-  background: var(--color-tone-4-text);
-  color: var(--color-surface);
-}
-.focus-plan-actions [data-plan-remove]:not(:disabled):hover {
-  background: var(--color-tone-3-text);
-  color: var(--color-surface);
-}
-.focus-plan-actions [data-plan-complete]:not(:disabled):hover {
-  background: var(--color-done);
-  color: var(--color-on-accent);
-}
 .focus-count { margin-top: var(--space-md); color: var(--color-text-3); font-size: var(--font-caption-size); }
 .focus-empty { text-align: center; padding: var(--space-xl) var(--space-md); color: var(--color-text-2); }
 .focus-empty button { margin-top: var(--space-sm); }
-.focus-plan { grid-area: plan; padding: var(--space-md); align-self: start; }
-.focus-plan-summary {
-  margin-block: 0 var(--space-md);
-  font-size: var(--font-small-size);
-  font-variant-numeric: tabular-nums;
+.focus-plan {
+  grid-area: plan;
+  width: min(100%, var(--space-focus-column));
+  justify-self: end;
+  padding: var(--space-md);
+  align-self: start;
 }
-.focus-plan-list { display: grid; gap: var(--space-sm); padding: 0; list-style: none; }
+.focus-plan-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-sm); }
+.focus-plan-head h2 { margin: 0; font-size: var(--font-title-size); }
+.focus-plan-summary { margin: 0; color: var(--color-text-2); font-size: var(--font-label-size); font-variant-numeric: tabular-nums; }
+.focus-plan-hint { margin-block: var(--space-xs) 0; color: var(--color-text-2); font-size: var(--font-small-size); }
+.focus-plan-list { display: grid; gap: var(--space-2xs); margin: var(--space-sm) calc(-1 * var(--space-sm)) 0; padding: 0; list-style: none; }
 .focus-plan-item {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--space-sm);
-  padding: var(--space-12);
-  border: var(--space-hairline) solid var(--color-line);
+  column-gap: var(--space-xs);
+  padding: var(--space-sm);
   border-radius: var(--radius-sm);
-  background: var(--color-glass-surface-inset);
 }
-.focus-plan-item[data-selected="true"] { background: var(--color-focus-bg); border-color: var(--color-focus); }
-.focus-plan-item:is([data-finished="true"], [data-card-done="true"]) {
-  background: var(--color-done-bg);
-  border-color: var(--color-done);
+.focus-plan-item[data-selected="true"] { background: var(--color-focus-bg); }
+.focus-plan-text { display: grid; min-width: 0; }
+.focus-plan-name { font-size: var(--font-ui-size); font-weight: var(--font-ui-weight); line-height: var(--font-ui-line-height); overflow-wrap: anywhere; }
+.focus-plan-meta { color: var(--color-text-3); font-size: var(--font-label-size); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.focus-plan-current { color: var(--color-link); font-weight: var(--font-title-weight); }
+.focus-plan-status { color: var(--color-done); }
+.focus-plan-item:is([data-finished="true"], [data-card-done="true"]) .focus-task-dot { background: var(--color-done); border-color: var(--color-done); }
+.focus-workspace .focus-plan-item .focus-task-select:disabled { opacity: 1; }
+.focus-plan-more {
+  width: calc(var(--space-md) * 2);
+  height: calc(var(--space-md) * 2);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-text-2);
+  font-size: var(--font-title-size);
+  line-height: 1;
+  cursor: pointer;
 }
-.focus-plan-item:is([data-finished="true"], [data-card-done="true"]) .focus-task-select {
-  color: var(--color-done);
-}
-.focus-plan-item[data-finished="true"] .focus-plan-progress { color: var(--color-done); }
-.focus-plan-status { font-size: var(--font-caption-size); color: var(--color-done); }
-.focus-plan-hint { margin-block: 0 var(--space-sm); color: var(--color-text-2); font-size: var(--font-small-size); }
-.focus-plan-current { display: block; color: var(--color-link); font-size: var(--font-caption-size); font-weight: var(--font-title-weight); }
-.focus-plan-task { min-width: 0; }
-.focus-plan-task button { font-size: var(--font-small-size); overflow-wrap: anywhere; }
-.focus-plan-task p { font-size: var(--font-caption-size); color: var(--color-text-3); }
-.focus-plan-target {
-  display: grid;
+.focus-plan-more:hover, .focus-plan-more[aria-expanded="true"] { background: var(--color-glass-surface-inset-2); }
+.focus-plan-options {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-xs);
-  font-size: var(--font-caption-size);
-  color: var(--color-text-2);
+  padding-top: var(--space-sm);
 }
-.focus-plan-target input { width: var(--space-header-height-wide); font-variant-numeric: tabular-nums; }
-.focus-plan-progress {
-  font-size: var(--font-caption-size);
-  color: var(--color-text-2);
-  font-variant-numeric: tabular-nums;
+.focus-plan-action {
+  min-width: calc(var(--space-md) * 2);
+  min-height: calc(var(--space-md) * 2);
+  padding: var(--space-xs) var(--space-10);
+  border: var(--space-hairline) solid var(--color-line-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-glass-surface);
+  color: var(--color-text);
+  font-size: var(--font-label-size);
+  font-weight: var(--font-label-weight);
+  cursor: pointer;
 }
-.focus-plan-actions { display: flex; justify-content: flex-end; gap: var(--space-xs); }
+.focus-plan-goal { display: flex; flex-basis: 100%; align-items: center; gap: var(--space-sm); color: var(--color-text-2); font-size: var(--font-label-size); }
+.focus-plan-goal-value { min-width: var(--space-md); color: var(--color-text); text-align: center; font-variant-numeric: tabular-nums; }
 .focus-plan-empty { color: var(--color-text-3); font-size: var(--font-small-size); padding-block: var(--space-sm); }
 .focus-workspace button:disabled { opacity: 0.5; cursor: default; }
 .focus-workspace button:focus-visible, .focus-dial:focus-visible, .focus-workspace a:focus-visible,
@@ -447,6 +424,7 @@ html[data-motion="less"] .focus-workspace :is(.focus-plan, .focus-tasks) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-areas: "timer timer" "plan tasks";
   }
+  .focus-plan { width: auto; justify-self: stretch; }
   .focus-timer { width: min(100%, var(--space-focus-column)); margin-inline: auto !important; }
 }
 @media (max-width: 650px) {
