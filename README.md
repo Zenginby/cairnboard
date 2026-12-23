@@ -32,8 +32,8 @@ Cairnboard is the shared state and memory for you and your agents: what is plann
 why. It does not launch agents today.
 
 - **One place for many projects.** One board, wiki and journal for all your repositories, and a separate agent board.
-- **Memory that lasts.** Notes with backlinks, saved sources, decisions and lessons. `cairn context` gives an agent the
-  current picture at the start of a session.
+- **Memory that lasts.** A wiki for each project, notes, saved sources, decisions and lessons. `cairn context` gives an
+  agent the current picture at the start of a session.
 - **Safe to share.** An agent claims a card for a limited time, and a write that names the revision it read is refused
   if the card has changed since, so agents and you do not overwrite each other. Output is a versioned `--json`
   envelope with stable exit codes.
@@ -146,28 +146,51 @@ agent board, so agent work stays apart from yours.
 
 ## Updating
 
-The installed skill is a copy and does not change when Cairnboard does. After an update, install it again so your
-agents learn the new commands, then check the setup:
+Cairnboard checks npm for a new version once a day (you can turn this off) and shows a notification when it finds one.
+**Settings → Updates** shows what changed. With `cairn start`, a global npm install or a clean checkout on `main`
+updates with one button: Cairnboard saves a snapshot of your data folder, installs the version and restarts.
+
+To update a global npm install from the terminal, stop the server and run:
 
 ```sh
 npm i -g cairnboard
-cairn agent install
-cairn doctor
+cairn post-update
+cairn start
 ```
 
-`cairn doctor` checks the data folder (writable, configuration, locks, search index, duplicate ids, unknown columns)
-and the agent setup: each skill's version against Cairnboard's and the CLI path it calls. `cairn agent check` shows
-the agent part alone. Commands warn when an installed skill is older than Cairnboard, and `cairn doctor --board`
-reports card problems on the board.
+For a checkout, **Settings → Updates** lists the commands to run. The skill your agents use is a copy, so it does not
+change by itself: `cairn post-update` refreshes it and leaves skills you edited alone. **Settings → Updates** refreshes
+skills too; it asks before replacing an edited one and keeps a backup. `cairn doctor` checks the data folder and the
+agent setup, and `cairn doctor --board` reports card problems on the board. More in
+[Settings](docs/settings.md#updates).
 
-## Screenshots
+## What is inside
+
+- **Board and cards:** priorities, acceptance checks, Now / Next / Needs you lines, comments, and evidence for checks.
+- **Project wiki:** a project page can have its own wiki, made of the Markdown files you already keep in the repository
+  or in an Obsidian vault. Pages open inside Cairnboard with a page tree, contents, callouts and wikilinks. It is
+  read-only; agents read the same pages with `cairn project docs`
+  ([how to connect a folder](docs/settings.md#document-sources)).
+- **Notes:** quick notes on their own page. Link them to a project or to each other, and pin the ones you need often.
+- **Research:** saved sources and findings, with checks that find stale pages and broken links
+  ([Wiki commands](docs/wiki.md)).
+- **Journal:** the day's jobs with decisions, discoveries, pitfalls and lessons.
+- **Search:** ⌘K / Ctrl+K finds cards, notes, research, projects and project wiki pages.
+- **Notifications:** agent cards that are finished or waiting for review, and any card tagged `waiting` or `failed`.
+- **Backup:** `cairn backup` and `cairn restore` ([CLI](docs/cli.md#backup-and-restore)).
+- **Pomodoro:** a floating timer, or a full workspace with a plan for today. Both are off by default
+  ([Pomodoro workspace](docs/pomodoro-workspace.md)).
 
 | | |
 | --- | --- |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png"><img src="docs/images/home-light.png" alt="Home: workspace summary, journal calendar and project progress"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/card-dark.png"><img src="docs/images/card-light.png" alt="A card open in a dialog with its Now and Next lines"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png"><img src="docs/images/home-light.png" alt="Home: workspace summary, journal calendar, project progress and pinned notes"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/card-dark.png"><img src="docs/images/card-light.png" alt="A card open in a dialog with its Now and Next lines and acceptance checks"></picture> |
 | Home | Card |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/note-dark.png"><img src="docs/images/note-light.png" alt="A wiki note with its project link and a backlink from another note"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/journal-dark.png"><img src="docs/images/journal-light.png" alt="A journal day with two jobs, a decision and a discovery"></picture> |
-| Wiki note | Journal |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/project-dark.png"><img src="docs/images/project-light.png" alt="A project page: its wiki on the left, open cards and notes"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/project-wiki-dark.png"><img src="docs/images/project-wiki-light.png" alt="A page of the project wiki with a table, a callout, an On this page list and an Open in Obsidian button"></picture> |
+| Project | Project wiki |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/note-dark.png"><img src="docs/images/note-light.png" alt="A pinned note with a table and a link to another note"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/journal-dark.png"><img src="docs/images/journal-light.png" alt="A journal day with two jobs, a decision and a discovery"></picture> |
+| Note | Journal |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/search-dark.png"><img src="docs/images/search-light.png" alt="The search dialog with a matching project, card and project wiki pages"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/pomodoro-dark.png"><img src="docs/images/pomodoro-light.png" alt="The Pomodoro workspace: today's tasks, the timer dial and the task list"></picture> |
+| Search | Pomodoro workspace (optional) |
 
 Screenshots use fictional data and are generated with `npm run screenshots`.
 
