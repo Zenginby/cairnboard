@@ -212,7 +212,8 @@ if (root && timer) {
       button.disabled = active || status.disabled;
     }
     for (const button of all('[data-focus-preset]')) button.disabled = active || s.phase !== 'focus' || status.disabled;
-    const task = tasks.get(s.taskId);
+    // An idle selection counts only while today's plan shows it.
+    const task = (active || dayItems(s, localDay()).some((item) => item.taskId === s.taskId)) && tasks.get(s.taskId);
     for (const input of all('[data-focus-pref]')) {
       const key = input.dataset.focusPref;
       if (input.type === 'checkbox' && !pendingPrefs.has(key)) input.checked = s.prefs[key];

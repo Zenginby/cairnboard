@@ -458,8 +458,8 @@
   width: min(100%, var(--space-focus-column));
   margin-inline: auto;
 }
-.focus-workspace[data-focus-motion="less"] .focus-hand,
-html[data-motion="less"] .focus-hand { transition: none; }
+.focus-workspace[data-focus-motion="less"] :is(.focus-hand, .focus-plan-chevron),
+html[data-motion="less"] :is(.focus-hand, .focus-plan-chevron) { transition: none; }
 .focus-workspace[data-focus-motion="less"] :is(.focus-plan, .focus-tasks),
 html[data-motion="less"] .focus-workspace :is(.focus-plan, .focus-tasks) {
   transform: none;

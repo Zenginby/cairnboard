@@ -185,6 +185,14 @@ test('task selection and saved project, status, priority and sort filters surviv
   assert.equal((await stored(page)).taskId, card.id, 'the first task added goes on the timer');
   await click(page, '[data-focus-add-today="' + card.id + '"]');
   assert.equal((await stored(page)).taskId, null, 'removing the chosen task clears the choice');
+  await page.evaluate((id) => {
+    const key = Object.keys(localStorage).find((name) => name.startsWith('cairn:focus:v1:'));
+    const state = JSON.parse(localStorage.getItem(key));
+    localStorage.setItem(key, JSON.stringify({ ...state, taskId: id, explicitTask: true }));
+  }, card.id);
+  await page.reload();
+  assert.equal(await page.locator('[data-focus-pref="comment"]').isDisabled(), true,
+    'a selection saved outside the plan is not treated as the timer’s task');
   assert.equal(await page.locator('#focus-filter-panel').isVisible(), false);
   await openFilters(page);
   await page.locator('[data-focus-filter="project"]').selectOption(project.id);
@@ -303,6 +311,13 @@ test('the task list is grouped, starts short and shows active filters while the 
   await openPlan(page, added[0]);
   assert.equal(await page.locator('[data-plan-options]:visible').count(), 0);
   assert.equal((await stored(page)).taskId, added[0], 'closing a row keeps its task on the timer');
+  await openPlan(page, added[0]);
+  await today.click();
+  await settled(page);
+  await today.click();
+  await settled(page);
+  assert.equal(await page.locator('[data-plan-id="' + added[0] + '"]').count(), 1);
+  assert.equal(await page.locator('[data-plan-options]:visible').count(), 0, 'a task added again starts closed');
   assert.deepEqual(env.errors, []);
 });
 
@@ -511,7 +526,7 @@ test('a filled target turns the plan item green and the next focus after a break
     boxes.map((box) => box.dataset.focusAddToday));
   for (const id of ids) { await page.locator('[data-focus-add-today="' + id + '"]').click(); await settled(page); }
   await click(page, '[data-focus-start]');
-  assert.equal((await stored(page)).taskId, ids[0], 'starting selects the first planned task');
+  assert.equal((await stored(page)).taskId, ids[0], 'the first task added is the one that starts');
   await page.clock.fastForward(25 * 60_000 + 1000);
   await settled(page);
   await panelsSettled(page);

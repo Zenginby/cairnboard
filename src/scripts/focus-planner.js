@@ -18,6 +18,8 @@ export function createPlanner({ root, timer, tasks, texts, active, changed }) {
   const announce = (text, id) => { announcement.textContent = text.replace('{task}', tasks.get(id)?.title ?? id); };
 
   function render(s) {
+    // A row removed elsewhere does not come back open when its task is added again.
+    if (openId && !dayItems(s, date()).some((item) => item.taskId === openId)) openId = null;
     const next = JSON.stringify([date(), s.plans, s.taskId, active(s), timer.disabled,
       s.prefs.focusMinutes, [...busy], openId]);
     if (signature === next) return;
