@@ -143,7 +143,9 @@ agent board, so agent work stays apart from yours.
 
 ## Updating
 
-Cairnboard checks npm for a new version once a day (you can turn this off) and shows a notification when it finds one.
+Cairnboard checks npm for a new version at startup if the last check is missing or at least an hour old.
+It also checks daily during use. You can turn off these checks in Settings.
+A new version puts a dot on the Settings button and shows a card in the lower left.
 **Settings → Updates** shows what changed. With `cairn start`, a global npm install or a clean checkout on `main`
 updates with one button: Cairnboard saves a snapshot of your data folder, installs the version and restarts.
 

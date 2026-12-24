@@ -112,9 +112,11 @@ test('every change is passed on to the page as live:change, whether or not it to
   const dispatched = [];
   const f = fixture('visible', { dispatched });
   await f.emit('change', { kinds: ['journal'], ids: [] });
+  await f.emit('change', { kinds: ['update'], ids: [] });
+  assert.equal(f.requests.length, 0, 'notification-only changes do not fetch the main region');
   await f.emit('change', { kinds: ['card'], ids: ['c-000001'] });
   const changes = dispatched.filter((event) => event.type === 'live:change');
-  assert.equal(JSON.stringify(changes.map((event) => event.detail.kinds)), '[["journal"],["card"]]');
+  assert.equal(JSON.stringify(changes.map((event) => event.detail.kinds)), '[["journal"],["update"],["card"]]');
 });
 
 test('initial connection reconciles without refetching, swapping or announcing', async () => {

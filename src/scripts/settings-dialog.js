@@ -15,6 +15,7 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
   let sequence = 0;
   let writing = false;
   let changed = false;
+  let returnFocus = opener;
   // The section the reader last picked stays open across saves and reopening.
   let current = null;
   // Appearance needs no data from the server: the window shows it in a stand-in for General until the sections load,
@@ -218,13 +219,15 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
     }
   };
 
-  opener.addEventListener('click', (event) => {
+  const open = (event) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     if (dialog.open) return;
+    returnFocus = event.currentTarget;
     error.hidden = true;
     // A POST already in flight keeps its content and lock if the window is reopened.
     if (!writing) {
+      if (event.currentTarget.hash) current = event.currentTarget.hash.slice(1);
       untab();
       content.replaceChildren();
       loading(true);
@@ -232,7 +235,14 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
     }
     dialog.showModal();
     if (!writing) load('/settings');
-  });
+  };
+  opener.addEventListener('click', open);
+  document.querySelector('[data-update-open]')?.addEventListener('click', open);
+  const refreshNotifications = () => {
+    if (!document.querySelector('[data-live]')) {
+      document.dispatchEvent(new CustomEvent('live:change', { detail: { kinds: ['update'] } }));
+    }
+  };
   dialog.addEventListener('submit', async (event) => {
     const form = event.target;
     if (!(form instanceof HTMLFormElement) || !content.contains(form) || form.hasAttribute('data-install')) return;
@@ -251,7 +261,10 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
       writing = false;
       body.setAttribute('aria-busy', 'false');
       // A close during any write waits for its result before refreshing the shell.
-      if (changed && !dialog.open) location.reload();
+      if (!dialog.open) {
+        if (changed) location.reload();
+        else refreshNotifications();
+      }
     }
   });
   dialog.querySelector('[data-settings-close]').addEventListener('click', () => dialog.close());
@@ -261,9 +274,15 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
     if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) dialog.close();
   });
   dialog.addEventListener('close', () => {
+    // The event comes a moment after closing; a window already open again keeps its new load and its focus.
+    if (dialog.open) return;
     if (!writing) sequence++;
-    opener.focus();
-    if (changed && !writing) location.reload();
+    const target = returnFocus.checkVisibility({ visibilityProperty: true }) ? returnFocus : opener;
+    target.focus({ preventScroll: true });
+    if (!writing) {
+      if (changed) location.reload();
+      else refreshNotifications();
+    }
   });
 }
 

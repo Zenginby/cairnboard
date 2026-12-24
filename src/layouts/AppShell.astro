@@ -144,6 +144,7 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
               A9.5 9.5 0 0 1 21.408 13.320
               Z M16 12 A4 4 0 1 0 8 12 A4 4 0 1 0 16 12 Z" />
           </svg>
+          <span class="settings-update-dot" data-settings-update-dot aria-hidden="true" hidden></span>
         </a>
         <a class="shell-icon" href="/agents" aria-label={t('shell.agents')} title={t('shell.agents')}
           aria-current={current === '/agents' ? 'page' : undefined}>
@@ -188,7 +189,24 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
         </a>
       </div>
     </Fabs>}
-    <p class="app-toast" role="status" aria-live="polite" data-app-toast></p>
+    <div class="bottom-notices">
+      <p class="app-toast" role="status" aria-live="polite" data-app-toast></p>
+      {current !== '/settings' && <>
+        <section class="update-card" data-update-card hidden aria-labelledby="update-card-title">
+          <h2 id="update-card-title" data-update-title></h2>
+          <div class="update-card-actions">
+            <a class="action-link action-primary" href="/settings#settings-updates"
+              data-update-open>{t('notifications.updateOpen')}</a>
+            <a class="action-link" data-update-notes rel="noreferrer">{t('notifications.whatsNew')}</a>
+            <button type="button" class="notify-close" data-update-dismiss
+              aria-label={t('notifications.updateDismiss')} title={t('notifications.updateDismiss')}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>
+            </button>
+          </div>
+        </section>
+        <p class="sr-only" role="status" data-update-announcement></p>
+      </>}
+    </div>
     {liveUpdates && <p class="live-status" role="status" aria-live="polite" data-live-status
       data-updated={t('live.updated')} data-paused={t('live.paused')}></p>}
     {/* The ⌘K search dialog: drawn here with every text, search-dialog.js only adds behaviour. */}

@@ -63,7 +63,7 @@ async function registryVersion(response, controller) {
 
 export function createUpdates({ dir = stateDir(), root = repoRoot, version = packageVersion,
   now = Date.now, fetch = globalThis.fetch,
-  spawnSync, home, npm = updateNpm({ spawnSync, home }), shutdown, backup = createBackup } = {}) {
+  spawnSync, home, npm = updateNpm({ spawnSync, home }), shutdown, backup = createBackup, onLatestChange } = {}) {
   let checking, unwritten, recorded, requested = false, backingUp = false;
 
   function recordVersion() {
@@ -97,6 +97,15 @@ export function createUpdates({ dir = stateDir(), root = repoRoot, version = pac
     }
   }
 
+  function readCheck() {
+    const cache = unwritten ?? readUpdate(dir, 'check');
+    if (typeof cache?.checkedAt !== 'string' || !(Date.parse(cache.checkedAt) <= now())) return null;
+    if (cache.error !== undefined && typeof cache.error !== 'boolean') return null;
+    const latest = validVersion(cache.latest) ? cache.latest : null;
+    const error = cache.error === true;
+    return latest || error ? { checkedAt: cache.checkedAt, latest, error } : null;
+  }
+
   async function refresh() {
     let latest = null;
     const controller = new AbortController();
@@ -106,13 +115,17 @@ export function createUpdates({ dir = stateDir(), root = repoRoot, version = pac
         credentials: 'omit', redirect: 'error' });
       latest = await registryVersion(response, controller);
     } catch { /* Offline and timeout have the same quiet retry policy. */ }
-    const cache = { checkedAt: new Date(now()).toISOString(), latest, ...(!latest && { error: true }) };
+    const previous = readCheck()?.latest ?? null;
+    const cache = { checkedAt: new Date(now()).toISOString(), latest: latest ?? previous,
+      ...(!latest && { error: true }) };
     try {
       writeUpdate(dir, 'check', cache);
       unwritten = undefined;
     } catch {
-      unwritten = { checkedAt: cache.checkedAt, latest: null, error: true };
+      unwritten = { checkedAt: cache.checkedAt, latest: previous, error: true };
+      return;
     }
+    if (cache.latest !== previous) onLatestChange?.();
   }
 
   function check() {
@@ -120,15 +133,13 @@ export function createUpdates({ dir = stateDir(), root = repoRoot, version = pac
     return checking;
   }
 
-  function status(config, { background = true } = {}) {
+  function status(config, { background = true, startup = false } = {}) {
     if (!features(config).updateCheck) return null;
-    const cache = unwritten ?? readUpdate(dir, 'check');
+    const cache = readCheck();
     const age = now() - Date.parse(cache?.checkedAt);
-    const valid = typeof cache?.checkedAt === 'string' && age >= 0 && (cache.error || validVersion(cache.latest));
-    if (background && (!valid || age >= (unwritten ? HOUR : DAY))) void check().catch(() => {});
-    if (!valid) return null;
-    const latest = cache.error ? null : cache.latest;
-    return { checkedAt: cache.checkedAt, latest, error: !latest, available: updateAvailable(packageVersion, latest) };
+    if (background && (!cache || age >= (startup || unwritten ? HOUR : DAY))) void check().catch(() => {});
+    if (!cache) return null;
+    return { ...cache, available: updateAvailable(packageVersion, cache.latest) };
   }
 
   function view(config, showResult) {
@@ -136,7 +147,7 @@ export function createUpdates({ dir = stateDir(), root = repoRoot, version = pac
     const type = installType(root, npm.globalRoot);
     const install = cached?.available ? updateCommands(type, cached.latest) : [];
     const commands = install.length ? [...install.map((args) => args.join(' ')), 'cairn post-update'] : [];
-    const canInstall = Boolean(shutdown && npm.cli && install.length && !requested && !backingUp);
+    const canInstall = Boolean(shutdown && npm.cli && install.length && !cached.error && !requested && !backingUp);
     const result = showResult ? readUpdate(dir, 'result', { consume: true }) : null;
     if (result?.snapshot !== undefined && !isSnapshotName(result.snapshot, BEFORE_UPDATE)) delete result.snapshot;
     return { ...cached, running: packageVersion, type, commands, canInstall, notes: notes(), result };
@@ -144,7 +155,8 @@ export function createUpdates({ dir = stateDir(), root = repoRoot, version = pac
 
   function eligible(config) {
     const cache = status(config, { background: false });
-    if (!cache?.available) return null;
+    // Keep the last known release visible after a failed check, but require a successful check for a handoff.
+    if (!cache?.available || cache.error) return null;
     const type = installType(root, npm.globalRoot);
     if (!updateCommands(type, cache.latest).length || (type === 'linked' && !cleanMain(root, spawnSync))) {
       return null;

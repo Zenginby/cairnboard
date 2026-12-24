@@ -263,10 +263,11 @@
     box-shadow: inset 0 var(--space-hairline) 0 var(--color-glass-highlight), var(--shadow-box);
   }
 
-  /* The timer and the journal's saved message float over busy content: their tint sits on opaque canvas, so nothing
-     shows through. */
+  /* The timer, the update card and the journal's saved message float over busy content: their tint sits on opaque
+     canvas, so nothing shows through. */
   [data-theme="cam"][data-glass="on"] .pomodoro-panel,
   [data-theme="cam"][data-glass="on"] .pomodoro-toggle:not([data-state="done"]),
+  [data-theme="cam"][data-glass="on"] .update-card,
   [data-theme="cam"][data-glass="on"] .journal-note:not(:empty) {
     background: linear-gradient(var(--color-surface), var(--color-surface)), var(--color-canvas);
   }
@@ -741,6 +742,9 @@
   transform: rotate(45deg);
   transition: transform var(--motion-duration-quick) var(--motion-ease-out);
 }
+
+/* On the filled button the link colour would vanish into the background. */
+[data-theme="cam"] a.action-link.action-primary:not(.journal-pager .action-link)::after { border-color: currentColor; }
 
 @media (hover: hover) and (pointer: fine) {
   [data-theme="cam"] a.action-link:not(.journal-pager .action-link):hover::after {

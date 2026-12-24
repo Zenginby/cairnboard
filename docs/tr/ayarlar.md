@@ -46,9 +46,16 @@ dosya değiştiyse Ayarları yeniden yükle ve yeteneği tekrar gözden geçir.
 Terminalde mührü sağlam yetenekler için `cairn post-update` komutunu, tek bir yetenekteki değişiklikleri
 gözden geçirmek için `cairn agent install --target <target>` komutunu kullan.
 
-Sunucu arka planda günde en fazla bir kez `https://registry.npmjs.org/cairnboard/latest` adresine sorar.
-Pano verilerini veya çerezleri göndermez. Sürümü ya da başarısız denetimi yerel durum klasöründe saklar.
+Güncelleme denetimi açıksa sunucu, kayıtlı denetim yokken veya son denetimin üzerinden en az bir saat geçmişse,
+açılışta arka planda `https://registry.npmjs.org/cairnboard/latest` adresine sorar. Kullanım sırasında günlük
+denetim, kayıtlı denetimin üzerinden bir gün geçince yapılır.
+Pano verilerini veya çerezleri göndermez. Denetim başarısız olursa hatayı yerel durum klasörüne yazar ve bilinen
+son sürümü korur. Güncelle ve yeniden başlat düğmesi için başarılı bir denetim gerekir.
 **Şimdi denetle** ile beklemeden tekrar sorgulayabilirsin. Kurmadan önce sürüm notlarını inceleyebilirsin.
+
+Yeni sürüm varsa Ayarlar düğmesinde bir nokta, sol altta bir kart görürsün. Ayarlar düğmesi ve karttaki
+**Güncelle** bağlantısı, kurulumu başlatabileceğin **Ayarlar → Güncellemeler** bölümünü açar. Kartı kapatırsan o
+sürümün kartı bu tarayıcıda yeniden çıkmaz. Yeni sürüm olduğu sürece nokta görünür.
 
 Sürüm notları varsa çalışan sürümün altındaki bölümde nelerin değiştiğini görebilirsin.
 Sürüm atladıysan aradaki sürümlerin notları da burada görünür. Her sürüm, notlarının tamamına bağlantı verir.

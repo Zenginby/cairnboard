@@ -144,8 +144,10 @@ ayrı bir ajan panosuna taşınır; ajan işi sizinkinden ayrı durur.
 
 ## Güncelleme
 
-Cairnboard günde bir kez npm'de yeni sürüm arar (kapatabilirsiniz) ve bulunca bildirim gösterir. **Ayarlar →
-Güncellemeler** nelerin değiştiğini gösterir. `cairn start` ile çalışan genel npm kurulumu ya da `main` üzerindeki temiz
+Cairnboard, son denetim yoksa veya üzerinden en az bir saat geçtiyse açılışta npm'de yeni sürüm arar.
+Kullanım sırasında da günde bir kez denetler. Bu denetimleri Ayarlar'dan kapatabilirsiniz.
+Yeni sürüm varsa Ayarlar düğmesinde bir nokta ve sol altta bir kart görünür. **Ayarlar → Güncellemeler** nelerin
+değiştiğini gösterir. `cairn start` ile çalışan genel npm kurulumu ya da `main` üzerindeki temiz
 bir kopya tek düğmeyle güncellenir: Cairnboard veri klasörünüzün bir yedeğini alır, sürümü kurar ve yeniden başlar.
 
 Genel npm kurulumunu terminalden güncellemek için sunucuyu durdurup şunları çalıştırın:
