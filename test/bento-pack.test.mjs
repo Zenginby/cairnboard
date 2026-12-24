@@ -1,58 +1,77 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COLUMNS, homeSlots, homeSpans, pack, place } from '../src/components/bento-pack.mjs';
+import { COLUMNS, MID_COLUMNS, homeSlots, homeSpans, midSpans, pack, place, wideSpans }
+  from '../src/components/bento-pack.mjs';
 
-const holes = (slots) => {
-  const spans = pack(slots);
-  const cells = place(slots.map((slot, i) => ({ ...slot, span: spans[i] })));
-  const grid = [];
-  for (const { row, col, span, rows } of cells) {
-    for (let r = row; r < row + rows; r += 1) {
-      grid[r] ??= Array(COLUMNS).fill(false);
-      for (let c = col; c < col + span; c += 1) grid[r][c] = true;
-    }
-  }
-  return grid.flatMap((row, r) => row.flatMap((filled, c) => (filled ? [] : [`${r}:${c}`])));
+// Rows whose boxes do not reach the grid's edge.
+const holes = (spans, columns) => {
+  const rows = [];
+  for (const { row, span } of place(Object.values(spans), columns)) rows[row] = (rows[row] ?? 0) + span;
+  return rows.flatMap((filled, row) => (filled === columns ? [] : [`row ${row}: ${filled}`]));
 };
 
-test('place follows sparse auto-placement and skips cells a two-row box holds', () => {
-  const cells = place([{ span: 4, rows: 2 }, { span: 2 }, { span: 3 }]);
-  assert.deepEqual(cells.map(({ row, col }) => [row, col]), [[0, 0], [0, 4], [2, 0]]);
+// Every combination of optional boxes with zero to five projects.
+const layouts = function* () {
+  for (let count = 0; count <= 5; count += 1) {
+    for (const featured of count ? [false, true] : [false]) {
+      for (let mask = 0; mask < 32; mask += 1) {
+        yield { calendar: Boolean(mask & 1), peeks: Boolean(mask & 2), research: Boolean(mask & 4),
+          pinned: Boolean(mask & 8), recent: Boolean(mask & 16),
+          projects: Array.from({ length: count }, (_, i) => ({ featured: featured && i === 0 })) };
+      }
+    }
+  }
+};
+
+test('place starts a new row when a box does not fit', () => {
+  assert.deepEqual(place([4, 2, 4, 3]).map(({ row, col }) => [row, col]), [[0, 0], [0, 4], [1, 0], [2, 0]]);
 });
 
-test('pack widens the box before a hole, never a two-row box', () => {
-  assert.deepEqual(pack([{ span: 3 }, { span: 2 }, { span: 2 }]), [3, 3, 6]);
-  assert.deepEqual(pack([{ span: 4, rows: 2 }, { span: 2 }]), [4, 2]);
+test('pack widens the last box of each row to the edge', () => {
+  assert.deepEqual(pack([3, 2, 2]), [3, 3, 6]);
+  assert.deepEqual(pack([1, 1, 1], MID_COLUMNS), [1, 1, 2]);
 });
 
 test('no Home layout leaves a hole, whichever boxes render', () => {
   const failures = [];
-  for (let count = 0; count <= 5; count += 1) {
-    for (const featured of count ? [false, true] : [false]) {
-      for (let mask = 0; mask < 64; mask += 1) {
-        const present = {
-          calendar: Boolean(mask & 1), agents: Boolean(mask & 2), research: Boolean(mask & 4),
-          pinned: Boolean(mask & 8), recent: Boolean(mask & 16),
-          peeks: Boolean(mask & 32),
-          projects: Array.from({ length: count }, (_, i) => ({ featured: featured && i === 0 })),
-        };
-        const found = holes(homeSlots(present));
-        if (found.length) failures.push(`${JSON.stringify(present)}: ${found.join(' ')}`);
-      }
-    }
+  for (const present of layouts()) {
+    const found = [
+      ...holes(wideSpans(present), COLUMNS),
+      ...holes(wideSpans({ ...present, pinned: false }), COLUMNS),
+      ...holes(midSpans(present), MID_COLUMNS),
+    ];
+    if (found.length) failures.push(`${JSON.stringify(present)}: ${found.join(', ')}`);
   }
   assert.deepEqual(failures, []);
 });
 
-test('homeSpans returns classes only for boxes that grow', () => {
-  const spans = homeSpans({ calendar: true, projects: [{ featured: true }, { featured: false }], agents: true,
-    research: false, pinned: true, recent: false });
-  assert.deepEqual(spans, { agents: 'span-3', pinned: 'span-6' });
+test('the closing row splits evenly, so no box stands alone in a second row', () => {
+  const closing = (present) => {
+    const spans = wideSpans({ projects: [], ...present });
+    return ['latest-day', 'research', 'pinned', 'recent'].map((id) => spans[id]).filter(Boolean);
+  };
+  assert.deepEqual(closing({}), [6]);
+  assert.deepEqual(closing({ recent: true }), [3, 3]);
+  assert.deepEqual(closing({ research: true, recent: true }), [2, 2, 2]);
+  assert.deepEqual(closing({ research: true, pinned: true, recent: true }), [3, 3, 3, 3]);
+});
+
+test('homeSpans names only spans that differ from the stylesheet, with a set for the open pinned rail', () => {
+  const present = { calendar: true, projects: [{ featured: true }, { featured: false }], research: true, pinned: true,
+    recent: true };
+  assert.deepEqual(homeSpans({ ...present, pinned: false }), { 'project-1': 'mid-span-2', recent: 'mid-span-2' });
+  assert.deepEqual(homeSpans({ ...present, railed: true }), {
+    'project-1': 'mid-span-2',
+    'latest-day': 'span-3 rail-span-2',
+    research: 'span-3 rail-span-2',
+    pinned: 'span-3',
+    recent: 'span-3 rail-span-2',
+  });
+  assert.equal(homeSpans(present).recent, 'span-3', 'a Pinned box the rail does not replace keeps its place');
 });
 
 test('home peeks occupy one full row when the wrapper renders', () => {
   const present = { calendar: true, projects: [] };
-  assert.deepEqual(homeSlots({ ...present, peeks: true }).filter(({ id }) => id === 'peeks'),
-    [{ id: 'peeks', span: COLUMNS }]);
+  assert.equal(wideSpans({ ...present, peeks: true }).peeks, COLUMNS);
   assert.equal(homeSlots(present).some(({ id }) => id === 'peeks'), false);
 });

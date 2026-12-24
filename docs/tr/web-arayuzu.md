@@ -26,9 +26,15 @@ Oturum çereziyle korunan okuma API’si `/api/home`, `/api/board`, `/api/notifi
 `/api/notes/:id` yollarında
 yalnız GET sunar (HEAD de desteklenir).
 
+**Ana sayfa.** Karşılama ve günlük takviminin altında iki özet kartı, projelerin, pano dağılımı ve ajan işlerinin
+yanında süren ilk beş kart, sonra son günün en yeni beş kaydı, araştırmalar ve son notlar gelir. Kısaltılan her liste
+kalanını açan bir bağlantıyla biter. Geniş ekranda sağdaki Sabitlenenler paneli açıkken ve aynı notları gösterirken
+Sabitlenenler kutusu gizlenir; paneli kapatınca kutu geri gelir.
+
 **Sen yokken.** 30 dakika etkinlik olmayınca ana sayfa değişiklik izinden biten ve başarısız ajan işlerini,
 taşınan kartları ve yeni kararları özetler. Ana sayfadaki iki küçük kart kapalı başlar, geniş ekranda yan yana,
-dar ekranda alt alta durur. Sen yokken kartını ayrıntılar için açabilir, kapalıyken de Gördüm düğmesiyle bir
+dar ekranda alt alta durur; açılan kart satırını kaplar, öbürü altına iner.
+Sen yokken kartını ayrıntılar için açabilir, kapalıyken de Gördüm düğmesiyle bir
 sonraki gelişine kadar gizleyebilirsin. Seni bekleyenler kartını açınca ilk üç kartı ve `/waiting` bağlantısını
 görürsün. Burada kartlara doğrudan cevap yazabilirsin. Cevaplar kart yorumlarına eklenir ve ajan kartı güncelleyip
 hâlâ senden bir şey bekleyene kadar soruyla birlikte Cevapladıkların bölümünde görünür.

@@ -26,9 +26,15 @@ The cookie-protected read API serves `/api/home`, `/api/board`, `/api/notificati
 `/api/notes/:id` via GET
 (HEAD is also supported).
 
+**Home.** Below the greeting and the journal calendar come the two summary cards, your projects, the first five cards
+in progress beside the board breakdown and agent work, then the five newest entries of the latest day, research and
+recent notes. Each shortened list ends with a link to the rest. On wide screens the open Pinned panel at the right
+replaces the Pinned box when it lists the same notes; the box returns when you close the panel.
+
 **While you were away.** After 30 minutes without activity, Home summarizes finished and failed agent jobs,
 card moves and new decisions from the change trail. The two compact cards on Home start collapsed, side by side
-on wide screens and stacked on small screens. Expand While you were away for details, or dismiss it until your
+on wide screens and stacked on small screens; an open card fills its row and the other moves below it. Expand
+While you were away for details, or dismiss it until your
 next visit even while collapsed. Expand Waiting for you to see up to three cards and the link to `/waiting`,
 where you can answer directly. Answers become card comments and appear with the original question in Answered
 until an agent updates a card that still needs your input.
