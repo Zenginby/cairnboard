@@ -165,6 +165,8 @@ agent setup, and `cairn doctor --board` reports card problems on the board. More
 
 ## What is inside
 
+The core is the board, the wiki and the journal that you and your agents share:
+
 - **Board and cards:** priorities, acceptance checks, Now / Next / Needs you lines, comments, and evidence for checks.
 - **Project wiki:** a project page can have its own wiki, made of the Markdown files you already keep in the repository
   or in an Obsidian vault. Pages open inside Cairnboard with a page tree, contents, callouts and wikilinks. It is
@@ -177,8 +179,16 @@ agent setup, and `cairn doctor --board` reports card problems on the board. More
 - **Search:** ⌘K / Ctrl+K finds cards, notes, research, projects and project wiki pages.
 - **Notifications:** agent cards that are finished or waiting for review, and any card tagged `waiting` or `failed`.
 - **Backup:** `cairn backup` and `cairn restore` ([CLI](docs/cli.md#backup-and-restore)).
-- **Pomodoro:** a floating timer, or a full workspace with a plan for today. Both are off by default
-  ([Pomodoro workspace](docs/pomodoro-workspace.md)).
+
+### Optional tools
+
+Side tools stay out of the way until you want them. A new data folder starts without them, and turning one off keeps
+your cards and notes as they are.
+
+- **Pomodoro:** a floating timer, or a full workspace with a plan for today. Turn either on under
+  **Settings → Features → Extensions** ([Pomodoro workspace](docs/pomodoro-workspace.md)).
+- **Tools list:** a page of the tools on your machines. It appears only when a scanner of your own writes a snapshot
+  ([Web interface](docs/web-interface.md)).
 
 | | |
 | --- | --- |

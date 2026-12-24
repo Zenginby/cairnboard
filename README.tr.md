@@ -166,6 +166,8 @@ veri klasörünü ve ajan kurulumunu denetler, `cairn doctor --board` panodaki k
 
 ## Neler var
 
+Çekirdek, ajanlarınızla ortak kullandığınız pano, wiki ve günlüktür:
+
 - **Pano ve kartlar:** öncelik, kabul ölçütleri, Şimdi / Sonra / Senden satırları, yorumlar ve ölçütler için kanıt.
 - **Proje wiki'si:** her projenin kendi wiki'si olabilir; depoda ya da Obsidian kasasında zaten tuttuğunuz
   Markdown dosyalarından oluşur. Sayfalar Cairnboard içinde açılır: sayfa ağacı, içindekiler, uyarı kutuları ve
@@ -178,8 +180,17 @@ veri klasörünü ve ajan kurulumunu denetler, `cairn doctor --board` panodaki k
 - **Arama:** ⌘K / Ctrl+K kartları, notları, araştırmaları, projeleri ve proje wiki'si sayfalarını bulur.
 - **Bildirimler:** biten ya da incelemenizi bekleyen ajan kartları ile `waiting` ya da `failed` etiketli bütün kartlar.
 - **Yedek:** `cairn backup` ve `cairn restore` ([CLI](docs/tr/cli.md#yedekleme-ve-geri-yükleme)).
-- **Pomodoro:** küçük bir sayaç ya da bugünün planını da tutan tam bir çalışma alanı. İkisi de varsayılan olarak
-  kapalıdır ([Pomodoro çalışma alanı](docs/pomodoro-workspace.md), İngilizce).
+
+### İsteğe bağlı araçlar
+
+Yan araçlar siz isteyene kadar görünmez. Yeni veri klasörü onlar kapalı başlar; birini kapatmak kartlarınızı ve
+notlarınızı değiştirmez.
+
+- **Pomodoro:** küçük bir sayaç ya da bugünün planını da tutan tam bir çalışma alanı. İkisi de
+  **Ayarlar → Özellikler → Eklentiler** altından açılır
+  ([Pomodoro çalışma alanı](docs/pomodoro-workspace.md), İngilizce).
+- **Araç listesi:** makinelerinizdeki araçların sayfası. Yalnız kendi tarayıcınız bir döküm yazdığında görünür
+  ([Web arayüzü](docs/tr/web-arayuzu.md)).
 
 | | |
 | --- | --- |
