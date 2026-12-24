@@ -385,8 +385,9 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
 .picker-saved { margin-top: var(--space-md); color: var(--color-done); font-size: var(--font-small-size); }
 .project-picker { margin-top: var(--space-md); }
-.picker-trigger { gap: var(--space-sm); cursor: pointer; list-style: none; }
-.picker-trigger::-webkit-details-marker { display: none; }
+.picker-trigger { gap: var(--space-sm); }
+.picker-trigger, .home-peek-trigger { cursor: pointer; list-style: none; }
+.picker-trigger::-webkit-details-marker, .home-peek-trigger::-webkit-details-marker { display: none; }
 .picker-form {
   display: flex;
   flex-direction: column;
@@ -2509,11 +2510,46 @@ a.notify-link:hover { background: var(--color-surface-inset); }
   .shell-top-row { gap: var(--space-xs); }
 }
 
-/* Return summary and waiting answers. The home boxes always occupy a full row. */
-.away-box, .waiting-box { grid-column: 1 / -1; overflow-wrap: anywhere; }
-.away-box[hidden], .away-box [hidden] { display: none; }
-.away-box .panel-header { flex-wrap: wrap; }
-.away-box [data-away-status] { margin-block: var(--space-sm); }
+/* Return summary and waiting answers. */
+.home-peeks { grid-column: 1 / -1; display: flex; gap: var(--space-md); }
+.home-peeks:not(:has(> .home-peek:not([hidden]))) { display: none; }
+.home-peeks:has(> .home-peek:not([hidden]) > details[open]) { align-items: flex-start; }
+.home-peek { position: relative; flex: 1; padding: var(--space-md) var(--space-lg); overflow-wrap: anywhere; }
+.home-peek[hidden], .away-box [hidden] { display: none; }
+.home-peek-trigger {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-sm);
+}
+.home-peek-trigger > * { grid-column: 1; }
+.home-peek-trigger::after {
+  content: "";
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  width: var(--space-sm);
+  height: var(--space-sm);
+  margin-inline-end: var(--space-xs);
+  border-right: var(--space-2xs) solid currentColor;
+  border-bottom: var(--space-2xs) solid currentColor;
+  transform: rotate(45deg);
+  transition: transform var(--motion-duration-quick) var(--motion-ease-out);
+}
+details[open] > .home-peek-trigger::after {
+  transform: rotate(225deg);
+  transition-duration: var(--motion-duration-fast);
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-peek-trigger::after { transition: none; }
+}
+[data-motion="less"] .home-peek-trigger::after { transition: none; }
+.home-peek details[open] > summary { margin-bottom: var(--space-md); }
+.away-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-top: var(--space-sm); }
+/* Wide cards keep "Seen" beside the chevron, so a collapsed card is only its heading and summary line. */
+@media (min-width: 64.01rem) {
+  .away-actions:not(:has(> :not([data-away-dismiss], [hidden]))) { margin-top: 0; }
+  .away-box [data-away-dismiss] {
+    position: absolute; top: var(--space-md); inset-inline-end: calc(var(--space-lg) + var(--space-xl));
+  }
+  .away-box .home-peek-trigger > * { padding-inline-end: calc(var(--space-xl) * 3.5); }
+}
 .away-groups {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--space-xl) * 5)), 1fr));
   gap: var(--space-lg);
@@ -2533,8 +2569,10 @@ a.notify-link:hover { background: var(--color-surface-inset); }
 .waiting-answer-text { white-space: pre-wrap; margin-top: var(--space-sm); }
 .waiting-answered { border-top: var(--space-hairline) solid var(--color-line); padding-top: var(--space-lg); }
 @media (max-width: 64rem) {
-  .calendar-box:has(~ .away-box:not([hidden])), .calendar-box:has(~ .waiting-box) { grid-column: 1 / -1; }
+  .calendar-box:has(~ .home-peeks > .home-peek:not([hidden])) { grid-column: 1 / -1; }
 }
 @media (max-width: 40rem) {
+  .home-peeks { flex-direction: column; }
+  .home-peek { flex: auto; }
   .away-groups { grid-template-columns: minmax(0, 1fr); }
 }

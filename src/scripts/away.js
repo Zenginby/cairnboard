@@ -88,7 +88,11 @@ function render() {
     const count = number.format(entries.count);
     parts.push(format(counts[kind], { count }));
     const items = entries.items.slice(0, 5);
-    group.querySelector('ul').replaceChildren(...items.map((item) => itemNode(kind, item, texts)));
+    const list = group.querySelector('ul');
+    const nodes = items.map((item) => itemNode(kind, item, texts));
+    if (list.children.length !== nodes.length || nodes.some((node, i) => !node.isEqualNode(list.children[i]))) {
+      list.replaceChildren(...nodes);
+    }
     const remaining = entries.count - items.length;
     group.querySelector('[data-away-more]').textContent = remaining > 0
       ? format(texts.more, { count: number.format(remaining) }) : '';
@@ -96,9 +100,10 @@ function render() {
   root.querySelector('[data-away-status]').textContent = state?.since == null ? texts.first
     : failed ? texts.error : !data ? texts.loading : !data.trail ? texts.trail
       : parts.join(' · ') || texts.empty;
+  root.querySelector('[data-away-about]').hidden = parts.length > 0;
   root.querySelector('[data-away-settings]').hidden = data?.trail !== false;
   root.querySelector('[data-away-retry]').hidden = !failed;
-  if (focused && (!active.isConnected || active.closest('[hidden]'))) root.querySelector('[data-away-dismiss]').focus();
+  if (focused && (!active.isConnected || active.closest('[hidden]'))) root.querySelector('#away-summary').focus();
   if (data && document.visibilityState === 'visible') flag('shown');
 }
 

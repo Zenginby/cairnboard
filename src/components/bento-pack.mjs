@@ -61,11 +61,10 @@ export function pack(items, columns = COLUMNS) {
 
 // The Home boxes in page order, with the span each needs before packing. Keep in step with src/pages/index.astro
 // and the render conditions of the box components.
-export function homeSlots({ calendar, away, waiting, projects, agents, research, pinned, recent }) {
+export function homeSlots({ calendar, peeks, projects, agents, research, pinned, recent }) {
   const slots = [{ id: 'hero', span: 4 }];
   if (calendar) slots.push({ id: 'calendar', span: 2 });
-  if (away) slots.push({ id: 'away', span: COLUMNS });
-  if (waiting) slots.push({ id: 'waiting', span: COLUMNS });
+  if (peeks) slots.push({ id: 'peeks', span: COLUMNS });
   projects.forEach((project, i) => slots.push({ id: `project-${i}`, span: project.featured ? 4 : 2 }));
   if (!projects.length) slots.push({ id: 'projects-empty', span: COLUMNS });
   slots.push({ id: 'ongoing', span: 4, rows: 2 }, { id: 'distribution', span: 2, rows: 2 });

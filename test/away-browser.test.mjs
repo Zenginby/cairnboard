@@ -84,6 +84,11 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   page.on('pageerror', (error) => errors.push(error.message));
   const origin = `http://${siteHost(key)}:${port}`;
   const box = page.locator('[data-away]');
+  const peeks = page.locator('.home-peeks');
+  const waiting = page.locator('.waiting-box');
+  const awayDetails = box.locator('details'), waitingDetails = waiting.locator('details');
+  const awaySummary = box.locator('summary'), waitingSummary = waiting.locator('summary');
+  const isOpen = (details) => details.evaluate((node) => node.open);
   const axeSource = await readFile(fileURLToPath(import.meta.resolve('axe-core/axe.min.js')), 'utf8');
   const checkLayout = async () => {
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -103,18 +108,60 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   await page.goto(loginUrl(port, key, instance));
   await page.waitForURL(`${origin}/`);
   await box.getByText('Bir sonraki gelişinde sen yokken olanları burada göreceksin.').waitFor();
+  assert.equal(await isOpen(awayDetails), false);
+  assert.equal(await isOpen(waitingDetails), false);
+  assert.equal(await peeks.locator('summary :is(a, button, input, select, textarea)').count(), 0);
+  assert.match(await waitingSummary.textContent(), /3 kart cevabını bekliyor/u);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const closedAway = await box.boundingBox(), closedWaiting = await waiting.boundingBox();
+  assert.equal(closedAway.y, closedWaiting.y);
+  assert.equal(closedAway.width, closedWaiting.width);
+  assert.equal(closedAway.height, closedWaiting.height);
+  await awaySummary.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await isOpen(awayDetails), true);
+  await box.locator('[data-away-about]').waitFor();
+  const openedWaiting = await waiting.boundingBox();
+  assert.equal(openedWaiting.y, closedWaiting.y);
+  assert.ok(openedWaiting.height < (await box.boundingBox()).height);
+  await page.keyboard.press('Space');
+  assert.equal(await isOpen(awayDetails), false);
+  await waitingSummary.click();
+  assert.equal(await isOpen(waitingDetails), true);
+  await waitingSummary.click();
+  assert.equal(await isOpen(waitingDetails), false);
   await page.evaluate(() => localStorage.setItem('cairn-away', JSON.stringify({
     active: Date.now() - 31 * 60_000, since: null, shown: false, dismissed: false,
   })));
   await page.reload();
+  await page.waitForFunction(() => document.querySelector('[data-away-status]')
+    ?.textContent.includes('1 kart taşındı'));
+  assert.equal(await isOpen(awayDetails), false);
+  assert.equal(await isOpen(waitingDetails), false);
+  await awaySummary.click();
   await box.getByText('Order chairs').waitFor();
   assert.match(await box.locator('[data-away-status]').innerText(), /1 kart taşındı/u);
+  await waitingSummary.click();
+  const waitingLink = waiting.locator(`#waiting-card-${card}`);
+  await waitingLink.focus();
+  clock.advance(1000);
+  update(agent(), 'card', card, { needs: 'Pick a shade' });
+  watcher.emit('change', { kinds: ['card'] });
+  await waiting.getByText('Pick a shade', { exact: false }).waitFor();
+  assert.equal(await isOpen(awayDetails), true);
+  assert.equal(await isOpen(waitingDetails), true);
+  assert.equal(await page.evaluate(() => document.activeElement.id), `waiting-card-${card}`);
   await page.setViewportSize({ width: 390, height: 812 });
+  const narrowAway = await box.boundingBox(), narrowWaiting = await waiting.boundingBox();
+  assert.equal(narrowAway.x, narrowWaiting.x);
+  assert.equal(narrowAway.width, narrowWaiting.width);
+  assert.ok(narrowWaiting.y >= narrowAway.y + narrowAway.height);
   await checkLayout();
   assert.equal(await box.locator('h3').first().evaluate((heading) =>
     parseFloat(getComputedStyle(heading).fontSize) < parseFloat(getComputedStyle(heading.closest('[data-away]')
       .querySelector('h2')).fontSize)), true);
   // Refresh an identical page: the drawn box must survive without a live announcement.
+  await page.waitForFunction(() => !document.querySelector('[data-live-status]').textContent);
   await box.evaluate((node) => { window.drawnBox = node; });
   const refreshed = page.waitForResponse((response) => response.url() === origin + '/');
   watcher.emit('change', { kinds: ['card'] });
@@ -123,12 +170,25 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   assert.equal(await box.evaluate((node) => node === window.drawnBox), true);
   assert.equal(await page.locator('[data-live-status]').textContent(), '');
 
-  // A group that vanishes while its link is focused returns focus to the dismissal button.
+  // A group that vanishes while its link is focused returns focus to the summary.
   await box.getByRole('link', { name: 'Order chairs' }).focus();
   moveCard(agent(), moved, { column: 'backlog' });
   watcher.emit('change', { kinds: ['card'] });
-  await page.waitForFunction(() => document.activeElement.id === 'away-dismiss');
+  await page.waitForFunction(() => document.activeElement.id === 'away-summary');
   assert.equal(await box.locator('[data-away-group="moved"]').isHidden(), true);
+  await box.locator('[data-away-about]').waitFor();
+  const awayApi = /\/api\/away\?/u;
+  await page.route(awayApi, (route) => route.fulfill({ json: { ok: false } }));
+  watcher.emit('change', { kinds: ['card'] });
+  const retry = box.getByRole('button', { name: 'Yeniden dene' });
+  await retry.waitFor();
+  await page.unroute(awayApi);
+  await retry.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await retry.isHidden(), true);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'away-summary');
+  await awaySummary.click();
+  assert.equal(await isOpen(awayDetails), false);
 
   // A press after an idle gap starts a visit, but the click only acknowledges the previously drawn visit.
   const dismiss = box.getByRole('button', { name: 'Gördüm' });
@@ -153,6 +213,11 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   await page.reload();
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('cairn-away')).dismissed);
   assert.equal(await box.isHidden(), true);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  assert.equal((await waiting.boundingBox()).width, (await peeks.boundingBox()).width);
+  assert.equal(await isOpen(waitingDetails), false);
+  await waitingSummary.click();
+  await page.setViewportSize({ width: 390, height: 812 });
   await page.getByRole('link', { name: 'Tümünü gör (3)' }).click();
   await page.waitForURL(`${origin}/waiting`);
   await checkLayout();
@@ -171,7 +236,7 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   await page.waitForURL(`${origin}/waiting?answered=${card}`);
   await page.getByText('Cevapladıkların (1)').waitFor();
   assert.equal(await field.count(), 0);
-  await page.getByText('Use blue', { exact: true }).waitFor();
+  await page.locator('.waiting-answer-text').filter({ hasText: 'Cevabın: Use blue' }).waitFor();
 
   const unsent = page.getByRole('region', { name: 'Gönderilemeyen cevabın' }).locator('textarea');
   assert.equal(await unsent.inputValue(), 'Keep the shelf draft');
@@ -210,4 +275,15 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   await page.waitForFunction(() => sessionStorage.getItem('cairn-waiting-drafts') !== null);
   await page.goto(`${origin}/waiting`);
   assert.equal(await second.inputValue(), 'Lost on the way');
+  moveCard(agent(), other, { column: 'done' });
+  await page.goto(origin + '/');
+  await page.waitForFunction(() => document.querySelector('[data-away]')?.hidden);
+  assert.equal(await waiting.count(), 0);
+  assert.equal(await peeks.evaluate((node) => getComputedStyle(node).display), 'none');
+  assert.equal(await peeks.boundingBox(), null);
+  await page.evaluate(() => localStorage.removeItem('cairn-away'));
+  await page.reload();
+  await box.getByText('Bir sonraki gelişinde sen yokken olanları burada göreceksin.').waitFor();
+  assert.equal(await waiting.count(), 0);
+  assert.equal((await box.boundingBox()).width, (await peeks.boundingBox()).width);
 });

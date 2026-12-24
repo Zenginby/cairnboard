@@ -27,9 +27,11 @@ Oturum çereziyle korunan okuma API’si `/api/home`, `/api/board`, `/api/notifi
 yalnız GET sunar (HEAD de desteklenir).
 
 **Sen yokken.** 30 dakika etkinlik olmayınca ana sayfa değişiklik izinden biten ve başarısız ajan işlerini,
-taşınan kartları ve yeni kararları özetler. Gördüm düğmesi özeti bir sonraki gelişine kadar kapatır.
-Seni bekleyenler kutusu `/waiting` sayfasını açar. Burada kartlara doğrudan cevap yazabilirsin. Cevaplar kart
-yorumlarına eklenir ve ajan kartı güncelleyip hâlâ senden bir şey bekleyene kadar Cevapladıkların bölümünde görünür.
+taşınan kartları ve yeni kararları özetler. Ana sayfadaki iki küçük kart kapalı başlar, geniş ekranda yan yana,
+dar ekranda alt alta durur. Sen yokken kartını ayrıntılar için açabilir, kapalıyken de Gördüm düğmesiyle bir
+sonraki gelişine kadar gizleyebilirsin. Seni bekleyenler kartını açınca ilk üç kartı ve `/waiting` bağlantısını
+görürsün. Burada kartlara doğrudan cevap yazabilirsin. Cevaplar kart yorumlarına eklenir ve ajan kartı güncelleyip
+hâlâ senden bir şey bekleyene kadar soruyla birlikte Cevapladıkların bölümünde görünür.
 
 **Akıcı kaydırma ve sayfa geçişleri.** Cam temasında cam kutular (paneller, pano sütunları, başlıklar, belge
 sayfaları) her kutu için canlı arka plan bulanıklığı istemek yerine, camın rengi ile pencereye sabitlenmiş, önceden

@@ -49,6 +49,11 @@ if ((main || rail) && status) {
             const current = kept.get(element.id);
             if (current) element.replaceWith(current.cloneNode(true));
           }
+          const disclosures = new Map([...main.querySelectorAll('details[data-live-open][id]')]
+            .map((element) => [element.id, element.open]));
+          for (const element of next.querySelectorAll?.('details[data-live-open][id]') ?? []) {
+            if (disclosures.has(element.id)) element.open = disclosures.get(element.id);
+          }
         }
         if (main && next && main.innerHTML !== next.innerHTML) {
           swapped = true;
@@ -66,6 +71,10 @@ if ((main || rail) && status) {
             .filter((element) => element.id && [...element.options].some((o) => o.selected !== o.defaultSelected))
             .map((element) => [element.id, element.value]);
           const href = main.contains(active) ? active.getAttribute('href') : null;
+          const matchingLinks = () => [...main.querySelectorAll('[href]')]
+            .filter((element) => element.getAttribute('href') === href
+              && (element.checkVisibility?.({ visibilityProperty: true }) ?? true));
+          const hrefIndex = href && active.checkVisibility ? matchingLinks().indexOf(active) : 0;
           const scroll = [window.scrollX, window.scrollY];
           const scrollable = [...main.querySelectorAll('*')]
             .filter((element) => element.scrollLeft || element.scrollTop)
@@ -83,9 +92,8 @@ if ((main || rail) && status) {
           // Scripts that fill parts of the region (recent searches on /search) redraw them before focus returns.
           // (Guarded: test/live-client.test.mjs runs this file against a document without events.)
           if (typeof CustomEvent === 'function') document.dispatchEvent?.(new CustomEvent('live:updated'));
-          let focus = focusId ? document.getElementById(focusId)
-            : href ? [...main.querySelectorAll('[href]')]
-              .find((element) => element.getAttribute('href') === href) : null;
+          const links = !focusId && href ? matchingLinks() : [];
+          let focus = focusId ? document.getElementById(focusId) : links[hrefIndex] ?? links[0];
           if (focus && !main.contains(focus)) focus = null;
           if (focus) {
             if (field?.text && isTextField(focus)) {

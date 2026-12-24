@@ -584,7 +584,7 @@
 }
 
 /* Box title links: drop blue underline, keep text color, add CSS-drawn chevron in --color-link. */
-[data-theme="cam"] .panel h2 > a:not(.project-cover-link) {
+[data-theme="cam"] :is(.panel h2, .waiting-row h3) > a:not(.project-cover-link) {
   display: inline-flex;
   align-items: center;
   gap: 0.38em;
@@ -596,7 +596,7 @@
     border-color var(--motion-duration-quick) var(--motion-ease-out);
 }
 
-[data-theme="cam"] .panel h2 > a:not(.project-cover-link)::after {
+[data-theme="cam"] :is(.panel h2, .waiting-row h3) > a:not(.project-cover-link)::after {
   content: "";
   flex: none;
   width: 0.4em;
@@ -608,12 +608,12 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  [data-theme="cam"] .panel h2 > a:not(.project-cover-link):hover {
+  [data-theme="cam"] :is(.panel h2, .waiting-row h3) > a:not(.project-cover-link):hover {
     color: var(--color-link);
     border-bottom-color: var(--color-link);
   }
 
-  [data-theme="cam"] .panel h2 > a:not(.project-cover-link):hover::after {
+  [data-theme="cam"] :is(.panel h2, .waiting-row h3) > a:not(.project-cover-link):hover::after {
     transform: translateX(var(--space-2xs)) rotate(45deg);
   }
 }
@@ -813,7 +813,7 @@
 [data-theme="cam"] .board-filter-pill:focus-visible,
 [data-theme="cam"] .brand:focus-visible,
 [data-theme="cam"] .app-tabs a:focus-visible,
-[data-theme="cam"] .panel h2 > a:focus-visible {
+[data-theme="cam"] :is(.panel h2, .waiting-row h3) > a:focus-visible {
   outline: var(--space-2xs) solid var(--color-focus);
   outline-offset: var(--space-2xs);
 }
@@ -840,8 +840,8 @@
 @media (prefers-reduced-motion: reduce) {
   [data-theme="cam"] a.board-card,
   [data-theme="cam"] a.board-card::after,
-  [data-theme="cam"] .panel h2 > a:not(.project-cover-link),
-  [data-theme="cam"] .panel h2 > a:not(.project-cover-link)::after,
+  [data-theme="cam"] :is(.panel h2, .waiting-row h3) > a:not(.project-cover-link),
+  [data-theme="cam"] :is(.panel h2, .waiting-row h3) > a:not(.project-cover-link)::after,
   [data-theme="cam"] .project-box h2 > .project-cover-link::before,
   [data-theme="cam"] .summary-row,
   [data-theme="cam"] .research-row,
@@ -859,7 +859,7 @@
   }
 
   [data-theme="cam"] a.board-card:hover::after,
-  [data-theme="cam"] .panel h2 > a:not(.project-cover-link):hover::after,
+  [data-theme="cam"] :is(.panel h2, .waiting-row h3) > a:not(.project-cover-link):hover::after,
   [data-theme="cam"] .project-box:has(.project-cover-link):hover h2 > .project-cover-link::before,
   [data-theme="cam"] .summary-row:has(a.row-title):hover a.row-title::after,
   [data-theme="cam"] .research-row:has(a.row-title):hover a.row-title::after,
@@ -871,8 +871,8 @@
 
 [data-theme="cam"][data-motion="less"] a.board-card,
 [data-theme="cam"][data-motion="less"] a.board-card::after,
-[data-theme="cam"][data-motion="less"] .panel h2 > a:not(.project-cover-link),
-[data-theme="cam"][data-motion="less"] .panel h2 > a:not(.project-cover-link)::after,
+[data-theme="cam"][data-motion="less"] :is(.panel h2, .waiting-row h3) > a:not(.project-cover-link),
+[data-theme="cam"][data-motion="less"] :is(.panel h2, .waiting-row h3) > a:not(.project-cover-link)::after,
 [data-theme="cam"][data-motion="less"] .project-box h2 > .project-cover-link::before,
 [data-theme="cam"][data-motion="less"] .summary-row,
 [data-theme="cam"][data-motion="less"] .research-row,
@@ -890,7 +890,7 @@
 }
 
 [data-theme="cam"][data-motion="less"] a.board-card:hover::after,
-[data-theme="cam"][data-motion="less"] .panel h2 > a:not(.project-cover-link):hover::after,
+[data-theme="cam"][data-motion="less"] :is(.panel h2, .waiting-row h3) > a:not(.project-cover-link):hover::after,
 [data-theme="cam"][data-motion="less"] .project-box:has(.project-cover-link):hover h2 > .project-cover-link::before,
 [data-theme="cam"][data-motion="less"] .summary-row:has(a.row-title):hover a.row-title::after,
 [data-theme="cam"][data-motion="less"] .research-row:has(a.row-title):hover a.row-title::after,

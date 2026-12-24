@@ -2,16 +2,21 @@
 import { t } from '../i18n/index.mjs';
 const { waiting } = Astro.props;
 ---
-{waiting?.total > 0 && <section class="panel waiting-box" aria-labelledby="waiting-title">
-  <header class="panel-header"><h2 id="waiting-title">{t('waiting.title')}</h2>
-    <span class="panel-count">{waiting.total}</span></header>
-  <ul class="summary-list">{waiting.items.map((item) => <li class="summary-row">
-    <div class="row-copy">
-      {item.id ? <a class="row-title" href={`/cards/${encodeURIComponent(item.id)}`}>{item.title}</a>
-        : <span class="row-title">{item.title}</span>}
-      <p class="waiting-needs"><strong>{t('waiting.needs')}</strong> {item.needs || t('waiting.noQuestion')}</p>
-      {item.project && <p class="panel-subtitle">{item.project}</p>}
-    </div>
-  </li>)}</ul>
-  <a class="action-link" href="/waiting">{t('waiting.all', { count: waiting.total })}</a>
+{waiting?.total > 0 && <section class="panel home-peek waiting-box" aria-labelledby="waiting-title">
+  <details id="waiting-details" data-live-open>
+    <summary id="waiting-summary" class="home-peek-trigger">
+      <h2 id="waiting-title">{t('waiting.title')}</h2>
+      <span class="panel-subtitle">{t('waiting.count', { count: waiting.total })}</span>
+    </summary>
+    <ul class="summary-list">{waiting.items.map((item) => <li class="summary-row">
+      <div class="row-copy">
+        {item.id ? <a id={`waiting-card-${item.id}`} class="row-title"
+          href={`/cards/${encodeURIComponent(item.id)}`}>{item.title}</a>
+          : <span class="row-title">{item.title}</span>}
+        <p class="waiting-needs"><strong>{t('waiting.needs')}</strong> {item.needs || t('waiting.noQuestion')}</p>
+        {item.project && <p class="panel-subtitle">{item.project}</p>}
+      </div>
+    </li>)}</ul>
+    <a class="action-link" href="/waiting">{t('waiting.all', { count: waiting.total })}</a>
+  </details>
 </section>}

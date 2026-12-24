@@ -101,8 +101,22 @@ test('waiting lists cards with native answer forms and escapes titles, questions
   assert.match(body, new RegExp(`<h2 id="answer-${id}-title">`, 'u'));
   assert.equal(answer.match(new RegExp(`aria-describedby="answer-${id}-title"`, 'gu')).length, 2);
   assert.match(answer, /Cevabı gönder/u);
+  f.add({ title: 'Choose a table', needs: 'Pick a size' });
   const home = await f.page('/');
-  assert.match(home.body, /href="\/waiting">Tümünü gör \(3\)/u);
+  assert.match(home.body, /<div class="home-peeks">/u);
+  for (const kind of ['away', 'waiting']) {
+    const details = home.body.match(new RegExp(`<details id="${kind}-details"[^>]*>`, 'u'))?.[0];
+    assert.ok(details?.includes('data-live-open'));
+    assert.doesNotMatch(details, /\sopen(?:[\s=>])/u);
+  }
+  assert.match(home.body, /4 kart cevabını bekliyor/u);
+  assert.ok(home.body.includes('Yarım saatten uzun ara verip döndüğünde biten ve başarısız ajan işleri, '
+    + 'taşınan kartlar ve yeni kararlar burada toplanır.'));
+  const peek = home.body.match(/<details id="waiting-details"[^>]*>[^]*?<\/details>/u)[0];
+  assert.equal((peek.match(/class="summary-row"/gu) ?? []).length, 3);
+  assert.match(peek, /id="waiting-card-c-[0-9a-z]+"/u);
+  assert.match(peek, /href="\/waiting">Tümünü gör \(4\)/u);
+  assert.doesNotMatch(peek, /<form/u);
 });
 
 test('empty, answered, and validated success states render without another answer form', { skip }, async (t) => {
@@ -111,15 +125,30 @@ test('empty, answered, and validated success states render without another answe
   assert.match(empty.body, /Şu anda senden cevap bekleyen kart yok/u);
   assert.match(empty.body, /href="\/board"/u);
   const home = await f.page('/');
-  assert.doesNotMatch(home.body, /class="panel (?:away|waiting)-box"/u);
-  const id = f.add({ needs: 'Pick a color' });
+  assert.doesNotMatch(home.body, /class="home-peeks"|class="panel home-peek (?:away|waiting)-box"/u);
+  const project = create(f.actor(), { title: 'Reading room' }).entity.id;
+  const id = f.add({ project, needs: 'Pick a color' });
   const result = await f.page(`/cards/${id}/answer`, { text: 'Blue <green>', mark: await f.mark(id) });
   assert.equal(result.status, 303);
   assert.equal(result.headers.location, `/waiting?answered=${id}`);
   const answered = await f.page(result.headers.location);
   assert.match(answered.body, /role="status">Cevabın karta eklendi\./u);
   assert.match(answered.body, /Cevapladıkların \(1\)/u);
-  assert.match(answered.body, /Blue &lt;green&gt;/u);
+  const question = '<p class="waiting-needs"><strong>Senden:</strong> Pick a color</p>';
+  const answerText = '<p class="waiting-answer-text"><strong>Cevabın:</strong> Blue &lt;green&gt;</p>';
+  assert.ok(answered.body.includes(question));
+  assert.ok(answered.body.includes(answerText));
+  assert.ok(answered.body.indexOf(answerText) > answered.body.indexOf(question));
+  const tagged = f.add({ title: 'Tagged card', tags: ['waiting'] });
+  await f.page(`/cards/${tagged}/answer`, { text: 'Proceed', mark: await f.mark(tagged) });
+  const updated = await f.page();
+  const row = updated.body.match(/<li class="waiting-row">[^]*?<\/li>/gu)
+    .find((item) => item.includes('Tagged card'));
+  assert.doesNotMatch(row, /class="waiting-needs"/u);
+  assert.match(row, /<strong>Cevabın:<\/strong> Proceed/u);
+  const homeAfter = await f.page('/');
+  assert.match(homeAfter.body, /class="home-peeks"/u);
+  assert.doesNotMatch(homeAfter.body, /class="panel home-peek waiting-box"/u);
   assert.equal(form(answered.body, id), undefined);
   const invalid = await f.page('/waiting?answered=%3Cimg%3E');
   assert.doesNotMatch(invalid.body, /Cevabın karta eklendi\.|<img>/u);

@@ -61,7 +61,7 @@ const showFirstSteps = data && !projects.length && !data.projectChoices?.length 
   && (await Astro.locals.cairn.projects?.().catch(() => null))?.data.projects.length === 0;
 // Spans that close the holes auto-placement would leave for the boxes that render (wide screens only).
 const spans = data ? homeSpans({ calendar: Boolean(calendar),
-  away: !showFirstSteps, waiting: !showFirstSteps && data.waiting?.total > 0,
+  peeks: !showFirstSteps,
   projects: projects.map((project) => ({ featured: isFeatured(project) })),
   agents: Boolean(data.agents), research: (Array.isArray(data.research?.items) ? data.research.items.length : 0) > 0,
   pinned: (data.pinned?.length ?? 0) > 0, recent: (data.recentNotes?.length ?? 0) > 0 }) : {};
@@ -119,7 +119,7 @@ const spans = data ? homeSpans({ calendar: Boolean(calendar),
               : <span class="month-day" aria-label={cell.label}>{cell.day}</span>)}
         </div>
       </section>}
-      {!showFirstSteps && <><AwayBox /><WaitingBox waiting={data.waiting} /></>}
+      {!showFirstSteps && <div class="home-peeks"><AwayBox /><WaitingBox waiting={data.waiting} /></div>}
       {projects.length ? projects.map((project, index) =>
         <ProjectBox project={project} index={index} featured={isFeatured(project)}
           stats={data.projectCards?.[project.path]} span={spans[`project-${index}`]} />)
