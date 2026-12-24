@@ -218,13 +218,14 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
     }
   };
 
-  opener.addEventListener('click', (event) => {
+  const open = (event) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     if (dialog.open) return;
     error.hidden = true;
     // A POST already in flight keeps its content and lock if the window is reopened.
     if (!writing) {
+      if (event.currentTarget.hash) current = event.currentTarget.hash.slice(1);
       untab();
       content.replaceChildren();
       loading(true);
@@ -232,7 +233,9 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
     }
     dialog.showModal();
     if (!writing) load('/settings');
-  });
+  };
+  opener.addEventListener('click', open);
+  document.querySelector('[data-update-open]')?.addEventListener('click', open);
   dialog.addEventListener('submit', async (event) => {
     const form = event.target;
     if (!(form instanceof HTMLFormElement) || !content.contains(form) || form.hasAttribute('data-install')) return;

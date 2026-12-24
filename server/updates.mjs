@@ -120,12 +120,12 @@ export function createUpdates({ dir = stateDir(), root = repoRoot, version = pac
     return checking;
   }
 
-  function status(config, { background = true } = {}) {
+  function status(config, { background = true, startup = false } = {}) {
     if (!features(config).updateCheck) return null;
     const cache = unwritten ?? readUpdate(dir, 'check');
     const age = now() - Date.parse(cache?.checkedAt);
     const valid = typeof cache?.checkedAt === 'string' && age >= 0 && (cache.error || validVersion(cache.latest));
-    if (background && (!valid || age >= (unwritten ? HOUR : DAY))) void check().catch(() => {});
+    if (background && (!valid || age >= (startup || unwritten ? HOUR : DAY))) void check().catch(() => {});
     if (!valid) return null;
     const latest = cache.error ? null : cache.latest;
     return { checkedAt: cache.checkedAt, latest, error: !latest, available: updateAvailable(packageVersion, latest) };

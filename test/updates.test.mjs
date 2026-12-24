@@ -66,6 +66,40 @@ test('checks return cached status immediately, share a request, and cache failur
   assert.equal(calls, 3);
 });
 
+test('startup checks only when enabled and the saved check is missing or an hour old', async (t) => {
+  const now = Date.UTC(2026, 0, 1);
+  const hour = 3_600_000;
+  for (const { name, age, enabled = true, error = false, expected } of [
+    { name: 'disabled', enabled: false, expected: 0 },
+    { name: 'fresh', age: hour - 1, expected: 0 },
+    { name: 'stale', age: hour, expected: 1 },
+    { name: 'missing', expected: 1 },
+    { name: 'network error', error: true, expected: 1 },
+  ]) {
+    await t.test(name, async (t) => {
+      const dir = tempDir(t);
+      const config = { features: { updateCheck: enabled } };
+      if (age !== undefined) {
+        writeUpdate(dir, 'check', { checkedAt: new Date(now - age).toISOString(), latest: packageVersion });
+      }
+      let calls = 0;
+      const updates = createUpdates({ dir, now: () => now, fetch: async () => {
+        calls++;
+        if (error) throw new Error('offline');
+        return Response.json({ version: '99.0.0' });
+      } });
+      const before = updates.status(config, { startup: true });
+      assert.equal(before?.latest ?? null, age === undefined ? null : packageVersion);
+      assert.equal(calls, expected);
+      if (expected) {
+        await updates.check();
+        assert.equal(calls, 1);
+        assert.equal(updates.status(config).error, error);
+      }
+    });
+  }
+});
+
 test('a registry body above 64 KiB aborts the request and caches an error', async (t) => {
   const dir = tempDir(t), now = Date.now();
   let signal;

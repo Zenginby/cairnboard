@@ -4,10 +4,13 @@
 // and on focus. While the tab is hidden the live stream is closed, so with browser notifications on the list is
 // asked for once a minute instead; a closed tab gets nothing.
 import { relativeTime } from '../components/relative-time.mjs';
+import valid from 'semver/functions/valid.js';
 
 const SEEN = 'cairn-notifications-seen';
 const CLEARED = 'cairn-notifications-cleared';
 const BROWSER = 'cairn-browser-notifications';
+const DISMISSED_UPDATES = 'cairn-updates-dismissed';
+const UPDATES_URL = '/settings#settings-updates';
 const HIDDEN_POLL_MS = 60_000;
 const BADGE_MAX = 9;
 const LIVE_KINDS = ['card', 'board', 'project'];
@@ -41,6 +44,18 @@ if (root && toggle && panel) {
   const groups = root.querySelectorAll('[data-notify-source]');
   const clear = root.querySelector('[data-notify-clear]');
   const close = root.querySelector('[data-notify-close]');
+  const settings = document.querySelector('[data-settings-open]');
+  const settingsLabel = settings?.getAttribute('aria-label');
+  const dot = settings?.querySelector('[data-settings-update-dot]');
+  const card = document.querySelector('[data-update-card]');
+  const title = card?.querySelector('[data-update-title]');
+  const notes = card?.querySelector('[data-update-notes]');
+  const dismiss = card?.querySelector('[data-update-dismiss]');
+  const announcement = document.querySelector('[data-update-announcement]');
+  const settingsDialog = document.querySelector('[data-settings-dialog]');
+  const dismissed = new Set();
+  const announced = new Set();
+  let version;
   let items = null, failed = false, loading, again = false, pollTimer, lastFocus = 0;
   // The keys of the last answer: a key missing from it is new since then and may become a browser notification.
   let known = null;
@@ -67,6 +82,35 @@ if (root && toggle && panel) {
   const itemTitle = (item) => item.kind === 'update' ? texts.update.replace('{version}', item.version)
     : item.kind === 'notes' ? texts.notes?.replace('{version}', item.version) ?? ''
       : item.card?.title ?? '';
+
+  function renderUpdateCard() {
+    if (!card) return;
+    const hidden = !version || dismissed.has(version) || readKeys(DISMISSED_UPDATES).has(version);
+    if (hidden && card.contains(document.activeElement)) settings?.focus({ preventScroll: true });
+    card.hidden = hidden;
+    if (hidden) return;
+    const message = texts.updateReady.replace('{version}', version);
+    title.textContent = message;
+    notes.href = `https://github.com/Zenginby/cairnboard/releases/tag/v${version}`;
+    if (!settingsDialog?.open && !announced.has(version)) {
+      announced.add(version);
+      announcement.textContent = message;
+    }
+  }
+
+  function renderUpdate(next) {
+    const candidate = next.find((item) => item.kind === 'update')?.version;
+    version = typeof candidate === 'string' && /^[0-9][0-9A-Za-z.+-]*$/u.test(candidate) && valid(candidate)
+      ? candidate : null;
+    if (dot) {
+      dot.hidden = version === null;
+      settings.href = version ? UPDATES_URL : '/settings';
+      const label = version ? texts.settingsUpdate.replace('{version}', version) : settingsLabel;
+      settings.setAttribute('aria-label', label);
+      settings.title = label;
+    }
+    renderUpdateCard();
+  }
 
   function itemNode(item) {
     const li = document.createElement('li');
@@ -198,7 +242,8 @@ if (root && toggle && panel) {
           const response = await fetch('/api/notifications', { credentials: 'same-origin' });
           if (!response.ok) throw new Error(String(response.status));
           const body = await response.json();
-          const next = Array.isArray(body?.data?.items) ? body.data.items : [];
+          const next = body?.data?.items;
+          if (!Array.isArray(next)) throw new Error('Notifications missing');
           const seen = readKeys(SEEN);
           const added = known ? next.filter((item) => !known.has(item.key) && !seen.has(item.key)) : [];
           known = new Set(next.map((item) => item.key));
@@ -211,6 +256,7 @@ if (root && toggle && panel) {
           }
           const first = items === null;
           items = next;
+          renderUpdate(next);
           failed = false;
           if (isOpen()) {
             // Opened before the first answer: what is unread in it is new to the owner too.
@@ -257,6 +303,15 @@ if (root && toggle && panel) {
   }
 
   toggle.addEventListener('click', () => { if (isOpen()) shut(); else open(); });
+  dismiss?.addEventListener('click', () => {
+    if (!version) return;
+    dismissed.add(version);
+    const stored = readKeys(DISMISSED_UPDATES);
+    stored.add(version);
+    writeKeys(DISMISSED_UPDATES, stored);
+    renderUpdateCard();
+  });
+  settingsDialog?.addEventListener('close', renderUpdateCard);
   clear.addEventListener('click', () => {
     const cleared = readKeys(CLEARED);
     for (const item of items) {
@@ -301,6 +356,7 @@ if (root && toggle && panel) {
     void load();
   });
   window.addEventListener('storage', (event) => {
+    if (event.key === DISMISSED_UPDATES || event.key === null) renderUpdateCard();
     if (event.key === BROWSER || event.key === null) schedule();
     if (event.key === CLEARED || event.key === null) render();
     else if (event.key === SEEN) renderBadge();

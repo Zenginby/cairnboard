@@ -42,7 +42,11 @@ async function start() {
   }
   const { openContext } = await import('../core/context.mjs');
   // The interface speaks the data folder's language; a folder that cannot be read yet keeps the default.
-  try { useLanguage(openContext({ mode: 'read' }).config.language); } catch { /* the pages report the data problem */ }
+  let startupConfig;
+  try {
+    startupConfig = openContext({ mode: 'read' }).config;
+    useLanguage(startupConfig.language);
+  } catch { /* the pages report the data problem */ }
   const { handler } = await import('../dist/app/server/entry.mjs');
   const { createApi } = await import('./api.mjs');
   const { createRead } = await import('./read.mjs');
@@ -71,6 +75,7 @@ async function start() {
     shutdown();
   } : undefined });
   updates.recordVersion();
+  if (startupConfig) updates.status(startupConfig, { startup: true });
   const settings = createSettings({ key, port, updates, open: openRead, home,
     openWrite: () => openContext({ mode: 'write', actor: 'web:owner' }) });
   const cards = createCards({ key, port, open: openRead,

@@ -10,11 +10,14 @@ import { createCards } from '../server/cards.mjs';
 import { createGuard } from '../server/guard.mjs';
 import { createRead } from '../server/read.mjs';
 import { createSettings } from '../server/settings.mjs';
+import { createUpdates } from '../server/updates.mjs';
 import { createWrites } from '../server/writes.mjs';
 import { loginUrl, siteHost } from '../server/session.mjs';
 import { openContext } from '../core/context.mjs';
 import { renderMarkdown } from '../core/render.mjs';
 import { addCard, moveCard } from '../core/card.mjs';
+import { writeUpdate } from '../core/updates.mjs';
+import { packageVersion } from '../core/agent.mjs';
 import { useLanguage } from '../src/i18n/index.mjs';
 import { seedDataDir, tempDir } from './support/env.mjs';
 import { launchLiveChromium } from './support/live-browser.mjs';
@@ -39,7 +42,8 @@ after(async () => {
   await sharedBrowser?.close();
 });
 
-async function boot(t, { language = 'tr', width = 1280, cards = [], permission = false } = {}) {
+async function boot(t, { language = 'tr', width = 1280, cards = [], permission = false,
+  latest, pomodoro = false } = {}) {
   useLanguage(language);
   const cleanup = liveCleanup(t);
   if (!sharedBrowser) {
@@ -60,7 +64,13 @@ async function boot(t, { language = 'tr', width = 1280, cards = [], permission =
   const { port } = server.address();
   const { handler } = await import(new URL('../dist/app/server/entry.mjs', import.meta.url));
   const cardRoutes = createCards({ key, port, open, openWrite });
-  const settings = { ...createSettings({ key, port, open, openWrite, now: () => Date.now(), switchLanguage() {} }),
+  const setLatest = (version) => writeUpdate(home, 'check', { checkedAt: new Date().toISOString(), latest: version });
+  if (latest) setLatest(latest);
+  const updates = latest ? createUpdates({ dir: home, fetch: async () => { throw new Error('No network'); } })
+    : undefined;
+  const settings = {
+    ...createSettings({ key, port, open, openWrite, updates, now: () => Date.now(), switchLanguage() {} }),
+    ...(pomodoro && { extensions: () => ({ pomodoro }) }),
     liveUpdates: () => false };
   const writes = createWrites({ key, port, routes: cardRoutes.routes, limit: 100 });
   server.on('request', createApp({
@@ -68,7 +78,7 @@ async function boot(t, { language = 'tr', width = 1280, cards = [], permission =
     handler,
     guard: createGuard({ port, key, instance, writable: writes.writable }),
     writes: writes.handle,
-    api: createApi({ open, render: renderMarkdown, live: () => false }),
+    api: createApi({ open, render: renderMarkdown, live: () => false, updates }),
     locals: { cairn: createRead({ open, render: renderMarkdown }), cards: cardRoutes, settings },
   }));
   const origin = `http://${siteHost(key)}:${port}`;
@@ -100,7 +110,7 @@ async function boot(t, { language = 'tr', width = 1280, cards = [], permission =
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(loginUrl(port, key, instance));
   await page.waitForURL(`${origin}/`, { timeout: 10_000 });
-  return { page, origin, errors, openWrite };
+  return { page, origin, errors, openWrite, setLatest };
 }
 
 const toggle = (page) => page.locator('[data-notify-toggle]');
@@ -112,6 +122,135 @@ const text = async (locator) => (await locator.innerText()).replace(/\s+/gu, ' '
 const liveChange = (page, kinds = ['card']) => page.evaluate((list) => {
   document.dispatchEvent(new CustomEvent('live:change', { detail: { kinds: list } }));
 }, kinds);
+
+test('the update notice opens Updates and can be dismissed for one version across tabs and reloads', async (t) => {
+  const env = await boot(t, { language: 'en', latest: '99.0.0' });
+  if (!env) return;
+  const { page, origin, setLatest } = env;
+  const gear = page.locator('[data-settings-open]');
+  const dot = gear.locator('[data-settings-update-dot]');
+  const card = page.locator('[data-update-card]');
+  const dialog = page.locator('[data-settings-dialog]');
+  const section = dialog.locator('#settings-updates-panel');
+  const update = card.getByRole('link', { name: 'Update', exact: true });
+  const notes = card.getByRole('link', { name: "What's new" });
+  const dismiss = card.getByRole('button', { name: 'Dismiss update notice' });
+  const writes = [];
+  page.on('request', (request) => { if (request.method() === 'POST') writes.push(request.url()); });
+  await card.waitFor();
+  assert.equal(await text(card.getByRole('heading')), 'Cairnboard 99.0.0 is ready');
+  assert.equal(await page.locator('[data-update-announcement]').textContent(), 'Cairnboard 99.0.0 is ready');
+  assert.equal(await gear.getAttribute('href'), '/settings#settings-updates');
+  assert.equal(await gear.getAttribute('aria-label'), 'Settings, Cairnboard 99.0.0 is available');
+  assert.equal(await gear.getAttribute('title'), await gear.getAttribute('aria-label'));
+  assert.equal(await notes.getAttribute('href'), 'https://github.com/Zenginby/cairnboard/releases/tag/v99.0.0');
+  assert.equal(await notes.getAttribute('rel'), 'noreferrer');
+  await toggle(page).click();
+  await page.keyboard.press('Escape');
+  assert.equal(await badge(page).isHidden(), true);
+  assert.equal(await dot.isVisible(), true);
+
+  await update.focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await notes.evaluate((link) => link === document.activeElement), true);
+  await page.keyboard.press('Tab');
+  assert.equal(await dismiss.evaluate((button) => button === document.activeElement), true);
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  await section.waitFor();
+  assert.equal(await card.isHidden(), true);
+  await page.keyboard.press('Escape');
+  await card.waitFor();
+  await gear.press('Enter');
+  await section.waitFor();
+  await page.keyboard.press('Escape');
+
+  const other = await page.context().newPage();
+  await other.goto(origin);
+  await other.locator('[data-update-card]').waitFor();
+  await dismiss.press('Enter');
+  assert.equal(await gear.evaluate((link) => link === document.activeElement), true);
+  await other.locator('[data-update-card]').waitFor({ state: 'hidden' });
+  await page.reload();
+  await dot.waitFor();
+  assert.equal(await card.isHidden(), true);
+
+  setLatest('99.1.0');
+  await liveChange(page);
+  await card.getByText('Cairnboard 99.1.0 is ready').waitFor();
+  await page.goto(`${origin}/settings`);
+  await dot.waitFor();
+  assert.equal(await card.count(), 0);
+  await page.goto(origin);
+  await card.waitFor();
+  assert.deepEqual(writes, []);
+  assert.deepEqual(env.errors, []);
+
+  await page.route('**/api/notifications', (route) => route.fulfill({ status: 503 }));
+  const failed = page.waitForResponse((response) => response.url().endsWith('/api/notifications')
+    && response.status() === 503);
+  await liveChange(page);
+  await (await failed).finished();
+  assert.equal(await card.isVisible(), true);
+  assert.equal(await dot.isVisible(), true);
+  await page.unroute('**/api/notifications');
+
+  setLatest(packageVersion);
+  await liveChange(page);
+  await dot.waitFor({ state: 'hidden' });
+  assert.equal(await card.isHidden(), true);
+  assert.equal(await gear.getAttribute('href'), '/settings');
+  assert.equal(await gear.getAttribute('aria-label'), 'Settings');
+
+  await page.evaluate(() => {
+    const save = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'cairn-updates-dismissed') throw new DOMException('Storage denied', 'SecurityError');
+      return save.call(this, key, value);
+    };
+  });
+  setLatest('99.2.0');
+  await liveChange(page);
+  await card.getByText('Cairnboard 99.2.0 is ready').waitFor();
+  await dismiss.press('Enter');
+  assert.equal(await card.isHidden(), true);
+  assert.equal(await dot.isVisible(), true);
+});
+
+test('the update card fits with the toast, timer and Quick add at desktop and phone widths', async (t) => {
+  const env = await boot(t, { latest: '99.0.0', pomodoro: true });
+  if (!env) return;
+  const { page } = env;
+  const card = page.locator('[data-update-card]');
+  const timer = page.locator('[data-pomodoro-panel]');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await card.waitFor();
+  await page.locator('[data-pomodoro-toggle]').click();
+  await timer.waitFor();
+  await page.evaluate(() => { document.querySelector('[data-app-toast]').textContent = 'Odak bitti. Mola zamanı.'; });
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    const overlaps = await page.evaluate(() => {
+      const card = document.querySelector('[data-update-card]').getBoundingClientRect();
+      return ['.quick-fabs-stack', '[data-pomodoro-panel]', '[data-app-toast]'].filter((selector) => {
+        const other = document.querySelector(selector).getBoundingClientRect();
+        return card.right > other.left && card.left < other.right && card.bottom > other.top && card.top < other.bottom;
+      });
+    });
+    const box = await card.boundingBox();
+    assert.deepEqual(overlaps, [], `no overlap at ${width}px`);
+    assert.ok(box.x >= 0 && box.x + box.width <= width, `card fits at ${width}px`);
+    if (width < 640) assert.ok(box.y + box.height <= (await page.locator('.quick-fabs-stack').boundingBox()).y);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+  }
+  assert.deepEqual(env.errors, []);
+  await page.evaluate(readFileSync(fileURLToPath(import.meta.resolve('axe-core/axe.min.js')), 'utf8'));
+  const violations = await card.evaluate(async (node) => (await window.axe.run(node)).violations.map(({ id }) => id));
+  assert.deepEqual(violations, []);
+  await page.emulateMedia({ media: 'print' });
+  assert.equal(await card.isHidden(), true);
+});
 
 test('the bell counts cards waiting on the owner and opening the panel marks them read', async (t) => {
   const env = await boot(t, { cards: [{ title: 'Choose the paint', tags: ['waiting'] },

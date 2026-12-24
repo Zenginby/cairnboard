@@ -200,14 +200,14 @@ if (root) {
     if (commentBox.checked !== commenting) commentBox.checked = commenting;
   }
 
-  // On a phone an open panel rides above the toast; the panel's CSS reads the toast's real height from here.
-  const toastNode = document.querySelector('[data-app-toast]');
-  if (toastNode && typeof ResizeObserver === 'function') {
+  // On a phone an open panel rides above the notices; the panel's CSS reads their real height from here.
+  const notices = document.querySelector('.bottom-notices');
+  if (notices && typeof ResizeObserver === 'function') {
     new ResizeObserver(() => {
-      const height = toastNode.getBoundingClientRect().height;
+      const height = notices.getBoundingClientRect().height;
       const gap = parseFloat(getComputedStyle(root).getPropertyValue('--space-sm')) || 0;
       root.style.setProperty('--pomodoro-lift', height > 0 ? `${height + gap}px` : '0px');
-    }).observe(toastNode);
+    }).observe(notices);
   }
 
   let loading = false;
