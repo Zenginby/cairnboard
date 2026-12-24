@@ -75,6 +75,10 @@ uygulamadan neyi okumak istediğinizi yazarak [issue açın](https://github.com/
 
 ## Nasıl çalışır
 
+<img src="docs/images/demo.gif"
+  alt="Demo: ajan terminalde kuyruğu listeler, bir kartı üstlenir, ölçütlerini işaretler, yorum yazar ve bitirir;
+  alttaki pano canlı güncellenir">
+
 ```mermaid
 flowchart LR
     you["Siz<br/>web arayüzü"]
@@ -216,7 +220,7 @@ notlarınızı değiştirmez.
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/search-dark.png"><img src="docs/images/search-light.png" alt="Eşleşen projeyi, kartı ve proje wiki'si sayfalarını gösteren arama penceresi"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/pomodoro-dark.png"><img src="docs/images/pomodoro-light.png" alt="Pomodoro çalışma alanı: bugünün görevleri, sayaç kadranı ve görev listesi"></picture> |
 | Arama | Pomodoro çalışma alanı (isteğe bağlı) |
 
-Görseller kurgusal veriyle `npm run screenshots` komutuyla üretilir.
+Görseller kurgusal veriyle `npm run screenshots`, demo ise `npm run demo:gif` komutuyla üretilir.
 
 ## Güvenlik modeli
 

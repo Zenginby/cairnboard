@@ -35,6 +35,7 @@ To check an existing tarball, use `npm run test:pack -- --tarball cairnboard.tgz
 - Prototype acceptance: `npm run design:check` (requires a browser; see [Checking the prototypes](design/README.md#checking-the-prototypes)).
 - README screenshots: `npm run screenshots` rewrites `docs/images/` from fictional data (dates change, so run it only
   when the UI changed). It needs Playwright's Chromium: `npx playwright-core install chromium`, or `CAIRN_BROWSER_PATH`.
+  `npm run demo:gif` records the README demo the same way and also needs `ffmpeg`.
 - Never put personal data (names, e-mail addresses, home paths, machine names) into files, commit messages,
   branch names or pull request descriptions. Use `example.com` and invented names in tests.
 - A user-visible change adds a changelog fragment, `changelog.d/<issue>.<breaking|added|changed|fixed>.md`, instead

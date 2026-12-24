@@ -73,6 +73,10 @@ An MCP server would help apps that cannot run commands, such as a chat app. If y
 
 ## How it works
 
+<img src="docs/images/demo.gif"
+  alt="Demo: in the terminal an agent lists the queue, claims a card, checks its criteria, comments and finishes it;
+  the board below updates live">
+
 ```mermaid
 flowchart LR
     you["You<br/>web interface"]
@@ -214,7 +218,7 @@ your cards and notes as they are.
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/search-dark.png"><img src="docs/images/search-light.png" alt="The search dialog with a matching project, card and project wiki pages"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/pomodoro-dark.png"><img src="docs/images/pomodoro-light.png" alt="The Pomodoro workspace: today's tasks, the timer dial and the task list"></picture> |
 | Search | Pomodoro workspace (optional) |
 
-Screenshots use fictional data and are generated with `npm run screenshots`.
+Screenshots use fictional data and are generated with `npm run screenshots`; the demo with `npm run demo:gif`.
 
 ## Security model
 
