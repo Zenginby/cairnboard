@@ -108,7 +108,7 @@ test('first steps and project forms: clipboard feedback, axe clean and project s
           denied = false;
           throw new DOMException('Clipboard permission denied', 'NotAllowedError');
         }
-        if (text !== 'cairn agent install') throw new Error('Unexpected command');
+        if (text !== 'cairn setup') throw new Error('Unexpected command');
       },
     } });
   });
@@ -116,7 +116,7 @@ test('first steps and project forms: clipboard feedback, axe clean and project s
   const command = guide.getByRole('textbox');
   await page.waitForFunction(() => document.activeElement?.id === 'first-steps-command');
   assert.equal(await command.evaluate((input) => input.value.slice(input.selectionStart, input.selectionEnd)),
-    'cairn agent install');
+    'cairn setup');
   await toast.filter({ hasText: 'Komut seçildi. Kopyalamak için Ctrl+C veya Cmd+C tuşlarına bas.' }).waitFor();
   await copy.press('Enter');
   await toast.filter({ hasText: 'Komut kopyalandı' }).waitFor();

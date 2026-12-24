@@ -31,6 +31,7 @@ import { runLessonMatch, runLessons } from './commands/lessons.mjs';
 import { shadowContext } from '../core/lessons.mjs';
 import { configCommands, readConfiguredFeatures } from './commands/config.mjs';
 import { docsCommands, searchDocItems } from './commands/docs.mjs';
+import { prepareSetup, runSetup } from './commands/setup.mjs';
 import { runStart, serverHome } from './commands/start.mjs';
 import { backupCommands } from './commands/backup.mjs';
 import { boolean, commonOptions, contextOptions, readOptions, string } from './options.mjs';
@@ -169,7 +170,7 @@ function editDistance(a, b) {
 // Human help lists commands in these groups, in this order; `--json` keeps the registry order.
 // A visible command missing here lands under "Other" (the help test fails until it is placed).
 export const HELP_GROUPS = [
-  ['Getting started', ['start', 'init', 'doctor', 'agent install', 'open', 'status', 'help']],
+  ['Getting started', ['start', 'setup', 'init', 'doctor', 'agent install', 'open', 'status', 'help']],
   ['Board', ['home', 'board', 'card list', 'card show', 'card add', 'card update', 'card move', 'card claim',
     'card release', 'card done', 'card comment', 'card check', 'card rm', 'project list', 'project show',
     'project add', 'project update', 'project rm', 'project docs', 'project doc', 'link', 'export board']],
@@ -250,7 +251,7 @@ function generalOptions({ name, mode, options, writeOption, needsData, ...comman
   if ((!writes && !['context', 'changes', 'journal export'].includes(name)) || name === 'restore') hide('dry-run');
   // A new record has no revision yet; `journal add` appends to a day that may exist.
   if (!writes || (name.endsWith(' add') && name !== 'journal add')
-    || ['ingest', 'undo', 'restore', 'agent install', 'agent archive', 'post-update', 'export board',
+    || ['ingest', 'undo', 'restore', 'setup', 'agent install', 'agent archive', 'post-update', 'export board',
       'config clear-shadow'].includes(name)) {
     hide('if-revision');
   }
@@ -597,6 +598,14 @@ commands.push({
   name: 'start', summary: 'Start the local web interface.', args: [],
   options: { 'no-open': boolean('Do not open the browser.'), language: string('First-run language: en or tr.') },
   mode: 'read', actor: false, agentVisible: false, needsData: false, dangerous: false, run: runStart,
+});
+
+commands.push({
+  name: 'setup', summary: 'Set up a data folder, agent skills and session summary.', args: [],
+  options: { 'no-hooks': boolean('Skip the Claude Code session summary.'),
+    language: string('First-run language: en or tr.') },
+  mode: 'write', actor: false, agentVisible: false, needsData: false, dangerous: true,
+  prepare: (args, opts, io) => prepareSetup(commands, opts, io), run: runSetup,
 });
 
 read('open', 'Open the running web interface.', [], {}, async (ctx, args, opts, io) => {
