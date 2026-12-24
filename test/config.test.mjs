@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { defaultConfig, extensions, loadConfig, migrate, needsMigration, validate } from '../core/config.mjs';
 import { __setFsHooks } from '../core/fsx.mjs';
 import { PRESETS } from '../core/presets.mjs';
-import { fixedClock, tempDir } from './support/env.mjs';
+import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
 
 function fixture(t, config = defaultConfig('en')) {
   const root = tempDir(t, 'cairn-data-');
@@ -52,6 +52,14 @@ test('config loads only valid schema and rejects future versions distinctly', (t
 
 test('extensions default to off', () => {
   assert.deepEqual(extensions({}), { pomodoro: false, focusWorkspace: false });
+});
+
+test('a new data folder starts with every side tool off, whatever its preset', (t) => {
+  for (const preset of Object.keys(PRESETS)) {
+    const root = tempDir(t, 'cairn-data-');
+    seedDataDir(root, { preset, register: false });
+    assert.deepEqual([...new Set(Object.values(extensions(loadConfig(root))))], [false], preset);
+  }
 });
 
 test('extensions reject unknown names and non-booleans', () => {
