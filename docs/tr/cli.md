@@ -56,7 +56,7 @@ Başlatılmış kasalarda tespit yalnız eksik şema girdilerini ekler; mevcut k
 Veri keşif sırası: `--data` > `CAIRN_DATA` > `init` ile platformun `state.json` dosyasına kaydedilen yol
 > `~/Cairn`. Başlatma klasörü kaydeder; kabuğun ortam değişkenlerini değiştirmez. Aşağıdaki örnekler
 `--data` kullanır. Okumalarda aktör gerekmez; yazmalar onu `--actor` ya da `CAIRN_ACTOR` ile alır
-(`agent install` hariç). Olaylarda `cli:owner`, kartın sahip alanında `owner` tutulur.
+(`setup` ve `agent install` hariç). Olaylarda `cli:owner`, kartın sahip alanında `owner` tutulur.
 
 Kendi terminalinizde aktör varsayılan olarak `owner` olur; `cairn card add --title "Sonraki adım"` olduğu gibi
 çalışır. Başka bir ad için `CAIRN_ACTOR` ayarlayın. Betiklerde, yönlendirilen ya da `--json` çıktıda ve kod
@@ -67,8 +67,8 @@ sizin adınıza kaydedilmez.
 ya da `cairn card add --help` seçenekleri gösterir. `cairn card` (ya da `cairn help card`) tek bir grubun
 komutlarını listeler. Komut yardımı önce komutun kendi seçeneklerini gösterir, zorunluları işaretler. Liste
 gruplanmıştır (Getting started, Board, Wiki and research,
-Journal, Agents, Settings and data) ve `start`, `init`, `doctor`, `agent install` ile başlar. Yardım başlatmadan
-önce çalışır ve `--json` destekler; `--json` düz komut listesini korur.
+Journal, Agents, Settings and data) ve `start`, `setup`, `init`, `doctor`, `agent install` ile başlar.
+Yardım başlatmadan önce çalışır ve `--json` destekler; `--json` düz komut listesini korur.
 `--project` kimlik, mevcut `@path` seçicisi veya büyük/küçük harf duyarsız tam başlık ya da takma ad kabul eder.
 Belirsiz adlarda eşleşen kimlikler listelenir; birini seçmek için kimlik kullanın.
 
@@ -85,6 +85,32 @@ cairn note list --project @projects/acme --data "./cairn-data" --json
 
 ```markdown
 Implement the acme task.
+
+## `cairn setup`
+
+Kendi terminalinizde çalıştırın. Komut, algıladığı ajanların yeteneklerini ve veri klasörünü tek onayla kurar.
+Claude Code oturum özetini atlamak için `--no-hooks` kullanın. Wiki yazma kancası için ayrıca
+`cairn agent install --hooks write` çalıştırın. `--data <yol>` veri klasörünü seçer. `--language en|tr`
+yalnızca yeni klasörün dilini belirler. Varsayılan dil `start` ile aynı kurala göre seçilir.
+
+Ajan kabuğunda yalnızca dosya yazmayan `cairn setup --dry-run` önizlemesi çalışır. Komut elle düzenlenmiş veya
+mühürsüz yetenekleri korur. Bunları `cairn agent install --target <hedef>` ile inceleyin. Değişiklik yoksa
+onay istenmez. Denetimler başarısız olursa komut ipuçlarını gösterir ve 5 koduyla çıkar.
+
+İngilizce terminal çıktısının Türkçe karşılığı aşağıdadır. Onay için `yes` yazın.
+
+```text
+Bulunan ajanlar: Claude Code, Codex
+
+Cairnboard şu değişiklikleri yapacak:
+  oluştur  ~/Cairn                       veri klasörü (İngilizce), varsayılan olarak kaydedilecek
+  oluştur  ~/.claude/skills/cairnboard   Claude Code yeteneği
+  oluştur  ~/.agents/skills/cairnboard   Codex yeteneği
+  değiştir ~/.claude/settings.json       oturum başında pano özeti (yedek saklanır)
+
+Değişiklikler uygulansın mı? yes yazın: yes
+Bitti, denetimler başarılı. Açık ajan oturumlarını yeniden başlatın. Panoyu açmak için `cairnboard` çalıştırın.
+```
 
 ## Acceptance
 - [ ] First check
@@ -386,7 +412,7 @@ kullanın (yazmalarda aktör gerekir). `undo` yalnız çağıranın kendi son i�
 aktörün süresi dolmamış sahiplenmesi `card release`, `move`, `check` ve `done` komutlarını engeller.
 
 Onay bir güvenlik sınırı değil, yavaşlatıcıdır. `project rm`, `card claim --steal`, `link`,
-`init --set-default`, `agent install` ve `restore --replace`, bilinen bir kodlama ajanı kabuğu algılanınca
+`init --set-default`, `setup`, `agent install` ve `restore --replace`, bilinen bir kodlama ajanı kabuğu algılanınca
 (`CLAUDECODE`, `CODEX_SANDBOX`, `GEMINI_CLI`, …) çalışmayı reddeder; aksi halde terminalde `yes` ister. Kendi sahte
 terminalini süren bir ajan yine de yanıt verebilir; bu komutları kendiniz çalıştırın. `init` varsayılan
 veri klasörünü yalnız bir kez kaydeder; `--set-default` onu değiştirir.

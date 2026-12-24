@@ -319,6 +319,27 @@ function writeSkills(home, plans) {
   }
 }
 
+function keepReason(files) {
+  return files.filter(({ before }) => before !== null).map(({ before }) => skillSeal(before))
+    .find((state) => state !== 'intact');
+}
+
+export function prepareSetupSkills({ home, repoRoot: root = repoRoot, targets, commands, features }) {
+  requireSkillCli(root);
+  const steps = [];
+  if (!targets.length) return steps;
+  for (const target of Object.keys(TARGETS)) {
+    if (!targets.includes(target) && !installed(home, target)) continue;
+    const files = skillPlan(home, root, target, commands, features);
+    const reason = keepReason(files);
+    const changes = stale(files);
+    const status = reason ? 'kept' : !changes.length ? 'unchanged' : files[0].before === null ? 'create' : 'update';
+    steps.push({ target, path: dirname(files[0].path), status, reason,
+      apply: reason || !changes.length ? undefined : () => writeSkills(home, changes) });
+  }
+  return steps;
+}
+
 // After an update: re-render every skill that is already installed. A skill whose seal still matches was not edited by
 // hand and is overwritten; an edited or unsealed one (installed before seals existed) is kept and reported, so the user
 // can review it with `agent install`. No skill is created for a target that has none.
@@ -336,8 +357,7 @@ export function prepareRefresh({ home, repoRoot: root = repoRoot, commands, feat
       continue;
     }
     if (files[0].before === null) continue;
-    const reason = files.filter(({ before }) => before !== null).map(({ before }) => skillSeal(before))
-      .find((state) => state !== 'intact');
+    const reason = keepReason(files);
     if (!stale(files).length) plans.push({ target, path, status: 'unchanged' });
     else if (!reason) plans.push({ target, path, files, status: 'refreshed' });
     else plans.push({ target, path, status: 'kept', reason });
@@ -605,13 +625,15 @@ export function hookStatus({ home = process.env.HOME ?? process.env.USERPROFILE,
   return { installed: found.length > 0 || manual, current, ...(manual ? { hint: manualSessionHint } : {}) };
 }
 
-function withHook(settings, invocation, kind) {
+function withHook(settings, invocation, kind, preserveCustom) {
   const spec = HOOKS[kind];
   const { event, matcher, suffix } = spec;
   const groups = settings.hooks?.[event] ?? [];
   const command = invocation + suffix;
   const { found, primary, current, manual } = inspectHooks(groups, spec, command);
-  if (manual) return { settings, status: 'manual', hint: manualSessionHint };
+  if (manual || (preserveCustom && (found.length > 1 || found.some(({ group }) => !isInstallerHook(group, spec))))) {
+    return { settings, status: 'manual', hint: manualSessionHint };
+  }
   if (current) return { settings, status: 'unchanged' };
 
   const owned = new Set(found.map(({ hook }) => hook));
@@ -673,18 +695,18 @@ function writeHookSettings({ home, env, path, before, text, clock = { now: () =>
 }
 
 /**
- * @param {{ home: string, invocation: string, dryRun?: boolean, kinds?: string[],
+ * @param {{ home: string, invocation: string, dryRun?: boolean, kinds?: string[], preserveCustom?: boolean,
  *   io?: { env?: NodeJS.ProcessEnv, stderr?: { write: (text: string) => unknown },
  *     clock?: { now: () => Date } } }} options
  */
-export function prepareHook({ home, invocation, io = {}, dryRun = false, kinds = ['write'] }) {
+export function prepareHook({ home, invocation, io = {}, dryRun = false, kinds = ['write'], preserveCustom = false }) {
   const env = io.env ?? {};
   const path = settingsPath(home, env);
   const { text: before, settings } = readSettings(path, kinds);
   // Each hook reports its own status; both share the one settings file, written once.
   let next = settings;
   const data = kinds.map((kind) => {
-    const { settings: updated, ...result } = withHook(next, invocation, kind);
+    const { settings: updated, ...result } = withHook(next, invocation, kind, preserveCustom);
     next = updated;
     return { target: HOOKS[kind].target, path, ...result };
   });

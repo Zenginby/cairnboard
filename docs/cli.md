@@ -55,7 +55,7 @@ Overlapping roots warn and are skipped. Observed kind spellings are stored as ex
 Data discovery order is `--data` > `CAIRN_DATA` > the path registered by `init` in the platform's
 `state.json` > `~/Cairn`. Initialization registers the folder; it does not change your shell's environment.
 The examples below use `--data` explicitly. Reads need no actor; writes take it from `--actor` or
-`CAIRN_ACTOR` (except `agent install`). Events record `cli:owner`, while card ownership stores `owner`.
+`CAIRN_ACTOR` (except `setup` and `agent install`). Events record `cli:owner`, while card ownership stores `owner`.
 
 In your own terminal the actor defaults to `owner`, so `cairn card add --title "Next step"` works as it is. Set
 `CAIRN_ACTOR` to use another name. Scripts, redirected or `--json` output and coding agents' shells get no default: a
@@ -65,7 +65,7 @@ Run `cairn help` (or `cairn --help`, `cairn -h`) to list commands, and `cairn he
 or `cairn card add --help` for options. `cairn card` (or `cairn help card`) lists the commands of one group.
 A command's help shows its own options first and marks required ones. The list is
 grouped (Getting started, Board, Wiki and research, Journal,
-Agents, Settings and data) and starts with `start`, `init`, `doctor` and `agent install`. Help works before
+Agents, Settings and data) and starts with `start`, `setup`, `init`, `doctor` and `agent install`. Help works before
 initialization and supports `--json`, which keeps the flat command list.
 `--project` accepts an id, an existing `@path` selector, or an exact title or alias (case-insensitive).
 Ambiguous names report the matching ids; use an id to select one.
@@ -83,6 +83,30 @@ Save this body as `card.md` in the current directory:
 
 ```markdown
 Implement the acme task.
+
+## `cairn setup`
+
+Run this in your terminal to set up the data folder and skills for detected agents with one confirmation.
+Use `--no-hooks` to skip the Claude Code session summary. The wiki write hook requires a separate
+`cairn agent install --hooks write`. Choose a folder with `--data <path>`. The `--language en|tr` option
+applies only to a new folder and defaults to the same language as `start`.
+
+Coding-agent shells can only preview with `cairn setup --dry-run`, which writes nothing. Setup keeps edited
+and unsealed skills. Review them with `cairn agent install --target <target>`. A repeat run with no changes
+skips confirmation. Failed checks print hints and return exit code 5.
+
+```text
+Found: Claude Code, Codex
+
+Cairnboard will:
+  create  ~/Cairn                       data folder (English), remembered as default
+  create  ~/.claude/skills/cairnboard   skill for Claude Code
+  create  ~/.agents/skills/cairnboard   skill for Codex
+  change  ~/.claude/settings.json       board summary at session start (backup kept)
+
+Apply these changes? Type yes: yes
+Done, checks passed. Restart open agent sessions. Run `cairnboard` to open your board.
+```
 
 ## Acceptance
 - [ ] First check
@@ -379,7 +403,7 @@ need an actor). `undo` reverts only the caller's own latest operation. Another a
 `card release`, `move`, `check` and `done`.
 
 Confirmation is a speed bump, not a security boundary. `project rm`, `card claim --steal`, `link`,
-`init --set-default`, `agent install` and `restore --replace` refuse to run when a known coding-agent shell is detected
+`init --set-default`, `setup`, `agent install` and `restore --replace` refuse to run in known coding-agent shells
 (`CLAUDECODE`, `CODEX_SANDBOX`, `GEMINI_CLI`, …) and otherwise ask for `yes` on a terminal; an agent that
 drives its own pseudo-terminal could still answer. Run these commands yourself. `init` records the default
 data folder only once; `--set-default` replaces it. Reads do not modify Markdown.

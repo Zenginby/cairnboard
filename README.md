@@ -74,19 +74,16 @@ flowchart LR
 
 Requires Node.js ≥ 22.23.4.
 
-```sh
-npx cairnboard
-```
-
-On first run Cairnboard creates and remembers `~/Cairn`, starts the local server, and opens your browser with a
-one-time sign-in link.
-
-For daily use and agent setup, install globally:
+To try Cairnboard, run `npx cairnboard`. For daily use, run these commands in your terminal.
 
 ```sh
 npm i -g cairnboard
+cairn setup
 cairnboard
 ```
+
+`cairn setup` previews the changes and asks for confirmation once. The default data folder is `~/Cairn`.
+`cairnboard` starts the local server and opens your browser with a one-time sign-in link.
 
 Use `cairn open` to reopen a running instance. To choose a data folder, run `cairn start --data <path>`.
 Already have an Obsidian vault? Preview how its folders would map with
@@ -94,10 +91,11 @@ Already have an Obsidian vault? Preview how its folders would map with
 
 ## Use it with your agent
 
-Install the Cairnboard skill for your agents (run it yourself; it asks for confirmation):
+`cairn setup` installs the skill for detected agents and adds a session summary for Claude Code.
+Use `cairn agent install` to choose specific targets or hooks.
 
 ```sh
-cairn agent install
+cairn agent install --target claude --hooks session
 ```
 
 Without `--target` it installs the skill for Claude Code (`~/.claude/skills`) and for agents that read
@@ -108,8 +106,7 @@ Without `--target` it installs the skill for Claude Code (`~/.claude/skills`) an
   `--hooks write` or `--hooks session` to select a single hook. [Hook details](docs/wiki.md)
 - **Codex, Gemini CLI and others:** the skill. `cairn agent print` prints a short fragment to paste into a project's
   `AGENTS.md`, so agents working in that project know about the board.
-- **Antigravity CLI:** `cairn agent install --target antigravity-cli` the first time; later plain installs keep it
-  current.
+- **Antigravity CLI:** `cairn agent install --target antigravity-cli` for manual installation.
 
 Every write is recorded with an actor name. Agents pass `--actor agent`; in your own terminal you are `owner` unless
 you say otherwise:

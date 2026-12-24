@@ -76,19 +76,16 @@ flowchart LR
 
 Node.js ≥ 22.23.4 gerekir.
 
-```sh
-npx cairnboard
-```
-
-Cairnboard ilk çalıştırmada `~/Cairn` klasörünü oluşturup kaydeder, yerel sunucuyu başlatır ve tarayıcınızı
-tek kullanımlık bir giriş bağlantısıyla açar.
-
-Günlük kullanım ve ajan kurulumu için genel kurulum yapın:
+Yalnızca denemek için `npx cairnboard` çalıştırın. Günlük kullanım için terminalinizde şu komutları çalıştırın.
 
 ```sh
 npm i -g cairnboard
+cairn setup
 cairnboard
 ```
+
+`cairn setup` yapılacakları gösterir ve bir kez onay ister. Varsayılan veri klasörü `~/Cairn` olur.
+`cairnboard` yerel sunucuyu başlatır ve tarayıcınızı tek kullanımlık bir giriş bağlantısıyla açar.
 
 Çalışan arayüzü `cairn open` ile yeniden açın. Veri klasörünü seçmek için `cairn start --data <yol>` kullanın.
 Var olan bir Obsidian kasanız mı var? `cairn init --detect "./kasa" --dry-run --actor owner` komutuyla
@@ -96,10 +93,11 @@ klasör eşlemelerini önizleyin. Bkz. [CLI](docs/tr/cli.md).
 
 ## Ajanınızla kullanın
 
-Cairnboard yeteneğini ajanlarınıza kurun (kendiniz çalıştırın; onay ister):
+`cairn setup` algıladığı ajanlara yeteneği kurar ve Claude Code için oturum başında pano özetini açar.
+Hedefleri veya kancaları kendiniz seçmek için `cairn agent install` kullanın.
 
 ```sh
-cairn agent install
+cairn agent install --target claude --hooks session
 ```
 
 `--target` verilmezse yetenek Claude Code'a (`~/.claude/skills`) ve `~/.agents/skills` klasörünü okuyan ajanlara
@@ -110,7 +108,7 @@ cairn agent install
   seçmek için `--hooks write` veya `--hooks session` kullanın. [Kanca ayrıntıları](docs/tr/wiki.md)
 - **Codex, Gemini CLI ve diğerleri:** yetenek. `cairn agent print`, bir projenin `AGENTS.md` dosyasına
   yapıştıracağınız kısa bir parça basar; o projede çalışan ajanlar panoyu böylece bilir.
-- **Antigravity CLI:** ilk kez `cairn agent install --target antigravity-cli`; sonraki düz kurulumlar onu da günceller.
+- **Antigravity CLI:** elle kurmak için `cairn agent install --target antigravity-cli` kullanın.
 
 Her yazma bir aktör adıyla kaydedilir. Ajanlar `--actor agent` verir; kendi terminalinizde başka bir ad vermediğiniz
 sürece aktör `owner` olur:

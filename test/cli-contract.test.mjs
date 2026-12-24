@@ -196,7 +196,7 @@ test('schema needs no data and matches the public snapshot', async (t) => {
   assert.deepEqual(commands.filter((item) => item.dangerous !== false).map((item) => [item.name, item.dangerous]),
     [['mentions', { option: 'link' }], ['project rm', true], ['card claim', { option: 'steal' }],
       ['init', { option: 'set-default' }], ['link', true], ['agent install', true],
-      ['restore', { option: 'replace' }]]);
+      ['restore', { option: 'replace' }], ['setup', true]]);
 });
 
 test('strict parsing accepts common flags anywhere and rejects invalid input', () => {
@@ -237,7 +237,7 @@ test('help lists registry commands before initialization and supports text and J
   const names = text.split('\n').map((line) => line.trim().split(/ {2,}/u)[0]);
   for (const command of visible) assert.equal(names.filter((name) => name === command.name).length, 1, command.name);
   assert.match(text, /^Usage: cairn <command> \[options\]\n\nGetting started:\n  start +Start/u);
-  const starters = ['start', 'init', 'doctor', 'agent install'].map((name) => text.indexOf(`\n  ${name} `));
+  const starters = ['start', 'setup', 'init', 'doctor', 'agent install'].map((name) => text.indexOf(`\n  ${name} `));
   assert.ok(starters.every((index, i) => index > 0 && (i === 0 || index > starters[i - 1])));
   assert.ok(starters.at(-1) < text.indexOf('\n  card list '));
   const executable = await spawnCli(['help'], f.opts);
