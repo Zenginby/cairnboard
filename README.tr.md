@@ -60,6 +60,19 @@ Başka bir araç size daha uygun olabilir: görevler kodla aynı depoda durup bi
 ajanlar büyük bir bağımlılık grafiği üzerinde çalışıyorsa Beads, ajanları tek uygulamadan çalıştırıp değişikliklerini
 incelemek istiyorsanız Vibe Kanban, işe bir gereksinim belgesiyle başlıyorsanız Task Master.
 
+### Neden MCP sunucusu yok
+
+Cairnboard'da şimdilik MCP sunucusu yok. Bu bir eksik değil, bilinçli bir karar:
+
+- **Hedeflediği ajanlar komut çalıştırabiliyor.** Claude Code, Codex, Gemini CLI ve Cursor `cairn` komutunu doğrudan
+  kullanır; sunucu aynı işleri ikinci bir yoldan sunmuş olurdu.
+- **Herkes için tek sözleşme.** Ajanlar, betikler ve siz aynı komutları, aynı sürümlü `--json` zarfını ve yazarken
+  aynı revizyon denetimini kullanırsınız.
+- **İzlemesi kolay.** Her adım, ajanın terminalinde okuyup kendiniz de çalıştırabileceğiniz bir komuttur.
+
+MCP sunucusu, sohbet uygulamaları gibi komut çalıştıramayan uygulamalarda işe yarar. Buna ihtiyacınız varsa hangi
+uygulamadan neyi okumak istediğinizi yazarak [issue açın](https://github.com/Zenginby/cairnboard/issues).
+
 ## Nasıl çalışır
 
 ```mermaid

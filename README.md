@@ -58,6 +58,19 @@ Another tool may suit you better: Backlog.md if tasks should live and merge with
 a large dependency graph, Vibe Kanban if you want one app to run agents and review their changes, Task Master if you
 start from a requirements document.
 
+### Why there is no MCP server
+
+Cairnboard has no MCP server for now. That is a decision, not a missing piece:
+
+- **The agents it is made for have a shell.** Claude Code, Codex, Gemini CLI and Cursor can run `cairn` directly, so a
+  server would offer the same actions a second time.
+- **One contract for every client.** Agents, scripts and you use the same commands, the same versioned `--json`
+  envelope and the same revision check on writes.
+- **Easy to follow.** Each step is a command you can read in the agent's terminal and run again yourself.
+
+An MCP server would help apps that cannot run commands, such as a chat app. If you need that, please
+[open an issue](https://github.com/Zenginby/cairnboard/issues) and say which app and what it should read.
+
 ## How it works
 
 ```mermaid
