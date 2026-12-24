@@ -121,15 +121,49 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   await page.keyboard.press('Enter');
   assert.equal(await isOpen(awayDetails), true);
   await box.locator('[data-away-about]').waitFor();
-  const openedWaiting = await waiting.boundingBox();
-  assert.equal(openedWaiting.y, closedWaiting.y);
-  assert.ok(openedWaiting.height < (await box.boundingBox()).height);
+  // An open card fills its row and the closed one moves below it at full width.
+  const row = await peeks.boundingBox();
+  const openedAway = await box.boundingBox(), movedWaiting = await waiting.boundingBox();
+  assert.equal(openedAway.width, row.width);
+  assert.equal(movedWaiting.width, row.width);
+  assert.ok(movedWaiting.y >= openedAway.y + openedAway.height);
   await page.keyboard.press('Space');
   assert.equal(await isOpen(awayDetails), false);
   await waitingSummary.click();
   assert.equal(await isOpen(waitingDetails), true);
+  const openedWaiting = await waiting.boundingBox();
+  assert.equal(openedWaiting.y, closedWaiting.y, 'the opened card stays on its row');
+  assert.equal(openedWaiting.width, row.width);
+  assert.ok((await box.boundingBox()).y >= openedWaiting.y + openedWaiting.height);
   await waitingSummary.click();
   assert.equal(await isOpen(waitingDetails), false);
+  // Opening the first card while the second is open changes their order: the pressed heading must not move.
+  const settle = () => page.evaluate(() => new Promise((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await waitingSummary.click();
+  await settle();
+  await awaySummary.evaluate((node) => window.scrollBy(0, node.getBoundingClientRect().top - 200));
+  const summaryTop = () => awaySummary.evaluate((node) => node.getBoundingClientRect().top);
+  await awaySummary.focus();
+  await settle();
+  const pressedAt = await summaryTop(), scrolledTo = await page.evaluate(() => window.scrollY);
+  await page.keyboard.press('Enter');
+  await settle();
+  assert.ok(Math.abs(await summaryTop() - pressedAt) <= 1, 'the pressed heading stays in place');
+  assert.notEqual(await page.evaluate(() => window.scrollY), scrolledTo, 'the page scrolled to keep it there');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'away-summary');
+  await awaySummary.click();
+  await waitingSummary.click();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  // "Seen" and the chevron share one line.
+  const [seenAt, chevronAt] = await box.evaluate((node) => {
+    const button = node.querySelector('[data-away-dismiss]').getBoundingClientRect();
+    const summary = node.querySelector('summary');
+    const style = getComputedStyle(summary, '::after');
+    return [button.top + button.height / 2, summary.getBoundingClientRect().top + parseFloat(style.marginTop)
+      + (parseFloat(style.height) + parseFloat(style.borderBottomWidth)) / 2];
+  });
+  assert.ok(Math.abs(seenAt - chevronAt) <= 3, `dismissal at ${seenAt}, chevron at ${chevronAt}`);
   await page.evaluate(() => localStorage.setItem('cairn-away', JSON.stringify({
     active: Date.now() - 31 * 60_000, since: null, shown: false, dismissed: false,
   })));
