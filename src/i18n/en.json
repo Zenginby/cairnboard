@@ -938,5 +938,10 @@
     "Notification requested. No banner? Check Chrome’s macOS notification permission and Focus.",
   "focus.generalSettings": "General settings",
   "settings.focusWorkspace": "Pomodoro workspace",
-  "settings.focusWorkspace.about": "Use the dial and daily task plan instead of the compact timer."
+  "settings.focusWorkspace.about": "Use the dial and daily task plan instead of the compact timer.",
+  "waiting.back": "Back to waiting cards",
+  "waiting.conflict": "The card changed while you were writing. Read it as it is now, then send your answer again.",
+  "waiting.invalidAnswer": "Your answer could not be saved. Write 1–2000 characters and try again.",
+  "waiting.busy": "The data folder is busy. Try again shortly.",
+  "waiting.missing": "The card could not be found. Copy your answer."
 }

@@ -798,7 +798,7 @@ test('all actions refuse an uninitialised data folder before opening a write con
       revision: 'a'.repeat(16) },
     { column: 'todo' }, { scope: 'a'.repeat(64) }, {}, {},
     { revision: 'a'.repeat(16) }, { n: '1', checked: 'on', mark: 'a'.repeat(16) },
-    { text: 'A thought' },
+    { text: 'A thought' }, { text: 'An answer', mark: 'a'.repeat(16) },
   ];
   for (const [index, route] of cards.routes.slice(1).entries()) {
     const response = route.run({ values: values[index], params: { id: 'c-000000' } });

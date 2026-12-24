@@ -943,5 +943,10 @@
   "focus.notificationTested": "Bildirim istendi. Görünmüyorsa Chrome’un macOS iznini ve Odak modunu kontrol et.",
   "focus.generalSettings": "Genel ayarlar",
   "settings.focusWorkspace": "Pomodoro çalışma alanı",
-  "settings.focusWorkspace.about": "Kompakt sayaç yerine kadranı ve günlük görev planını kullan."
+  "settings.focusWorkspace.about": "Kompakt sayaç yerine kadranı ve günlük görev planını kullan.",
+  "waiting.back": "Bekleyen kartlara dön",
+  "waiting.conflict": "Sen yazarken kart değişti. Kartın son halini oku, cevabını yeniden gönder.",
+  "waiting.invalidAnswer": "Cevabın kaydedilemedi. 1–2000 karakter yazıp yeniden dene.",
+  "waiting.busy": "Veri klasörü şu an meşgul. Biraz sonra yeniden dene.",
+  "waiting.missing": "Kart bulunamadı. Cevabını kopyala."
 }

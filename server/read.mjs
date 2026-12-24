@@ -14,10 +14,12 @@ import { documentRoots } from '../core/documents.mjs';
 import { docLinkResolutions, markCurrent, projectDocTree, readDoc, sourceHref, wikiResolutions }
   from '../core/project-docs.mjs';
 import { readFile } from '../core/store.mjs';
-import { homeView, boardView, showView, projectsView, projectSummary, result, agentProject } from '../cli/views.mjs';
+import { homeView, boardView, showView, projectsView, projectSummary, result, agentProject,
+  notificationsView } from '../cli/views.mjs';
 import { okEnvelope } from '../cli/output.mjs';
 import { createRenderPool } from './render-pool.mjs';
 import { searchView } from './search.mjs';
+import { awaySummary, waitingCards } from './away.mjs';
 import { hasToolSnapshots, mergeTools, readToolSnapshots } from '../core/tools.mjs';
 import { uiLanguage } from '../src/i18n/index.mjs';
 
@@ -98,6 +100,11 @@ export class DataNotReadyError extends Error {
 
 export function homeResult(ctx, view = homeView(ctx)) {
   return okEnvelope(view.data, [...ctx.warnings, ...(view.warnings ?? [])]);
+}
+
+export function awayResult(ctx, since) {
+  return index.withReadCache(ctx, () => okEnvelope(
+    awaySummary(ctx, { since, attention: notificationsView(ctx), agents: agentProject(ctx) }), ctx.warnings));
 }
 
 export function projectMap(ctx, { includeRef = false } = {}) {
@@ -318,6 +325,11 @@ export function createRead({ open, render = createRenderPool().render }) {
         return okEnvelope(view.data, [...ctx.warnings, ...view.warnings]);
       });
     },
+    async waiting() {
+      const ctx = await openRead();
+      return index.withReadCache(ctx, () => okEnvelope(
+        waitingCards(ctx, { attention: notificationsView(ctx) }), ctx.warnings));
+    },
     async home() {
       let ctx;
       try { ctx = await open(); } catch (error) { throw new DataNotReadyError(error); }
@@ -353,7 +365,8 @@ export function homeOverview(ctx, today = null) {
     ? today.body : journal.show(ctx, latest.date).body;
   const latestDay = latest ? { date: latest.date,
     jobs: journal.sections(latestBody).map((job) => stripHidden(job.title).text) } : null;
-  return { today: now, inProgress, upNext, latestDay,
+  const { waiting } = waitingCards(ctx, { attention: notificationsView(ctx) });
+  return { today: now, inProgress, upNext, latestDay, waiting: { total: waiting.length, items: waiting.slice(0, 3) },
     journalCount: new Set(days.map((day) => day.date)).size,
     calendar: { today: now, month, latest: latest?.date ?? null,
       days: [...new Set(days.filter((day) => day.date.startsWith(`${month}-`)).map((day) => day.date))] },
