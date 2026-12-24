@@ -1,6 +1,6 @@
 {
   "name": "cairnboard",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Local project board, notes and journal for developers working with coding agents.",
   "type": "module",
   "license": "MIT",
@@ -86,5 +86,11 @@
     "esbuild": "0.28.2",
     "playwright-core": "1.66.0",
     "typescript": "7.0.2"
+  },
+  "overrides": {
+    "svgo": {
+      "css-select": "7.0.0",
+      "css-what": "8.1.0"
+    }
   }
 }

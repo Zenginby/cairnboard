@@ -102,4 +102,4 @@ Remove a row when an update resolves it.
 
 | Advisory | Path | Why accepted | Recorded |
 |---|---|---|---|
-| GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff | `astro` → `svgo` → `css-select` → `css-what` 7.0.0 | Astro loads `svgo` only through `svgoOptimizer`, which `astro.config.mjs` does not use, and the app builds with `svgo` removed. Astro 7.5.1 still requires svgo 4.1, which requires css-what 7; the fix is css-what 8.1.0. | after 0.8.0, 2026-12-13 |
+| GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff (`css-what`); GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr (high) and four moderate ones (`domutils`) | `astro` → `svgo` → `css-select` 6 → `css-what` 7, `domutils` 3 | Astro loads `svgo` only through `svgoOptimizer`, which `astro.config.mjs` does not use; the app builds and starts with `svgo` removed. `overrides` in `package.json` gives this repository the fixed versions, but npm ignores a dependency's `overrides`, so an installed Cairnboard still has the old, unused ones until svgo accepts css-select 7. | after 0.8.0, 2026-12-13; `domutils` 2026-12-24 |
