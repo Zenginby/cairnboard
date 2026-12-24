@@ -1,8 +1,8 @@
 # Handing a card to an agent (#219)
 
-Status: proposal, revised after three independent reviews; not approved · 2026-12-24
+Status: approved · 2026-12-25, after three independent reviews
 
-## Proposed decision
+## Decision
 
 1. **Cairnboard's server does not start agents.** The user's agent keeps its own terminal, permission rules and trust
    prompts.
@@ -102,4 +102,4 @@ Step 1:
 Step 2 adds tests for link encoding (spaces, `&`, `#`, non-ASCII and Windows paths) and a check by hand on macOS,
 Windows and Linux, with and without a handler.
 
-After approval, the decision is written on #219 and step 1 gets its own issue.
+The decision is recorded on #219; step 1 gets its own issue.
