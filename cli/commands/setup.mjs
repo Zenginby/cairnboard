@@ -187,7 +187,7 @@ export function runSetup(ctx, args, opts, io, { found, steps, prompt }) {
   data.checks = check();
   let failed = data.checks.filter(({ ok }) => !ok);
   // The first check may itself have brought an externally edited board up to date.
-  if (failed.length === 1 && failed[0].name === 'index_fresh') {
+  if (failed.some(({ name }) => name === 'index_fresh')) {
     data.checks = check();
     failed = data.checks.filter(({ ok }) => !ok);
   }

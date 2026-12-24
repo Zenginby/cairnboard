@@ -127,7 +127,11 @@ export function inspectDataDir(path, { home, env }, previous, source) {
     }
     if (source === 'default' && dir && config === null && !incompleteBoard(actual)) throw invalid();
     const state = resolvedPath(stateDir({ home, env }), true);
-    const saved = previous.source === 'state' ? resolvedPath(previous.path, true) : null;
+    let saved = null;
+    if (previous.source === 'state') {
+      // An unplugged default must not block an explicit folder elsewhere.
+      try { saved = resolvedPath(previous.path, true); } catch { saved = resolve(previous.path); }
+    }
     if (!saved) {
       if (fs.lstatSync(join(state, 'state.json'), { throwIfNoEntry: false })) throw invalid();
       checkWritableDirectory(state);

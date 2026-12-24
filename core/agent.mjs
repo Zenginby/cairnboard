@@ -334,7 +334,9 @@ function keepReason(files) {
 export function prepareSetupSkills({ home, repoRoot: root = repoRoot, targets, commands, features }) {
   requireSkillCli(root);
   const steps = [];
-  for (const target of Object.keys(TARGETS)) {
+  // Detected targets first: an installed copy that only mirrors one of them through a link is skipped below.
+  const ordered = Object.keys(TARGETS).sort((a, b) => Number(targets.includes(b)) - Number(targets.includes(a)));
+  for (const target of ordered) {
     let files;
     try {
       if (!targets.includes(target) && !installed(home, target, false)) continue;
@@ -346,6 +348,7 @@ export function prepareSetupSkills({ home, repoRoot: root = repoRoot, targets, c
     }
     const path = dirname(files[0].path);
     const other = steps.find((step) => samePath(step.path, path));
+    if (other && !targets.includes(target)) continue;
     if (other) throw new CairnError('validation',
       `Skill targets ${other.target} and ${target} share the same folder: ${path}. Choose separate folders.`);
     const reason = keepReason(files);

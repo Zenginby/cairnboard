@@ -437,4 +437,48 @@ test('two skill targets sharing a folder are refused before confirmation', links
 test('setup hints use Windows double quotes and preserve POSIX single quotes', () => {
   assert.equal(shellWord('my board', 'win32'), '"my board"');
   assert.equal(shellWord('my board', 'linux'), "'my board'");
+  assert.equal(shellWord('C:\\my board\\', 'win32'), '"C:\\my board\\\\"');
+  for (const value of ['a $(calc)', 'a `n', '%PATH%', 'a "b', 'a!b', 'a^b', 'a\nb']) {
+    assert.equal(shellWord(value, 'win32'), '<value>', value);
+  }
+});
+
+test('an undetected target linked to a detected one is skipped on every run', links, async (t) => {
+  for (const [dir, alias] of [['.claude', '.agents'], ['.agents', '.claude']]) {
+    const { run, home, snapshot } = fixture(t, [dir]);
+    fs.symlinkSync(join(home, dir), join(home, alias), 'dir');
+    const env = dir === '.agents' ? { CODEX_HOME: home, CLAUDE_CONFIG_DIR: join(home, 'none') } : {};
+    const first = await run(['--no-hooks'], { env });
+    assert.equal(first.code, 0, first.stderr + first.stdout);
+    const before = snapshot();
+    const second = await run(['--no-hooks'], { env, stdin: '' });
+    assert.equal(second.code, 0, second.stderr + second.stdout);
+    assert.deepEqual(snapshot(), before);
+  }
+});
+
+test('an unreachable recorded folder still refuses itself but not an explicit folder elsewhere', links, async (t) => {
+  const { run, home } = fixture(t, []);
+  const state = stateDir({ home, env: {} });
+  fs.mkdirSync(state, { recursive: true });
+  fs.symlinkSync(join(home, 'unplugged'), join(home, 'disk'), 'dir');
+  fs.writeFileSync(join(state, 'state.json'), JSON.stringify({ data: join(home, 'disk/board') }));
+  for (const args of [[], ['--data', 'disk/board']]) {
+    const refused = await run(args);
+    assert.equal(refused.code, 5);
+    assert.doesNotMatch(refused.stderr, /Type yes/u);
+  }
+  const other = await run(['--data', 'other']);
+  assert.equal(other.code, 0, other.stderr);
+  assert.match(other.stderr, /Agents will use/u);
+  assert.equal(fs.existsSync(join(home, 'unplugged')), false);
+});
+
+test('a kept skill does not hide that the index was only refreshed', async (t) => {
+  const { run, put } = fixture(t, ['.claude']);
+  await run();
+  put(skill, 'mine');
+  put('Cairn/notes/external.md', '# External\n');
+  const result = await run(['--json']);
+  assert.deepEqual(result.json.data.checks.filter(({ ok }) => !ok).map(({ name }) => name), ['agent']);
 });
