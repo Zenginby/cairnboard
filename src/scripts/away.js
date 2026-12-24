@@ -4,7 +4,7 @@ let storage;
 try { storage = window.localStorage; } catch { /* First visit without storage. */ }
 let state = readAway(storage);
 let root, cached, failed = false, loading = false, pending = false, timer;
-let lastMove = -Infinity;
+let lastMove = -Infinity, renderedSince, pressedSince;
 const freshState = () => storage ? readAway(storage) : state;
 
 function save(next) {
@@ -68,6 +68,7 @@ function render() {
     if (focused) document.getElementById('main')?.focus();
     return;
   }
+  renderedSince = state?.since ?? null;
   const texts = root.dataset;
   const data = summary();
   const since = root.querySelector('[data-away-since]');
@@ -96,7 +97,7 @@ function render() {
       : parts.join(' · ') || texts.empty;
   root.querySelector('[data-away-settings]').hidden = data?.trail !== false;
   root.querySelector('[data-away-retry]').hidden = !failed;
-  if (focused && (!active.isConnected || active.hidden)) root.querySelector('[data-away-dismiss]').focus();
+  if (focused && (!active.isConnected || active.closest('[hidden]'))) root.querySelector('[data-away-dismiss]').focus();
   if (data && document.visibilityState === 'visible') flag('shown');
 }
 
@@ -135,7 +136,12 @@ function refresh() {
 }
 
 for (const event of ['pointerdown', 'keydown', 'wheel']) {
-  window.addEventListener(event, touch, { passive: true });
+  window.addEventListener(event, (input) => {
+    if (event === 'pointerdown' || event === 'keydown' && ['Enter', ' '].includes(input.key)) {
+      pressedSince = input.target.closest?.('[data-away-dismiss]') ? renderedSince : undefined;
+    }
+    touch();
+  }, { passive: true });
 }
 window.addEventListener('pointermove', () => {
   const now = Date.now();
@@ -155,7 +161,18 @@ window.addEventListener('storage', (event) => {
   if (previous?.since !== state?.since || previous?.dismissed !== state?.dismissed) refresh();
 });
 document.addEventListener('click', (event) => {
-  if (event.target.closest('[data-away-dismiss]')) { flag('dismissed'); render(); }
+  if (event.target.closest('[data-away-dismiss]')) {
+    const since = pressedSince === undefined ? renderedSince : pressedSince;
+    pressedSince = undefined;
+    const current = freshState() ?? activity(null, Date.now());
+    if (current.since === since) {
+      save({ ...current, dismissed: true });
+      render();
+    } else {
+      state = current;
+      refresh();
+    }
+  }
   if (event.target.closest('[data-away-retry]')) { failed = false; render(); schedule(); }
 });
 document.addEventListener('live:updated', () => {
@@ -163,7 +180,7 @@ document.addEventListener('live:updated', () => {
   if (root !== next) {
     root = next;
     render();
-    if (!loading) schedule();
+    if (!summary() || failed) schedule();
   }
 });
 document.addEventListener('live:change', (event) => {

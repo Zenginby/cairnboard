@@ -158,7 +158,8 @@ export function createCards({ key, port, open, openWrite }) {
         : error.code === 'validation' ? bad('card.invalidWrite') : undefined;
 
   const answerRefusal = (result, { values, params: { id } }) => {
-    const message = result === NOT_READY ? NOT_READY.message : result.status === 409 ? 'waiting.conflict'
+    const message = result === NOT_READY || result.message === 'card.blocked' ? result.message
+      : result.status === 409 ? 'waiting.conflict'
       : result.status === 503 ? 'waiting.busy' : result.status === 404 ? 'waiting.missing' : 'waiting.invalidAnswer';
     return { ...result, message, view: { url: '/waiting', id, text: values.text ?? '', message } };
   };
@@ -330,9 +331,14 @@ export function createCards({ key, port, open, openWrite }) {
       const plan = action.plan(ctx, entity.resolve(ctx, 'card', id), values);
       if (plan && typeof plan !== 'function') return refuse(plan);
       if (plan) {
-        const write = openWrite();
-        if (scoped && (write.root !== ctx.root || !extensions(write.config).focusWorkspace)) return CONFLICT;
-        plan(write);
+        try {
+          const write = openWrite();
+          if (scoped && (write.root !== ctx.root || !extensions(write.config).focusWorkspace)) return CONFLICT;
+          plan(write);
+        } catch (error) {
+          if (action.refuse && notReady(error)) return refuse(NOT_READY);
+          throw error;
+        }
       }
       if (action.next) return action.next(id);
       return `/cards/${id}${action.suffix === '/comment' ? '#comments' : ''}`;

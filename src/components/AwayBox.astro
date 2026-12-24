@@ -2,7 +2,7 @@
 import { t, uiLanguage } from '../i18n/index.mjs';
 const groups = ['failed', 'finished', 'moved', 'decisions'];
 ---
-<section class="panel away-box" aria-labelledby="away-title" data-away hidden
+<section class="panel away-box" aria-labelledby="away-title" id="away-box" data-live-keep data-away hidden
   data-lang={uiLanguage()} data-last={t('away.last')} data-first={t('away.first')}
   data-empty={t('away.empty')} data-trail={t('away.trail')} data-error={t('away.error')}
   data-loading={t('away.loading')} data-more={t('away.more')} data-moved-from={t('away.movedFrom')}

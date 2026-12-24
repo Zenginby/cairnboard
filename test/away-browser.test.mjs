@@ -61,6 +61,7 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   const project = create(agent(), { title: 'Reading room' }).entity.id;
   const card = addCard(agent(), { title: 'Choose a lamp', project, needs: 'Pick a color' }).entity.id;
   const other = addCard(agent(), { title: 'X'.repeat(180), project, needs: 'Y'.repeat(300) }).entity.id;
+  const missing = addCard(agent(), { title: 'Choose a shelf', project, needs: 'Pick a height' }).entity.id;
   const moved = addCard(agent(), { title: 'Order chairs', project }).entity.id;
   moveCard(agent(), moved, { column: 'doing' });
   const watcher = new EventEmitter();
@@ -110,17 +111,59 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   assert.match(await box.locator('[data-away-status]').innerText(), /1 kart taşındı/u);
   await page.setViewportSize({ width: 390, height: 812 });
   await checkLayout();
-  await box.getByRole('button', { name: 'Gördüm' }).click();
+  assert.equal(await box.locator('h3').first().evaluate((heading) =>
+    parseFloat(getComputedStyle(heading).fontSize) < parseFloat(getComputedStyle(heading.closest('[data-away]')
+      .querySelector('h2')).fontSize)), true);
+  // Refresh an identical page: the drawn box must survive without a live announcement.
+  await box.evaluate((node) => { window.drawnBox = node; });
+  const refreshed = page.waitForResponse((response) => response.url() === origin + '/');
+  watcher.emit('change', { kinds: ['card'] });
+  await refreshed;
+  await page.waitForTimeout(300);
+  assert.equal(await box.evaluate((node) => node === window.drawnBox), true);
+  assert.equal(await page.locator('[data-live-status]').textContent(), '');
+
+  // A group that vanishes while its link is focused returns focus to the dismissal button.
+  await box.getByRole('link', { name: 'Order chairs' }).focus();
+  moveCard(agent(), moved, { column: 'backlog' });
+  watcher.emit('change', { kinds: ['card'] });
+  await page.waitForFunction(() => document.activeElement.id === 'away-dismiss');
+  assert.equal(await box.locator('[data-away-group="moved"]').isHidden(), true);
+
+  // A press after an idle gap starts a visit, but the click only acknowledges the previously drawn visit.
+  const dismiss = box.getByRole('button', { name: 'Gördüm' });
+  await dismiss.evaluate((button) => {
+    const state = JSON.parse(localStorage.getItem('cairn-away'));
+    state.active = Date.now() - 31 * 60_000;
+    state.shown = true;
+    localStorage.setItem('cairn-away', JSON.stringify(state));
+    button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    button.click();
+  });
+  assert.equal(await box.isHidden(), false);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('cairn-away')).dismissed), false);
+  // Cleared storage can be acknowledged as a first visit.
+  await dismiss.evaluate((button) => { localStorage.removeItem('cairn-away'); button.click(); });
+  await box.getByText('Bir sonraki gelişinde sen yokken olanları burada göreceksin.').waitFor();
+  await dismiss.click();
   assert.equal(await box.isHidden(), true);
   assert.equal(await page.evaluate(() => document.activeElement.id), 'main');
   await page.reload();
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('cairn-away')).dismissed);
   assert.equal(await box.isHidden(), true);
-  await page.getByRole('link', { name: 'Tümünü gör (2)' }).click();
+  await page.getByRole('link', { name: 'Tümünü gör (3)' }).click();
   await page.waitForURL(`${origin}/waiting`);
   await checkLayout();
   const field = page.locator(`#answer-${card}`);
+  const second = page.locator(`#answer-${other}`);
+  const mark = page.locator(`form[action="/cards/${other}/answer"] [name="mark"]`);
+  const original = await mark.inputValue();
+  await second.fill('Old question draft');
+  await page.locator(`#answer-${missing}`).fill('Keep the shelf draft');
   await field.fill('Use blue');
+  clock.advance(1000);
+  update(agent(), 'card', other, { needs: 'Pick a new size' });
+  moveCard(agent(), missing, { column: 'done' });
   await Promise.all([page.waitForResponse((response) => response.url().endsWith('/api/events')),
     page.locator(`form[action="/cards/${card}/answer"] button`).click()]);
   await page.waitForURL(`${origin}/waiting?answered=${card}`);
@@ -128,21 +171,33 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   assert.equal(await field.count(), 0);
   await page.getByText('Use blue', { exact: true }).waitFor();
 
-  // Change the second card's question while the answered page has a draft.
-  const second = page.locator(`#answer-${other}`);
-  const mark = page.locator(`form[action="/cards/${other}/answer"] [name="mark"]`);
-  const original = await mark.inputValue();
-  await second.fill('Old question draft');
+  const unsent = page.getByRole('region', { name: 'Gönderilemeyen cevabın' }).locator('textarea');
+  assert.equal(await unsent.inputValue(), 'Keep the shelf draft');
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('cairn-waiting-drafts')), null);
+  await unsent.fill('');
+  const headings = page.locator('.waiting-row :is(h2, h3)');
+  const fonts = await headings.evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).font));
+  assert.equal(fonts[0], fonts[1]);
+
+  // The other draft keeps the old mark across navigation and live updates.
+  assert.equal(await second.inputValue(), 'Old question draft');
+  assert.equal(await mark.inputValue(), original);
+  assert.equal(await page.locator(`textarea#answer-${other}`).getAttribute('rows'), '2');
   assert.equal(await page.locator('html').getAttribute('data-live-paused'), 'true');
   await page.evaluate(() => document.addEventListener('live:change', () => { window.waitingChanged = true; }));
   clock.advance(1000);
-  update(agent(), 'card', other, { needs: 'Pick a new size' });
+  update(agent(), 'card', other, { needs: 'Pick another size' });
   watcher.emit('change', { kinds: ['card'] });
   await page.waitForFunction(() => window.waitingChanged === true);
   assert.equal(await second.inputValue(), 'Old question draft');
   assert.equal(await mark.inputValue(), original);
-  await second.fill('');
-  await page.getByText('Pick a new size', { exact: false }).waitFor();
+  await Promise.all([page.waitForResponse((response) => response.url().endsWith(`/cards/${other}/answer`)),
+    page.locator(`form[action="/cards/${other}/answer"] button`).click()]);
+  await page.getByText('Sen yazarken kart değişti', { exact: false }).waitFor();
+  assert.equal(await second.inputValue(), 'Old question draft');
+  assert.equal(await second.getAttribute('aria-invalid'), 'true');
   assert.notEqual(await mark.inputValue(), original);
-  assert.deepEqual(errors, [], 'no CSP or other console errors');
+  // The browser logs the refused answer above as a failed load; nothing else may reach the console.
+  assert.equal(errors.length, 1, errors.join('\n'));
+  assert.match(errors[0], /^Failed to load resource: .* status of 409 /u);
 });

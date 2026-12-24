@@ -42,6 +42,14 @@ if ((main || rail) && status) {
         if ((main && !next) || document.visibilityState !== 'visible' || source !== connection) continue;
         document.title = page.title;
         let swapped = false;
+        if (main && next) {
+          const kept = new Map([...main.querySelectorAll('[data-live-keep][id]')]
+            .map((element) => [element.id, element]));
+          for (const element of next.querySelectorAll?.('[data-live-keep][id]') ?? []) {
+            const current = kept.get(element.id);
+            if (current) element.replaceWith(current.cloneNode(true));
+          }
+        }
         if (main && next && main.innerHTML !== next.innerHTML) {
           swapped = true;
           const active = document.activeElement;

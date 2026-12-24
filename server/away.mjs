@@ -53,61 +53,109 @@ function cardEvents(ctx, byTarget, card) {
     .sort((a, b) => a.seq - b.seq);
 }
 
-function decisions(ctx, events, since) {
-  const first = new Map();
-  for (const event of events) {
-    if (!['journal.add', 'external.change'].includes(event.op)) continue;
-    for (const { path } of event.targets ?? []) {
-      const key = filesystemPathKey(ctx, path);
-      if (!first.has(key)) first.set(key, event);
-    }
+function decisionCounts(entries) {
+  const counts = new Map();
+  for (const entry of entries) {
+    if (entry.type === 'decision') counts.set(entry.text, (counts.get(entry.text) ?? 0) + 1);
   }
-  const previous = new Map();
-  const day = dayOf(new Date(since));
-  const items = [];
-  for (const entry of journalEntries(ctx, { type: 'decision' })) {
-    const key = filesystemPathKey(ctx, entry.path);
-    const event = first.get(key);
-    if (!event) continue;
-    if (!previous.has(key)) {
-      const before = historyBefore(ctx, event, entry.path);
-      const counts = before === null ? null : new Map();
-      if (counts) for (const item of parseJournal(before, ctx.schema.entryTypes)) {
-        if (item.type === 'decision') counts.set(item.text, (counts.get(item.text) ?? 0) + 1);
-      }
-      previous.set(key, counts);
-    }
-    const counts = previous.get(key);
-    if (counts === null && entry.date <= day) continue;
-    const old = counts?.get(entry.text) ?? 0;
-    if (old) counts.set(entry.text, old - 1);
-    else items.push({ date: entry.date, text: plain(entry.text) });
-  }
-  return items.reverse();
+  return counts;
 }
 
-function movedCards(ctx, cards, byTarget, agents, since) {
+function decisions(ctx, events, since) {
+  const byPath = new Map();
+  for (const event of events) {
+    if (!['journal.add', 'external.change'].includes(event.op)) continue;
+    for (const key of new Set((event.targets ?? []).map(({ path }) => filesystemPathKey(ctx, path)))) {
+      if (!byPath.has(key)) byPath.set(key, []);
+      byPath.get(key).push(event);
+    }
+  }
+  const entriesByPath = new Map();
+  for (const entry of journalEntries(ctx, { type: 'decision' })) {
+    const key = filesystemPathKey(ctx, entry.path);
+    if (!byPath.has(key)) continue;
+    if (!entriesByPath.has(key)) entriesByPath.set(key, []);
+    entriesByPath.get(key).push(entry);
+  }
+  const day = dayOf(new Date(since));
+  const items = [];
+  for (const [key, entries] of [...entriesByPath].reverse()) {
+    const events = byPath.get(key);
+    const before = events.map((event) => {
+      const text = historyBefore(ctx, event, entries[0].path);
+      return text === null ? null : decisionCounts(parseJournal(text, ctx.schema.entryTypes));
+    });
+    before.push(decisionCounts(entries));
+    const first = before.findIndex((counts) => counts !== null);
+    // Pruned preimages cannot distinguish old decisions on the same day. Keep that prefix on or after
+    // the local start day unless it is entirely web writes; with retained images count only agent additions.
+    const counted = first > 0 && entries[0].date >= day && events.slice(0, first).some((event) => !web(event))
+      ? new Map(before[first]) : new Map();
+    for (let i = first; i < events.length;) {
+      let next = i + 1;
+      while (before[next] === null) next++;
+      const include = events.slice(i, next).some((event) => !web(event));
+      for (const text of new Set([...before[i].keys(), ...before[next].keys()])) {
+        const old = before[i].get(text) ?? 0, current = before[next].get(text) ?? 0;
+        const surviving = Math.min(counted.get(text) ?? 0, current);
+        counted.set(text, surviving + (include ? Math.max(0, current - old) : 0));
+      }
+      i = next;
+    }
+    for (const entry of [...entries].reverse()) {
+      const count = counted.get(entry.text) ?? 0;
+      if (!count) continue;
+      counted.set(entry.text, count - 1);
+      items.push({ date: entry.date, text: plain(entry.text) });
+    }
+  }
+  return items;
+}
+
+function movedCards(ctx, cards, byTarget, agents, since, now) {
   const columns = new Map(ctx.config.columns.map((column) => [column.key, column]));
   const doing = ctx.config.columns.find((column) => column.role === 'doing');
   const done = ctx.config.columns.find((column) => column.role === 'done');
+  const knownTo = (event) => event.op === 'card.move' ? event.to
+    : event.op === 'card.claim' ? doing?.key : event.op === 'card.done' ? done?.key : null;
   const items = [];
   for (const card of cards) {
     if (agents?.refs.has(card.data.project)) continue;
-    const moves = cardEvents(ctx, byTarget, card).filter((event) => agentMove(event)
-      && (event.op === 'card.move' && typeof event.from === 'string' && typeof event.to === 'string'
-        || event.op === 'card.claim' && doing || event.op === 'card.done' && done));
-    if (!moves.length || (moves.every((event) => event.op === 'card.claim')
-      && !(time(card.data.claimed) >= since))) continue;
-    const first = moves[0];
-    let from = first.from ?? null;
-    if (from === null) {
-      const before = historyBefore(ctx, first, card.path);
-      if (before) from = effectiveColumn(ctx.config, { data: readCanonical(ctx.schema, parseFile(before).data) }).key;
+    const history = cardEvents(ctx, byTarget, card);
+    const events = history.filter((event) => time(event.ts) >= since && time(event.ts) <= now);
+    if (!events.some((event) => agentMove(event) && (knownTo(event) || event.op === 'card.update'))) continue;
+    const before = events.map((event) => {
+      if (event.op === 'card.move' && typeof event.from === 'string') return event.from;
+      const text = historyBefore(ctx, event, card.path);
+      return text === null ? null : effectiveColumn(ctx.config,
+        { data: readCanonical(ctx.schema, parseFile(text).data) }).key;
+    });
+    const current = effectiveColumn(ctx.config, card).key;
+    // An update has no column fields in its event; the next preimage supplies its resulting column.
+    let after = current;
+    const targets = events.map(() => null);
+    for (let i = events.length - 1; i >= 0; i--) {
+      targets[i] = knownTo(events[i]) ?? after;
+      if (before[i] !== null) after = before[i];
     }
-    const to = effectiveColumn(ctx.config, card);
-    if (from === to.key) continue;
-    items.push({ id: card.id, title: plain(card.title), href: href(card.id), at: moves.at(-1).ts,
-      from: columns.has(from) ? plain(columns.get(from).label) : null, to: plain(to.label) });
+    let lastColumn = knownTo(history.findLast((event) => time(event.ts) < since && knownTo(event)) ?? {}) ?? null;
+    const moves = [];
+    for (const [i, event] of events.entries()) {
+      const from = before[i] ?? lastColumn;
+      const to = targets[i];
+      if (agentMove(event) && (knownTo(event) || event.op === 'card.update' && from !== null && from !== to)) {
+        moves.push({ event, from });
+      }
+      lastColumn = knownTo(event) ?? (before[i] !== null ? to : lastColumn);
+    }
+    if (!moves.length || (moves.every(({ event }) => event.op === 'card.claim')
+      && !(time(card.data.claimed) >= since))) continue;
+    const first = moves[0], last = moves.at(-1);
+    const laterWeb = events.find((event) => event.seq > last.event.seq && event.op === 'card.move' && web(event));
+    const to = laterWeb?.from ?? current;
+    if (first.from === to || !columns.has(to)) continue;
+    items.push({ id: card.id, title: plain(card.title), href: href(card.id), at: last.event.ts,
+      from: columns.has(first.from) ? plain(columns.get(first.from).label) : null, to: plain(columns.get(to).label) });
   }
   return items.sort((a, b) => time(b.at) - time(a.at));
 }
@@ -126,7 +174,8 @@ export function awaySummary(ctx, { since, attention, agents }) {
   const summary = { since: new Date(start).toISOString(), trail,
     jobs: { finished: group([]), failed: group([]) }, moved: group([]), decisions: group([]) };
   if (!trail || start > now) return summary;
-  const events = readEvents(ctx).filter((event) => time(event.ts) >= start && time(event.ts) <= now);
+  const allEvents = readEvents(ctx);
+  const events = allEvents.filter((event) => time(event.ts) >= start && time(event.ts) <= now);
   const byTarget = eventsByTarget(ctx, events);
   const cards = listCards(ctx, { includeDone: true });
   const byRef = new Map(cards.map((card) => [card.id ?? card.ref, card]));
@@ -134,12 +183,20 @@ export function awaySummary(ctx, { since, attention, agents }) {
     const items = attention.items.filter((item) => {
       if (item.kind !== kind || !(time(item.at) >= start && time(item.at) <= now)) return false;
       const card = byRef.get(item.key.slice(kind.length + 1));
-      return card && cardEvents(ctx, byTarget, card).some((event) => !web(event));
+      if (!card) return false;
+      const events = cardEvents(ctx, byTarget, card);
+      if (kind === 'finished') {
+        const last = events.findLast((event) => event.op === 'card.done' || event.op === 'card.move'
+          && ctx.config.columns.some((column) => column.key === event.to && column.role === 'done'));
+        if (last) return !web(last);
+      }
+      return events.some((event) => !web(event));
     }).map((item) => ({ ...item, card: { ...item.card,
       project: item.card.project === null ? null : plain(item.card.project) } }));
     summary.jobs[kind] = group(items);
   }
-  summary.moved = group(movedCards(ctx, cards, byTarget, agents === undefined ? configuredAgents(ctx) : agents, start));
+  summary.moved = group(movedCards(ctx, cards, eventsByTarget(ctx, allEvents),
+    agents === undefined ? configuredAgents(ctx) : agents, start, now));
   summary.decisions = group(decisions(ctx, events, start));
   return summary;
 }
@@ -152,26 +209,27 @@ function comments(ctx, card) {
   for (const { content } of visibleLines(file.text.slice(...range))) {
     const match = /^- (\S+) (.+?): (.*)$/u.exec(content.trim());
     if (!match || !Number.isFinite(time(match[1]))) continue;
-    if (match[2] === 'owner' && /^Pomodoro: \d+ (?:min focus|dk odak)$/u.test(match[3])) continue;
-    items.push({ at: match[1], actor: match[2], text: plain(match[3]) });
+    const timer = match[2] === 'owner' && /^Pomodoro: \d+ (?:min focus|dk odak)$/u.test(match[3]);
+    items.push({ at: match[1], actor: match[2], text: plain(match[3]), timer });
   }
   return items;
 }
 
-function answerFor(ctx, card, trail, eventsFor) {
+function answerFor(ctx, card, eventsFor) {
   const items = comments(ctx, card);
-  const last = trail ? items.findLast((item) => item.actor === 'owner') : items.at(-1);
-  if (last?.actor !== 'owner') return null;
-  if (trail) {
-    const events = eventsFor(card);
-    // A CLI agent can also call itself owner. When a matching comment event exists, use its full actor.
-    const written = events.findLast((event) => event.op === 'card.comment'
-      && typeof event.actor === 'string' && event.actor.endsWith(':owner') && time(event.ts) === time(last.at));
-    if (written && written.actor !== 'web:owner') return null;
-    if (events.some((event) => !web(event) && event.actor !== 'system'
-      && ['card.update', 'card.comment', 'external.change'].includes(event.op)
-      && time(event.ts) > time(last.at))) return null;
-  }
+  const index = items.findLastIndex((item) => item.actor === 'owner' && !item.timer);
+  if (index === -1) return null;
+  const last = items[index];
+  const events = eventsFor(card);
+  // A CLI agent can also call itself owner. When a matching comment event exists, use its full actor.
+  const later = items.slice(index + 1).filter((item) => item.actor === 'owner' && time(item.at) === time(last.at));
+  const written = events.filter((event) => event.op === 'card.comment'
+    && typeof event.actor === 'string' && event.actor.endsWith(':owner') && time(event.ts) === time(last.at))
+    .at(-1 - later.length);
+  if (written && written.actor !== 'web:owner') return null;
+  if (events.some((event) => !web(event) && event.actor !== 'system'
+    && ['card.update', 'card.comment', 'external.change'].includes(event.op)
+    && (written ? event.seq > written.seq : time(event.ts) > time(last.at)))) return null;
   return { at: last.at, text: last.text };
 }
 
@@ -185,7 +243,6 @@ export function waitingCards(ctx, { attention }) {
       if (ref) projects.set(ref, plain(project.title));
     }
   }
-  const trail = features(ctx.config).changeTrail;
   let byTarget;
   const eventsFor = (card) => cardEvents(ctx, byTarget ??= eventsByTarget(ctx, readEvents(ctx)), card);
   const waiting = [], answered = [];
@@ -194,7 +251,7 @@ export function waitingCards(ctx, { attention }) {
     if (column.role === 'done' || column.hidden === true) continue;
     const raw = typeof card.data.needs === 'string' ? card.data.needs : '';
     if (!raw.trim() && !tagged.has(`waiting:${card.id ?? card.ref}`)) continue;
-    const answer = answerFor(ctx, card, trail, eventsFor);
+    const answer = answerFor(ctx, card, eventsFor);
     const item = { id: card.id, title: plain(card.title), project: projects.get(card.data.project) ?? null,
       column: plain(column.label), needs: plain(raw),
       priority: priorityOrder.has(card.data.priority) ? card.data.priority : 'normal',

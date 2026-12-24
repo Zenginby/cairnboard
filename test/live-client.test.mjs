@@ -5,14 +5,15 @@ import { runInNewContext } from 'node:vm';
 import { setImmediate } from 'node:timers/promises';
 import { pauseLive, resumeLive } from '../src/scripts/live-pause.js';
 
-function fixture(visibility = 'visible', { notReady = false, delivery, dispatched } = {}) {
+function fixture(visibility = 'visible', { notReady = false, delivery, dispatched, kept } = {}) {
   const documentEvents = {}, windowEvents = {}, requests = [], sources = [], timers = new Map();
   let now = 100_000, timerId = 0, html = 'new content', replacements = 0, probeStatus = 200, pageText;
   const status = { textContent: '', dataset: { paused: 'Live updates paused', updated: 'Updated' } };
   const focused = { id: 'card-link', isConnected: true, getAttribute: () => '/cards/c-000001',
     focus(options) { this.restored = options.preventScroll; } };
   const region = { dataset: { live: 'card project board' }, innerHTML: 'old content', contains: () => true,
-    querySelectorAll: () => [], querySelector: (selector) => selector === '[data-not-ready]' && notReady ? {} : null,
+    querySelectorAll: (selector) => selector === '[data-live-keep][id]' && kept ? [kept] : [],
+    querySelector: (selector) => selector === '[data-not-ready]' && notReady ? {} : null,
     replaceChildren: (...nodes) => { replacements++; region.innerHTML = nodes.join(''); } };
   const document = { documentElement: { dataset: {} }, visibilityState: visibility, activeElement: focused,
     querySelector: (selector) => selector === '[data-live]' ? region : status,
@@ -27,7 +28,13 @@ function fixture(visibility = 'visible', { notReady = false, delivery, dispatche
     close() { this.readyState = EventSource.CLOSED; this.closed = true; }
   }
   class DOMParser {
-    parseFromString(text) { return { title: 'Updated board', querySelector: () => ({ innerHTML: text, childNodes: [text] }) }; }
+    parseFromString(text) {
+      const next = { innerHTML: text, get childNodes() { return [this.innerHTML]; },
+        querySelectorAll: () => kept ? [{ id: kept.id, replaceWith(clone) {
+          next.innerHTML = text.replace('empty box', clone.innerHTML);
+        } }] : [] };
+      return { title: 'Updated board', querySelector: () => next };
+    }
   }
   const fetch = async (url, options) => {
     requests.push({ url, options });
@@ -293,4 +300,21 @@ test('a pause flag cleared from outside does not leave a stale owner holding the
   resumeLive('B', doc);
   assert.equal(doc.documentElement.dataset.livePaused, undefined);
   assert.equal(doc.documentElement.dataset.livePausedBy, undefined);
+});
+
+test('client-rendered live content does not cause a swap until the server content changes', async () => {
+  const kept = { id: 'away-box', cloneNode(deep) {
+    assert.equal(deep, true);
+    return { innerHTML: 'drawn box' };
+  } };
+  const f = fixture('visible', { kept });
+  f.region.innerHTML = 'board drawn box';
+  f.setHTML('board empty box');
+  await f.emit('change', { kinds: ['card'] });
+  assert.equal(f.replacements(), 0);
+  assert.equal(f.status.textContent, '');
+  f.setHTML('changed board empty box');
+  await f.emit('change', { kinds: ['card'] });
+  assert.equal(f.replacements(), 1);
+  assert.equal(f.region.innerHTML, 'changed board drawn box');
 });

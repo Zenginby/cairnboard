@@ -182,3 +182,34 @@ test('answer refuses an uninitialised folder with the submitted text and without
   assert.equal(result.message, 'card.notReady');
   assert.deepEqual(result.view, { url: '/waiting', id, text, message: 'card.notReady' });
 });
+
+test('answer detection uses events even without the trail, in sequence order', (t) => {
+  const f = fixture(t);
+  f.config.features = { changeTrail: false };
+  f.save();
+  const named = f.add('Agent named owner', { needs: 'Decide' });
+  const same = f.add('Same time', { needs: 'Decide' });
+  const backwards = f.add('Backwards clock', { needs: 'Decide' });
+  commentCard(f.actor('cli:owner'), named, 'Agent');
+  commentCard(f.actor('web:owner'), same, 'Yes');
+  update(f.actor(), 'card', same, { now: 'Follow-up' });
+  commentCard(f.actor('web:owner'), same, 'Pomodoro: 25 min focus');
+  f.clock.advance(1000);
+  commentCard(f.actor('web:owner'), backwards, 'Yes');
+  f.clock.advance(-1000);
+  update(f.actor(), 'card', backwards, { now: 'Follow-up' });
+  assert.deepEqual(f.get().answered, []);
+});
+
+test('answer keeps the repair and not-ready refusal messages and text', async (t) => {
+  const f = fixture(t);
+  const id = f.add('Question', { needs: 'Decide' });
+  for (const [code, message] of [['duplicate_id', 'card.blocked'], ['unsupported_frontmatter', 'card.blocked'],
+    ['format_too_new', 'card.notReady'], ['validation', 'card.notReady']]) {
+    f.fail(new CairnError(code, 'Unavailable'));
+    const response = await f.post(id, { text: 'Keep this', mark: mark('Decide') });
+    assert.equal(response.status, 409);
+    assert.equal(response.view.message, message);
+    assert.equal(response.view.text, 'Keep this');
+  }
+});

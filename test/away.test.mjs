@@ -92,7 +92,8 @@ test('journal decisions compare the first preimage by occurrence, with same-day 
   ] });
   const event = readEvents(f.open()).find((event) => event.op === 'journal.add' && event.ts >= start);
   unlinkSync(join(f.dataDir, '.cairn/history', event.tx + '.json'));
-  assert.deepEqual(f.summary().decisions.items, [{ date: '2026-11-21', text: 'Later day' }]);
+  assert.deepEqual(f.summary().decisions.items.map((item) => item.text),
+    ['Later day', 'New', 'Repeated', 'Repeated', 'Existing']);
 });
 
 test('away API validates an ISO timestamp before opening the folder', async (t) => {
@@ -152,4 +153,61 @@ test('the bell stays capped at 50 while away counts include older failed cards',
   assert.equal(all.items.at(-1).kind, 'failed');
   const { failed } = awayResult(f.open(), start).data.jobs;
   assert.deepEqual(failed, { count: 55, items: bell.items.slice(0, 5) });
+});
+
+test('journal decisions survive real pruning, exclude web additions and retain only current occurrences', (t) => {
+  const f = fixture(t);
+  const add = (actor, date, text) => addEntry(f.actor(actor), { date, title: 'Work',
+    entries: [{ type: 'decision', text }] });
+  f.clock.advance(7200000);
+  add('cli:worker', '2026-11-20', 'Pruned agent');
+  add('web:owner', '2026-11-19', 'Older owner');
+  add('web:owner', '2026-11-21', 'Pruned owner only');
+  const id = f.add('Other writes');
+  for (let n = 0; n < 51; n++) update(f.actor(), 'card', id, { now: String(n) });
+  add('web:owner', '2026-11-20', 'Web addition');
+  add('cli:worker', '2026-11-20', 'Repeated');
+  add('web:owner', '2026-11-20', 'Repeated');
+  add('cli:worker', '2026-11-20', 'Removed');
+  const path = join(f.dataDir, 'journal/2026-11-20.md');
+  reconcileExternal(f.actor());
+  writeFileSync(path, readFileSync(path, 'utf8').replace(/^- .*Removed\n/mu, ''));
+  reconcileExternal(f.actor());
+  assert.deepEqual(f.summary().decisions.items.map((item) => item.text), ['Repeated', 'Pruned agent']);
+});
+
+test('moves stop at the first later web move and include column updates only when the start is known', (t) => {
+  const f = fixture(t);
+  const moved = f.add('Moved'), updated = f.add('Updated'), ordinary = f.add('Ordinary');
+  const pruned = f.add('Pruned');
+  moveCard(f.actor(), pruned, { column: 'doing' });
+  f.clock.advance(7200000);
+  moveCard(f.actor(), moved, { column: 'doing' });
+  moveCard(f.actor('web:owner'), moved, { column: 'done' });
+  moveCard(f.actor('web:owner'), moved, { column: 'backlog' });
+  update(f.actor(), 'card', updated, { column: 'doing' });
+  update(f.actor(), 'card', ordinary, { now: 'Still here' });
+  doneCard(f.actor(), pruned);
+  const event = readEvents(f.open()).find((event) => event.op === 'card.done' && event.target === pruned);
+  unlinkSync(join(f.dataDir, '.cairn/history', event.tx + '.json'));
+  const { items } = f.summary().moved;
+  assert.deepEqual(new Set(items.map((item) => item.id)), new Set([moved, updated, pruned]));
+  assert.equal(items.find((item) => item.id === moved).to, 'Doing');
+  assert.equal(items.find((item) => item.id === updated).from, 'Backlog');
+  assert.equal(items.find((item) => item.id === pruned).from, 'Doing');
+});
+
+test('the last finishing event determines whether an agent finished the job', (t) => {
+  const f = fixture(t);
+  const owner = f.add('Owner', { project: 'p-000001' });
+  const moved = f.add('Owner move', { project: 'p-000001' });
+  const agent = f.add('Agent', { project: 'p-000001' });
+  f.clock.advance(7200000);
+  for (const id of [owner, moved, agent]) doneCard(f.actor(), id);
+  doneCard(f.actor('web:owner'), owner);
+  moveCard(f.actor('web:owner'), moved, { column: 'doing' });
+  moveCard(f.actor('web:owner'), moved, { column: 'done' });
+  moveCard(f.actor('web:owner'), agent, { column: 'doing' });
+  moveCard(f.actor(), agent, { column: 'done' });
+  assert.deepEqual(f.summary().jobs.finished.items.map((item) => item.card.id), [agent]);
 });

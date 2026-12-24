@@ -97,6 +97,9 @@ test('waiting lists cards with native answer forms and escapes titles, questions
   assert.ok(answer.includes(`name="mark" value="${await f.mark(id)}"`));
   assert.ok(answer.includes(`for="answer-${id}"`));
   assert.match(answer, /maxlength="2000"/u);
+  assert.match(answer, /rows="2"/u);
+  assert.match(body, new RegExp(`<h2 id="answer-${id}-title">`, 'u'));
+  assert.equal(answer.match(new RegExp(`aria-describedby="answer-${id}-title"`, 'gu')).length, 2);
   assert.match(answer, /Cevabı gönder/u);
   const home = await f.page('/');
   assert.match(home.body, /href="\/waiting">Tümünü gör \(3\)/u);
@@ -133,7 +136,10 @@ test('a refused answer preserves the draft with a linked alert, even if the card
     assert.equal(refused.status, 409);
     const answer = form(refused.body, id);
     assert.ok(answer.includes(`id="answer-${id}-error" role="alert"`));
-    assert.ok(answer.includes(`aria-describedby="answer-${id}-error"`));
+    assert.ok(answer.includes(`aria-describedby="answer-${id}-title answer-${id}-error"`));
+    const textarea = answer.match(/<textarea[^>]*>/u)[0];
+    assert.match(textarea, /autofocus/u);
+    assert.match(textarea, /aria-invalid="true"/u);
     assert.match(answer, /Sen yazarken kart değişti/u);
     assert.match(answer, /\n\n&lt;\/textarea&gt;&lt;script&gt;bad\(\)&lt;\/script&gt; &amp; blue/u);
     assert.ok(answer.includes(`name="mark" value="${await f.mark(id)}"`));
@@ -141,6 +147,11 @@ test('a refused answer preserves the draft with a linked alert, even if the card
     const missing = await f.page(`/cards/${id}/answer`, { text: draft, mark });
     assert.equal(missing.status, 409);
     assert.match(missing.body, /id="waiting-unsent"/u);
+    const unsent = missing.body.match(/<textarea[^>]*id="waiting-unsent"[^>]*>/u)[0];
+    assert.match(unsent, /autofocus/u);
+    assert.match(unsent, /aria-invalid="true"/u);
+    assert.match(unsent, /aria-describedby="waiting-unsent-error"/u);
+    assert.match(missing.body, /id="waiting-unsent-error" role="alert"/u);
     assert.match(missing.body, /&lt;\/textarea&gt;&lt;script&gt;bad\(\)&lt;\/script&gt;/u);
     assert.equal(form(missing.body, id), undefined);
 });

@@ -22,10 +22,18 @@ const when = (iso) => relativeTime(iso, { locale: uiLanguage() });
 ---
 <AppShell title={t('waiting.title')} live="card project board" surface>
   <meta slot="head" name="referrer" content="same-origin" />
+  <template data-waiting-unsent>
+    <section class="panel waiting-page" aria-label={t('waiting.unsent')}>
+      <label class="card-field">{t('waiting.unsent')}
+        <textarea rows="2" data-waiting-draft></textarea>
+      </label>
+    </section>
+  </template>
   {failed && !matched && <section class="panel waiting-page" aria-label={t('waiting.unsent')}>
-    <p role="alert">{t(failed.message)}</p>
+    <p id="waiting-unsent-error" role="alert">{t(failed.message)}</p>
     <label class="card-field" for="waiting-unsent">{t('waiting.unsent')}
-      <textarea id="waiting-unsent" rows="4" data-waiting-draft>{`\n${failed.text}`}</textarea>
+      <textarea id="waiting-unsent" rows="2" data-waiting-draft={failed.id} autofocus aria-invalid="true"
+        aria-describedby="waiting-unsent-error">{`\n${failed.text}`}</textarea>
     </label>
   </section>}
   {state ? <PageState title={`state.${state}Title`} message={`state.${state}Body`} init={state === 'notReady'} /> : <>
@@ -38,8 +46,11 @@ const when = (iso) => relativeTime(iso, { locale: uiLanguage() });
           const updated = when(item.updated);
           const input = `answer-${item.id}`;
           const errorId = `${input}-error`;
+          const titleId = `${input}-title`;
+          const description = issue ? `${titleId} ${errorId}` : titleId;
           return <li class="waiting-row">
-            <h2>{item.id ? <a href={`/cards/${encodeURIComponent(item.id)}`}>{item.title}</a> : item.title}</h2>
+            <h2 id={item.id ? titleId : undefined}>{item.id
+              ? <a href={`/cards/${encodeURIComponent(item.id)}`}>{item.title}</a> : item.title}</h2>
             <p class="waiting-meta">{[item.project, item.column].filter(Boolean).join(' · ')}
               {updated && <> · <time datetime={updated.iso} title={updated.full}>{updated.text}</time></>}
               {['urgent', 'important'].includes(item.priority) && <span class={`chip priority-${item.priority}`}>
@@ -52,10 +63,12 @@ const when = (iso) => relativeTime(iso, { locale: uiLanguage() });
               <input type="hidden" name="mark" value={item.mark} />
               {issue && <p id={errorId} role="alert" class="waiting-error">{t(issue.message)}</p>}
               <label class="card-field" for={input}>{t('waiting.answer')}
-                <textarea id={input} name="text" rows="4" required maxlength="2000" data-waiting-draft
-                  aria-describedby={issue ? errorId : undefined}>{`\n${issue?.text ?? ''}`}</textarea>
+                <textarea id={input} name="text" rows="2" required maxlength="2000" data-waiting-draft={item.id}
+                  autofocus={Boolean(issue)} aria-invalid={issue ? "true" : undefined}
+                  aria-describedby={description}>{`\n${issue?.text ?? ''}`}</textarea>
               </label>
-              <button class="action-link action-primary" type="submit">{t('waiting.send')}</button>
+              <button class="action-link action-primary" type="submit" aria-describedby={description}>
+                {t('waiting.send')}</button>
             </form> : <p class="panel-subtitle">{t(item.id ? 'waiting.unavailable' : 'waiting.noId')}</p>}
           </li>;
         })}</ul>}

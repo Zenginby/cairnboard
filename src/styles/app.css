@@ -111,7 +111,13 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .page-frame:has(> .board) > :not(.board) { max-width: var(--space-content-max); margin-inline: auto; }
 .bento { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-md); align-items: stretch; }
 .panel { min-width: 0; padding: var(--space-lg); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-box); }
-.panel h2 { font-family: var(--font-box-title-family); font-size: var(--font-box-title-size); font-weight: var(--font-box-title-weight); line-height: var(--font-box-title-line-height); letter-spacing: var(--font-box-title-letter-spacing); }
+.panel h2, .waiting-row h3 {
+  font-family: var(--font-box-title-family);
+  font-size: var(--font-box-title-size);
+  font-weight: var(--font-box-title-weight);
+  line-height: var(--font-box-title-line-height);
+  letter-spacing: var(--font-box-title-letter-spacing);
+}
 .panel-header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-12); }
 .panel-count, .eyebrow { color: var(--color-text-3); font-size: var(--font-label-size); font-weight: var(--font-label-weight); }
 .panel-count { font-variant-numeric: tabular-nums; }
@@ -2513,7 +2519,7 @@ a.notify-link:hover { background: var(--color-surface-inset); }
   gap: var(--space-lg);
 }
 .away-groups:has(> :not([hidden])) { margin-top: var(--space-lg); }
-.away-groups h3, .waiting-row h3 { font-size: var(--font-title-size); font-weight: var(--font-title-weight); }
+.away-groups h3 { font-size: var(--font-ui-size); font-weight: var(--font-ui-weight); }
 .away-groups li { padding-block: var(--space-sm); }
 .waiting-box .summary-row { display: block; }
 .waiting-page { margin-top: var(--space-lg); overflow-wrap: anywhere; }
