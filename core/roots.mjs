@@ -89,6 +89,24 @@ function resolvedPath(path, setup = false) {
   return resolve(realRoot(parent), relative(parent, path));
 }
 
+// An unplugged default must not block an explicit folder elsewhere, yet its real location must still be recognised:
+// follow dangling links by their text. A path that cannot be examined at all stays an error.
+function savedPath(path) {
+  let current = resolve(path);
+  for (let hops = 0; hops < 40; hops++) {
+    let parent = current;
+    while (!fs.lstatSync(parent, { throwIfNoEntry: false })) {
+      if (dirname(parent) === parent) return current; // The whole drive is missing.
+      parent = dirname(parent);
+    }
+    if (fs.existsSync(parent)) return resolve(realRoot(parent), relative(parent, current));
+    if (!fs.lstatSync(parent).isSymbolicLink()) break;
+    const target = resolve(realRoot(dirname(parent)), fs.readlinkSync(parent));
+    current = resolve(target, relative(parent, current));
+  }
+  throw invalid();
+}
+
 function incompleteBoard(root) {
   return fs.readdirSync(root).every((name) => name === '.cairn'
     && fs.readdirSync(join(root, name), { withFileTypes: true }).every((entry) => {
@@ -129,8 +147,7 @@ export function inspectDataDir(path, { home, env }, previous, source) {
     const state = resolvedPath(stateDir({ home, env }), true);
     let saved = null;
     if (previous.source === 'state') {
-      // An unplugged default must not block an explicit folder elsewhere.
-      try { saved = resolvedPath(previous.path, true); } catch { saved = resolve(previous.path); }
+      saved = savedPath(previous.path);
     }
     if (!saved) {
       if (fs.lstatSync(join(state, 'state.json'), { throwIfNoEntry: false })) throw invalid();

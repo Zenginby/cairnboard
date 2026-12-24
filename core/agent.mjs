@@ -342,7 +342,7 @@ export function prepareSetupSkills({ home, repoRoot: root = repoRoot, targets, c
       if (!targets.includes(target) && !installed(home, target, false)) continue;
       files = skillPlan(home, root, target, commands, features);
     } catch (error) {
-      if (error.code === 'ENOTDIR' && !targets.includes(target)) continue;
+      if (['ENOTDIR', 'unsafe_path'].includes(error.code) && !targets.includes(target)) continue;
       if (!fs.isFilesystemError(error)) throw error;
       throw new CairnError('validation', `Cannot read agent skill at ${error.path}.`);
     }

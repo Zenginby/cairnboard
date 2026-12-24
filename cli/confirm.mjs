@@ -19,8 +19,9 @@ export function defaultActor(io, opts) {
 }
 
 export function shellWord(value, platform = 'posix') {
-  // cmd and PowerShell expand these even inside double quotes, so a hint meant to be copied never carries them.
-  if (platform === 'win32' && /[%!$`^"\r\n]/u.test(value)) return '<value>';
+  // cmd and PowerShell expand some characters even inside double quotes, and PowerShell also ends a string at a
+  // typographic quote. A hint meant to be copied carries only characters known to be plain.
+  if (platform === 'win32' && !/^[\p{L}\p{M}\p{N} \w@+=:,.()~/\\-]+$/u.test(value)) return '<value>';
   if (/^[\w@%+=:,./-]+$/u.test(value)) return value;
   // A trailing backslash would escape the closing quote.
   if (platform === 'win32') return `"${value.replace(/\\+$/u, '$&$&')}"`;

@@ -182,8 +182,10 @@ export function runSetup(ctx, args, opts, io, { found, steps, prompt }) {
       `${error.message} Completed: ${completed.join(', ') || 'none'}.`,
       { hint: `Run \`${setupCommand(opts)}\` again to finish the remaining steps.` });
   }
+  // Without hooks, Claude's settings are none of this run's business; `cairn doctor` still checks them.
   const check = () => checkData({ dataDir: steps[0].path, home: serverHome(io.env),
-    env: io.env, cwd: io.cwd, clock: io.clock });
+    env: io.env, cwd: io.cwd, clock: io.clock })
+    .filter(({ name }) => !opts['no-hooks'] || !['hook', 'session_hook'].includes(name));
   data.checks = check();
   let failed = data.checks.filter(({ ok }) => !ok);
   // The first check may itself have brought an externally edited board up to date.

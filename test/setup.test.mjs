@@ -419,6 +419,7 @@ test('invalid and linked settings offer a quoted retry without hooks', async (t)
     assert.ok(result.stderr.includes(`cairn setup --data ${quotedBoard} --language tr --no-hooks`));
   };
   await check();
+  assert.equal((await run(['--no-hooks'])).code, 0);
   if (process.platform === 'win32') return;
   fs.renameSync(join(home, settings), join(home, 'original'));
   fs.symlinkSync(join(home, 'original'), join(home, settings));
@@ -438,7 +439,8 @@ test('setup hints use Windows double quotes and preserve POSIX single quotes', (
   assert.equal(shellWord('my board', 'win32'), '"my board"');
   assert.equal(shellWord('my board', 'linux'), "'my board'");
   assert.equal(shellWord('C:\\my board\\', 'win32'), '"C:\\my board\\\\"');
-  for (const value of ['a $(calc)', 'a `n', '%PATH%', 'a "b', 'a!b', 'a^b', 'a\nb']) {
+  for (const value of ['a $(calc)', 'a `n', '%PATH%', 'a "b', 'a!b', 'a^b', 'a\nb',
+    'a\u201c;b', 'a\u201d;b', 'a\u201e;b']) {
     assert.equal(shellWord(value, 'win32'), '<value>', value);
   }
 });
@@ -463,7 +465,7 @@ test('an unreachable recorded folder still refuses itself but not an explicit fo
   fs.mkdirSync(state, { recursive: true });
   fs.symlinkSync(join(home, 'unplugged'), join(home, 'disk'), 'dir');
   fs.writeFileSync(join(state, 'state.json'), JSON.stringify({ data: join(home, 'disk/board') }));
-  for (const args of [[], ['--data', 'disk/board']]) {
+  for (const args of [[], ['--data', 'disk/board'], ['--data', 'unplugged/board']]) {
     const refused = await run(args);
     assert.equal(refused.code, 5);
     assert.doesNotMatch(refused.stderr, /Type yes/u);
@@ -481,4 +483,14 @@ test('a kept skill does not hide that the index was only refreshed', async (t) =
   put('Cairn/notes/external.md', '# External\n');
   const result = await run(['--json']);
   assert.deepEqual(result.json.data.checks.filter(({ ok }) => !ok).map(({ name }) => name), ['agent']);
+});
+
+test('a linked command list of an undetected target does not block setup', links, async (t) => {
+  const { run, put, home } = fixture(t, ['.claude']);
+  put('.agents/skills/cairnboard/SKILL.md', 'mine');
+  put('list.md', 'mine');
+  fs.symlinkSync(join(home, 'list.md'), join(home, '.agents/skills/cairnboard/commands.md'));
+  const result = await run();
+  assert.match(result.stdout, /^Changes applied\.|^Done/u);
+  assert.doesNotMatch(result.stderr, /unsafe_path/u);
 });
