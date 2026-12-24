@@ -2259,10 +2259,11 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
 .app-toast:empty { padding: 0; box-shadow: none; }
 .app-toast a { color: inherit; text-decoration: underline; text-underline-offset: var(--space-2xs); }
 .update-card {
+  position: relative;
   align-self: flex-start;
-  width: min(var(--space-search-width), 100%);
+  width: min(calc(var(--space-search-width) * 1.25), 100%);
   padding: var(--space-md);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text);
   box-shadow: var(--shadow-box-raised);
@@ -2272,14 +2273,14 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
 body:has([data-settings-dialog][open], [data-notify-panel]:not([hidden])) .update-card { display: none; }
 .app-toast:not(:empty) + .update-card { margin-bottom: var(--space-sm); }
 .update-card h2 {
-  margin: 0 0 var(--space-sm);
+  margin: 0 0 var(--space-12);
+  padding-inline-end: var(--space-xl);
   font-size: var(--font-ui-size);
   font-weight: var(--font-title-weight);
   overflow-wrap: anywhere;
 }
-.update-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); }
-.update-card-actions .action-link { padding-inline: var(--space-sm); }
-.update-card-actions .notify-close { flex: none; margin: 0; }
+.update-card-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.update-card .notify-close { position: absolute; top: var(--space-xs); inset-inline-end: var(--space-xs); margin: 0; }
 @media (width >= 40rem) {
   /* Leave the right-hand panel's full width and a gutter at the narrowest desktop widths. */
   .update-card { max-width: calc(100% - var(--space-search-width) * 1.6 - var(--space-md)); }
