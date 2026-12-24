@@ -84,30 +84,6 @@ Save this body as `card.md` in the current directory:
 ```markdown
 Implement the acme task.
 
-## `cairn setup`
-
-Run this in your terminal to set up the data folder and skills for detected agents with one confirmation.
-Use `--no-hooks` to skip the Claude Code session summary. The wiki write hook requires a separate
-`cairn agent install --hooks write`. Choose a folder with `--data <path>`. The `--language en|tr` option
-applies only to a new folder and defaults to the same language as `start`.
-
-Coding-agent shells can only preview with `cairn setup --dry-run`, which writes nothing. Setup keeps edited
-and unsealed skills. Review them with `cairn agent install --target <target>`. A repeat run with no changes
-skips confirmation. Failed checks print hints and return exit code 5.
-
-```text
-Found: Claude Code, Codex
-
-Cairnboard will:
-  create  ~/Cairn                       data folder (English), remembered as default
-  create  ~/.claude/skills/cairnboard   skill for Claude Code
-  create  ~/.agents/skills/cairnboard   skill for Codex
-  change  ~/.claude/settings.json       board summary at session start (backup kept)
-
-Apply these changes? Type yes: yes
-Done, checks passed. Restart open agent sessions. Run `cairnboard` to open your board.
-```
-
 ## Acceptance
 - [ ] First check
 - [ ] Second check
@@ -179,6 +155,32 @@ unchanged. For a stable path, `agent install`, `agent check`,
 and `agent print` require a global install when run from the `npx` cache.
 `agent check` reports installed versions and path validity. `agent print` prints a fragment you can
 copy into a project's `AGENTS.md` without editing the file.
+
+## `cairn setup`
+
+Run this in your terminal to set up the data folder and skills for detected agents with one confirmation.
+Use `--no-hooks` to skip the Claude Code session summary. The wiki write hook requires a separate
+`cairn agent install --hooks write`. Choose a folder with `--data <path>`. The `--language en|tr` option
+applies only to a new folder and defaults to the same language as `start`.
+
+Coding-agent shells can only preview with `cairn setup --dry-run`, which writes nothing. Setup keeps edited
+and unsealed skills. Review them with `cairn agent install --target <target>`. A repeat run with no changes
+skips confirmation. Failed checks print hints and return exit code 5.
+
+In this example, `~/.claude/settings.json` already exists. Setup backs it up before adding the session summary.
+
+```text
+Found: Claude Code, Codex
+
+Cairnboard will:
+  create  ~/Cairn                       data folder (English), remembered as default
+  create  ~/.claude/skills/cairnboard   skill for Claude Code
+  create  ~/.agents/skills/cairnboard   skill for Codex
+  change  ~/.claude/settings.json       board summary at session start (backup kept)
+
+Apply these changes? Type yes: yes
+Done, checks passed. Restart open agent sessions. Run `cairnboard` to open your board.
+```
 
 ## Journal retries and export
 

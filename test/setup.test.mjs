@@ -47,7 +47,7 @@ Cairnboard will:
   create  ~/Cairn                       data folder (English), remembered as default
   create  ~/.claude/skills/cairnboard   skill for Claude Code
   create  ~/.agents/skills/cairnboard   skill for Codex
-  change  ~/.claude/settings.json       board summary at session start (backup kept)
+  create  ~/.claude/settings.json       board summary at session start
 
 Apply these changes? Type yes: `.replaceAll('/', sep));
   assert.equal(first.stdout,
@@ -62,6 +62,8 @@ Apply these changes? Type yes: `.replaceAll('/', sep));
   const second = await run(['--language', 'tr'], { stdin: '' });
   assert.equal(second.stderr, 'Found: Claude Code, Codex\n');
   assert.equal(second.stdout, 'Everything is up to date; nothing was changed. Checks passed.\n');
+  const preview = await run(['--dry-run']);
+  assert.equal(preview.stderr, 'Found: Claude Code, Codex\nEverything is up to date.\n');
   assert.deepEqual(snapshot(), before);
   assert.equal((await run([], { env: { CLAUDECODE: '1' } })).code, 7);
 });
@@ -197,7 +199,10 @@ test('stale session path is repaired with backup, preserving write hook and unre
     hooks: [{ type: 'command', command: 'node "/old/dist/cairn.mjs"' + session }] };
   const text = JSON.stringify({ theme: 'dark', hooks: { PreToolUse: write, SessionStart: [group] } });
   put(settings, text);
-  assert.equal((await run()).code, 0);
+  const result = await run();
+  assert.equal(result.code, 0);
+  assert.ok(result.stderr.includes('change  ~/.claude/settings.json'.replaceAll('/', sep)));
+  assert.match(result.stderr, /board summary at session start \(backup kept\)/u);
   const backup = fs.readdirSync(join(home, '.claude')).find((name) => name.endsWith('.bak'));
   assert.equal(read('.claude/' + backup), text);
   group.hooks[0].command = cliInvocation(repoRoot) + session;
@@ -248,4 +253,13 @@ test('setup detects data and settings conflicts and retries only remaining steps
   assert.equal(retry.code, 0);
   assert.deepEqual(retry.json.data.steps.map((step) => step.status), ['unchanged', 'unchanged', 'unchanged', 'change']);
   assert.ok(retry.json.data.checks.every(({ ok }) => ok));
+});
+
+test('a partial failure preserves the quoted path and options in the retry hint', async (t) => {
+  const { run, put } = fixture(t);
+  const stdin = Readable.from((function* () { put(skill, 'manual'); yield 'yes\n'; })());
+  const options = ['--data', 'my board', '--language', 'tr', '--no-hooks'];
+  const interrupted = await run(options, { stdin });
+  assert.equal(interrupted.code, 4);
+  assert.ok(interrupted.stderr.includes("Run `cairn setup --data 'my board' --language tr --no-hooks` again"));
 });

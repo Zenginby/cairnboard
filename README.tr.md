@@ -97,7 +97,7 @@ klasör eşlemelerini önizleyin. Bkz. [CLI](docs/tr/cli.md).
 Hedefleri veya kancaları kendiniz seçmek için `cairn agent install` kullanın.
 
 ```sh
-cairn agent install --target claude --hooks session
+cairn agent install
 ```
 
 `--target` verilmezse yetenek Claude Code'a (`~/.claude/skills`) ve `~/.agents/skills` klasörünü okuyan ajanlara
@@ -108,7 +108,7 @@ cairn agent install --target claude --hooks session
   seçmek için `--hooks write` veya `--hooks session` kullanın. [Kanca ayrıntıları](docs/tr/wiki.md)
 - **Codex, Gemini CLI ve diğerleri:** yetenek. `cairn agent print`, bir projenin `AGENTS.md` dosyasına
   yapıştıracağınız kısa bir parça basar; o projede çalışan ajanlar panoyu böylece bilir.
-- **Antigravity CLI:** elle kurmak için `cairn agent install --target antigravity-cli` kullanın.
+- **Antigravity CLI:** ilk kez `cairn agent install --target antigravity-cli`; sonraki düz kurulumlar onu da günceller.
 
 Her yazma bir aktör adıyla kaydedilir. Ajanlar `--actor agent` verir; kendi terminalinizde başka bir ad vermediğiniz
 sürece aktör `owner` olur:

@@ -101,9 +101,10 @@ function buildPlan(detected, answers, commands, io, root) {
     const hook = prepareHook({ home, invocation: cliInvocation(resolve(root)), io: { env, clock: io.clock },
       kinds: ['session'], preserveCustom: true });
     const [entry] = hook.data;
-    const status = entry.status === 'manual' ? 'kept' : hook.status === 'unchanged' ? 'unchanged' : 'change';
+    const status = entry.status === 'manual' ? 'kept'
+      : { new: 'create', changed: 'change', unchanged: 'unchanged' }[hook.status];
     steps.push({ target: entry.target, path: hook.path, status, apply: hook.apply,
-      description: entry.hint ?? 'board summary at session start (backup kept)' });
+      description: entry.hint ?? 'board summary at session start' + (status === 'change' ? ' (backup kept)' : '') });
   }
   for (const { target, path, status } of steps) {
     if (target === 'data' || status === 'unchanged' || status === 'kept') continue;
@@ -131,17 +132,19 @@ function buildPlan(detected, answers, commands, io, root) {
   return { found, steps, prompt: changes && 'Apply these changes?' };
 }
 
+function setupCommand(opts) {
+  const words = ['cairn setup'];
+  for (const [key, value] of Object.entries(opts)) {
+    if (key === 'maxBytesSet' || (key === 'max-bytes' && !opts.maxBytesSet)) continue;
+    words.push('--' + key);
+    if (value !== true) words.push(shellWord(safe(String(value))));
+  }
+  return words.join(' ');
+}
+
 export function prepareSetup(commands, opts, io, root = repoRoot) {
   if (!stableAgentRoot(root)) throw new CairnError('usage', 'Install with npm i -g cairnboard, then run cairn setup.');
-  if (!opts['dry-run']) {
-    const words = ['cairn setup'];
-    for (const [key, value] of Object.entries(opts)) {
-      if (key === 'maxBytesSet' || (key === 'max-bytes' && !opts.maxBytesSet)) continue;
-      words.push('--' + key);
-      if (value !== true) words.push(shellWord(safe(String(value))));
-    }
-    requireTerminal(io, words.join(' '));
-  }
+  if (!opts['dry-run']) requireTerminal(io, setupCommand(opts));
   const home = serverHome(io.env);
   const detected = detectAgents(home, io);
   const answers = { language: firstLanguage(opts), hooks: !opts['no-hooks'], data: opts.data };
@@ -150,7 +153,10 @@ export function prepareSetup(commands, opts, io, root = repoRoot) {
 
 export function runSetup(ctx, args, opts, io, { found, steps, prompt }) {
   const data = { found, steps: steps.map(({ apply, ...step }) => step), checks: [] };
-  if (opts['dry-run']) return opts.json ? { data } : { stdout: '' };
+  if (opts['dry-run']) {
+    if (steps.every(({ status }) => status === 'unchanged')) io.stderr.write('Everything is up to date.\n');
+    return opts.json ? { data } : { stdout: '' };
+  }
   const completed = [];
   try {
     for (const step of steps) {
@@ -160,7 +166,7 @@ export function runSetup(ctx, args, opts, io, { found, steps, prompt }) {
   } catch (error) {
     throw new CairnError(error instanceof CairnError ? error.code : 'validation',
       `${error.message} Completed: ${completed.join(', ') || 'none'}.`,
-      { hint: 'Run `cairn setup` again to finish the remaining steps.' });
+      { hint: `Run \`${setupCommand(opts)}\` again to finish the remaining steps.` });
   }
   data.checks = checkData({ dataDir: steps[0].path, home: serverHome(io.env),
     env: io.env, cwd: io.cwd, clock: io.clock });

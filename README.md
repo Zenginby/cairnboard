@@ -95,7 +95,7 @@ Already have an Obsidian vault? Preview how its folders would map with
 Use `cairn agent install` to choose specific targets or hooks.
 
 ```sh
-cairn agent install --target claude --hooks session
+cairn agent install
 ```
 
 Without `--target` it installs the skill for Claude Code (`~/.claude/skills`) and for agents that read
@@ -106,7 +106,8 @@ Without `--target` it installs the skill for Claude Code (`~/.claude/skills`) an
   `--hooks write` or `--hooks session` to select a single hook. [Hook details](docs/wiki.md)
 - **Codex, Gemini CLI and others:** the skill. `cairn agent print` prints a short fragment to paste into a project's
   `AGENTS.md`, so agents working in that project know about the board.
-- **Antigravity CLI:** `cairn agent install --target antigravity-cli` for manual installation.
+- **Antigravity CLI:** `cairn agent install --target antigravity-cli` the first time; later plain installs keep it
+  current.
 
 Every write is recorded with an actor name. Agents pass `--actor agent`; in your own terminal you are `owner` unless
 you say otherwise:

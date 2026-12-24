@@ -86,32 +86,6 @@ cairn note list --project @projects/acme --data "./cairn-data" --json
 ```markdown
 Implement the acme task.
 
-## `cairn setup`
-
-Kendi terminalinizde çalıştırın. Komut, algıladığı ajanların yeteneklerini ve veri klasörünü tek onayla kurar.
-Claude Code oturum özetini atlamak için `--no-hooks` kullanın. Wiki yazma kancası için ayrıca
-`cairn agent install --hooks write` çalıştırın. `--data <yol>` veri klasörünü seçer. `--language en|tr`
-yalnızca yeni klasörün dilini belirler. Varsayılan dil `start` ile aynı kurala göre seçilir.
-
-Ajan kabuğunda yalnızca dosya yazmayan `cairn setup --dry-run` önizlemesi çalışır. Komut elle düzenlenmiş veya
-mühürsüz yetenekleri korur. Bunları `cairn agent install --target <hedef>` ile inceleyin. Değişiklik yoksa
-onay istenmez. Denetimler başarısız olursa komut ipuçlarını gösterir ve 5 koduyla çıkar.
-
-İngilizce terminal çıktısının Türkçe karşılığı aşağıdadır. Onay için `yes` yazın.
-
-```text
-Bulunan ajanlar: Claude Code, Codex
-
-Cairnboard şu değişiklikleri yapacak:
-  oluştur  ~/Cairn                       veri klasörü (İngilizce), varsayılan olarak kaydedilecek
-  oluştur  ~/.claude/skills/cairnboard   Claude Code yeteneği
-  oluştur  ~/.agents/skills/cairnboard   Codex yeteneği
-  değiştir ~/.claude/settings.json       oturum başında pano özeti (yedek saklanır)
-
-Değişiklikler uygulansın mı? yes yazın: yes
-Bitti, denetimler başarılı. Açık ajan oturumlarını yeniden başlatın. Panoyu açmak için `cairnboard` çalıştırın.
-```
-
 ## Acceptance
 - [ ] First check
 - [ ] Second check
@@ -185,6 +159,33 @@ Windows'ta ağ paylaşımındaki (UNC yolu) bir klon, Git Bash ile PowerShell'in
 genel kurulum ister.
 `agent check` kurulu sürümleri ve yol geçerliliğini bildirir. `agent print`, projenin `AGENTS.md` dosyasına
 kopyalayabileceğiniz bir parça basar.
+
+## `cairn setup`
+
+Kendi terminalinizde çalıştırın. Komut, algıladığı ajanların yeteneklerini ve veri klasörünü tek onayla kurar.
+Claude Code oturum özetini atlamak için `--no-hooks` kullanın. Wiki yazma kancası için ayrıca
+`cairn agent install --hooks write` çalıştırın. `--data <yol>` veri klasörünü seçer. `--language en|tr`
+yalnızca yeni klasörün dilini belirler. Varsayılan dil `start` ile aynı kurala göre seçilir.
+
+Ajan kabuğunda yalnızca dosya yazmayan `cairn setup --dry-run` önizlemesi çalışır. Komut elle düzenlenmiş veya
+mühürsüz yetenekleri korur. Bunları `cairn agent install --target <hedef>` ile inceleyin. Değişiklik yoksa
+onay istenmez. Denetimler başarısız olursa komut ipuçlarını gösterir ve 5 koduyla çıkar.
+
+Bu örnekte `~/.claude/settings.json` zaten var. Kurulum, oturum özetini eklemeden önce dosyayı yedekler.
+İngilizce terminal çıktısının Türkçe karşılığı aşağıdadır. Onay için `yes` yazın.
+
+```text
+Bulunan ajanlar: Claude Code, Codex
+
+Cairnboard şu değişiklikleri yapacak:
+  oluştur  ~/Cairn                       veri klasörü (İngilizce), varsayılan olarak kaydedilecek
+  oluştur  ~/.claude/skills/cairnboard   Claude Code yeteneği
+  oluştur  ~/.agents/skills/cairnboard   Codex yeteneği
+  değiştir ~/.claude/settings.json       oturum başında pano özeti (yedek saklanır)
+
+Değişiklikler uygulansın mı? yes yazın: yes
+Bitti, denetimler başarılı. Açık ajan oturumlarını yeniden başlatın. Panoyu açmak için `cairnboard` çalıştırın.
+```
 
 ## Günlükte yeniden deneme ve dışa aktarma
 
