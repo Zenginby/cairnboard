@@ -1,0 +1,1 @@
+- Settings reopened right after closing no longer stays on its loading rows.

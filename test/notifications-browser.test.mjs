@@ -177,6 +177,12 @@ test('the update notice opens Updates and can be dismissed for one version acros
   await page.waitForFunction(() => document.activeElement?.hasAttribute('data-update-open'));
   await gear.press('Enter');
   await section.waitFor();
+  // Reopened before the browser reports the close: the late event must not cancel the new load.
+  await page.evaluate(() => {
+    document.querySelector('[data-settings-dialog]').close();
+    document.querySelector('[data-settings-open]').click();
+  });
+  await section.waitFor();
   await page.keyboard.press('Escape');
 
   const other = await page.context().newPage();

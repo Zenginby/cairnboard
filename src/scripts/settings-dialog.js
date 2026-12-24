@@ -274,6 +274,8 @@ if (dialog && opener && location.pathname.replace(/\/$/u, '') !== '/settings') {
     if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) dialog.close();
   });
   dialog.addEventListener('close', () => {
+    // The event comes a moment after closing; a window already open again keeps its new load and its focus.
+    if (dialog.open) return;
     if (!writing) sequence++;
     const target = returnFocus.checkVisibility({ visibilityProperty: true }) ? returnFocus : opener;
     target.focus({ preventScroll: true });
