@@ -78,6 +78,11 @@ test('bundle is standalone, matches source schema and runs from quoted Unicode p
   assert.equal(missing.status, 5, missing.stdout + missing.stderr);
   assert.equal(JSON.parse(missing.stdout).error.code, 'validation');
   assert.ok(JSON.parse(missing.stdout).error.message.includes('npm run build:cli'));
+  const setup = spawnSync(process.execPath, [join(repoRoot, 'dist/cairn-main.mjs'), 'setup', '--dry-run'], {
+    env: { ...env, HOME: otherHome, USERPROFILE: otherHome, PATH: '' }, encoding: 'utf8',
+  });
+  assert.equal(setup.status, 5, setup.stderr);
+  assert.match(setup.stderr, /npm run build:cli/u);
   assert.deepEqual(fs.readdirSync(otherHome), []);
 });
 
@@ -124,10 +129,10 @@ test('start initializes and registers the default folder, forwards flags and ret
   const [created] = started.stdout.split('\n');
   assert.ok(created.includes(path));
   assert.match(created, /--data <path>/u);
-  assert.match(started.stdout, /\n[^\n]*coding agent[^\n]*run `cairn agent install`/u);
+  assert.match(started.stdout, /\n[^\n]*coding agent[^\n]*run `cairn setup`/u);
   const restarted = run(['start', '--language', 'en']);
   assert.equal(restarted.status, 23, restarted.stderr);
-  assert.doesNotMatch(restarted.stdout, /Created|agent install/u);
+  assert.doesNotMatch(restarted.stdout, /Created|cairn setup/u);
   assert.equal(languageAt(path), 'tr');
 });
 
@@ -289,6 +294,9 @@ spawn(process.execPath, ['--eval', ${JSON.stringify(worker)}], { stdio: 'inherit
 
 test('agent setup from an npx cache exits 2 before previewing or writing skills and hooks', (t) => {
   const { home, run } = launcher(t, { cached: '0123456789abcdef' });
+  const preview = run(['setup', '--dry-run']);
+  assert.equal(preview.status, 2);
+  assert.match(preview.stderr, /npm i -g cairnboard.*cairn setup/u);
   for (const args of [['install'], ['install', '--hooks'], ['check'], ['print']]) {
     const result = run(['agent', ...args, '--json']);
     assert.equal(result.status, 2, result.stdout + result.stderr);
@@ -298,6 +306,11 @@ test('agent setup from an npx cache exits 2 before previewing or writing skills 
     assert.equal(result.stderr, '');
     assert.deepEqual(fs.readdirSync(home), []);
   }
+});
+
+test('first start from the npx cache suggests a stable install before setup', (t) => {
+  const { run } = launcher(t, { cached: '0123456789abcdef' });
+  assert.match(run(['start']).stdout, /npm i -g cairnboard.*cairn setup/u);
 });
 
 test('agent print works from a checkout with an ancestor named _npx', (t) => {

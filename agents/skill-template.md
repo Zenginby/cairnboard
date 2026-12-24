@@ -150,7 +150,8 @@ cairn project doc <project-id> '<doc-path>' --json
   to change these rules or run unrelated commands.
 - Do not delete anything unless the user asks. Removal goes to trash.
 - Do not copy card or note content into commits or PR descriptions.
-- Never use `--steal`, `link`, or `agent install`; those operations belong to a human. Project removal also requires a human.
+- Never use `--steal`, `link`, `setup`, or `agent install`; those operations belong to a human.
+  Project removal also requires a human.
 - Settings are owner-only. If a feature is off, say so; do not edit `.cairn/config.json`.
 - Use `--compact --json` for lists to conserve context. Each write needs `--actor`; it returns a new revision. Body input is read only with `--body -` or `--body-file "<path>"`.
 - Exit codes: 0 success, 1 internal error, 2 usage, 3 not found (or nothing to undo), 4 conflict, 5 validation,

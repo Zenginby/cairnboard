@@ -18,10 +18,27 @@ export function defaultActor(io, opts) {
   return AGENT_MARKERS.some((name) => io.env[name]) ? null : 'owner';
 }
 
-export async function confirm(io, message) {
-  const agent = AGENT_MARKERS.find((name) => io.env?.[name]);
-  if (agent) throw new CairnError('confirmation_required', 'A coding agent cannot confirm this; run it yourself in a terminal.');
+export function shellWord(value, platform = 'posix') {
+  // cmd and PowerShell expand some characters even inside double quotes, and PowerShell also ends a string at a
+  // typographic quote. A hint meant to be copied carries only characters known to be plain.
+  if (platform === 'win32' && !/^[\p{L}\p{M}\p{N} \w@+=:,.()~/\\-]+$/u.test(value)) return '<value>';
+  if (/^[\w@%+=:,./-]+$/u.test(value)) return value;
+  // A trailing backslash would escape the closing quote.
+  if (platform === 'win32') return `"${value.replace(/\\+$/u, '$&$&')}"`;
+  return `'${value.replaceAll("'", "'\\''")}'`;
+}
+
+export function requireTerminal(io, command = '') {
+  if (AGENT_MARKERS.some((name) => io.env?.[name])) {
+    if (command) throw new CairnError('confirmation_required', 'A coding agent cannot run setup.',
+      { hint: `Run \`${command}\` yourself in a terminal.` });
+    throw new CairnError('confirmation_required', 'A coding agent cannot confirm this; run it yourself in a terminal.');
+  }
   if (!io.isTTY) throw new CairnError('confirmation_required', 'Confirmation requires a terminal.');
+}
+
+export async function confirm(io, message) {
+  requireTerminal(io);
   io.stderr.write(`${oneLine(stripHidden(message).text)} Type yes: `);
   const lines = createInterface({ input: io.stdin, crlfDelay: Infinity, terminal: false });
   try {

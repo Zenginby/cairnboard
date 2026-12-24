@@ -76,19 +76,16 @@ flowchart LR
 
 Node.js ≥ 22.23.4 gerekir.
 
-```sh
-npx cairnboard
-```
-
-Cairnboard ilk çalıştırmada `~/Cairn` klasörünü oluşturup kaydeder, yerel sunucuyu başlatır ve tarayıcınızı
-tek kullanımlık bir giriş bağlantısıyla açar.
-
-Günlük kullanım ve ajan kurulumu için genel kurulum yapın:
+Yalnızca denemek için `npx cairnboard` çalıştırın. Günlük kullanım için terminalinizde şu komutları çalıştırın.
 
 ```sh
 npm i -g cairnboard
+cairn setup
 cairnboard
 ```
+
+`cairn setup` yapılacakları gösterir ve bir kez onay ister. Varsayılan veri klasörü `~/Cairn` olur.
+`cairnboard` yerel sunucuyu başlatır ve tarayıcınızı tek kullanımlık bir giriş bağlantısıyla açar.
 
 Çalışan arayüzü `cairn open` ile yeniden açın. Veri klasörünü seçmek için `cairn start --data <yol>` kullanın.
 Var olan bir Obsidian kasanız mı var? `cairn init --detect "./kasa" --dry-run --actor owner` komutuyla
@@ -96,7 +93,8 @@ klasör eşlemelerini önizleyin. Bkz. [CLI](docs/tr/cli.md).
 
 ## Ajanınızla kullanın
 
-Cairnboard yeteneğini ajanlarınıza kurun (kendiniz çalıştırın; onay ister):
+`cairn setup` algıladığı ajanlara yeteneği kurar ve Claude Code için oturum başında pano özetini açar.
+Hedefleri veya kancaları kendiniz seçmek için `cairn agent install` kullanın.
 
 ```sh
 cairn agent install

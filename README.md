@@ -74,19 +74,16 @@ flowchart LR
 
 Requires Node.js ≥ 22.23.4.
 
-```sh
-npx cairnboard
-```
-
-On first run Cairnboard creates and remembers `~/Cairn`, starts the local server, and opens your browser with a
-one-time sign-in link.
-
-For daily use and agent setup, install globally:
+To try Cairnboard, run `npx cairnboard`. For daily use, run these commands in your terminal.
 
 ```sh
 npm i -g cairnboard
+cairn setup
 cairnboard
 ```
+
+`cairn setup` previews the changes and asks for confirmation once. The default data folder is `~/Cairn`.
+`cairnboard` starts the local server and opens your browser with a one-time sign-in link.
 
 Use `cairn open` to reopen a running instance. To choose a data folder, run `cairn start --data <path>`.
 Already have an Obsidian vault? Preview how its folders would map with
@@ -94,7 +91,8 @@ Already have an Obsidian vault? Preview how its folders would map with
 
 ## Use it with your agent
 
-Install the Cairnboard skill for your agents (run it yourself; it asks for confirmation):
+`cairn setup` installs the skill for detected agents and adds a session summary for Claude Code.
+Use `cairn agent install` to choose specific targets or hooks.
 
 ```sh
 cairn agent install

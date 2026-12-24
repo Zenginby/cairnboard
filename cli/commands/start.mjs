@@ -24,7 +24,7 @@ export function serverHome(env) {
 // Shown once, with the new data folder: the skill is what lets a coding agent find and use this board.
 function skillTip(home, root, stdout) {
   if (installedAgentSkills(home).length) return;
-  const command = stableAgentRoot(root) ? '`cairn agent install`' : '`npm i -g cairnboard`, then `cairn agent install`';
+  const command = stableAgentRoot(root) ? '`cairn setup`' : '`npm i -g cairnboard`, then `cairn setup`';
   stdout.write(`To let your coding agent use this board, run ${command} in another terminal.\n`);
 }
 
@@ -50,11 +50,16 @@ function initDefault(path, settings, language, root, stdout) {
   }
 }
 
-export async function runStart(ctx, args, opts, io, { root = repoRoot, launch = spawn, npm } = {}) {
-  if (opts.json || opts['dry-run']) throw new CairnError('usage', 'Start does not support --json or --dry-run.');
+export function firstLanguage(opts) {
   if (opts.language !== undefined && !['en', 'tr'].includes(opts.language)) {
     throw new CairnError('usage', '--language must be en or tr.');
   }
+  return opts.language ?? (Intl.DateTimeFormat().resolvedOptions().locale.startsWith('tr') ? 'tr' : 'en');
+}
+
+export async function runStart(ctx, args, opts, io, { root = repoRoot, launch = spawn, npm } = {}) {
+  if (opts.json || opts['dry-run']) throw new CairnError('usage', 'Start does not support --json or --dry-run.');
+  const language = firstLanguage(opts);
   if (opts.data === '') throw new CairnError('usage', '--data needs a folder path.');
   if (!statSync(join(root, 'dist/app/server/entry.mjs'), { throwIfNoEntry: false })?.isFile()) {
     throw new CairnError('validation', 'The web app is missing. Build it first with npm run build:app.');
@@ -66,7 +71,6 @@ export async function runStart(ctx, args, opts, io, { root = repoRoot, launch = 
   const settings = { home, env };
   const found = findDataDir({ ...settings, flag: opts.data && resolve(io.cwd, opts.data) });
   if (found.source === 'default') {
-    const language = opts.language ?? (Intl.DateTimeFormat().resolvedOptions().locale.startsWith('tr') ? 'tr' : 'en');
     initDefault(found.path, settings, language, root, io.stdout);
   }
 

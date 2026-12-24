@@ -3,7 +3,7 @@ import { basename, dirname, isAbsolute, join, posix, resolve, sep, win32 } from 
 import { fileURLToPath } from 'node:url';
 import * as fs from './fsx.mjs';
 import { CairnError } from './errors.mjs';
-import { openForRead } from './paths.mjs';
+import { openForRead, samePath } from './paths.mjs';
 import { oneLine, stripHidden } from './text.mjs';
 
 export const repoRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -148,9 +148,11 @@ function selected(targets, home) {
   return [...new Set(targets)];
 }
 
-function installed(home, target) {
-  try { return fs.statSync(targetPath(home, target), { throwIfNoEntry: false })?.isFile() === true; }
-  catch (error) { if (error?.code === 'unsafe_path') return false; throw error; }
+function installed(home, target, requireFile = true) {
+  try {
+    const entry = fs.statSync(targetPath(home, target), { throwIfNoEntry: false });
+    return requireFile ? entry?.isFile() === true : !!entry;
+  } catch (error) { if (error?.code === 'unsafe_path') return false; throw error; }
 }
 
 // Resolve the trusted HOME once. The agent's own root (`~/.claude`) may be a symlink, as dotfile managers
@@ -177,7 +179,12 @@ function targetPath(home, target, file = 'SKILL.md') {
 
 function readSkill(path) {
   try { return fs.readFileSync(path, 'utf8'); }
-  catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+  catch (error) {
+    if (error.code === 'ENOENT') return null;
+    // A read that fails after opening the file (e.g. EISDIR) can lack a path.
+    error.path ??= path;
+    throw error;
+  }
 }
 
 function diffLines(before, text, safe) {
@@ -319,6 +326,40 @@ function writeSkills(home, plans) {
   }
 }
 
+function keepReason(files) {
+  return files.filter(({ before }) => before !== null).map(({ before }) => skillSeal(before))
+    .find((state) => state !== 'intact');
+}
+
+export function prepareSetupSkills({ home, repoRoot: root = repoRoot, targets, commands, features }) {
+  requireSkillCli(root);
+  const steps = [];
+  // Detected targets first: an installed copy that only mirrors one of them through a link is skipped below.
+  const ordered = Object.keys(TARGETS).sort((a, b) => Number(targets.includes(b)) - Number(targets.includes(a)));
+  for (const target of ordered) {
+    let files;
+    try {
+      if (!targets.includes(target) && !installed(home, target, false)) continue;
+      files = skillPlan(home, root, target, commands, features);
+    } catch (error) {
+      if (['ENOTDIR', 'unsafe_path'].includes(error.code) && !targets.includes(target)) continue;
+      if (!fs.isFilesystemError(error)) throw error;
+      throw new CairnError('validation', `Cannot read agent skill at ${error.path}.`);
+    }
+    const path = dirname(files[0].path);
+    const other = steps.find((step) => samePath(step.path, path));
+    if (other && !targets.includes(target)) continue;
+    if (other) throw new CairnError('validation',
+      `Skill targets ${other.target} and ${target} share the same folder: ${path}. Choose separate folders.`);
+    const reason = keepReason(files);
+    const changes = stale(files);
+    const status = reason ? 'kept' : !changes.length ? 'unchanged' : files[0].before === null ? 'create' : 'update';
+    steps.push({ target, path, status, reason,
+      apply: reason || !changes.length ? undefined : () => writeSkills(home, changes) });
+  }
+  return steps;
+}
+
 // After an update: re-render every skill that is already installed. A skill whose seal still matches was not edited by
 // hand and is overwritten; an edited or unsealed one (installed before seals existed) is kept and reported, so the user
 // can review it with `agent install`. No skill is created for a target that has none.
@@ -336,8 +377,7 @@ export function prepareRefresh({ home, repoRoot: root = repoRoot, commands, feat
       continue;
     }
     if (files[0].before === null) continue;
-    const reason = files.filter(({ before }) => before !== null).map(({ before }) => skillSeal(before))
-      .find((state) => state !== 'intact');
+    const reason = keepReason(files);
     if (!stale(files).length) plans.push({ target, path, status: 'unchanged' });
     else if (!reason) plans.push({ target, path, files, status: 'refreshed' });
     else plans.push({ target, path, status: 'kept', reason });
@@ -605,14 +645,16 @@ export function hookStatus({ home = process.env.HOME ?? process.env.USERPROFILE,
   return { installed: found.length > 0 || manual, current, ...(manual ? { hint: manualSessionHint } : {}) };
 }
 
-function withHook(settings, invocation, kind) {
+function withHook(settings, invocation, kind, preserveCustom) {
   const spec = HOOKS[kind];
   const { event, matcher, suffix } = spec;
   const groups = settings.hooks?.[event] ?? [];
   const command = invocation + suffix;
   const { found, primary, current, manual } = inspectHooks(groups, spec, command);
-  if (manual) return { settings, status: 'manual', hint: manualSessionHint };
   if (current) return { settings, status: 'unchanged' };
+  if (manual || (preserveCustom && (found.length > 1 || found.some(({ group }) => !isInstallerHook(group, spec))))) {
+    return { settings, status: 'manual', hint: manualSessionHint };
+  }
 
   const owned = new Set(found.map(({ hook }) => hook));
   const replacement = { ...primary?.hook, type: 'command', command };
@@ -673,18 +715,18 @@ function writeHookSettings({ home, env, path, before, text, clock = { now: () =>
 }
 
 /**
- * @param {{ home: string, invocation: string, dryRun?: boolean, kinds?: string[],
+ * @param {{ home: string, invocation: string, dryRun?: boolean, kinds?: string[], preserveCustom?: boolean,
  *   io?: { env?: NodeJS.ProcessEnv, stderr?: { write: (text: string) => unknown },
  *     clock?: { now: () => Date } } }} options
  */
-export function prepareHook({ home, invocation, io = {}, dryRun = false, kinds = ['write'] }) {
+export function prepareHook({ home, invocation, io = {}, dryRun = false, kinds = ['write'], preserveCustom = false }) {
   const env = io.env ?? {};
   const path = settingsPath(home, env);
   const { text: before, settings } = readSettings(path, kinds);
   // Each hook reports its own status; both share the one settings file, written once.
   let next = settings;
   const data = kinds.map((kind) => {
-    const { settings: updated, ...result } = withHook(next, invocation, kind);
+    const { settings: updated, ...result } = withHook(next, invocation, kind, preserveCustom);
     next = updated;
     return { target: HOOKS[kind].target, path, ...result };
   });

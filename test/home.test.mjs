@@ -128,7 +128,7 @@ test('Home and Board guide a workspace with no projects and hide the guide after
     assert.match(guide, /<h2 id="first-steps-title">İlk adımlar<\/h2>/u);
     assert.equal((guide.match(/<li>/gu) ?? []).length, 3);
     assert.match(guide, /href="\/projects\/new">İlk projeni ekle<\/a>/u);
-    assert.match(guide, /value="cairn agent install" readonly/u);
+    assert.match(guide, /value="cairn setup" readonly/u);
     assert.match(guide, /Komutu kopyala/u);
     assert.match(guide, /Ajana bir kart ver/u);
   }

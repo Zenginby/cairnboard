@@ -4,7 +4,7 @@ import { checkRuntime } from '../core/runtime.mjs';
 import { CairnError, ERRORS } from '../core/errors.mjs';
 import { findDataDir, findProjectLink } from '../core/roots.mjs';
 import { oneLine } from '../core/text.mjs';
-import { confirm, defaultActor } from './confirm.mjs';
+import { confirm, defaultActor, shellWord } from './confirm.mjs';
 import { isSessionHookInvocation } from './options.mjs';
 import { actorPattern, clean, human, okEnvelope, errorEnvelope } from './output.mjs';
 
@@ -43,8 +43,8 @@ export async function main(argv, io) {
     const prepared = await command.prepare?.(args, opts, io);
     const dangerous = command.dangerous === true || (command.dangerous
       && opts[command.dangerous.option] !== undefined && opts[command.dangerous.option] !== false);
-    if (dangerous && !opts['dry-run']
-      && !await confirm(io, `Confirm ${describe(command, args, opts, io, prepared)}?`)) {
+    if (dangerous && !opts['dry-run'] && prepared?.prompt !== false
+      && !await confirm(io, prepared?.prompt ?? `Confirm ${describe(command, args, opts, io, prepared)}?`)) {
       throw new CairnError('confirmation_required', 'Confirmation was declined.');
     }
     if (command.needsData) {
@@ -114,7 +114,7 @@ function errorHint(error, opts) {
   if (error.code === 'validation' && error.message === 'Initialization is required.') {
     const data = typeof opts?.data === 'string' ? text(opts.data) : '';
     // The hint is meant to be copied, so the path is one shell word and the write names an actor.
-    const word = /^[\w@%+=:,./-]+$/u.test(data) ? data : `'${data.replaceAll("'", "'\\''")}'`;
+    const word = shellWord(data);
     const cmd = `cairn init${data ? ` --data ${word}` : ''} --actor owner`;
     return `Run \`${cmd}\` to initialize a data folder, or \`cairnboard\` to start with ~/Cairn.`;
   }
