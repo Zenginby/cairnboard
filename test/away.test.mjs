@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, unlinkSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { openContext } from '../core/context.mjs';
-import { addCard, claimCard, doneCard, moveCard } from '../core/card.mjs';
+import { addCard, claimCard, commentCard, doneCard, moveCard } from '../core/card.mjs';
 import { resolve, update } from '../core/entity.mjs';
 import { addEntry } from '../core/journal.mjs';
 import { readEvents } from '../core/events.mjs';
@@ -197,8 +197,11 @@ test('moves stop at the first later web move and include column updates only whe
   assert.equal(items.find((item) => item.id === pruned).from, 'Doing');
 });
 
-test('a move ends where someone else took over, and a later finish is not credited to an earlier edit', (t) => {
+for (const changeContent of [true, false]) test(`a move ends where someone else took over, and a later finish is not
+credited to an earlier edit (kept content: ${changeContent})`, (t) => {
   const f = fixture(t);
+  f.config.features = { changeContent };
+  f.save();
   const file = f.add('File move'), edited = f.add('Only edited');
   reconcileExternal(f.actor());
   f.clock.advance(7200000);
@@ -212,6 +215,22 @@ test('a move ends where someone else took over, and a later finish is not credit
   reconcileExternal(f.actor());
   const { items } = f.summary().moved;
   assert.deepEqual(items.map(({ id, from, to }) => [id, from, to]), [[file, 'Backlog', 'Doing']]);
+});
+
+test('a file move recorded after a later comment still ends the agent move where the agent left it', (t) => {
+  const f = fixture(t);
+  const id = f.add('Covered move');
+  reconcileExternal(f.actor());
+  f.clock.advance(7200000);
+  moveCard(f.actor(), id, { column: 'doing' });
+  reconcileExternal(f.actor());
+  const path = join(f.dataDir, resolve(f.open(), 'card', id).path);
+  writeFileSync(path, readFileSync(path, 'utf8').replace(/^column: .*$/mu, 'column: done'));
+  commentCard(f.actor('web:owner'), id, 'Done by hand');
+  f.clock.advance(1000);
+  reconcileExternal(f.actor());
+  assert.ok(readEvents(f.open()).some((event) => event.overwrittenBy));
+  assert.deepEqual(f.summary().moved.items.map(({ from, to }) => [from, to]), [['Backlog', 'Doing']]);
 });
 
 test('the last finishing event determines whether an agent finished the job', (t) => {

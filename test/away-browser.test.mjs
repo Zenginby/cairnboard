@@ -141,6 +141,24 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   await awaySummary.click();
   await box.getByText('Order chairs').waitFor();
   assert.match(await box.locator('[data-away-status]').innerText(), /1 kart taşındı/u);
+  // At every width the dismissal stays clear of the heading, the summary text and the chevron.
+  for (const width of [1280, 1025, 1024, 700, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const overlaps = await box.evaluate((node) => {
+      const button = node.querySelector('[data-away-dismiss]').getBoundingClientRect();
+      const texts = [...node.querySelectorAll('summary > *')].flatMap((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return [...range.getClientRects()];
+      });
+      const summary = node.querySelector('summary').getBoundingClientRect();
+      const chevron = { left: summary.right - 24, right: summary.right, top: summary.top, bottom: summary.bottom };
+      return [...texts, chevron].some((rect) => rect.left < button.right && rect.right > button.left
+        && rect.top < button.bottom && rect.bottom > button.top);
+    });
+    assert.equal(overlaps, false, `dismissal overlaps at ${width}px`);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
   await waitingSummary.click();
   const waitingLink = waiting.locator(`#waiting-card-${card}`);
   await waitingLink.focus();
@@ -169,6 +187,17 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   await page.waitForTimeout(300);
   assert.equal(await box.evaluate((node) => node === window.drawnBox), true);
   assert.equal(await page.locator('[data-live-status]').textContent(), '');
+
+  // A link that is still listed after its group is redrawn keeps the focus.
+  await box.getByRole('link', { name: 'Order chairs' }).focus();
+  const extra = addCard(agent(), { title: 'Order tables', project }).entity.id;
+  moveCard(agent(), extra, { column: 'doing' });
+  watcher.emit('change', { kinds: ['card'] });
+  await box.getByText('Order tables').waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Order chairs');
+  moveCard(agent(), extra, { column: 'backlog' });
+  watcher.emit('change', { kinds: ['card'] });
+  await box.getByText('Order tables').waitFor({ state: 'detached' });
 
   // A group that vanishes while its link is focused returns focus to the summary.
   await box.getByRole('link', { name: 'Order chairs' }).focus();
@@ -233,7 +262,8 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   moveCard(agent(), missing, { column: 'done' });
   await Promise.all([page.waitForResponse((response) => response.url().endsWith('/api/events')),
     page.locator(`form[action="/cards/${card}/answer"] button`).click()]);
-  await page.waitForURL(`${origin}/waiting?answered=${card}`);
+  await page.getByText('Cevabın karta eklendi.').waitFor();
+  assert.equal(page.url(), `${origin}/waiting`);
   await page.getByText('Cevapladıkların (1)').waitFor();
   assert.equal(await field.count(), 0);
   await page.locator('.waiting-answer-text').filter({ hasText: 'Cevabın: Use blue' }).waitFor();
@@ -275,6 +305,13 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   await page.waitForFunction(() => sessionStorage.getItem('cairn-waiting-drafts') !== null);
   await page.goto(`${origin}/waiting`);
   assert.equal(await second.inputValue(), 'Lost on the way');
+  // One that was saved, although its confirmation page never opened, does not.
+  await second.fill('');
+  await page.evaluate((id) => sessionStorage.setItem('cairn-waiting-drafts',
+    JSON.stringify([{ id, text: 'Use  blue', mark: '', sent: true }])), card);
+  await page.reload();
+  await page.waitForFunction(() => sessionStorage.getItem('cairn-waiting-drafts') === null);
+  assert.equal(await unsent.count(), 0);
   moveCard(agent(), other, { column: 'done' });
   await page.goto(origin + '/');
   await page.waitForFunction(() => document.querySelector('[data-away]')?.hidden);

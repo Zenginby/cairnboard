@@ -5,6 +5,7 @@ if (/^\/cards\/c-[0-9a-hjkmnp-tv-z]{6}\/answer$/u.test(location.pathname)) {
   history.replaceState(history.state, '', '/waiting');
 }
 
+const words = (text) => text.replace(/\s+/gu, ' ').trim();
 const DRAFT_KEY = 'cairn-waiting-drafts';
 
 function saveDrafts(form) {
@@ -27,7 +28,8 @@ function restoreDrafts() {
     for (const { id, text, mark, sent } of drafts) {
       if (!/^c-[0-9a-hjkmnp-tv-z]{6}$/u.test(id) || typeof text !== 'string' || typeof mark !== 'string') continue;
       // The sent answer comes back only when no page confirmed it or handed its text back.
-      if (sent && id === answered) continue;
+      const saved = document.querySelector(`[data-waiting-answered="${id}"]`)?.textContent;
+      if (sent && (id === answered || saved && words(saved) === words(text))) continue;
       if ([...document.querySelectorAll(`[data-waiting-draft="${id}"]`)]
         .some((shown) => sent ? shown.value : shown.value === text)) continue;
       const field = document.getElementById(`answer-${id}`);
@@ -72,4 +74,6 @@ window.addEventListener('pageshow', () => {
 });
 document.addEventListener('live:updated', checkDrafts);
 restoreDrafts();
+// The confirmation belongs to this visit only; left in the address it would vouch for a later answer to the same card.
+if (new URLSearchParams(location.search).has('answered')) history.replaceState(history.state, '', '/waiting');
 checkDrafts();

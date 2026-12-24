@@ -112,6 +112,15 @@ function decisions(ctx, events, since) {
   return items;
 }
 
+// An external edit found late is logged after the write that covered it; put it back before that write.
+function inWriteOrder(events) {
+  const late = events.filter((event) => events.some((other) =>
+    other.tx === event.overwrittenBy && other.seq < event.seq));
+  if (!late.length) return events;
+  return events.filter((event) => !late.includes(event))
+    .flatMap((event) => [...late.filter((item) => item.overwrittenBy === event.tx), event]);
+}
+
 function movedCards(ctx, cards, byTarget, agents, since, now) {
   const columns = new Map(ctx.config.columns.map((column) => [column.key, column]));
   const doing = ctx.config.columns.find((column) => column.role === 'doing');
@@ -121,7 +130,7 @@ function movedCards(ctx, cards, byTarget, agents, since, now) {
   const items = [];
   for (const card of cards) {
     if (agents?.refs.has(card.data.project)) continue;
-    const history = cardEvents(ctx, byTarget, card);
+    const history = inWriteOrder(cardEvents(ctx, byTarget, card));
     const events = history.filter((event) => time(event.ts) >= since && time(event.ts) <= now);
     if (!events.some((event) => agentMove(event) && (knownTo(event) || event.op === 'card.update'))) continue;
     const before = events.map((event) => {
@@ -137,7 +146,8 @@ function movedCards(ctx, cards, byTarget, agents, since, now) {
     for (let i = events.length - 1; i >= 0; i--) {
       targets[i] = knownTo(events[i]) ?? after;
       if (before[i] !== null) after = before[i];
-      else if (knownTo(events[i])) after = null;
+      // Without a preimage, any write that can set the column leaves the one before it unknown.
+      else if (knownTo(events[i]) || ['card.update', 'external.change'].includes(events[i].op)) after = null;
     }
     let lastColumn = knownTo(history.findLast((event) => time(event.ts) < since && knownTo(event)) ?? {}) ?? null;
     const moves = [];

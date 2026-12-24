@@ -2519,7 +2519,7 @@ a.notify-link:hover { background: var(--color-surface-inset); }
 .home-peek-trigger {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-sm);
 }
-.home-peek-trigger > * { grid-column: 1; }
+.home-peek-trigger > * { grid-column: 1; text-wrap: balance; }
 .home-peek-trigger::after {
   content: "";
   grid-column: 2;

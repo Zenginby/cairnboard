@@ -134,7 +134,7 @@ test('empty, answered, and validated success states render without another answe
   assert.match(answered.body, /role="status">Cevabın karta eklendi\./u);
   assert.match(answered.body, /Cevapladıkların \(1\)/u);
   const question = '<p class="waiting-needs"><strong>Senden:</strong> Pick a color</p>';
-  const answerText = '<p class="waiting-answer-text"><strong>Cevabın:</strong> Blue &lt;green&gt;</p>';
+  const answerText = `<strong>Cevabın:</strong> <span data-waiting-answered="${id}">Blue &lt;green&gt;</span>`;
   assert.ok(answered.body.includes(question));
   assert.ok(answered.body.includes(answerText));
   assert.ok(answered.body.indexOf(answerText) > answered.body.indexOf(question));
@@ -144,7 +144,7 @@ test('empty, answered, and validated success states render without another answe
   const row = updated.body.match(/<li class="waiting-row">[^]*?<\/li>/gu)
     .find((item) => item.includes('Tagged card'));
   assert.doesNotMatch(row, /class="waiting-needs"/u);
-  assert.match(row, /<strong>Cevabın:<\/strong> Proceed/u);
+  assert.match(row, /<strong>Cevabın:<\/strong> <span[^>]*>Proceed/u);
   const homeAfter = await f.page('/');
   assert.match(homeAfter.body, /class="home-peeks"/u);
   assert.doesNotMatch(homeAfter.body, /class="panel home-peek waiting-box"/u);

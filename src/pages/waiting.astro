@@ -83,7 +83,8 @@ const when = (iso) => relativeTime(iso, { locale: uiLanguage() });
           <p class="waiting-meta">{[item.project, item.column].filter(Boolean).join(' · ')}
             {at && <> · <time datetime={at.iso} title={at.full}>{at.text}</time></>}</p>
           {item.needs && <p class="waiting-needs"><strong>{t('waiting.needs')}</strong> {item.needs}</p>}
-          <p class="waiting-answer-text"><strong>{t('waiting.answerLabel')}</strong> {item.answer.text}</p>
+          <p class="waiting-answer-text"><strong>{t('waiting.answerLabel')}</strong>{' '}
+            <span data-waiting-answered={item.id}>{item.answer.text}</span></p>
         </li>;
       })}</ul>
       </>}

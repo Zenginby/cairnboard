@@ -63,6 +63,7 @@ function render() {
   if (!root) return;
   const active = document.activeElement;
   const focused = root.contains(active);
+  const href = focused ? active.getAttribute('href') : null;
   root.hidden = Boolean(state?.dismissed);
   if (root.hidden) {
     if (focused) document.getElementById('main')?.focus();
@@ -103,7 +104,11 @@ function render() {
   root.querySelector('[data-away-about]').hidden = parts.length > 0;
   root.querySelector('[data-away-settings]').hidden = data?.trail !== false;
   root.querySelector('[data-away-retry]').hidden = !failed;
-  if (focused && (!active.isConnected || active.closest('[hidden]'))) root.querySelector('#away-summary').focus();
+  if (focused && (!active.isConnected || active.closest('[hidden]'))) {
+    const same = href && [...root.querySelectorAll('[data-away-group]:not([hidden]) a')]
+      .find((link) => link.getAttribute('href') === href);
+    (same || root.querySelector('#away-summary')).focus();
+  }
   if (data && document.visibilityState === 'visible') flag('shown');
 }
 
