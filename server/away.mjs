@@ -137,22 +137,28 @@ function movedCards(ctx, cards, byTarget, agents, since, now) {
     for (let i = events.length - 1; i >= 0; i--) {
       targets[i] = knownTo(events[i]) ?? after;
       if (before[i] !== null) after = before[i];
+      else if (knownTo(events[i])) after = null;
     }
     let lastColumn = knownTo(history.findLast((event) => time(event.ts) < since && knownTo(event)) ?? {}) ?? null;
     const moves = [];
+    // The first later column change by anyone else ends the agent's part of the journey.
+    let leftAt = null;
     for (const [i, event] of events.entries()) {
       const from = before[i] ?? lastColumn;
       const to = targets[i];
-      if (agentMove(event) && (knownTo(event) || event.op === 'card.update' && from !== null && from !== to)) {
-        moves.push({ event, from });
-      }
+      const changed = from !== null && to !== null && from !== to;
+      if (agentMove(event)) {
+        if (knownTo(event) || event.op === 'card.update' && changed) {
+          moves.push({ event, from });
+          leftAt = null;
+        }
+      } else if (changed) leftAt ??= from;
       lastColumn = knownTo(event) ?? (before[i] !== null ? to : lastColumn);
     }
     if (!moves.length || (moves.every(({ event }) => event.op === 'card.claim')
       && !(time(card.data.claimed) >= since))) continue;
     const first = moves[0], last = moves.at(-1);
-    const laterWeb = events.find((event) => event.seq > last.event.seq && event.op === 'card.move' && web(event));
-    const to = laterWeb?.from ?? current;
+    const to = leftAt ?? current;
     if (first.from === to || !columns.has(to)) continue;
     items.push({ id: card.id, title: plain(card.title), href: href(card.id), at: last.event.ts,
       from: columns.has(first.from) ? plain(columns.get(first.from).label) : null, to: plain(columns.get(to).label) });
@@ -227,7 +233,9 @@ function answerFor(ctx, card, eventsFor) {
     && typeof event.actor === 'string' && event.actor.endsWith(':owner') && time(event.ts) === time(last.at))
     .at(-1 - later.length);
   if (written && written.actor !== 'web:owner') return null;
-  if (events.some((event) => !web(event) && event.actor !== 'system'
+  // An external edit found late is logged after the write that covered it; it does not follow the answer.
+  const earlier = new Set(written ? events.filter((event) => event.seq <= written.seq).map((event) => event.tx) : []);
+  if (events.some((event) => !web(event) && event.actor !== 'system' && !earlier.has(event.overwrittenBy)
     && ['card.update', 'card.comment', 'external.change'].includes(event.op)
     && (written ? event.seq > written.seq : time(event.ts) > time(last.at)))) return null;
   return { at: last.at, text: last.text };

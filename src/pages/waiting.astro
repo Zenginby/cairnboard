@@ -32,7 +32,8 @@ const when = (iso) => relativeTime(iso, { locale: uiLanguage() });
   {failed && !matched && <section class="panel waiting-page" aria-label={t('waiting.unsent')}>
     <p id="waiting-unsent-error" role="alert">{t(failed.message)}</p>
     <label class="card-field" for="waiting-unsent">{t('waiting.unsent')}
-      <textarea id="waiting-unsent" rows="2" data-waiting-draft={failed.id} autofocus aria-invalid="true"
+      <textarea id="waiting-unsent" rows="2" data-waiting-draft={failed.id} data-mark={failed.mark}
+        autofocus aria-invalid="true"
         aria-describedby="waiting-unsent-error">{`\n${failed.text}`}</textarea>
     </label>
   </section>}

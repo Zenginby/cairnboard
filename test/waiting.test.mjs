@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { openContext } from '../core/context.mjs';
 import { addCard, claimCard, commentCard, doneCard } from '../core/card.mjs';
 import { resolve, update } from '../core/entity.mjs';
+import { reconcileExternal } from '../core/changes.mjs';
 import { CairnError } from '../core/errors.mjs';
 import { notificationsView } from '../cli/views.mjs';
 import { waitingCards } from '../server/away.mjs';
@@ -134,8 +135,8 @@ test('answer requires CSRF, preserves rejected drafts and accepts a comment on a
   assert.equal((await f.post(id, values, { csrf: false })).status, 403);
   const conflict = await f.post(id, { ...values, mark: mark('Old question') });
   assert.equal(conflict.status, 409);
-  assert.deepEqual(conflict.view, { url: '/waiting', id, text, message: 'waiting.conflict',
-    status: 409, title: 'card.conflictTitle' });
+  assert.deepEqual(conflict.view, { url: '/waiting', id, text, mark: mark('Old question'),
+    message: 'waiting.conflict', status: 409, title: 'card.conflictTitle' });
   const invalid = await f.post(id, { ...values, extra: 'extra' });
   assert.equal(invalid.status, 400);
   assert.equal(invalid.view.text, text);
@@ -180,7 +181,7 @@ test('answer refuses an uninitialised folder with the submitted text and without
   const result = route.run({ values: { text, mark: mark('Decide') }, params: { id } });
   assert.equal(result.status, 409);
   assert.equal(result.message, 'card.notReady');
-  assert.deepEqual(result.view, { url: '/waiting', id, text, message: 'card.notReady' });
+  assert.deepEqual(result.view, { url: '/waiting', id, text, mark: mark('Decide'), message: 'card.notReady' });
 });
 
 test('answer detection uses events even without the trail, in sequence order', (t) => {
@@ -199,6 +200,21 @@ test('answer detection uses events even without the trail, in sequence order', (
   f.clock.advance(-1000);
   update(f.actor(), 'card', backwards, { now: 'Follow-up' });
   assert.deepEqual(f.get().answered, []);
+});
+
+test('an external edit recorded after the answer that covered it leaves the card answered', (t) => {
+  const f = fixture(t);
+  const id = f.add('Late record');
+  reconcileExternal(f.actor());
+  f.clock.advance(1000);
+  const path = join(f.opts.dataDir, resolve(f.open(), 'card', id).path);
+  writeFileSync(path, readFileSync(path, 'utf8').replace('title:', 'needs: Decide\ntitle:'));
+  commentCard(f.actor('web:owner'), id, 'Yes');
+  f.clock.advance(1000);
+  reconcileExternal(f.actor());
+  assert.deepEqual(f.get().answered.map((item) => item.id), [id]);
+  update(f.actor(), 'card', id, { now: 'Follow-up' });
+  assert.deepEqual(f.get().waiting.map((item) => item.id), [id]);
 });
 
 test('answer keeps the repair and not-ready refusal messages and text', async (t) => {

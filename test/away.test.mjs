@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, unlinkSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { openContext } from '../core/context.mjs';
 import { addCard, claimCard, doneCard, moveCard } from '../core/card.mjs';
-import { update } from '../core/entity.mjs';
+import { resolve, update } from '../core/entity.mjs';
 import { addEntry } from '../core/journal.mjs';
 import { readEvents } from '../core/events.mjs';
 import { reconcileExternal } from '../core/changes.mjs';
@@ -195,6 +195,23 @@ test('moves stop at the first later web move and include column updates only whe
   assert.equal(items.find((item) => item.id === moved).to, 'Doing');
   assert.equal(items.find((item) => item.id === updated).from, 'Backlog');
   assert.equal(items.find((item) => item.id === pruned).from, 'Doing');
+});
+
+test('a move ends where someone else took over, and a later finish is not credited to an earlier edit', (t) => {
+  const f = fixture(t);
+  const file = f.add('File move'), edited = f.add('Only edited');
+  reconcileExternal(f.actor());
+  f.clock.advance(7200000);
+  moveCard(f.actor(), file, { column: 'doing' });
+  update(f.actor(), 'card', edited, { now: 'Reading' });
+  reconcileExternal(f.actor());
+  for (const id of [file, edited]) {
+    const path = join(f.dataDir, resolve(f.open(), 'card', id).path);
+    writeFileSync(path, readFileSync(path, 'utf8').replace(/^column: .*$/mu, 'column: done'));
+  }
+  reconcileExternal(f.actor());
+  const { items } = f.summary().moved;
+  assert.deepEqual(items.map(({ id, from, to }) => [id, from, to]), [[file, 'Backlog', 'Doing']]);
 });
 
 test('the last finishing event determines whether an agent finished the job', (t) => {

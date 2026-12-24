@@ -10,9 +10,10 @@ const DRAFT_KEY = 'cairn-waiting-drafts';
 function saveDrafts(form) {
   try {
     const drafts = [...document.querySelectorAll('[data-waiting-draft]')]
-      .filter((field) => field.form !== form && field.value.length > 0)
+      .filter((field) => field.value.length > 0)
       .map((field) => ({ id: field.dataset.waitingDraft, text: field.value,
-        mark: field.form?.querySelector('[name="mark"]')?.value ?? field.dataset.mark ?? '' }));
+        mark: field.form?.querySelector('[name="mark"]')?.value ?? field.dataset.mark ?? '',
+        sent: field.form === form }));
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify(drafts));
   } catch { /* Storage is optional. */ }
 }
@@ -22,12 +23,17 @@ function restoreDrafts() {
     const drafts = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? '[]');
     sessionStorage.removeItem(DRAFT_KEY);
     const template = document.querySelector('[data-waiting-unsent]');
-    for (const { id, text, mark } of drafts) {
+    const answered = new URLSearchParams(location.search).get('answered');
+    for (const { id, text, mark, sent } of drafts) {
       if (!/^c-[0-9a-hjkmnp-tv-z]{6}$/u.test(id) || typeof text !== 'string' || typeof mark !== 'string') continue;
+      // The sent answer comes back only when no page confirmed it or handed its text back.
+      if (sent && id === answered) continue;
+      if ([...document.querySelectorAll(`[data-waiting-draft="${id}"]`)]
+        .some((shown) => sent ? shown.value : shown.value === text)) continue;
       const field = document.getElementById(`answer-${id}`);
       if (field && !field.value) {
         field.value = text;
-        field.form.querySelector('[name="mark"]').value = mark;
+        if (mark) field.form.querySelector('[name="mark"]').value = mark;
       } else if (template) {
         const fragment = template.content.cloneNode(true);
         const unsent = fragment.querySelector('textarea');

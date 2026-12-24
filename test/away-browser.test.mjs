@@ -137,6 +137,8 @@ test('away visit, dismissal, and native answers with live draft protection', { t
     state.active = Date.now() - 31 * 60_000;
     state.shown = true;
     localStorage.setItem('cairn-away', JSON.stringify(state));
+    // Clicking into a background window focuses it first; that already starts the new visit.
+    window.dispatchEvent(new Event('focus'));
     button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     button.click();
   });
@@ -200,4 +202,12 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   // The browser logs the refused answer above as a failed load; nothing else may reach the console.
   assert.equal(errors.length, 1, errors.join('\n'));
   assert.match(errors[0], /^Failed to load resource: .* status of 409 /u);
+
+  // An answer whose request never reached the server comes back on the next visit.
+  await second.fill('Lost on the way');
+  await page.route('**/answer', (route) => route.abort('aborted'));
+  await page.locator(`form[action="/cards/${other}/answer"] button`).click();
+  await page.waitForFunction(() => sessionStorage.getItem('cairn-waiting-drafts') !== null);
+  await page.goto(`${origin}/waiting`);
+  assert.equal(await second.inputValue(), 'Lost on the way');
 });

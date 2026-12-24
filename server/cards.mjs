@@ -161,7 +161,8 @@ export function createCards({ key, port, open, openWrite }) {
     const message = result === NOT_READY || result.message === 'card.blocked' ? result.message
       : result.status === 409 ? 'waiting.conflict'
       : result.status === 503 ? 'waiting.busy' : result.status === 404 ? 'waiting.missing' : 'waiting.invalidAnswer';
-    return { ...result, message, view: { url: '/waiting', id, text: values.text ?? '', message } };
+    return { ...result, message,
+      view: { url: '/waiting', id, text: values.text ?? '', mark: values.mark ?? '', message } };
   };
 
   // Each action checks its fields, then plans against the card as it is now: `plan` returns a refusal page,
@@ -331,14 +332,13 @@ export function createCards({ key, port, open, openWrite }) {
       const plan = action.plan(ctx, entity.resolve(ctx, 'card', id), values);
       if (plan && typeof plan !== 'function') return refuse(plan);
       if (plan) {
-        try {
-          const write = openWrite();
-          if (scoped && (write.root !== ctx.root || !extensions(write.config).focusWorkspace)) return CONFLICT;
-          plan(write);
-        } catch (error) {
+        let write;
+        try { write = openWrite(); } catch (error) {
           if (action.refuse && notReady(error)) return refuse(NOT_READY);
           throw error;
         }
+        if (scoped && (write.root !== ctx.root || !extensions(write.config).focusWorkspace)) return CONFLICT;
+        plan(write);
       }
       if (action.next) return action.next(id);
       return `/cards/${id}${action.suffix === '/comment' ? '#comments' : ''}`;

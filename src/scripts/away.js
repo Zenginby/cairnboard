@@ -68,9 +68,10 @@ function render() {
     if (focused) document.getElementById('main')?.focus();
     return;
   }
-  renderedSince = state?.since ?? null;
   const texts = root.dataset;
   const data = summary();
+  // "Seen" acknowledges a visit only once its result is on screen, not while it is still loading.
+  if (state?.since == null || data || failed) renderedSince = state?.since ?? null;
   const since = root.querySelector('[data-away-since]');
   since.textContent = state?.since == null ? '' : format(texts.last, {
     date: new Intl.DateTimeFormat(texts.lang, { dateStyle: 'medium', timeStyle: 'short' })
