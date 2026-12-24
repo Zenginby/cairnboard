@@ -4,7 +4,8 @@ import * as fs from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { cliInvocation, renderSkill, repoRoot } from '../core/agent.mjs';
-import { stateDir } from '../core/roots.mjs';
+import { shellWord } from '../cli/confirm.mjs';
+import { initDataDir, stateDir } from '../core/roots.mjs';
 import { ensureCliBuild } from './support/cli-build.mjs';
 import { runCli } from './support/cli.mjs';
 import { tempDir } from './support/env.mjs';
@@ -30,6 +31,10 @@ function fixture(t, agents = ['.claude', '.codex']) {
     });
   return { home, run, read, put, snapshot };
 }
+
+const quotedBoard = process.platform === 'win32' ? '"my board"' : "'my board'";
+const during = (change) => Readable.from((function* () { change(); yield 'yes\n'; })());
+const links = { skip: process.platform === 'win32' };
 
 const settings = '.claude/settings.json';
 const skill = '.claude/skills/cairnboard/SKILL.md';
@@ -77,7 +82,7 @@ test('decline, non-terminal, agent shell and preview leave the home untouched', 
   const refused = await run(['--data', 'my board', '--no-hooks'], { env });
   assert.equal(refused.code, 7);
   assert.equal(refused.stderr, 'confirmation_required: A coding agent cannot run setup.\n'
-    + "hint: Run `cairn setup --data 'my board' --no-hooks` yourself in a terminal.\n");
+    + `hint: Run \`cairn setup --data ${quotedBoard} --no-hooks\` yourself in a terminal.\n`);
   const preview = await run(['--dry-run', '--json'], { env, isTTY: false });
   assert.equal(preview.code, 0);
   assert.match(preview.stderr, /Cairnboard will/u);
@@ -146,7 +151,8 @@ test('edited and unsealed skills are kept, intact old skills and missing command
     const result = await run();
     assert.equal(result.code, 5);
     assert.match(result.stderr, /kept.*cairn agent install --target claude/u);
-    assert.match(result.stdout, /fail +agent: Run/u);
+    assert.match(result.stdout, text === 'unsealed' ? /^Changes applied\.\nfail +agent: Run/u
+      : /^Nothing was changed\.\nfail +agent: Run/u);
     assert.equal(read(skill), text);
   }
   put(skill, old);
@@ -240,11 +246,9 @@ test('invalid settings, foreign default, protected home and missing recorded fol
 
 test('setup detects data and settings conflicts and retries only remaining steps', async (t) => {
   const { home, put, read, run } = fixture(t);
-  const during = (change) => Readable.from((function* () { change(); yield 'yes\n'; })());
   const conflict = await run([], { stdin: during(() => fs.mkdirSync(join(home, 'Cairn'))) });
   assert.equal(conflict.code, 4, conflict.stderr);
   assert.deepEqual(fs.readdirSync(join(home, 'Cairn')), []);
-  fs.rmdirSync(join(home, 'Cairn'));
   const partial = await run([], { stdin: during(() => put(settings, '{}')) });
   assert.equal(partial.code, 4);
   assert.match(partial.stderr, /Completed: data, claude, agents.*\nhint: Run `cairn setup` again/u);
@@ -261,5 +265,176 @@ test('a partial failure preserves the quoted path and options in the retry hint'
   const options = ['--data', 'my board', '--language', 'tr', '--no-hooks'];
   const interrupted = await run(options, { stdin });
   assert.equal(interrupted.code, 4);
-  assert.ok(interrupted.stderr.includes("Run `cairn setup --data 'my board' --language tr --no-hooks` again"));
+  assert.ok(interrupted.stderr.includes(`Run \`cairn setup --data ${quotedBoard} --language tr --no-hooks\` again`));
+});
+
+test('only an incomplete setup skeleton is safe to resume in the default folder', async (t) => {
+  for (const extra of ['history/note.md', 'foreign', '.tmp-other', null]) {
+    const { home, put, run, snapshot } = fixture(t, []);
+    fs.mkdirSync(join(home, 'Cairn/.cairn/history'), { recursive: true });
+    put('Cairn/.cairn/.gitignore', 'index.db*\n');
+    put('Cairn/.cairn/.tmp-0123456789abcdef', 'partial');
+    if (extra) put('Cairn/.cairn/' + extra, 'mine');
+    const before = snapshot();
+    const result = await run();
+    if (extra) {
+      assert.equal(result.code, 5);
+      assert.deepEqual(snapshot(), before);
+    } else {
+      assert.equal(result.code, 0, result.stderr);
+      assert.match(result.stderr, /create +~.*Cairn/u);
+    }
+  }
+});
+
+test('an existing default board is registered without rewriting its configuration', async (t) => {
+  const { home, run, read } = fixture(t, []);
+  const path = join(home, 'Cairn');
+  initDataDir(path, { home, env: {}, language: 'tr', register: false });
+  const original = read(config);
+  const result = await run(['--language', 'en']);
+  assert.equal(result.code, 0);
+  assert.match(result.stderr, /Turkish.*remembered as default/u);
+  assert.equal(read(config), original);
+  assert.equal(JSON.parse(fs.readFileSync(join(stateDir({ home, env: {} }), 'state.json'))).data, path);
+});
+
+test('a parent alias identifies the recorded board even when the board is missing', links, async (t) => {
+  const { home, run } = fixture(t, []);
+  const path = join(home, 'disk/board');
+  initDataDir(path, { home, env: {} });
+  fs.symlinkSync(join(home, 'disk'), join(home, 'alias'), 'dir');
+  const result = await run(['--data', 'alias/board']);
+  assert.equal(result.code, 0);
+  assert.doesNotMatch(result.stderr, /Agents will use|Type yes/u);
+  fs.renameSync(path, path + '-offline');
+  const missing = await run([], { env: { CAIRN_DATA: 'alias/board' } });
+  assert.equal(missing.code, 5);
+  assert.match(missing.stderr, /recorded data folder/u);
+  assert.equal(fs.existsSync(path), false);
+});
+
+test('setup follows data and state links and rejects redirected or dangling links', links, async (t) => {
+  const { home, run } = fixture(t, []);
+  const data = join(home, 'Cairn'), state = dirname(stateDir({ home, env: {} }));
+  fs.mkdirSync(dirname(state), { recursive: true });
+  for (const dir of ['board', 'state', 'other']) fs.mkdirSync(join(home, dir));
+  const link = (name, dir) => fs.symlinkSync(join(home, dir), name, 'dir');
+  link(data, 'board');
+  link(state, 'state');
+  for (const [path, dest] of [[data, 'board'], [state, 'state']]) {
+    const redirect = (dir) => { fs.unlinkSync(path); link(path, dir); };
+    const result = await run([], { stdin: during(() => redirect('other')) });
+    assert.equal(result.code, 4, result.stderr);
+    redirect('missing');
+    assert.equal((await run()).code, 5);
+    redirect(dest);
+  }
+  assert.equal((await run()).code, 0);
+  assert.ok(fs.existsSync(join(home, 'board/.cairn/config.json')));
+  assert.ok(fs.existsSync(join(stateDir({ home, env: {} }), 'state.json')));
+});
+
+test('setup refuses symlinks at and inside board metadata', links, async (t) => {
+  for (const path of ['.cairn', '.cairn/history']) {
+    const { home, run } = fixture(t, []);
+    const link = join(home, 'Cairn', path);
+    fs.mkdirSync(dirname(link), { recursive: true });
+    fs.symlinkSync(home, link, 'dir');
+    const result = await run();
+    assert.equal(result.code, 5);
+    assert.doesNotMatch(result.stderr, /Type yes/u);
+  }
+});
+
+test('setup refreshes external edits but still reports an unavailable index', async (t) => {
+  const { home, run, put } = fixture(t, []);
+  assert.equal((await run()).code, 0);
+  put('Cairn/notes/external.md', '# External\n');
+  const refreshed = await run();
+  assert.equal(refreshed.code, 0, refreshed.stdout);
+  const index = join(home, 'Cairn/.cairn/index.db');
+  fs.renameSync(index, index + '.old');
+  fs.mkdirSync(index);
+  const failed = await run();
+  assert.equal(failed.code, 5);
+  assert.match(failed.stdout, /^Nothing was changed\.\nfail +index_/u);
+});
+
+test('without detected agents setup refreshes an installed shared skill', async (t) => {
+  const { run, put, read } = fixture(t, []);
+  const path = '.agents/skills/cairnboard/SKILL.md';
+  const old = renderSkill({ version: '0.0.1', actor: null, invocation: cliInvocation(repoRoot) });
+  put(path, old);
+  const result = await run();
+  assert.equal(result.code, 0, result.stdout);
+  assert.match(result.stderr, /update .*agents/u);
+  assert.notEqual(read(path), old);
+});
+
+test('an edited commands.md protects both files even when the skill itself is intact', async (t) => {
+  const { run, put, read } = fixture(t, ['.claude']);
+  const old = renderSkill({ version: '0.0.1', actor: 'claude', invocation: cliInvocation(repoRoot) });
+  put(skill, old);
+  put(commands, 'personal reference');
+  assert.match((await run()).stderr, /kept.*--target claude/u);
+  assert.equal(read(skill), old);
+  assert.equal(read(commands), 'personal reference');
+});
+
+test('a current session hook with a timeout is unchanged', async (t) => {
+  const { run, put, read } = fixture(t);
+  await run();
+  const value = JSON.parse(read(settings));
+  value.hooks.SessionStart[0].hooks[0].timeout = 10;
+  put(settings, JSON.stringify(value));
+  const result = await run(['--json']);
+  assert.equal(result.json.data.steps.at(-1).status, 'unchanged');
+  assert.equal(read(settings), JSON.stringify(value));
+});
+
+test('detection tolerates a non-directory parent and skill read errors name the path', async (t) => {
+  const { run, put, home } = fixture(t, ['.claude']);
+  put('file', '');
+  const result = await run(['--dry-run', '--json'], { env: { CODEX_HOME: join(home, 'file/config') } });
+  assert.deepEqual(result.json.data.found, ['Claude Code']);
+  for (const file of [skill, commands, '.agents/skills/cairnboard/SKILL.md']) {
+    fs.mkdirSync(join(home, file), { recursive: true });
+    const error = await run();
+    assert.equal(error.code, 5);
+    assert.match(error.stderr, /^validation:/u);
+    assert.ok(error.stderr.includes(join(home, file)), error.stderr);
+    assert.doesNotMatch(error.stderr, /Type yes/u);
+    fs.rmdirSync(join(home, file));
+  }
+});
+
+test('invalid and linked settings offer a quoted retry without hooks', async (t) => {
+  const { run, put, home } = fixture(t);
+  put(settings, '{');
+  const check = async () => {
+    const result = await run(['--data', 'my board', '--language', 'tr']);
+    assert.equal(result.code, 5);
+    assert.doesNotMatch(result.stderr, /Type yes/u);
+    assert.ok(result.stderr.includes(`cairn setup --data ${quotedBoard} --language tr --no-hooks`));
+  };
+  await check();
+  if (process.platform === 'win32') return;
+  fs.renameSync(join(home, settings), join(home, 'original'));
+  fs.symlinkSync(join(home, 'original'), join(home, settings));
+  await check();
+});
+
+test('two skill targets sharing a folder are refused before confirmation', links, async (t) => {
+  const { run, home } = fixture(t);
+  fs.symlinkSync(join(home, '.claude'), join(home, '.agents'), 'dir');
+  const result = await run();
+  assert.equal(result.code, 5);
+  assert.match(result.stderr, /claude and agents share the same folder/u);
+  assert.doesNotMatch(result.stderr, /Type yes/u);
+});
+
+test('setup hints use Windows double quotes and preserve POSIX single quotes', () => {
+  assert.equal(shellWord('my board', 'win32'), '"my board"');
+  assert.equal(shellWord('my board', 'linux'), "'my board'");
 });

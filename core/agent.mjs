@@ -3,7 +3,7 @@ import { basename, dirname, isAbsolute, join, posix, resolve, sep, win32 } from 
 import { fileURLToPath } from 'node:url';
 import * as fs from './fsx.mjs';
 import { CairnError } from './errors.mjs';
-import { openForRead } from './paths.mjs';
+import { openForRead, samePath } from './paths.mjs';
 import { oneLine, stripHidden } from './text.mjs';
 
 export const repoRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -148,9 +148,11 @@ function selected(targets, home) {
   return [...new Set(targets)];
 }
 
-function installed(home, target) {
-  try { return fs.statSync(targetPath(home, target), { throwIfNoEntry: false })?.isFile() === true; }
-  catch (error) { if (error?.code === 'unsafe_path') return false; throw error; }
+function installed(home, target, requireFile = true) {
+  try {
+    const entry = fs.statSync(targetPath(home, target), { throwIfNoEntry: false });
+    return requireFile ? entry?.isFile() === true : !!entry;
+  } catch (error) { if (error?.code === 'unsafe_path') return false; throw error; }
 }
 
 // Resolve the trusted HOME once. The agent's own root (`~/.claude`) may be a symlink, as dotfile managers
@@ -177,7 +179,12 @@ function targetPath(home, target, file = 'SKILL.md') {
 
 function readSkill(path) {
   try { return fs.readFileSync(path, 'utf8'); }
-  catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+  catch (error) {
+    if (error.code === 'ENOENT') return null;
+    // A read that fails after opening the file (e.g. EISDIR) can lack a path.
+    error.path ??= path;
+    throw error;
+  }
 }
 
 function diffLines(before, text, safe) {
@@ -327,14 +334,24 @@ function keepReason(files) {
 export function prepareSetupSkills({ home, repoRoot: root = repoRoot, targets, commands, features }) {
   requireSkillCli(root);
   const steps = [];
-  if (!targets.length) return steps;
   for (const target of Object.keys(TARGETS)) {
-    if (!targets.includes(target) && !installed(home, target)) continue;
-    const files = skillPlan(home, root, target, commands, features);
+    let files;
+    try {
+      if (!targets.includes(target) && !installed(home, target, false)) continue;
+      files = skillPlan(home, root, target, commands, features);
+    } catch (error) {
+      if (error.code === 'ENOTDIR' && !targets.includes(target)) continue;
+      if (!fs.isFilesystemError(error)) throw error;
+      throw new CairnError('validation', `Cannot read agent skill at ${error.path}.`);
+    }
+    const path = dirname(files[0].path);
+    const other = steps.find((step) => samePath(step.path, path));
+    if (other) throw new CairnError('validation',
+      `Skill targets ${other.target} and ${target} share the same folder: ${path}. Choose separate folders.`);
     const reason = keepReason(files);
     const changes = stale(files);
     const status = reason ? 'kept' : !changes.length ? 'unchanged' : files[0].before === null ? 'create' : 'update';
-    steps.push({ target, path: dirname(files[0].path), status, reason,
+    steps.push({ target, path, status, reason,
       apply: reason || !changes.length ? undefined : () => writeSkills(home, changes) });
   }
   return steps;
@@ -631,10 +648,10 @@ function withHook(settings, invocation, kind, preserveCustom) {
   const groups = settings.hooks?.[event] ?? [];
   const command = invocation + suffix;
   const { found, primary, current, manual } = inspectHooks(groups, spec, command);
+  if (current) return { settings, status: 'unchanged' };
   if (manual || (preserveCustom && (found.length > 1 || found.some(({ group }) => !isInstallerHook(group, spec))))) {
     return { settings, status: 'manual', hint: manualSessionHint };
   }
-  if (current) return { settings, status: 'unchanged' };
 
   const owned = new Set(found.map(({ hook }) => hook));
   const replacement = { ...primary?.hook, type: 'command', command };

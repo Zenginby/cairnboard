@@ -18,8 +18,10 @@ export function defaultActor(io, opts) {
   return AGENT_MARKERS.some((name) => io.env[name]) ? null : 'owner';
 }
 
-export function shellWord(value) {
-  return /^[\w@%+=:,./-]+$/u.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
+export function shellWord(value, platform = 'posix') {
+  if (/^[\w@%+=:,./-]+$/u.test(value)) return value;
+  if (platform === 'win32') return `"${value.replaceAll('"', '""')}"`;
+  return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 export function requireTerminal(io, command = '') {

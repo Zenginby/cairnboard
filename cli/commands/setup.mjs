@@ -42,8 +42,11 @@ function detectAgents(home, io) {
     ['Antigravity CLI', 'antigravity-cli', 'agy', join(home, '.gemini/antigravity-cli')],
   ];
   return candidates.filter(([, , command, path]) => {
-    const entry = statSync(resolve(cwd, path), { throwIfNoEntry: false });
-    return (command === 'gemini' ? entry?.isFile() : entry?.isDirectory()) || onPath(command, io);
+    if (onPath(command, io)) return true;
+    try {
+      const entry = statSync(resolve(cwd, path), { throwIfNoEntry: false });
+      return command === 'gemini' ? entry?.isFile() : entry?.isDirectory();
+    } catch { return false; }
   }).map(([name, target]) => ({ name, target }));
 }
 
@@ -54,12 +57,14 @@ function dataStep({ data, language }, { home, env, cwd }, short) {
   const saved = () => findDataDir({ home, env: { ...env, CAIRN_DATA: undefined } });
   const previous = saved();
   const register = previous.source === 'default';
-  const recorded = !register && samePath(previous.path, path);
+  const inspect = () => inspectDataDir(path, options, previous, source);
+  let recorded = source === 'state';
   let before;
   try {
-    before = inspectDataDir(path, options, register);
+    before = inspect();
+    recorded = !register && samePath(before.saved, before.actual);
     if (before.config !== null) language = loadConfig(before.actual).language;
-    else if (recorded || (source === 'default' && before.identity)) {
+    else if (recorded) {
       throw new CairnError('validation', 'Missing config.');
     }
   } catch {
@@ -73,7 +78,10 @@ function dataStep({ data, language }, { home, env, cwd }, short) {
     + (register ? ', remembered as default' : '');
   const otherDefault = register || recorded ? undefined : previous.path;
   const apply = () => {
-    if (!isDeepStrictEqual(saved(), previous) || !isDeepStrictEqual(inspectDataDir(path, options, register), before)) {
+    let current;
+    try { if (isDeepStrictEqual(saved(), previous)) current = inspect(); }
+    catch { /* An inaccessible destination is no longer the one reviewed. */ }
+    if (!isDeepStrictEqual(current, before)) {
       throw new CairnError('conflict', 'Data folder changed during setup.');
     }
     if (status === 'unchanged') return;
@@ -83,7 +91,7 @@ function dataStep({ data, language }, { home, env, cwd }, short) {
   return { target: 'data', path, status, description, otherDefault, apply };
 }
 
-function buildPlan(detected, answers, commands, io, root) {
+function buildPlan(detected, answers, commands, io, root, opts) {
   const { home, env } = io;
   const short = (path) => path === home ? '~'
     : safe(path.startsWith(home + sep) ? '~' + path.slice(home.length) : path);
@@ -98,8 +106,14 @@ function buildPlan(detected, answers, commands, io, root) {
     steps.push({ ...skill, description });
   }
   if (answers.hooks && targets.includes('claude')) {
-    const hook = prepareHook({ home, invocation: cliInvocation(resolve(root)), io: { env, clock: io.clock },
-      kinds: ['session'], preserveCustom: true });
+    const invocation = cliInvocation(resolve(root));
+    let hook;
+    try {
+      hook = prepareHook({ home, invocation, io: { env, clock: io.clock }, kinds: ['session'], preserveCustom: true });
+    } catch (error) {
+      throw new CairnError(error instanceof CairnError ? error.code : 'validation', error.message,
+        { hint: `Fix Claude settings.json or run \`${setupCommand(opts)} --no-hooks\`.` });
+    }
     const [entry] = hook.data;
     const status = entry.status === 'manual' ? 'kept'
       : { new: 'create', changed: 'change', unchanged: 'unchanged' }[hook.status];
@@ -137,7 +151,7 @@ function setupCommand(opts) {
   for (const [key, value] of Object.entries(opts)) {
     if (key === 'maxBytesSet' || (key === 'max-bytes' && !opts.maxBytesSet)) continue;
     words.push('--' + key);
-    if (value !== true) words.push(shellWord(safe(String(value))));
+    if (value !== true) words.push(shellWord(safe(String(value)), process.platform));
   }
   return words.join(' ');
 }
@@ -148,7 +162,7 @@ export function prepareSetup(commands, opts, io, root = repoRoot) {
   const home = serverHome(io.env);
   const detected = detectAgents(home, io);
   const answers = { language: firstLanguage(opts), hooks: !opts['no-hooks'], data: opts.data };
-  return buildPlan(detected, answers, commands, { ...io, home }, root);
+  return buildPlan(detected, answers, commands, { ...io, home }, root, opts);
 }
 
 export function runSetup(ctx, args, opts, io, { found, steps, prompt }) {
@@ -168,11 +182,18 @@ export function runSetup(ctx, args, opts, io, { found, steps, prompt }) {
       `${error.message} Completed: ${completed.join(', ') || 'none'}.`,
       { hint: `Run \`${setupCommand(opts)}\` again to finish the remaining steps.` });
   }
-  data.checks = checkData({ dataDir: steps[0].path, home: serverHome(io.env),
+  const check = () => checkData({ dataDir: steps[0].path, home: serverHome(io.env),
     env: io.env, cwd: io.cwd, clock: io.clock });
-  const failed = data.checks.filter(({ ok }) => !ok);
+  data.checks = check();
+  let failed = data.checks.filter(({ ok }) => !ok);
+  // The first check may itself have brought an externally edited board up to date.
+  if (failed.length === 1 && failed[0].name === 'index_fresh') {
+    data.checks = check();
+    failed = data.checks.filter(({ ok }) => !ok);
+  }
   const kept = steps.some(({ status }) => status === 'kept');
-  const human = () => failed.length ? failed.map(({ name, hint }) => `fail  ${name}: ${safe(hint)}`).join('\n')
+  const human = () => failed.length ? [prompt ? 'Changes applied.' : 'Nothing was changed.',
+    ...failed.map(({ name, hint }) => `fail  ${name}: ${safe(hint)}`)].join('\n')
     : prompt ? 'Done, checks passed. Restart open agent sessions. Run `cairnboard` to open your board.'
       : kept ? 'Nothing was changed. Checks passed.' : 'Everything is up to date; nothing was changed. Checks passed.';
   return { data, human, exit: failed.length ? 5 : 0 };

@@ -57,8 +57,8 @@ function writable(path) {
   if (process.platform !== 'win32' && !(fs.statSync(path).mode & 0o222)) throw invalid();
 }
 
-function existingAncestor(path) {
-  while (!fs.existsSync(path)) {
+function existingAncestor(path, exists = fs.existsSync) {
+  while (!exists(path)) {
     const parent = dirname(path);
     if (parent === path) throw invalid();
     path = parent;
@@ -82,20 +82,35 @@ function makeDirectory(path) {
 const metadataDirs = ['.cairn/events', '.cairn/history',
   '.cairn/pending', '.cairn/trash', '.cairn/locks', '.cairn/backup'];
 
-function dataLocation(path, home, platform) {
+// Resolve missing descendants too, but never treat a dangling link as a missing directory.
+function resolvedPath(path, setup = false) {
+  const parent = existingAncestor(path, setup
+    ? (entry) => !!fs.lstatSync(entry, { throwIfNoEntry: false }) : fs.existsSync);
+  return resolve(realRoot(parent), relative(parent, path));
+}
+
+function incompleteBoard(root) {
+  return fs.readdirSync(root).every((name) => name === '.cairn'
+    && fs.readdirSync(join(root, name), { withFileTypes: true }).every((entry) => {
+      if (entry.isDirectory()) return metadataDirs.includes(`.cairn/${entry.name}`)
+        && !fs.readdirSync(join(root, name, entry.name)).length;
+      return entry.isFile() && (entry.name === '.gitignore' || /^\.tmp-[a-f0-9]{16}$/u.test(entry.name));
+    }));
+}
+
+function dataLocation(path, home, platform, setup = false) {
   const abs = resolve(path);
-  const ancestor = existingAncestor(abs);
-  const actual = resolve(realRoot(ancestor), relative(ancestor, abs));
+  const actual = resolvedPath(abs, setup);
   if (protectedPath(abs, resolve(home), platform) || protectedPath(actual, realRoot(home), platform)) throw invalid();
   return { abs, actual };
 }
 
 // Setup must validate the same destinations as init without creating them before confirmation.
-export function inspectDataDir(path, { home, env }, register) {
+export function inspectDataDir(path, { home, env }, previous, source) {
   try {
-    const { actual } = dataLocation(path, home, process.platform);
-    checkWritableDirectory(path);
-    const dir = fs.lstatSync(path, { throwIfNoEntry: false });
+    const { actual } = dataLocation(path, home, process.platform, true);
+    checkWritableDirectory(actual);
+    const dir = fs.statSync(path, { throwIfNoEntry: false });
     if (dir && !dir.isDirectory()) throw invalid();
     const metadata = join(path, '.cairn');
     const exists = fs.lstatSync(metadata, { throwIfNoEntry: false });
@@ -110,15 +125,14 @@ export function inspectDataDir(path, { home, env }, register) {
       config = readChecked(actual, '.cairn/config.json', 'utf8');
       ignore = readChecked(actual, '.cairn/.gitignore', 'utf8');
     }
-    const state = stateDir({ home, env });
-    if (register) {
-      const parent = existingAncestor(state);
-      if (!fs.lstatSync(parent).isDirectory() || fs.lstatSync(join(state, 'state.json'), { throwIfNoEntry: false })) {
-        throw invalid();
-      }
-      checkWritableDirectory(parent);
+    if (source === 'default' && dir && config === null && !incompleteBoard(actual)) throw invalid();
+    const state = resolvedPath(stateDir({ home, env }), true);
+    const saved = previous.source === 'state' ? resolvedPath(previous.path, true) : null;
+    if (!saved) {
+      if (fs.lstatSync(join(state, 'state.json'), { throwIfNoEntry: false })) throw invalid();
+      checkWritableDirectory(state);
     }
-    return { actual, identity: dir && [dir.dev, dir.ino], config, ignore };
+    return { actual, state, saved, identity: dir && [dir.dev, dir.ino], config, ignore };
   } catch (error) {
     if (error instanceof CairnError) throw error;
     throw invalid();
