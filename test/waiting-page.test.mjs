@@ -1,0 +1,185 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { IncomingMessage, ServerResponse } from 'node:http';
+import { Socket } from 'node:net';
+import { Writable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { createApp } from '../server/app.mjs';
+import { createCards } from '../server/cards.mjs';
+import { createGuard } from '../server/guard.mjs';
+import { createRead } from '../server/read.mjs';
+import { createWrites } from '../server/writes.mjs';
+import { cookieName, csrfToken, mintCookie, siteHost } from '../server/session.mjs';
+import { openContext } from '../core/context.mjs';
+import { addCard, moveCard } from '../core/card.mjs';
+import { resolve, update } from '../core/entity.mjs';
+import { create } from '../core/project.mjs';
+import { renderMarkdown } from '../core/render.mjs';
+import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
+import { appBuildSkip } from './support/live.mjs';
+
+process.env.CAIRN_LANGUAGE = 'tr';
+const repo = fileURLToPath(new URL('../', import.meta.url));
+const port = 4332, key = Buffer.alloc(32, 12), instance = 'run-cccccccccccccccc';
+const host = `${siteHost(key)}:${port}`;
+const skip = appBuildSkip();
+
+async function fixture(t) {
+  const { handler } = await import('../dist/app/server/entry.mjs');
+  const dataDir = tempDir(t), home = tempDir(t), clock = fixedClock('2026-11-20T12:00:00Z');
+  seedDataDir(dataDir, { home, register: false });
+  const options = { dataDir, home, clock, env: {} };
+  const open = () => openContext({ ...options, mode: 'read' });
+  const actor = (name = 'cli:worker') => openContext({ ...options, mode: 'write', actor: name });
+  const cards = createCards({ key, port, open, openWrite: () => actor('web:owner') });
+  const writes = createWrites({ key, port, routes: cards.routes });
+  const cairn = createRead({ open, render: renderMarkdown });
+  const app = createApp({ root: repo, handler, guard: createGuard({ key, port, instance, writable: writes.writable }),
+    locals: { cairn, cards }, writes: writes.handle });
+  const session = mintCookie(key, port), token = csrfToken(key, port, session, 'card');
+  const page = async (path = '/waiting', fields) => {
+    const req = new IncomingMessage(new Socket());
+    const headers = { host, cookie: `${cookieName(port)}=${session}` };
+    const data = fields && Buffer.from(new URLSearchParams({ csrf: token, ...fields }).toString());
+    if (data) {
+      Object.assign(headers, { origin: `http://${host}`, 'sec-fetch-site': 'same-origin',
+        'content-type': 'application/x-www-form-urlencoded', 'content-length': String(data.length) });
+      req.push(data);
+    }
+    Object.assign(req, { url: path, method: data ? 'POST' : 'GET', headers });
+    req.push(null);
+    let output = '';
+    const res = new ServerResponse(req);
+    res.useChunkedEncodingByDefault = false;
+    res.assignSocket(new Writable({ write(chunk, encoding, done) { output += chunk.toString(); done(); } }));
+    const finished = new Promise((resolve) => res.once('finish', resolve));
+    await app(req, res);
+    await finished;
+    return { status: res.statusCode, headers: res.getHeaders(), body: output.slice(output.indexOf('\r\n\r\n') + 4) };
+  };
+  const add = (fields) => addCard(actor(), { title: 'Choose a lamp', ...fields }).entity.id;
+  const mark = async (id) => (await cairn.waiting()).data.waiting.find((item) => item.id === id).mark;
+  const removeId = (id) => {
+    const path = join(dataDir, resolve(open(), 'card', id).path);
+    writeFileSync(path, readFileSync(path, 'utf8').replace(/^id: .*\n/mu, ''));
+  };
+  return { page, add, mark, token, actor, clock, removeId };
+}
+
+const form = (html, id) => html.match(new RegExp(`<form[^>]*action="/cards/${id}/answer"[^>]*>[^]*?</form>`, 'u'))?.[0];
+
+test('waiting lists cards with native answer forms and escapes titles, questions and drafts', { skip }, async (t) => {
+  const f = await fixture(t);
+  const project = create(f.actor(), { title: 'Reading room' }).entity.id;
+  const id = f.add({ title: 'Choose <lamp>', project, needs: 'Pick <b>blue</b> & green', priority: 'urgent' });
+  const tagged = f.add({ title: 'Order a chair', tags: ['waiting'] });
+  const unidentified = f.add({ title: 'Unnumbered card', needs: 'Choose a shelf' });
+  f.removeId(unidentified);
+  const { status, body, headers } = await f.page();
+  assert.equal(status, 200);
+  assert.equal(headers['referrer-policy'], 'same-origin');
+  assert.match(body, /<meta name="referrer" content="same-origin"/u);
+  assert.match(body, /Seni bekleyenler/u);
+  assert.match(body, /Choose &lt;lamp&gt;/u);
+  assert.match(body, /Pick &lt;b&gt;blue&lt;\/b&gt; &amp; green/u);
+  assert.match(body, /Reading room/u);
+  assert.match(body, /priority-urgent[^>]*>\s*Acil/u);
+  assert.match(body, /Soru yazılmamış/u);
+  assert.ok(form(body, tagged));
+  assert.match(body, /<h2>Unnumbered card<\/h2>/u);
+  assert.match(body, /Kartın henüz kimliği yok/u);
+  assert.equal(form(body, unidentified), undefined);
+  const answer = form(body, id);
+  assert.ok(answer);
+  assert.ok(answer.includes(`name="csrf" value="${f.token}"`));
+  assert.ok(answer.includes(`name="mark" value="${await f.mark(id)}"`));
+  assert.ok(answer.includes(`for="answer-${id}"`));
+  assert.match(answer, /maxlength="2000"/u);
+  assert.match(answer, /rows="2"/u);
+  assert.match(body, new RegExp(`<h2 id="answer-${id}-title">`, 'u'));
+  assert.equal(answer.match(new RegExp(`aria-describedby="answer-${id}-title"`, 'gu')).length, 2);
+  assert.match(answer, /Cevabı gönder/u);
+  f.add({ title: 'Choose a table', needs: 'Pick a size' });
+  const home = await f.page('/');
+  assert.match(home.body, /<div class="home-peeks">/u);
+  for (const kind of ['away', 'waiting']) {
+    const details = home.body.match(new RegExp(`<details id="${kind}-details"[^>]*>`, 'u'))?.[0];
+    assert.ok(details?.includes('data-live-open'));
+    assert.doesNotMatch(details, /\sopen(?:[\s=>])/u);
+  }
+  assert.match(home.body, /4 kart cevabını bekliyor/u);
+  assert.match(home.body, /Yarım saatten uzun ara verince biten işler, taşınan kartlar ve kararlar burada toplanır\./u);
+  const peek = home.body.match(/<details id="waiting-details"[^>]*>[^]*?<\/details>/u)[0];
+  assert.equal((peek.match(/class="summary-row"/gu) ?? []).length, 3);
+  assert.match(peek, /id="waiting-card-c-[0-9a-z]+"/u);
+  assert.match(peek, /href="\/waiting">Tümünü gör \(4\)/u);
+  assert.doesNotMatch(peek, /<form/u);
+});
+
+test('empty, answered, and validated success states render without another answer form', { skip }, async (t) => {
+  const f = await fixture(t);
+  const empty = await f.page();
+  assert.match(empty.body, /Şu anda senden cevap bekleyen kart yok/u);
+  assert.match(empty.body, /href="\/board"/u);
+  const home = await f.page('/');
+  assert.doesNotMatch(home.body, /class="home-peeks"|class="panel home-peek (?:away|waiting)-box"/u);
+  const project = create(f.actor(), { title: 'Reading room' }).entity.id;
+  const id = f.add({ project, needs: 'Pick a color' });
+  const result = await f.page(`/cards/${id}/answer`, { text: 'Blue <green>', mark: await f.mark(id) });
+  assert.equal(result.status, 303);
+  assert.equal(result.headers.location, `/waiting?answered=${id}`);
+  const answered = await f.page(result.headers.location);
+  assert.match(answered.body, /role="status">Cevabın karta eklendi\./u);
+  assert.match(answered.body, /Cevapladıkların \(1\)/u);
+  const question = '<p class="waiting-needs"><strong>Senden:</strong> Pick a color</p>';
+  const answerText = `<strong>Cevabın:</strong> <span data-waiting-answered="${id}">Blue &lt;green&gt;</span>`;
+  assert.ok(answered.body.includes(question));
+  assert.ok(answered.body.includes(answerText));
+  assert.ok(answered.body.indexOf(answerText) > answered.body.indexOf(question));
+  const tagged = f.add({ title: 'Tagged card', tags: ['waiting'] });
+  await f.page(`/cards/${tagged}/answer`, { text: 'Proceed', mark: await f.mark(tagged) });
+  const updated = await f.page();
+  const row = updated.body.match(/<li class="waiting-row">[^]*?<\/li>/gu)
+    .find((item) => item.includes('Tagged card'));
+  assert.doesNotMatch(row, /class="waiting-needs"/u);
+  assert.match(row, /<strong>Cevabın:<\/strong> <span[^>]*>Proceed/u);
+  const homeAfter = await f.page('/');
+  assert.match(homeAfter.body, /class="home-peeks"/u);
+  assert.doesNotMatch(homeAfter.body, /class="panel home-peek waiting-box"/u);
+  assert.equal(form(answered.body, id), undefined);
+  const invalid = await f.page('/waiting?answered=%3Cimg%3E');
+  assert.doesNotMatch(invalid.body, /Cevabın karta eklendi\.|<img>/u);
+});
+
+test('a refused answer preserves the draft with a linked alert, even if the card leaves the list',
+  { skip }, async (t) => {
+    const f = await fixture(t);
+    const id = f.add({ needs: 'Pick a color' }), mark = await f.mark(id);
+    const draft = '\n</textarea><script>bad()</script> & blue';
+    f.clock.advance(1000);
+    update(f.actor(), 'card', id, { needs: 'Pick a size' });
+    const refused = await f.page(`/cards/${id}/answer`, { text: draft, mark });
+    assert.equal(refused.status, 409);
+    const answer = form(refused.body, id);
+    assert.ok(answer.includes(`id="answer-${id}-error" role="alert"`));
+    assert.ok(answer.includes(`aria-describedby="answer-${id}-title answer-${id}-error"`));
+    const textarea = answer.match(/<textarea[^>]*>/u)[0];
+    assert.match(textarea, /autofocus/u);
+    assert.match(textarea, /aria-invalid="true"/u);
+    assert.match(answer, /Sen yazarken kart değişti/u);
+    assert.match(answer, /\n\n&lt;\/textarea&gt;&lt;script&gt;bad\(\)&lt;\/script&gt; &amp; blue/u);
+    assert.ok(answer.includes(`name="mark" value="${await f.mark(id)}"`));
+    moveCard(f.actor(), id, { column: 'done' });
+    const missing = await f.page(`/cards/${id}/answer`, { text: draft, mark });
+    assert.equal(missing.status, 409);
+    assert.match(missing.body, /id="waiting-unsent"/u);
+    const unsent = missing.body.match(/<textarea[^>]*id="waiting-unsent"[^>]*>/u)[0];
+    assert.match(unsent, /autofocus/u);
+    assert.match(unsent, /aria-invalid="true"/u);
+    assert.match(unsent, /aria-describedby="waiting-unsent-error"/u);
+    assert.match(missing.body, /id="waiting-unsent-error" role="alert"/u);
+    assert.match(missing.body, /&lt;\/textarea&gt;&lt;script&gt;bad\(\)&lt;\/script&gt;/u);
+    assert.equal(form(missing.body, id), undefined);
+});

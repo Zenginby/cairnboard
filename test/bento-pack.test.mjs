@@ -29,10 +29,11 @@ test('no Home layout leaves a hole, whichever boxes render', () => {
   const failures = [];
   for (let count = 0; count <= 5; count += 1) {
     for (const featured of count ? [false, true] : [false]) {
-      for (let mask = 0; mask < 32; mask += 1) {
+      for (let mask = 0; mask < 64; mask += 1) {
         const present = {
           calendar: Boolean(mask & 1), agents: Boolean(mask & 2), research: Boolean(mask & 4),
           pinned: Boolean(mask & 8), recent: Boolean(mask & 16),
+          peeks: Boolean(mask & 32),
           projects: Array.from({ length: count }, (_, i) => ({ featured: featured && i === 0 })),
         };
         const found = holes(homeSlots(present));
@@ -47,4 +48,11 @@ test('homeSpans returns classes only for boxes that grow', () => {
   const spans = homeSpans({ calendar: true, projects: [{ featured: true }, { featured: false }], agents: true,
     research: false, pinned: true, recent: false });
   assert.deepEqual(spans, { agents: 'span-3', pinned: 'span-6' });
+});
+
+test('home peeks occupy one full row when the wrapper renders', () => {
+  const present = { calendar: true, projects: [] };
+  assert.deepEqual(homeSlots({ ...present, peeks: true }).filter(({ id }) => id === 'peeks'),
+    [{ id: 'peeks', span: COLUMNS }]);
+  assert.equal(homeSlots(present).some(({ id }) => id === 'peeks'), false);
 });

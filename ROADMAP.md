@@ -4,11 +4,10 @@ What we plan to work on, in rough order. This is a direction, not a promise: pla
 Items under **Next** link to an issue; add a 👍 there to show interest, or open a [feature request] for
 something that is missing. Shipped work is listed in the [CHANGELOG](CHANGELOG.md).
 
-Last reviewed: 0.11.0.
+Last reviewed: 0.13.0.
 
 ## Next
 
-- **"While you were away" summary** ([#45]) on the home page, and an inbox of cards that wait on your answer.
 - **Break and movement reminders** ([#47]) for the timer: suggested break routines or your own reminders, with active
   hours and days.
 
@@ -22,5 +21,4 @@ Last reviewed: 0.11.0.
 - Desktop app.
 
 [feature request]: https://github.com/Zenginby/cairnboard/issues/new?template=feature_request.yml
-[#45]: https://github.com/Zenginby/cairnboard/issues/45
 [#47]: https://github.com/Zenginby/cairnboard/issues/47

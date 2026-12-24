@@ -2,7 +2,7 @@
 import { extensions } from '../core/config.mjs';
 import { createHash, createHmac } from 'node:crypto';
 import { addCard, listCards, moveCard, checkCard, commentCard, releaseCard, archiveColumn, evidenceRequired,
-  hasEvidence } from '../core/card.mjs';
+  hasEvidence, effectiveColumn } from '../core/card.mjs';
 import { endedClaim } from '../core/claim.mjs';
 import * as entity from '../core/entity.mjs';
 import { acceptanceItems, appendToSection } from '../core/frontmatter.mjs';
@@ -18,7 +18,7 @@ const statusLine = (value) => value.replace(/[\r\n\u0085]+/gu, ' ').trim();
 /** A front matter value as a form field carries it; a missing one is the empty choice. */
 const stored = (value) => (value === undefined || value === null ? '' : String(value));
 /** Names an Acceptance item by its text, so a check request can say which item the owner clicked. */
-const mark = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16);
+export const mark = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 const MAX_BODY = 5 * 1024 * 1024;
 const MAX_ACCEPTANCE_ITEMS = 50;
 // Browsers submit every line break as CRLF; the file keeps the line endings it already has.
@@ -157,6 +157,14 @@ export function createCards({ key, port, open, openWrite }) {
         ? { status: 409, title: 'card.blockedTitle', message: 'card.blocked' }
         : error.code === 'validation' ? bad('card.invalidWrite') : undefined;
 
+  const answerRefusal = (result, { values, params: { id } }) => {
+    const message = result === NOT_READY || result.message === 'card.blocked' ? result.message
+      : result.status === 409 ? 'waiting.conflict'
+      : result.status === 503 ? 'waiting.busy' : result.status === 404 ? 'waiting.missing' : 'waiting.invalidAnswer';
+    return { ...result, message,
+      view: { url: '/waiting', id, text: values.text ?? '', mark: values.mark ?? '', message } };
+  };
+
   // Each action checks its fields, then plans against the card as it is now: `plan` returns a refusal page,
   // nothing when the card is already as asked, or the write to run with a write context.
   const actions = [
@@ -277,19 +285,42 @@ export function createCards({ key, port, open, openWrite }) {
     }, plan(ctx, current, values) {
       return (write) => commentCard(write, current.id, lines(values.text).trim());
     } },
+    { suffix: '/answer', fields: ['text', 'mark'], bodyLimit: 4 * 4 * 2000 + 4096,
+      next: (id) => `/waiting?answered=${id}`,
+      back: { href: '/waiting', label: 'waiting.back' }, refuse: answerRefusal,
+      validate(values) {
+        const text = lines(values.text).trim();
+        if (!text || text.length > 2000) return bad('waiting.invalidAnswer');
+      }, plan(ctx, current, values) {
+        const column = effectiveColumn(ctx.config, current);
+        const needs = typeof current.data.needs === 'string' ? current.data.needs : '';
+        if (column.role === 'done' || column.hidden === true || mark(needs) !== values.mark) {
+          return CONFLICT;
+        }
+        return (write) => commentCard(write, current.id, lines(values.text).trim(), { ifRevision: current.revision });
+      } },
   ];
   for (const action of actions) routes.push({
-    path: new RegExp(`^/cards/(?<id>${ID})${action.suffix}$`, 'u'), form: 'card', back, failure,
+    path: new RegExp(`^/cards/(?<id>${ID})${action.suffix}$`, 'u'), form: 'card', back: action.back ?? back,
+    failure: action.refuse ? (error, input) => {
+      const result = error.code === 'locked'
+        ? { status: 503, title: 'write.busyTitle', message: 'waiting.busy', headers: { 'Retry-After': '1' } }
+        : error.code === 'not_found' ? { status: 404, title: 'write.notFoundTitle', message: 'waiting.missing' }
+          : failure(error);
+      return result ? action.refuse(result, input) : undefined;
+    } : failure,
     ...(action.bodyLimit ? { bodyLimit: action.bodyLimit } : {}),
-    run({ values, params: { id } }) {
+    run(input) {
+      const { values, params: { id } } = input;
+      const refuse = (result) => action.refuse ? action.refuse(result, input) : result;
       const fields = typeof action.fields === 'function' ? action.fields(values) : action.fields;
       if (Object.keys(values).length !== fields.length
-        || fields.some((name) => !Object.hasOwn(values, name))) return bad('card.invalidFields');
+        || fields.some((name) => !Object.hasOwn(values, name))) return refuse(bad('card.invalidFields'));
       const invalid = action.validate?.(values);
-      if (invalid) return invalid;
+      if (invalid) return refuse(invalid);
       let ctx;
       try { ctx = open(); } catch (error) {
-        if (notReady(error)) return NOT_READY;
+        if (notReady(error)) return refuse(NOT_READY);
         throw error;
       }
       // Existence and every read-only check come before a write context is opened.
@@ -299,9 +330,13 @@ export function createCards({ key, port, open, openWrite }) {
         if (!extensions(ctx.config).focusWorkspace || values.scope !== scope) return CONFLICT;
       }
       const plan = action.plan(ctx, entity.resolve(ctx, 'card', id), values);
-      if (plan && typeof plan !== 'function') return plan;
+      if (plan && typeof plan !== 'function') return refuse(plan);
       if (plan) {
-        const write = openWrite();
+        let write;
+        try { write = openWrite(); } catch (error) {
+          if (action.refuse && notReady(error)) return refuse(NOT_READY);
+          throw error;
+        }
         if (scoped && (write.root !== ctx.root || !extensions(write.config).focusWorkspace)) return CONFLICT;
         plan(write);
       }

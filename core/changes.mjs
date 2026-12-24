@@ -471,6 +471,22 @@ function beforeBytes(item) {
     ? { reason: 'too_large' } : { bytes: Buffer.from(item.before) };
 }
 
+/** Read a retained preimage without scanning the event log again. Null means the content is unavailable. */
+export function historyBefore(ctx, event, path) {
+  try {
+    if (event.contentNotKept || !targetPath(path)) return null;
+    const item = historyItem(ctx, event, path);
+    if (!item || item.reason || item.contentNotKept) return null;
+    const before = beforeBytes(item);
+    if (before.reason || before.bytes.includes(0)) return null;
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(before.bytes);
+  } catch (error) {
+    if (['unsafe_path', 'validation', 'ERR_ENCODING_INVALID_ENCODED_DATA'].includes(error.code)
+      || fs.isFilesystemError(error)) return null;
+    throw error;
+  }
+}
+
 function afterBytes(ctx, path) {
   let fd;
   try {

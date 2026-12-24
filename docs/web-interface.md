@@ -21,9 +21,17 @@ one-time link that is valid for 60 seconds; the cookie then lasts 30 days and su
 without it sees a page that asks you to run `cairn open`. The key behind it is kept in your user state folder,
 never in the data folder.
 
-The cookie-protected read API serves `/api/home`, `/api/board`, `/api/notifications`, `/api/cards/:id` and
+The cookie-protected read API serves `/api/home`, `/api/board`, `/api/notifications`, `/api/away?since=<ISO>`,
+`/api/cards/:id` and
 `/api/notes/:id` via GET
 (HEAD is also supported).
+
+**While you were away.** After 30 minutes without activity, Home summarizes finished and failed agent jobs,
+card moves and new decisions from the change trail. The two compact cards on Home start collapsed, side by side
+on wide screens and stacked on small screens. Expand While you were away for details, or dismiss it until your
+next visit even while collapsed. Expand Waiting for you to see up to three cards and the link to `/waiting`,
+where you can answer directly. Answers become card comments and appear with the original question in Answered
+until an agent updates a card that still needs your input.
 
 **Smooth scrolling and page changes.** In the Cam theme the glass boxes (panels, board columns, headings, document
 pages) are drawn as their glass tint over `cam-<mode>-frost.png`, a pre-blurred copy of the scene fixed to the
