@@ -2268,7 +2268,8 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
   box-shadow: var(--shadow-box-raised);
   pointer-events: auto;
 }
-.update-card[hidden], body:has([data-settings-dialog][open]) .update-card { display: none; }
+.update-card[hidden],
+body:has([data-settings-dialog][open], [data-notify-panel]:not([hidden])) .update-card { display: none; }
 .app-toast:not(:empty) + .update-card { margin-bottom: var(--space-sm); }
 .update-card h2 {
   margin: 0 0 var(--space-sm);

@@ -1124,6 +1124,12 @@ test('Settings and notifications share update availability and only Settings con
     writeUpdate(dir, 'result', { ok: false, snapshot: badName });
     assert.doesNotMatch((await get('/settings')).body, /Güncelleme öncesi yedek:/u);
   }
+  writeUpdate(dir, 'check', { checkedAt, latest: '99.0.0', error: true });
+  assert.equal((await items())[0]?.version, '99.0.0');
+  const offline = await get('/settings');
+  assert.match(offline.body, /Güncellemeler denetlenemedi/u);
+  assert.match(offline.body, /releases\/tag\/v99\.0\.0/u);
+  assert.doesNotMatch(offline.body, /action="\/settings\/updates\/install"/u);
   assert.equal((await f.post({ name: 'updateCheck', value: 'off' })).status, 303);
   assert.deepEqual(await items(), []);
   assert.doesNotMatch((await get('/settings')).body, /action="\/settings\/updates\//u);

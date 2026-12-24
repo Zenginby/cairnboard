@@ -72,8 +72,9 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
     JSON.stringify({ en: ['Earlier change.'], tr: ['Önceki değişiklik.'] }));
   writeUpdate(home, 'version', { running: '0.9.0' });
   let backupBlocked = true;
+  let registryVersion = packageVersion;
   const updates = createUpdates({ dir: home, root, npm: { cli: 'npm-cli.js', globalRoot: () => globalRoot },
-    fetch: async () => Response.json({ version: '99.0.0' }),
+    fetch: async () => Response.json({ version: registryVersion }),
     backup(ctx, options) {
       if (backupBlocked) throw Object.assign(new Error('Backup folder is read-only'), { code: 'EROFS' });
       return createBackup(ctx, options);
@@ -121,6 +122,7 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   assert.equal(await page.locator('script[src*="live-updates"]').count(), 1, 'live updates load while on');
 
   const gear = page.locator('[data-settings-open]');
+  const dot = gear.locator('[data-settings-update-dot]');
   const dialog = page.getByRole('dialog', { name: 'Ayarlar', exact: true });
   const axeSource = readFileSync(fileURLToPath(import.meta.resolve('axe-core/axe.min.js')), 'utf8');
   await gear.click();
@@ -264,6 +266,7 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
     const standIn = dialog.locator('.settings-nav[aria-hidden="true"]');
     const standInTab = (name) => standIn.locator('a', { hasText: name });
     await standIn.waitFor();
+    assert.equal(await dot.isHidden(), true, 'the ordinary opener has no available update');
     assert.equal(await dialog.locator('[data-settings-panel]').count(), 0, 'the sections are still loading');
     assert.equal(await standInTab('Genel').getAttribute('aria-selected'), 'true');
     assert.equal(await standIn.locator('a[tabindex="0"]').count(), 0, 'the stand-in takes no keyboard focus');
@@ -666,6 +669,15 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   await english;
   assert.equal(await page.locator('html').getAttribute('lang'), 'en', 'no restart: the reloaded shell is English');
   assert.equal(await page.title(), 'Home · Cairnboard');
+  registryVersion = '99.0.0';
+  await updates.check();
+  await page.reload();
+  await dot.waitFor();
+  await gear.click();
+  await page.locator('[data-settings-dialog] #settings-updates-panel').waitFor();
+  assert.equal(await page.getByRole('tab', { name: 'Updates', exact: true }).getAttribute('aria-selected'), 'true');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-settings-dialog]').waitFor({ state: 'hidden' });
   const bell = page.locator('[data-notify-toggle]');
   const notesLink = page.locator('.notify-link').filter({ has: page.locator('.notify-kind-notes') });
   const notesHead = page.getByRole('heading', { name: `What's new in ${packageVersion}`, exact: true });

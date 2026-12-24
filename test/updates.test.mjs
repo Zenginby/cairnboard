@@ -58,8 +58,8 @@ test('checks return cached status immediately, share a request, and cache failur
   assert.ok(updates.status({}).available);
   assert.equal(calls, 2);
   await updates.check();
-  assert.deepEqual(updates.status({}), { checkedAt: new Date(now).toISOString(), latest: null,
-    error: true, available: false });
+  assert.deepEqual(updates.status({}), { checkedAt: new Date(now).toISOString(), latest: '99.0.0',
+    error: true, available: true });
   assert.equal(calls, 2);
   await updates.check();
   assert.ok(updates.status({}).available);
@@ -98,6 +98,25 @@ test('startup checks only when enabled and the saved check is missing or an hour
       }
     });
   }
+});
+
+test('an offline startup keeps the last release and refuses an install handoff', async (t) => {
+  const dir = tempDir(t), now = Date.UTC(2026, 0, 1);
+  writeUpdate(dir, 'check', { checkedAt: new Date(now - 3_600_000).toISOString(), latest: '99.0.0' });
+  const updates = createUpdates({ dir, now: () => now, npm: { cli: 'npm-cli.js' },
+    fetch: async () => { throw new Error('offline'); },
+    onLatestChange: () => assert.fail('The known version did not change'),
+    shutdown: () => assert.fail('A failed check cannot start an install'),
+    backup: () => assert.fail('A failed check cannot start a backup'),
+  });
+  assert.ok(updates.status({}, { startup: true }).available);
+  await updates.check();
+  const cache = { checkedAt: new Date(now).toISOString(), latest: '99.0.0', error: true };
+  assert.deepEqual(readUpdate(dir, 'check'), cache);
+  const reopened = createUpdates({ dir, now: () => now });
+  assert.deepEqual(reopened.status({}, { background: false }), { ...cache, available: true });
+  assert.equal(updates.view({}).canInstall, false);
+  assert.deepEqual(updates.request({ config: {} }), { refused: true });
 });
 
 test('a registry body above 64 KiB aborts the request and caches an error', async (t) => {

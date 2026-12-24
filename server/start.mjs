@@ -70,10 +70,12 @@ async function start() {
   });
   const events = createEvents(watcher);
   const home = process.env.HOME || process.env.USERPROFILE;
-  const updates = createUpdates({ spawnSync, home, shutdown: process.env.CAIRN_SUPERVISED === '1' ? () => {
-    process.exitCode = 75;
-    shutdown();
-  } : undefined });
+  const updates = createUpdates({ spawnSync, home,
+    onLatestChange: () => watcher.emit('change', { kinds: ['update'], ids: [] }),
+    shutdown: process.env.CAIRN_SUPERVISED === '1' ? () => {
+      process.exitCode = 75;
+      shutdown();
+    } : undefined });
   updates.recordVersion();
   if (startupConfig) updates.status(startupConfig, { startup: true });
   const settings = createSettings({ key, port, updates, open: openRead, home,

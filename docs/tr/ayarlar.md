@@ -49,7 +49,8 @@ gözden geçirmek için `cairn agent install --target <target>` komutunu kullan.
 Güncelleme denetimi açıksa sunucu, kayıtlı denetim yokken veya son denetimin üzerinden en az bir saat geçmişse,
 açılışta arka planda `https://registry.npmjs.org/cairnboard/latest` adresine sorar. Kullanım sırasında günlük
 denetim, kayıtlı denetimin üzerinden bir gün geçince yapılır.
-Pano verilerini veya çerezleri göndermez. Sürümü ya da başarısız denetimi yerel durum klasöründe saklar.
+Pano verilerini veya çerezleri göndermez. Denetim başarısız olursa hatayı yerel durum klasörüne yazar ve bilinen
+son sürümü korur. Güncelle ve yeniden başlat düğmesi için başarılı bir denetim gerekir.
 **Şimdi denetle** ile beklemeden tekrar sorgulayabilirsin. Kurmadan önce sürüm notlarını inceleyebilirsin.
 
 Yeni sürüm varsa Ayarlar düğmesinde bir nokta, sol altta bir kart görürsün. Ayarlar düğmesi ve karttaki

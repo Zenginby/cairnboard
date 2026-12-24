@@ -13,6 +13,7 @@ import { createApp } from '../server/app.mjs';
 import { createApi } from '../server/api.mjs';
 import { createEvents } from '../server/events.mjs';
 import { createGuard } from '../server/guard.mjs';
+import { createUpdates } from '../server/updates.mjs';
 import { mintCookie, cookieName, siteHost } from '../server/session.mjs';
 import { tempDir } from './support/env.mjs';
 import { spawnCli } from './support/cli.mjs';
@@ -51,6 +52,27 @@ test('SSE uses the normal session and Host guards, including reconcile', async (
     assert.equal((await request(path, { host: 'localhost:4330', cookie })).res.statusCode, 421);
     assert.equal((await request(path, { host, cookie }, 'POST')).res.statusCode, 405);
   }
+});
+
+test('a startup check broadcasts the changed version after it becomes available to readers', async (t) => {
+  const watcher = new EventEmitter(), request = fixture(t, { watcher });
+  let finish;
+  const registry = new Promise((resolve) => { finish = resolve; });
+  const updates = createUpdates({ dir: tempDir(t),
+    fetch: () => registry.then(() => Response.json({ version: '99.0.0' })),
+    onLatestChange() {
+      assert.equal(updates.status({}, { background: false }).latest, '99.0.0');
+      watcher.emit('change', { kinds: ['update'], ids: [] });
+    } });
+  assert.equal(updates.status({}, { startup: true }), null);
+  const stream = await request();
+  assert.doesNotMatch(stream.body(), /event: change/u);
+  finish();
+  await updates.check();
+  await updates.check();
+  await setImmediate();
+  assert.deepEqual([...stream.body().matchAll(/event: change\ndata: (.+)/gu)].map((match) => JSON.parse(match[1])),
+    [{ kinds: ['update'], ids: [] }]);
 });
 
 test('SSE caps streams, frees a closed slot, sends retry and heartbeat, and cleans up', async (t) => {

@@ -10,24 +10,25 @@ const SEEN = 'cairn-notifications-seen';
 const CLEARED = 'cairn-notifications-cleared';
 const BROWSER = 'cairn-browser-notifications';
 const DISMISSED_UPDATES = 'cairn-updates-dismissed';
+const ANNOUNCED_UPDATES = 'cairn-updates-announced';
 const UPDATES_URL = '/settings#settings-updates';
 const HIDDEN_POLL_MS = 60_000;
 const BADGE_MAX = 9;
-const LIVE_KINDS = ['card', 'board', 'project'];
+const LIVE_KINDS = ['card', 'board', 'project', 'update'];
 
 const root = document.querySelector('[data-notify]');
 const toggle = root?.querySelector('[data-notify-toggle]');
 const panel = root?.querySelector('[data-notify-panel]');
 
-function readKeys(storageKey) {
+function readKeys(storageKey, storage = 'localStorage') {
   try {
-    const value = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
+    const value = JSON.parse(window[storage].getItem(storageKey) ?? '[]');
     return new Set(Array.isArray(value) ? value.filter((key) => typeof key === 'string') : []);
   } catch { return new Set(); }
 }
 
-function writeKeys(storageKey, keys) {
-  try { localStorage.setItem(storageKey, JSON.stringify([...keys])); } catch { /* Storage may be unavailable. */ }
+function writeKeys(storageKey, keys, storage = 'localStorage') {
+  try { window[storage].setItem(storageKey, JSON.stringify([...keys])); } catch { /* Storage may be unavailable. */ }
 }
 
 const browserNotificationsOn = () => {
@@ -54,7 +55,7 @@ if (root && toggle && panel) {
   const announcement = document.querySelector('[data-update-announcement]');
   const settingsDialog = document.querySelector('[data-settings-dialog]');
   const dismissed = new Set();
-  const announced = new Set();
+  const announced = readKeys(ANNOUNCED_UPDATES, 'sessionStorage');
   let version;
   let items = null, failed = false, loading, again = false, pollTimer, lastFocus = 0;
   // The keys of the last answer: a key missing from it is new since then and may become a browser notification.
@@ -88,13 +89,19 @@ if (root && toggle && panel) {
     const hidden = !version || dismissed.has(version) || readKeys(DISMISSED_UPDATES).has(version);
     if (hidden && card.contains(document.activeElement)) settings?.focus({ preventScroll: true });
     card.hidden = hidden;
-    if (hidden) return;
+    if (!card.checkVisibility()) {
+      announcement.textContent = '';
+      return;
+    }
     const message = texts.updateReady.replace('{version}', version);
     title.textContent = message;
     notes.href = `https://github.com/Zenginby/cairnboard/releases/tag/v${version}`;
-    if (!settingsDialog?.open && !announced.has(version)) {
+    if (!announced.has(version)) {
       announced.add(version);
+      writeKeys(ANNOUNCED_UPDATES, announced, 'sessionStorage');
       announcement.textContent = message;
+    } else if (announcement.textContent !== message) {
+      announcement.textContent = '';
     }
   }
 
@@ -311,7 +318,12 @@ if (root && toggle && panel) {
     writeKeys(DISMISSED_UPDATES, stored);
     renderUpdateCard();
   });
-  settingsDialog?.addEventListener('close', renderUpdateCard);
+  if (card) {
+    // The overlays hide the card in CSS, including during the bell panel's closing fade.
+    const overlays = new MutationObserver(renderUpdateCard);
+    overlays.observe(panel, { attributeFilter: ['hidden'] });
+    if (settingsDialog) overlays.observe(settingsDialog, { attributeFilter: ['open'] });
+  }
   clear.addEventListener('click', () => {
     const cleared = readKeys(CLEARED);
     for (const item of items) {

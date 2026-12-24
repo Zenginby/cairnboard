@@ -48,7 +48,8 @@ review changes to one skill.
 When update checks are on, the server checks `https://registry.npmjs.org/cairnboard/latest` in the background at
 startup if it has no saved check or the last one is at least an hour old. During use, the daily check still runs
 when the cached check is a day old.
-It sends no board data or cookies and caches the version or a failed check in the local state folder.
+It sends no board data or cookies. A failed check records the error in the local state folder and keeps the last
+known version. The update and restart button requires a successful check.
 **Check now** forces a fresh check. Open the release notes to review changes before installing.
 
 A new version puts a dot on the Settings button and shows a card in the lower left. The button and the card's
