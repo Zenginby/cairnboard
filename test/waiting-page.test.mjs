@@ -110,8 +110,7 @@ test('waiting lists cards with native answer forms and escapes titles, questions
     assert.doesNotMatch(details, /\sopen(?:[\s=>])/u);
   }
   assert.match(home.body, /4 kart cevabını bekliyor/u);
-  assert.ok(home.body.includes('Yarım saatten uzun ara verip döndüğünde biten ve başarısız ajan işleri, '
-    + 'taşınan kartlar ve yeni kararlar burada toplanır.'));
+  assert.match(home.body, /Yarım saatten uzun ara verince biten işler, taşınan kartlar ve kararlar burada toplanır\./u);
   const peek = home.body.match(/<details id="waiting-details"[^>]*>[^]*?<\/details>/u)[0];
   assert.equal((peek.match(/class="summary-row"/gu) ?? []).length, 3);
   assert.match(peek, /id="waiting-card-c-[0-9a-z]+"/u);

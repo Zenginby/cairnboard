@@ -2573,6 +2573,6 @@ details[open] > .home-peek-trigger::after {
 }
 @media (max-width: 40rem) {
   .home-peeks { flex-direction: column; }
-  .home-peek { flex: auto; }
+  .home-peek { flex: auto; width: 100%; }
   .away-groups { grid-template-columns: minmax(0, 1fr); }
 }
