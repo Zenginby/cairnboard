@@ -29,10 +29,11 @@ test('no Home layout leaves a hole, whichever boxes render', () => {
   const failures = [];
   for (let count = 0; count <= 5; count += 1) {
     for (const featured of count ? [false, true] : [false]) {
-      for (let mask = 0; mask < 32; mask += 1) {
+      for (let mask = 0; mask < 128; mask += 1) {
         const present = {
           calendar: Boolean(mask & 1), agents: Boolean(mask & 2), research: Boolean(mask & 4),
           pinned: Boolean(mask & 8), recent: Boolean(mask & 16),
+          away: Boolean(mask & 32), waiting: Boolean(mask & 64),
           projects: Array.from({ length: count }, (_, i) => ({ featured: featured && i === 0 })),
         };
         const found = holes(homeSlots(present));

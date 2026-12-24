@@ -1,0 +1,25 @@
+---
+import { t, uiLanguage } from '../i18n/index.mjs';
+const groups = ['failed', 'finished', 'moved', 'decisions'];
+---
+<section class="panel away-box" aria-labelledby="away-title" data-away hidden
+  data-lang={uiLanguage()} data-last={t('away.last')} data-first={t('away.first')}
+  data-empty={t('away.empty')} data-trail={t('away.trail')} data-error={t('away.error')}
+  data-loading={t('away.loading')} data-more={t('away.more')} data-moved-from={t('away.movedFrom')}
+  data-moved-to={t('away.movedTo')}
+  data-counts={JSON.stringify(Object.fromEntries(groups.map((kind) => [kind, t(`away.count.${kind}`)])))}>
+  <header class="panel-header"><h2 id="away-title">{t('away.title')}</h2>
+    <button id="away-dismiss" class="action-link" type="button" data-away-dismiss>{t('away.dismiss')}</button>
+  </header>
+  <p class="panel-subtitle" data-away-since></p>
+  <p role="status" data-away-status></p>
+  <a class="action-link" href="/settings" data-away-settings hidden>{t('away.settings')}</a>
+  <button class="action-link" type="button" id="away-retry" data-away-retry hidden>{t('away.retry')}</button>
+  <div class="away-groups">
+    {groups.map((kind) => <section data-away-group={kind} aria-labelledby={`away-${kind}`} hidden>
+      <h3 id={`away-${kind}`}>{t(`away.group.${kind}`)}</h3>
+      <ul class="summary-list"></ul>
+      <p class="panel-subtitle" data-away-more></p>
+    </section>)}
+  </div>
+</section>

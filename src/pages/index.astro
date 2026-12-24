@@ -7,6 +7,8 @@ import AgentsBox from '../components/AgentsBox.astro';
 import ResearchBox from '../components/ResearchBox.astro';
 import PageState from '../components/PageState.astro';
 import FirstSteps from '../components/FirstSteps.astro';
+import AwayBox from '../components/AwayBox.astro';
+import WaitingBox from '../components/WaitingBox.astro';
 import { homeSpans } from '../components/bento-pack.mjs';
 import { t, warningText, uiLanguage } from '../i18n/index.mjs';
 const language = uiLanguage();
@@ -59,6 +61,7 @@ const showFirstSteps = data && !projects.length && !data.projectChoices?.length 
   && (await Astro.locals.cairn.projects?.().catch(() => null))?.data.projects.length === 0;
 // Spans that close the holes auto-placement would leave for the boxes that render (wide screens only).
 const spans = data ? homeSpans({ calendar: Boolean(calendar),
+  away: !showFirstSteps, waiting: !showFirstSteps && data.waiting?.total > 0,
   projects: projects.map((project) => ({ featured: isFeatured(project) })),
   agents: Boolean(data.agents), research: (Array.isArray(data.research?.items) ? data.research.items.length : 0) > 0,
   pinned: (data.pinned?.length ?? 0) > 0, recent: (data.recentNotes?.length ?? 0) > 0 }) : {};
@@ -116,6 +119,7 @@ const spans = data ? homeSpans({ calendar: Boolean(calendar),
               : <span class="month-day" aria-label={cell.label}>{cell.day}</span>)}
         </div>
       </section>}
+      {!showFirstSteps && <><AwayBox /><WaitingBox waiting={data.waiting} /></>}
       {projects.length ? projects.map((project, index) =>
         <ProjectBox project={project} index={index} featured={isFeatured(project)}
           stats={data.projectCards?.[project.path]} span={spans[`project-${index}`]} />)

@@ -102,9 +102,12 @@ export function homeResult(ctx, view = homeView(ctx)) {
   return okEnvelope(view.data, [...ctx.warnings, ...(view.warnings ?? [])]);
 }
 
+// The bell's own classification without its cap, so counts are exact and an older failed card is not left out.
+const attentionView = (ctx) => notificationsView(ctx, null, null, { limit: Infinity });
+
 export function awayResult(ctx, since) {
   return index.withReadCache(ctx, () => okEnvelope(
-    awaySummary(ctx, { since, attention: notificationsView(ctx), agents: agentProject(ctx) }), ctx.warnings));
+    awaySummary(ctx, { since, attention: attentionView(ctx), agents: agentProject(ctx) }), ctx.warnings));
 }
 
 export function projectMap(ctx, { includeRef = false } = {}) {
@@ -328,7 +331,7 @@ export function createRead({ open, render = createRenderPool().render }) {
     async waiting() {
       const ctx = await openRead();
       return index.withReadCache(ctx, () => okEnvelope(
-        waitingCards(ctx, { attention: notificationsView(ctx) }), ctx.warnings));
+        waitingCards(ctx, { attention: attentionView(ctx) }), ctx.warnings));
     },
     async home() {
       let ctx;
@@ -365,7 +368,7 @@ export function homeOverview(ctx, today = null) {
     ? today.body : journal.show(ctx, latest.date).body;
   const latestDay = latest ? { date: latest.date,
     jobs: journal.sections(latestBody).map((job) => stripHidden(job.title).text) } : null;
-  const { waiting } = waitingCards(ctx, { attention: notificationsView(ctx) });
+  const { waiting } = waitingCards(ctx, { attention: attentionView(ctx) });
   return { today: now, inProgress, upNext, latestDay, waiting: { total: waiting.length, items: waiting.slice(0, 3) },
     journalCount: new Set(days.map((day) => day.date)).size,
     calendar: { today: now, month, latest: latest?.date ?? null,

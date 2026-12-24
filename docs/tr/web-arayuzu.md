@@ -21,9 +21,15 @@ kullanımlık bir bağlantıyla açar; çerez sonra 30 gün geçerlidir ve sunuc
 olmayan tarayıcı `cairn open` çalıştırmanızı isteyen bir sayfa görür. Anahtar veri klasöründe değil, kullanıcının
 durum klasöründe tutulur.
 
-Oturum çereziyle korunan okuma API’si `/api/home`, `/api/board`, `/api/notifications`, `/api/cards/:id` ve
+Oturum çereziyle korunan okuma API’si `/api/home`, `/api/board`, `/api/notifications`, `/api/away?since=<ISO>`,
+`/api/cards/:id` ve
 `/api/notes/:id` yollarında
 yalnız GET sunar (HEAD de desteklenir).
+
+**Sen yokken.** 30 dakika etkinlik olmayınca ana sayfa değişiklik izinden biten ve başarısız ajan işlerini,
+taşınan kartları ve yeni kararları özetler. Gördüm düğmesi özeti bir sonraki gelişine kadar kapatır.
+Seni bekleyenler kutusu `/waiting` sayfasını açar. Burada kartlara doğrudan cevap yazabilirsin. Cevaplar kart
+yorumlarına eklenir ve ajan kartı güncelleyip hâlâ senden bir şey bekleyene kadar Cevapladıkların bölümünde görünür.
 
 **Akıcı kaydırma ve sayfa geçişleri.** Cam temasında cam kutular (paneller, pano sütunları, başlıklar, belge
 sayfaları) her kutu için canlı arka plan bulanıklığı istemek yerine, camın rengi ile pencereye sabitlenmiş, önceden

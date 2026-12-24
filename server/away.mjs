@@ -20,7 +20,6 @@ const plain = (value) => stripHidden(oneLine(value)).text.trim();
 const web = (event) => typeof event.actor === 'string' && event.actor.startsWith('web:');
 const agentMove = (event) => !web(event) && !['system', 'owner:external'].includes(event.actor);
 const group = (items) => ({ count: items.length, items: items.slice(0, 5) });
-const jobGroup = (items, more = false) => ({ ...group(items), more });
 const href = (id) => id ? `/cards/${encodeURIComponent(id)}` : null;
 
 export function awaySince(value) {
@@ -125,13 +124,12 @@ export function awaySummary(ctx, { since, attention, agents }) {
   const start = Math.max(awaySince(since), now - 30 * 86400000);
   const trail = features(ctx.config).changeTrail;
   const summary = { since: new Date(start).toISOString(), trail,
-    jobs: { finished: jobGroup([]), failed: jobGroup([]) }, moved: group([]), decisions: group([]) };
+    jobs: { finished: group([]), failed: group([]) }, moved: group([]), decisions: group([]) };
   if (!trail || start > now) return summary;
   const events = readEvents(ctx).filter((event) => time(event.ts) >= start && time(event.ts) <= now);
   const byTarget = eventsByTarget(ctx, events);
   const cards = listCards(ctx, { includeDone: true });
   const byRef = new Map(cards.map((card) => [card.id ?? card.ref, card]));
-  const more = attention.total > attention.items.length && time(attention.items.at(-1)?.at) >= start;
   for (const kind of ['finished', 'failed']) {
     const items = attention.items.filter((item) => {
       if (item.kind !== kind || !(time(item.at) >= start && time(item.at) <= now)) return false;
@@ -139,7 +137,7 @@ export function awaySummary(ctx, { since, attention, agents }) {
       return card && cardEvents(ctx, byTarget, card).some((event) => !web(event));
     }).map((item) => ({ ...item, card: { ...item.card,
       project: item.card.project === null ? null : plain(item.card.project) } }));
-    summary.jobs[kind] = jobGroup(items, more);
+    summary.jobs[kind] = group(items);
   }
   summary.moved = group(movedCards(ctx, cards, byTarget, agents === undefined ? configuredAgents(ctx) : agents, start));
   summary.decisions = group(decisions(ctx, events, start));

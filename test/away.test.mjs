@@ -11,6 +11,7 @@ import { reconcileExternal } from '../core/changes.mjs';
 import { notificationsView } from '../cli/views.mjs';
 import { awaySummary } from '../server/away.mjs';
 import { createApi } from '../server/api.mjs';
+import { awayResult } from '../server/read.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
 
 const start = '2026-11-20T10:00:00.000Z';
@@ -38,8 +39,8 @@ function fixture(t) {
 
 test('empty, future, clipped and disabled windows have empty groups', (t) => {
   const f = fixture(t);
-  const empty = { jobs: { finished: { count: 0, items: [], more: false },
-    failed: { count: 0, items: [], more: false } },
+  const empty = { jobs: { finished: { count: 0, items: [] },
+    failed: { count: 0, items: [] } },
     moved: { count: 0, items: [] }, decisions: { count: 0, items: [] } };
   assert.deepEqual(f.summary(), { since: start, trail: true, ...empty });
   assert.deepEqual(f.summary('2026-11-20T08:00:00Z'), { since: '2026-11-20T08:00:00.000Z', trail: true, ...empty });
@@ -125,7 +126,7 @@ test('external journal edits use the retained before text for the same day', (t)
   assert.deepEqual(f.summary().decisions.items, [{ date: '2026-11-20', text: 'New externally' }]);
 });
 
-test('job counts use the capped notification list and mark an incomplete window', (t) => {
+test('the bell stays capped at 50 while away counts include older failed cards', (t) => {
   const f = fixture(t);
   f.clock.advance(7200000);
   const events = [];
@@ -142,8 +143,13 @@ test('job counts use the capped notification list and mark an incomplete window'
   }
   writeFileSync(join(f.dataDir, '.cairn/events/2026-11.jsonl'),
     events.map((event) => JSON.stringify(event)).join('\n') + '\n');
-  const attention = notificationsView(f.open());
-  assert.equal(attention.total, 55);
-  assert.deepEqual(f.summary().jobs.failed, { count: 50, more: true, items: attention.items.slice(0, 5) });
-  assert.equal(f.summary('2026-11-20T10:00:40Z').jobs.failed.more, false);
+  const bell = notificationsView(f.open());
+  assert.deepEqual([bell.items.length, bell.total], [50, 55]);
+  const all = notificationsView(f.open(), null, null, { limit: Infinity });
+  assert.deepEqual([all.items.length, all.total], [55, 55]);
+  assert.deepEqual(all.items.slice(0, 50), bell.items);
+  assert.equal(all.items.at(-1).card.title, 'Job 0');
+  assert.equal(all.items.at(-1).kind, 'failed');
+  const { failed } = awayResult(f.open(), start).data.jobs;
+  assert.deepEqual(failed, { count: 55, items: bell.items.slice(0, 5) });
 });
