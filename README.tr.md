@@ -79,15 +79,9 @@ uygulamadan neyi okumak istediğinizi yazarak [issue açın](https://github.com/
   alt="Demo: ajanınızdan önce bir proje, sonra bir özellik istersiniz; ajan projeyi ve kartı açar, kartı üstlenir,
   çalıştıkça ölçütlerini işaretler, bitirir ve işi günlüğe kaydeder; alttaki sayfalar canlı güncellenir">
 
-```mermaid
-flowchart LR
-    you["Siz<br/>web arayüzü"]
-    data[("Markdown klasörü<br/>kartlar · notlar · günlük")]
-    agent["Ajanınız, terminalinde<br/><code>cairn card claim · done</code><br/><code>cairn journal add</code>"]
-    you -->|planlar| data
-    data -.->|canlı| you
-    agent -->|çalışır| data
-```
+<img src="docs/images/how-it-works.tr.svg" width="640"
+  alt="İşi ajanınızdan ister, web sayfasında planlarsınız; ajan aynı Markdown klasörünü cairn ile okur ve yazar, siz her
+  değişikliği canlı görürsünüz">
 
 ## Hızlı başlangıç
 
@@ -110,48 +104,25 @@ klasör eşlemelerini önizleyin. Bkz. [CLI](docs/tr/cli.md).
 
 ## Ajanınızla kullanın
 
-`cairn setup` algıladığı ajanlara yeteneği kurar ve Claude Code için oturum başında pano özetini açar.
-Hedefleri veya kancaları kendiniz seçmek için `cairn agent install` kullanın.
+`cairn setup`, bulduğu ajanlara Cairnboard'u kullanmayı öğreten bir yetenek kurar. Sonrasında ajanınızla her zamanki
+gibi konuşursunuz; komutları o çalıştırır, siz işi panodan izlersiniz. Örneğin şunları söyleyebilirsiniz:
 
-```sh
-cairn agent install
-```
+- "Online mağazamız için bir proje aç."
+- "Müşteriler siparişlerini CSV olarak indirmek istiyor. Panoya ekle ve yap."
+- "Sıradaki karttan devam et."
+- "Bugün yaptıklarımızı günlüğe yaz."
 
-`--target` verilmezse yetenek Claude Code'a (`~/.claude/skills`) ve `~/.agents/skills` klasörünü okuyan ajanlara
-(Codex, Gemini CLI, Cursor, Antigravity masaüstü) kurulur. Ajana göre:
+| Ajan | Yetenek | Oturum başında pano özeti |
+| --- | --- | --- |
+| Claude Code | ✓ | ✓ |
+| Codex, Gemini CLI, Cursor, Antigravity CLI | ✓ | – |
 
-- **Claude Code:** yetenek. Wiki sayfalarını kayıt öncesinde denetlemek ve oturum başında `cairn context` pano özetini
-  (açık kartlar, süresi dolmuş claim'ler ve pano sağlığı) yüklemek için `--target claude --hooks` ekleyin. Tek kanca
-  seçmek için `--hooks write` veya `--hooks session` kullanın. [Kanca ayrıntıları](docs/tr/wiki.md)
-- **Codex, Gemini CLI ve diğerleri:** yetenek. `cairn agent print`, bir projenin `AGENTS.md` dosyasına
-  yapıştıracağınız kısa bir parça basar; o projede çalışan ajanlar panoyu böylece bilir.
-- **Antigravity CLI:** ilk kez `cairn agent install --target antigravity-cli`; sonraki düz kurulumlar onu da günceller.
+Pano özeti sayesinde yeni oturum, açık kartları ve takılan işleri bilerek başlar. Öteki ajanlarda
+`cairn agent print` komutunun bastığı kısa metni projenizin `AGENTS.md` dosyasına yapıştırın; ajan panoya kendisi bakar.
+Ajanları ve kancaları tek tek seçmek için bkz. [CLI](docs/tr/cli.md) ve [kanca ayrıntıları](docs/tr/wiki.md).
 
-Her yazma bir aktör adıyla kaydedilir. Ajanlar `--actor agent` verir; kendi terminalinizde başka bir ad vermediğiniz
-sürece aktör `owner` olur:
-
-```sh
-cairn card add --title "Sonraki adım"
-```
-
-Yetenek ajana iş akışını öğretir (komut satırı aracını tam yoluyla çağırır):
-
-```sh
-cairn card list --unassigned --column-role todo --compact --json
-cairn card claim <kart> --actor agent --json
-cairn card check <kart> 1 --actor agent --json
-cairn card done <kart> --if-revision <sürüm> --actor agent --json
-cairn journal add --label acme --title "Yaptığım iş" --item "…" --actor agent --json
-```
-
-Sonraya kalan iş, önceliğine göre yapılacaklar sütununa girer; ajan onu mevcut bir kartın yanına koyar:
-
-```sh
-cairn card add --title "Sonraki adım" --column backlog --after <kart> --actor agent --json
-```
-
-`.cairn/config.json` içinde bir projeyi `"agents": { "project": "<proje-id>" }` olarak adlandırırsanız kartları
-ayrı bir ajan panosuna taşınır; ajan işi sizinkinden ayrı durur.
+Her değişiklik kimin yaptığıyla birlikte kaydedilir: siz ya da bir ajan. Ajan işlerini kendi panonuzdan ayırmak için
+Ayarlar'dan bir [ajan projesi](docs/tr/ayarlar.md#ajan-projesi) seçin; kartları ayrı bir ajan panosuna taşınır:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/agents-dark.png">
