@@ -89,10 +89,18 @@ answer) outside the done and hidden columns. A failed card that also waits is li
 the bell counts items this browser has not shown yet; opening the panel marks them read, and a card that leaves the
 list and comes back counts again. The list follows the live update channel, so it changes while the page is open;
 the server keeps no notification state. Turn on Settings → General → Browser notifications to get a system
-notification for each new item while Cairnboard is open in a tab: a hidden tab asks once a minute, a closed tab gets
-nothing. Tag a card with `cairn card update <ref> --tag failed` or `--tag waiting` (`--tag` sets the whole list,
-so repeat the card's other tags); tell agents in a project's `AGENTS.md` when to do so.
+notification for new cards and updates while Cairnboard is open in a tab. A hidden tab asks once a minute,
+and a closed tab gets nothing. Tag a card with `cairn card update <ref> --tag failed` or `--tag waiting`
+(`--tag` sets the whole list, so repeat the card's other tags). Tell agents in a project's `AGENTS.md` when to do so.
 Use **Clear read** to hide read items in this browser until they leave the list and return.
+
+**Warnings.** The panel links to cards with expired claims, in-progress cards that need an update, and done cards
+that still have a live claim. It shows up to three warnings and a count of the rest. Warnings count toward the bell
+badge and can be cleared after reading. They appear only in the panel.
+
+**Tips.** A board with at least five cards can show one tip for an unused feature at the bottom of the panel when
+there are no warnings. **Dismiss** hides that tip in this browser. Another tip can appear on a later day. Tips
+appear only in the panel and leave the badge count as it is. Turn them off in Settings → General → **Show tips**.
 
 **Updates.** The bell lists new Cairnboard versions separately from cards. Select a version to open
 [Settings → Updates](settings.md#updates), check again, read the release notes or install the update.
