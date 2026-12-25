@@ -8,6 +8,7 @@ import { installedAgentSkills, packageVersion, refreshAgentSkill, refreshAgentSk
 import { extensionNames, extensions as readExtensions, features, HOME_PROJECTS_MAX } from '../core/config.mjs';
 import { clearShadow, LANGUAGES, previewConfig, readSettings, setConfig, setFeature, setHomeProjects,
   setLanguage } from '../core/settings.mjs';
+import { SEVERITIES } from '../core/rules.mjs';
 import { normalizeId } from '../core/ids.mjs';
 import * as entity from '../core/entity.mjs';
 import { cookieName, csrfToken, readCookie } from './session.mjs';
@@ -342,6 +343,14 @@ export function createSettings({ key, port, open, openWrite, home, updates, now 
         if (!exactly(values, ['days', 'revision']) || !REVISION.test(values.revision)) return BAD;
         if (!WIKI_DAYS.test(values.days)) return WIKI_REASONS.wiki_stale_days_range;
         setConfig(openWrite(), { changes: { wikiStaleDays: Number(values.days) },
+          expectedRevision: values.revision, actor: 'web:owner' });
+        return WIKI_SAVED;
+      } },
+    { path: '/settings/wiki/lint/secret_text', form: 'settings', back: settingsBack('wiki'), failure: wikiFailure,
+      run({ values }) {
+        if (!exactly(values, ['severity', 'revision']) || !REVISION.test(values.revision)
+          || (values.severity !== 'default' && !SEVERITIES.includes(values.severity))) return BAD;
+        setConfig(openWrite(), { changes: { wikiSecretText: values.severity === 'default' ? null : values.severity },
           expectedRevision: values.revision, actor: 'web:owner' });
         return WIKI_SAVED;
       } },

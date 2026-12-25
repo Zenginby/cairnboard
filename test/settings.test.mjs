@@ -45,6 +45,7 @@ test('feature defaults and validation preserve the existing format', (t) => {
     agentsProject: null, featuredProject: null, agentsArchiveDays: 0, agentsStaleDays: 7, documents: [],
     wikiStaleDays: 180, wikiRules: [['required', 'warn'], ['sources', 'warn'], ['links', 'warn'], ['filename', 'off']]
       .map(([name, severity]) => ({ name, stored: null, severity, default: severity })),
+    wikiSecretText: { name: 'secret_text', stored: null, default: 'warn' },
     columns: [['backlog', 'Backlog', 'todo'], ['doing', 'Doing', 'doing'], ['review', 'Review', 'doing'],
       ['done', 'Done', 'done']].map(([key, label, role]) => ({ key, label, role, hidden: false })),
     revision: revision(fs.readFileSync(join(ctx.root, '.cairn/config.json'))),

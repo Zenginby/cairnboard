@@ -3,7 +3,9 @@ import { extract } from './extract.mjs';
 import { parseLinks } from './links.mjs';
 import { resolver, withIndex } from './index.mjs';
 import { clip } from './lint-checks.mjs';
-import { empty, filenameOk, hasSourcesSection, missingRequired, ruleSeverity, turkish } from './rules.mjs';
+import { empty, filenameOk, hasSourcesSection, missingRequired, ruleSeverity, SECRET_TEXT_DEFAULT,
+  secretTextHint, turkish } from './rules.mjs';
+import { secretText } from './secret-text.mjs';
 
 // The page-level half of wiki spec §10. It reads the index, so unlike `rules.mjs` (which config validation imports
 // before the runtime check) it must only be loaded after SQLite is known to be available.
@@ -44,6 +46,14 @@ export function checkPage(ctx, { path, text, lenient = false }) {
   };
   const page = extract(ctx.schema, path, text);
   if (!page) return { errors, warnings };
+  const secrets = secretText(text);
+  const sensitiveLines = new Set(secrets.map(({ line }) => line));
+  const severity = ctx.config?.lint?.secret_text ?? SECRET_TEXT_DEFAULT;
+  if (severity === 'warn' || severity === 'error') {
+    const detail = secretTextHint(ctx);
+    const list = severity === 'error' ? errors : warnings;
+    for (const { line, target } of secrets) list.push({ rule: 'secret_text', path, line, target, detail });
+  }
   if (!page.error) {
     const missing = missingRequired(ctx.schema, page);
     if (missing.length && ruleSeverity(ctx, 'required') !== 'off') {
@@ -58,7 +68,8 @@ export function checkPage(ctx, { path, text, lenient = false }) {
     const found = { skipped: false };
     const broken = brokenLinks(ctx, path, text, lenient && ruleSeverity(ctx, 'links') === 'warn', found);
     for (const link of broken.slice(0, MAX_LINK_FINDINGS)) {
-      add('links', { detail: 'Link target not found.', line: link.line, content: { target: clip(link.targetName) } });
+      add('links', { detail: 'Link target not found.', line: link.line,
+        ...(sensitiveLines.has(link.line) ? {} : { content: { target: clip(link.targetName) } }) });
     }
     if (broken.length > MAX_LINK_FINDINGS) warnings.push({ rule: 'links_truncated', detail: `Only the first ${MAX_LINK_FINDINGS} broken links are listed.` });
     if (found.skipped) warnings.push({ rule: 'links_skipped', detail: 'Links were not checked: the index is unavailable.' });

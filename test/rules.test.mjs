@@ -212,3 +212,13 @@ test('links: an unusable index skips a warn rule but fails closed for an error r
     blocker.close();
   }
 });
+
+test('wiki check reports a secret in a draft without echoing it through the links rule', async (t) => {
+  const f = make(t);
+  const key = 'ghp' + '_' + 'Ab3d'.repeat(9);
+  const draft = await f.run(['wiki', 'check', '-', '--path', 'notes/setup.md'], `# Setup\n[[${key}]]\n`);
+  assert.equal(draft.code, 0);
+  assert.equal((draft.stdout + draft.stderr).includes(key), false);
+  assert.deepEqual(draft.json.data.warnings.filter((item) => item.rule === 'secret_text')
+    .map(({ line, target }) => [line, target]), [[2, 'github_token']]);
+});

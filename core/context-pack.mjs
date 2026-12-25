@@ -1,5 +1,6 @@
 import { CairnError } from './errors.mjs';
-import { backlinks, journalEntries, rows } from './index.mjs';
+import { backlinks, journalEntries, rows, secretFindings } from './index.mjs';
+import { hideSecrets } from './secret-text.mjs';
 import { effectiveColumn, listCards } from './card.mjs';
 import { boardHealth, boardHealthCounts, doingStatus, staleDetail } from './board-health.mjs';
 import { liveClaim } from './entity.mjs';
@@ -209,11 +210,14 @@ export function buildContext(ctx, { budget = 1200, project, advanceCursor = true
   const hint = `before ${lessons.since}; list them with cairn journal list --unprocessed`;
   const olderLine = older ? `\nunprocessed_lessons_older: ${older} (${hint})` : '';
   const total = lessons.recent.length + older;
-  add('pending', `unprocessed_sources: ${sources}\nunprocessed_lessons: ${total}${olderLine}`);
+  const secretCount = ctx.config?.lint?.secret_text === 'off' ? 0 : secretFindings(ctx).length;
+  const secretLine = secretCount
+    ? `\nsecret_text: ${secretCount} possible ${secretCount === 1 ? 'secret' : 'secrets'}; run cairn wiki lint.` : '';
+  add('pending', `unprocessed_sources: ${sources}\nunprocessed_lessons: ${total}${olderLine}${secretLine}`);
 
   // Page text is cleaned of hidden characters; the 16 KB safety cut applies to every section, wakeup included.
   const sections = raw.map(({ name, source, text }) => {
-    const clean = stripHidden(text).text;
+    const clean = hideSecrets(stripHidden(text).text);
     // A long wakeup still leaves room for cards and board health in the hook output.
     const capped = session && name === 'wakeup' ? fit(clean, SESSION_WAKEUP_LIMIT) : clean;
     const cut = byteCut(capped, SECTION_MAX_BYTES);

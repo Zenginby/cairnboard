@@ -6,10 +6,11 @@ import { PRESETS } from './presets.mjs';
 export const LINT_CODES = Object.freeze([
   'orphan', 'broken_link', 'ambiguous_link', 'missing_page', 'missing_frontmatter', 'invalid_frontmatter', 'unknown_kind',
   'invalid_encoding', 'alias_conflict', 'stale', 'unprocessed_lesson', 'unprocessed_source',
-  'raw_missing', 'raw_changed',
+  'secret_text', 'raw_missing', 'raw_changed',
   'wakeup_budget', 'overview_multiple', 'superseded_link', 'expired', 'superseded_missing',
   'invalid_validity', 'evidence_missing', 'code_changed', 'code_missing', 'code_unlinked', 'index_mismatch', 'filename',
 ]);
+export const SECRET_TEXT_DEFAULT = 'warn';
 export const SEVERITIES = Object.freeze(['error', 'warn', 'info', 'off']);
 
 const FILENAME = /^[a-z0-9-]+\.md$/u;
@@ -74,6 +75,12 @@ export function hasSourcesSection(body) {
 }
 
 export const turkish = (ctx) => ctx.config?.language === 'tr' || fingerprint(ctx.schema) === fingerprint(PRESETS['tr-wiki']);
+
+export const secretTextHint = (ctx) => turkish(ctx)
+  ? 'Gizli bilgiyi kaldırın, anahtarı aldığınız hizmetten yenileyin.'
+    + ' Önceki kopyalar için Ayarlar’da “Depoyu temizle”yi seçin.'
+  : 'Remove the secret and replace the key at the issuing service.'
+    + ' In Settings, choose “Clear the store” to clear earlier copies.';
 
 /** Severity of one rule: `config.rules[name]`, else its default (§10). */
 export function ruleSeverity(ctx, name) {

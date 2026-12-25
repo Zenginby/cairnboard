@@ -550,3 +550,19 @@ test('the session summary stays within 9,000 characters and says when it was cut
   assert.match(large, /\nwarning: context_truncated\n/u);
   assert.ok(large.endsWith(notices), 'the notices are kept after the cut');
 });
+
+test('context counts suspected secrets and hides their text without dropping the page', async (t) => {
+  const key = 'ghp' + '_' + 'Ab3d'.repeat(9);
+  const { dir } = make(t, {
+    'wiki/setup.md': overview(key),
+    'cards/setup.md': `---\nid: c-abc123\ntitle: Use ${key} here\npriority: urgent\n---\n# Setup\n`,
+  });
+  for (const options of [[], ['--json'], ['--hook', 'session-start']]) {
+    const args = ['context', '--data', dir, '--preset', 'default', ...options];
+    const result = await runCli(args, { home: tempDir(t), clock: clock() });
+    assert.equal(result.code, 0);
+    assert.equal((result.stdout + result.stderr).includes(key), false);
+    assert.match(result.stdout, /secret_text: 2 .*cairn wiki lint/u);
+    assert.match(result.stdout, /c-abc123 Use \[hidden\] here/u);
+  }
+});

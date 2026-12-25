@@ -9,7 +9,9 @@ this repository, not in public issues.
 - **Prior note content remains in private metadata.** Editing or deleting a note does not erase its previous bytes:
   `.cairn/shadow/` keeps the last known content, up to 256 KiB per file and 64 MiB total, and external-change history
   retains the latest 200 records. The 50-record undo history for application writes is separate. Deleted secrets can
-  therefore remain in these copies until they are replaced or pruned. Private history, shadow copies and agent cursors
+  therefore remain in these copies until they are replaced or pruned. Use the
+  [secret text check](docs/wiki.md#secret-text) to find likely credentials in current pages.
+  Private history, shadow copies and agent cursors
   are git-ignored through `.cairn/.gitignore`; keep `.cairn/` excluded from other sharing and backups as appropriate.
   `.cairn/` is never included in application exports.
 - **Outside text can carry instructions.** Raw sources and research records are wrapped in an

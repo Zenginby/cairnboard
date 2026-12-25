@@ -151,3 +151,16 @@ test('a rule route stores a severity, default removes it, and other values are r
   assert.equal((await f.send(RULE('sources'), { severity: 'off' }, { token: '' })).status, 403);
   assert.deepEqual(JSON.parse(f.stored()).rules, { ...JSON.parse(before).rules, required: 'off' });
 });
+
+test('the secret text control saves its own lint severity and keeps other settings', async (t) => {
+  const f = fixture(t);
+  const path = '/settings/wiki/lint/secret_text';
+  assert.equal((await f.send(DAYS, { days: '30' })).status, 303);
+  const off = await f.send(path, { severity: 'off' });
+  assert.equal(off.headers.location, SAVED);
+  assert.deepEqual(config(f).lint, { staleDays: 30, secret_text: 'off' });
+  assert.deepEqual(f.events().at(-1).fields, ['lint.secret_text']);
+  assert.equal((await f.send(path, { severity: 'unknown' })).status, 400);
+  assert.equal((await f.send(path, { severity: 'default' })).status, 303);
+  assert.deepEqual(config(f).lint, { staleDays: 30 });
+});
