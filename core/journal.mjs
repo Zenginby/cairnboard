@@ -3,7 +3,7 @@ import { CairnError } from './errors.mjs';
 import { parseFile, setFields, sectionRange, appendToSection } from './frontmatter.mjs';
 import { readCanonical, physicalPatch, destination, isRawPath } from './schema.mjs';
 import { ensureFresh, journalEntries } from './index.mjs';
-import { sectionTitle, visibleLines } from './links.mjs';
+import { sectionTitle, visibleLines, JOURNAL_TIME_MARK } from './links.mjs';
 import { write } from './store.mjs';
 import { localDate, validateDate, resolve, list as entityList } from './entity.mjs';
 
@@ -16,6 +16,14 @@ const SUMMARY_MAX = 2000;
 // reads as plain Markdown, renders as nothing and leaves the heading and the item lines alone.
 const PROJECT_MARK = /^<!--[\t ]*cairn:project[\t ]+([^\s<>]+)[\t ]*-->[\t ]*$/u;
 const projectMark = (id) => `<!-- cairn:project ${id} -->`;
+
+function timeIn(content) {
+  const value = content.match(JOURNAL_TIME_MARK)?.[1].trim();
+  if (value?.length !== 20) return undefined;
+  const date = new Date(value);
+  // Date parsing can normalize impossible days and 24:00; only accept an exact UTC round trip.
+  if (Number.isFinite(date.getTime()) && date.toISOString() === value.replace(/Z$/u, '.000Z')) return value;
+}
 
 // A keyed entry (#78): the items of one `journal add --key` call between two comment lines, so a retried call finds
 // and replaces them instead of adding them again. The key is unique within its day and stays in its job.
@@ -148,7 +156,8 @@ function splitHeading(heading) {
 /**
  * Each `## ` job of a journal day's body (the text after the frontmatter), in file order, with its project id or
  * null. The link is read as it is written (markIn): only when it is the first non-blank line under the heading, so a
- * fenced block there means no link, and headings inside fences are not jobs.
+ * fenced block there means no link, and headings inside fences are not jobs. The optional time comes right after
+ * the link or in its place when unlinked.
  */
 export function sections(body) {
   const found = [];
@@ -170,7 +179,12 @@ export function sections(body) {
     if (/^#[\t ]/u.test(content)) { current = null; continue; }
     if (!current?.open || !content.trim()) continue;
     const mark = content.match(PROJECT_MARK);
-    if (mark) current.project = mark[1];
+    if (mark && current.project === null) {
+      current.project = mark[1];
+      continue;
+    }
+    const time = timeIn(content);
+    if (time !== undefined) current.time = time;
     current.open = false;
   }
   return found.map(({ open, ...section }) => section);
@@ -259,7 +273,12 @@ export function addEntry(ctx, { date = localDate(ctx), title, label, entries, pr
         text = eol < 0 ? `${text}${newline}${newline}${projectMark(projectRef)}${newline}`
           : `${text.slice(0, eol + 1)}${newline}${projectMark(projectRef)}${newline}${text.slice(eol + 1)}`;
       }
-      if (!range) return appendToSection(text, heading, [projectMark(projectRef), '', ...added]);
+    }
+    if (!range) {
+      const time = ctx.clock.now().toISOString().replace(/\.\d{3}Z$/u, 'Z');
+      const marks = projectRef === null ? [] : [projectMark(projectRef)];
+      marks.push(`<!-- cairn:time ${time} -->`);
+      return appendToSection(text, heading, added.length ? [...marks, '', ...added] : marks);
     }
     if (found) {
       // Found again, since a project mark written above moves the offsets.
@@ -270,9 +289,7 @@ export function addEntry(ctx, { date = localDate(ctx), title, label, entries, pr
       if (replaced === before) keyed = 'unchanged';
       return replaced;
     }
-    // An empty new job still needs a heading; an existing empty job needs no additional bytes.
-    if (!added.length && range) return text;
-    return appendToSection(text, heading, added.length ? added : ['']);
+    return appendToSection(text, heading, added);
   } });
   return key === undefined ? written : { ...written, keyed };
 }

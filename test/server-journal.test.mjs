@@ -73,6 +73,7 @@ test('a job linked to a project carries the project; a label is kept', async (t)
   const [job] = journal.sections(journal.show(f.open(), '2026-11-08').body);
   assert.equal(job.project, id);
   assert.equal(job.label, 'review');
+  assert.equal(job.time, '2026-11-08T12:00:00Z');
   assert.equal((await f.add({ project: 'p-aaaaaa' })).status, 400);
 });
 

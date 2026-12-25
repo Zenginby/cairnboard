@@ -1,9 +1,12 @@
 ---
 import { t } from '../i18n/index.mjs';
+import JournalTime from './JournalTime.astro';
+import { journalGroups } from './journal-groups.mjs';
 // The day preview of the month view: the date as a link to the day page, the summary, each job with its label
 // badge, project and first items, and the link to the full log. `dayLabel` is the date as written for the reader.
 const { day, dayLabel, filtered } = Astro.props;
-const { date, summary, jobs } = day;
+const { date, summary } = day;
+const jobs = journalGroups(day.jobs).flatMap((group) => group.jobs);
 ---
 <section class="journal-preview" id="journal-preview" aria-labelledby="journal-preview-title">
   <h2 id="journal-preview-title"><a href={`/journal/${date}`}>{dayLabel}</a></h2>
@@ -12,6 +15,7 @@ const { date, summary, jobs } = day;
     <div class="journal-job-head">
       <h3>{job.title || t('journal.untitledJob')}</h3>
       {job.label && <span class="chip journal-label">{job.label}</span>}
+      <JournalTime time={job.time} local={job.local} full={!job.local?.startsWith(date)} class="panel-count" />
     </div>
     {job.project && <p class="journal-job-project"><a class={`journal-project tone-${job.project.tone}`}
       href={`/projects/${encodeURIComponent(job.project.id)}`}>{job.project.title}</a></p>}

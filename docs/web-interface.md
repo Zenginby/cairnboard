@@ -32,6 +32,11 @@ in progress beside the board breakdown and agent work, then the five newest entr
 recent notes. Each shortened list ends with a link to the rest. On wide screens the open Pinned panel at the right
 replaces the Pinned box when it lists the same notes; the box returns when you close the panel.
 
+**Journal.** The day page, day dialog and month preview list jobs by project in the order the projects first appear.
+Jobs within a project follow the file from oldest to newest, and jobs without a project come last. New jobs show
+when they were written in 24-hour time. The project page's job list includes the full date and time. The web
+interface formats times in the server's local time zone and leaves the time blank for older jobs.
+
 **While you were away.** After 30 minutes without activity, Home summarizes finished and failed agent jobs,
 card moves and new decisions from the change trail. The two compact cards on Home start collapsed, side by side
 on wide screens and stacked on small screens; an open card fills its row and the other moves below it. Expand

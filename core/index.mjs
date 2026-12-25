@@ -10,9 +10,9 @@ import { revision } from './store.mjs';
 import { CairnError } from './errors.mjs';
 import { extract } from './extract.mjs';
 import { entityRef, normalizeId } from './ids.mjs';
-import { linkTarget, parseLinks, parseJournal } from './links.mjs';
+import { linkTarget, parseLinks, parseJournal, journalSearchText } from './links.mjs';
 
-const SCHEMA_VERSION = 10;
+const SCHEMA_VERSION = 11;
 const UNREADABLE_FS = new Set(['EACCES', 'EPERM', 'EISDIR', 'ELOOP', 'ENOTDIR', 'EBUSY', 'ERR_FS_FILE_TOO_LARGE']);
 export const MAX_SIZE = 5 * 1024 * 1024;
 export const SKIPPED_DIRS = new Set(['.cairn', '.git', 'node_modules']);
@@ -371,7 +371,8 @@ export function searchBody(ctx, path) {
   try {
     const source = readSource(ctx, { path });
     if (source.large || source.invalid) return null;
-    return extract(ctx.schema, path, source.text)?.body ?? null;
+    const row = extract(ctx.schema, path, source.text);
+    return row?.type === 'journal' ? journalSearchText(row.body) : row?.body ?? null;
   } catch {
     return null;
   }
@@ -389,6 +390,7 @@ function sourceData(ctx, item, source) {
     row.body = null;
     row.error = 'too-large';
   }
+  if (row?.type === 'journal' && row.body !== null) row.body = journalSearchText(row.body);
   return { row, summary: row?.type === 'note' && row.kind !== 'note' && !source.invalid && !source.large
     ? firstSentence(file.body) : '', links: parseLinks(source.text, { frontmatter: file.error ? null : row?.data ?? file.data,
     frontmatterText: file.error ? source.text.slice(file.yamlStart, file.yamlEnd) : null }),

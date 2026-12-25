@@ -1,0 +1,11 @@
+---
+import { uiLanguage } from '../i18n/index.mjs';
+
+// When a job was written: `time` in UTC, `local` as the wall clock the server read from it; `full` adds the date.
+const { time, local, full = false, class: className } = Astro.props;
+const label = time && new Intl.DateTimeFormat(uiLanguage(), {
+  ...(full ? { day: 'numeric', month: 'long', year: 'numeric' } : {}),
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC',
+}).format(new Date(`${local}Z`));
+---
+{time && <time class={className} datetime={time}>{label}</time>}

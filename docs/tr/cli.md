@@ -193,6 +193,10 @@ Codex yeni kancayı ancak `/hooks` ile inceleyip onayladıktan sonra çalıştı
 
 ## Günlükte yeniden deneme ve dışa aktarma
 
+Her yeni günlük işi, yazıldığı saati `<!-- cairn:time 2026-12-25T18:40:12Z -->` gibi bir Markdown yorumunda saklar.
+UTC saati, işin `##` başlığının altında, varsa proje yorumunun ardından gelir. Madde eklediğinizde kayıtlı saat
+korunur. Yorumda geçerli bir saat varsa `cairn journal show --json` işin bölüm verisinde `time` alanını gösterir.
+
 `cairn journal add --key <anahtar>` yeniden denenen bir çağrıyı güvenli yapar. Maddeler işin başlığının altında iki
 yorum satırının, `<!-- cairn:key <anahtar> -->` ve `<!-- /cairn:key <anahtar> -->`, arasına yazılır. Aynı anahtar o
 günde zaten varsa yeni maddeler yeniden eklenmez, yorumların arasındakilerin yerine aynı yerde yazılır. Değişiklik

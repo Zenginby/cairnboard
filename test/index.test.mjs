@@ -6,8 +6,8 @@ import * as fs from '../core/fsx.mjs';
 import { tempDir } from './support/env.mjs';
 import { PRESETS } from '../core/presets.mjs';
 import {
-  openIndex, refresh, rows, rowsWithDuplicates, withReadCache, search, searchCount, findById, backlinks, outlinks,
-  journalEntries, indexPath, dropPath,
+  openIndex, refresh, rows, rowsWithDuplicates, withReadCache, search, searchBody, searchCount, findById, backlinks,
+  outlinks, journalEntries, indexPath, dropPath,
 } from '../core/index.mjs';
 
 function setup(t, preset = 'default') {
@@ -108,6 +108,20 @@ test('catalog, canonical frontmatter links and journal entries are indexed', (t)
   assert.equal(rows(ctx, 'note', { kind: 'concept' }).length, 1);
 });
 
+test('journal time comments stay out of search and indexed items', (t) => {
+  const ctx = setup(t);
+  const path = 'journal/2026-11-01.md';
+  const kept = '## Other\n\n<!-- cairn:time 2026-11-01T12:34:00Z --> kept text <!-- end -->\n';
+  put(ctx, 'journal/2026-11-02.md', kept);
+  put(ctx, path, '## Work\n<!-- cairn:time 2026-11-01T12:34:00Z -->\n- Checkpoint\n');
+  refresh(ctx);
+  assert.doesNotMatch(search(ctx, 'Checkpoint', { type: 'journal' })[0].snippet, /cairn:time/u);
+  assert.deepEqual(search(ctx, '34', { type: 'journal' }).map((hit) => hit.path), ['journal/2026-11-02.md']);
+  assert.equal(searchBody(ctx, path), '## Work\n\n- Checkpoint\n');
+  assert.equal(searchBody(ctx, 'journal/2026-11-02.md'), kept);
+  assert.deepEqual(journalEntries(ctx).map(({ line, text }) => [line, text]), [[3, 'Checkpoint']]);
+});
+
 test('corruption, schema version and schema fingerprint rebuild the cache', (t) => {
   const ctx = setup(t);
   put(ctx, 'notes/a.md', '# A');
@@ -122,7 +136,7 @@ test('corruption, schema version and schema fingerprint rebuild the cache', (t) 
   assert.equal(refresh(ctx).added, 0);
   assert.deepEqual(rows(ctx), []);
   index = openIndex(ctx);
-  assert.equal(index.db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get().value, '10');
+  assert.equal(index.db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get().value, '11');
   index.close();
 });
 
