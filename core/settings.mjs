@@ -714,8 +714,8 @@ const FIELDS = Object.freeze({
     },
     apply(ctx, config, severity) {
       const { secret_text: previous, ...rest } = config.lint ?? {};
-      if (severity === null) return previous === undefined ? config : { ...config, lint: rest };
-      return { ...config, lint: { ...rest, secret_text: severity } };
+      if (previous === (severity ?? undefined)) return config;
+      return { ...config, lint: severity === null ? rest : { ...config.lint, secret_text: severity } };
     },
   }),
   // `{ <rule>: severity | null }`: a severity is stored, null removes it so the rule's default applies again.

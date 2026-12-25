@@ -17,7 +17,8 @@ import { fixedClock, tempDir } from './support/env.mjs';
 
 const FIELD_NAMES = ['agents.archiveAfterDays', 'agents.project', 'agents.staleAfterDays', 'columns.hidden',
   'columns.label', 'columns.order', 'documents', 'extensions', 'home.featuredProject', 'home.hiddenProjects',
-  'language', 'leaseMinutes', 'lessons.mode', 'lint.staleDays', 'rules'];
+  'language', 'leaseMinutes', 'lessons.mode', 'lint.secret_text',
+  'lint.staleDays', 'rules'];
 const KEYS = ['backlog', 'doing', 'review', 'done'];
 
 function fixture(t) {
@@ -101,6 +102,8 @@ test('every field writes the file, the context and the revision and keeps everyt
     [{ homeProjects: { listed: ['p-000001'], shown: [] } }, ['home.hiddenProjects'], (config) => ({ ...config,
       home: { featuredProject: 'p-000009', hiddenProjects: ['p-000001'] } })],
     [{ wikiStaleDays: 30 }, ['lint.staleDays'], (config) => ({ ...config, lint: { orphan: 'off', staleDays: 30 } })],
+    [{ wikiSecretText: 'error' }, ['lint.secret_text'], (config) => ({ ...config,
+      lint: { orphan: 'off', staleDays: 30, secret_text: 'error' } })],
     [{ wikiRules: { links: 'error' } }, ['rules'], (config) => ({ ...config,
       rules: { filename: 'warn', links: 'error' } })],
   ];
@@ -119,7 +122,7 @@ test('every field writes the file, the context and the revision and keeps everyt
   const review = loadConfig(f.root).columns.find((column) => column.key === 'review');
   assert.deepEqual(Object.keys(review), ['key', 'tint', 'label', 'role', 'note']);
   assert.deepEqual(review.note, { a: [1] });
-  assert.deepEqual(loadConfig(f.root).lint, { orphan: 'off', staleDays: 30 });
+  assert.deepEqual(loadConfig(f.root).lint, { orphan: 'off', staleDays: 30, secret_text: 'error' });
   // Several fields in one write give one event and the sorted names.
   const many = f.set({ leaseMinutes: 60, language: 'en', columns: { labels: { done: 'Shipped' },
     hidden: { doing: false } } });
@@ -139,7 +142,7 @@ test('writing the stored values changes nothing: same bytes, no event, no state 
   const bytes = f.bytes(), state = fs.readFileSync(f.stateFile), count = f.events().length;
   for (const changes of [{ language: 'en' }, { leaseMinutes: 120 }, { columns: { labels: { doing: '  Doing ' } } },
     { columns: { hidden: { doing: false } } }, { columns: { order: KEYS } }, { columns: { labels: {} } },
-    { homeProjects: { listed: [], shown: [] } },
+    { homeProjects: { listed: [], shown: [] } }, { wikiSecretText: null },
     { language: 'en', leaseMinutes: 120, columns: { labels: { done: 'Done' }, hidden: { done: false } } }]) {
     assert.deepEqual(f.set(changes), { changed: false, revision: revision(bytes), fields: [] },
       JSON.stringify(changes));
@@ -373,7 +376,8 @@ test('the event names fields only: no value, no before or after, no feature', (t
     hidden: { review: true }, order: ['backlog', 'doing', 'done', 'review'] },
   homeProjects: { listed: ['p-000042'], shown: [] }, agentsProject: 'p-000043', featuredProject: 'p-000044',
   agentsArchiveDays: 200, agentsStaleDays: 14, documentSource: { kind: 'vault', name: 'Atlas', folder: '../atlas' },
-  extensions: { pomodoro: true }, lessonsMode: 'shadow', wikiStaleDays: 365, wikiRules: { links: 'error' } },
+  extensions: { pomodoro: true }, lessonsMode: 'shadow', wikiStaleDays: 365, wikiSecretText: 'error',
+  wikiRules: { links: 'error' } },
   { actor: 'web:owner' });
   assert.deepEqual(result.fields, FIELD_NAMES);
   const [event, ...rest] = f.events();
@@ -467,6 +471,7 @@ test('hand edits to each audited field are recorded once, by name, without value
     ['extensions', () => f.edit({ extensions: { pomodoro: true } })],
     ['lessons.mode', () => f.edit({ lessons: { mode: 'shadow' } })],
     ['lint.staleDays', () => f.edit({ lint: { staleDays: 30 } })],
+    ['lint.secret_text', () => f.edit({ lint: { staleDays: 30, secret_text: 'error' } })],
     ['rules', () => f.edit({ rules: { links: 'error' } })],
   ];
   for (const [name, apply] of edits) {
@@ -506,7 +511,7 @@ test('hand edits to each audited field are recorded once, by name, without value
   assert.deepEqual([all.op, all.actor, all.changed, all.after, all.fields], ['config.external', 'owner:external',
     ['liveUpdates', 'mentions'], { liveUpdates: false, mentions: false },
     FIELD_NAMES.filter((name) => !['agents.archiveAfterDays', 'agents.staleAfterDays', 'documents', 'extensions',
-      'lessons.mode', 'lint.staleDays', 'rules'].includes(name))]);
+      'lessons.mode', 'lint.secret_text', 'lint.staleDays', 'rules'].includes(name))]);
   assert.deepEqual(readSettings(f.open()).lastChange,
     { ts: all.ts, actor: 'owner:external', feature: ['liveUpdates', 'mentions'], after: all.after });
   // A column added by hand shows as an order change (the key list changed) and a label change.
