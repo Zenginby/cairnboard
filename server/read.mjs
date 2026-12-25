@@ -14,6 +14,7 @@ import { documentRoots } from '../core/documents.mjs';
 import { docLinkResolutions, markCurrent, projectDocTree, readDoc, sourceHref, wikiResolutions }
   from '../core/project-docs.mjs';
 import { readFile } from '../core/store.mjs';
+import { JOURNAL_TIME_MARK } from '../core/links.mjs';
 import { homeView, boardView, showView, projectsView, projectSummary, result, agentProject,
   notificationsView } from '../cli/views.mjs';
 import { okEnvelope } from '../cli/output.mjs';
@@ -436,7 +437,7 @@ function jobLines(body) {
   return jobs;
 }
 
-// Without the project mark line (a comment that renders as nothing); the first items as plain text.
+// Without the metadata comments; the first items as plain text.
 function jobParts(lines) {
   const kept = [];
   const items = [];
@@ -451,6 +452,7 @@ function jobParts(lines) {
     fence = journal.nextFence(content, fence);
     // A keyed entry's start and end comments (#78) render as nothing and are not items; inside code they are text.
     if (!fence && journal.isKeyMark(content)) continue;
+    if (!wasFenced && !fence && JOURNAL_TIME_MARK.test(content)) continue;
     kept.push(content);
     if (wasFenced || fence || !content.trim()) continue;
     const bullet = content.match(/^[-*+][\t ]+(.*)$/u);
@@ -484,7 +486,8 @@ function journalDays(ctx, projects) {
       const parts = aligned ? jobParts(lines[order]) : { markdown: '', items: [] };
       return { id: journalJobId(order), title: oneLine(stripHidden(section.title).text),
         label: section.label === null ? null : oneLine(stripHidden(section.label).text),
-        project: projects.get(section.project) ?? null, items: parts.items, markdown: parts.markdown };
+        project: projects.get(section.project) ?? null, time: section.time,
+        items: parts.items, markdown: parts.markdown };
     });
     found.set(date, { date, path: item.path, summary, jobs });
   }
@@ -519,7 +522,7 @@ export function journalMonthResult(ctx, { month, project, day } = {}) {
   const cells = inMonth.map((record) => ({ date: record.date, count: count(record) })).filter((cell) => cell.count > 0);
   const chosen = isoDay(day) && inMonth.find((record) => record.date === day);
   const jobsOf = (record) => record.jobs.filter((job) => !active || job.project?.id === active).map((job) => ({
-    id: job.id, title: job.title, label: job.label, project: job.project,
+    id: job.id, title: job.title, label: job.label, project: job.project, time: job.time,
     items: job.items.slice(0, JOURNAL_ITEMS), moreItems: Math.max(0, job.items.length - JOURNAL_ITEMS) }));
   return okEnvelope({
     month: shown, previousMonth: shiftMonth(shown, -1), nextMonth: shiftMonth(shown, 1),
@@ -546,14 +549,14 @@ async function loadJournalDay(ctx, date, render) {
   const record = days[at];
   const own = [...warnings];
   const jobs = [];
-  for (const job of record.jobs) {
+  for (const { markdown, ...job } of record.jobs) {
     let html = null;
-    if (job.markdown) {
-      const rendered = await renderBody(ctx, { path: record.path, body: job.markdown }, render);
+    if (markdown) {
+      const rendered = await renderBody(ctx, { path: record.path, body: markdown }, render);
       html = rendered.html;
       for (const [flag, code] of RENDER_WARNINGS) if (rendered[flag]) own.push(code);
     }
-    jobs.push({ id: job.id, title: job.title, label: job.label, project: job.project, html, items: job.items });
+    jobs.push({ ...job, html });
   }
   return okEnvelope({ date, summary: record.summary, jobs, previous: days[at - 1]?.date ?? null,
     next: days[at + 1]?.date ?? null }, [...ctx.warnings, ...new Set(own)]);
@@ -577,7 +580,7 @@ function projectJobs(ctx, refs) {
     for (const section of journal.sections(parsed.body).reverse()) {
       if (!section.project || !refs.has(section.project)) continue;
       const label = section.label === null ? null : cleanLine(section.label) || null;
-      matched.push({ title: cleanLine(section.title), label, date });
+      matched.push({ title: cleanLine(section.title), label, date, ...(section.time && { time: section.time }) });
     }
   }
   return { jobs: matched.slice(0, COVER_JOBS), jobsTotal: matched.length };

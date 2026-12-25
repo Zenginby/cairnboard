@@ -3,11 +3,12 @@ import { foldTr } from './text.mjs';
 
 const CLOSING_LINK = /→\s*(\[\[[^[\]\n]+\]\])\s*$/u;
 
-export function* visibleLines(text) {
-  const file = parseFile(text);
+// The payload can be invalid and still belongs to the comment, not to the journal's visible text.
+export const JOURNAL_TIME_MARK = /^<!--[\t ]*cairn:time(?=[\t ]|-->)(.*)-->[\t ]*$/u;
+
+function* visibleBodyLines(body, line) {
   let fence = null;
-  let line = text.slice(0, file.bodyStart).split('\n').length;
-  for (const content of file.body.split(/\r?\n/u)) {
+  for (const content of body.split(/\r?\n/u)) {
     const number = line++;
     const marker = content.match(/^ {0,3}(`{3,}|~{3,})(.*)$/u);
     if (fence) {
@@ -20,6 +21,20 @@ export function* visibleLines(text) {
     }
     yield { content, line: number };
   }
+}
+
+export function visibleLines(text) {
+  const file = parseFile(text);
+  return visibleBodyLines(file.body, text.slice(0, file.bodyStart).split('\n').length);
+}
+
+export function journalSearchText(body) {
+  if (!body.includes('cairn:time')) return body;
+  const lines = body.split('\n');
+  for (const { content, line } of visibleBodyLines(body, 0)) {
+    if (JOURNAL_TIME_MARK.test(content)) lines[line] = lines[line].endsWith('\r') ? '\r' : '';
+  }
+  return lines.join('\n');
 }
 
 // Code spans never cross a blank line (CommonMark), so backticks are paired paragraph by paragraph.

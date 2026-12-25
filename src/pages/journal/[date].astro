@@ -3,6 +3,8 @@ import AppShell from '../../layouts/AppShell.astro';
 import PageState from '../../components/PageState.astro';
 import ReadWarnings from '../../components/ReadWarnings.astro';
 import JournalForm from '../../components/JournalForm.astro';
+import JournalTime from '../../components/JournalTime.astro';
+import { journalGroups } from '../../components/journal-groups.mjs';
 import DocToc from '../../components/DocToc.astro';
 import '../../styles/journal.css';
 import { uiLanguage, t } from '../../i18n/index.mjs';
@@ -34,23 +36,11 @@ const format = (options) => new Intl.DateTimeFormat(language, { timeZone: 'UTC',
 const heading = data && format({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
   .format(utc(data.date));
 const short = (date) => format({ day: 'numeric', month: 'long', year: 'numeric' }).format(utc(date));
-// Contents grouped by project, in the order each project first appears in the day; jobs without one come last.
-const groups = (() => {
-  if (!data) return [];
-  const byProject = new Map();
-  const loose = [];
-  for (const job of data.jobs) {
-    const entry = { id: job.id, text: job.title || t('journal.untitledJob') };
-    if (!job.project) { loose.push(entry); continue; }
-    if (!byProject.has(job.project.id)) {
-      byProject.set(job.project.id, { label: job.project.title, tone: job.project.tone, items: [] });
-    }
-    byProject.get(job.project.id).items.push(entry);
-  }
-  const list = [...byProject.values()];
-  if (loose.length) list.push({ label: t('journal.unlinkedGroup'), items: loose });
-  return list;
-})();
+const groups = journalGroups(data?.jobs ?? []);
+const toc = groups.map(({ project, jobs }) => ({
+  label: project?.title ?? t('journal.unlinkedGroup'), tone: project?.tone,
+  items: jobs.map((job) => ({ id: job.id, text: job.title || t('journal.untitledJob') })),
+}));
 ---
 <AppShell live="journal project" title={data ? heading : t('journal.title')} current="/journal" surface>
   <meta slot="head" name="referrer" content="same-origin" />
@@ -75,14 +65,16 @@ const groups = (() => {
         {data.summary && <p class="journal-summary journal-day-summary">{data.summary}</p>}
         <div class:list={['journal-day-layout', { 'has-toc': groups.length > 0 }]}>
           {groups.length > 0 && <div class="journal-day-toc">
-            <DocToc groups={groups} title={t('journal.contents')} />
+            <DocToc groups={toc} title={t('journal.contents')} />
           </div>}
           <div class="journal-day-jobs">
-            {data.jobs.length ? data.jobs.map((job) => <article class="panel journal-day-job" id={job.id}
+            {groups.length ? groups.flatMap((group) => group.jobs).map((job) => <article
+              class="panel journal-day-job" id={job.id}
               aria-labelledby={`${job.id}-title`}>
               <header class="journal-job-head">
                 <h2 id={`${job.id}-title`}>{job.title || t('journal.untitledJob')}</h2>
                 {job.label && <span class="chip journal-label">{job.label}</span>}
+                <JournalTime time={job.time} class="panel-count" />
               </header>
               {job.project && <p class="journal-job-project">{t('journal.project')}: <a
                 class={`journal-project tone-${job.project.tone}`}

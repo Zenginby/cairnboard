@@ -32,7 +32,7 @@ test('journal export writes one marked Markdown file per day and updates only it
   assert.match(text,
     /^---\ndate: 2026-11-01\nsummary: A day\ncairnboard: journal-export\ncairnboard-rev: [0-9a-f]{16}\n---\n/u);
   if (process.platform !== 'win32') assert.equal(fs.statSync(join(vault, '2026-11-01.md')).mode & 0o777, 0o644);
-  assert.ok(text.endsWith('## Work\n\n- **Decision:** First\n'));
+  assert.ok(text.endsWith('## Work\n\n<!-- cairn:time 2026-11-01T12:00:00Z -->\n\n- **Decision:** First\n'));
 
   // A second run with nothing new touches nothing.
   const mtime = fs.statSync(join(vault, '2026-11-01.md')).mtimeMs;

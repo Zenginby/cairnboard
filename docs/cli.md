@@ -184,6 +184,11 @@ Done, checks passed. Restart open agent sessions. Run `cairnboard` to open your 
 
 ## Journal retries and export
 
+Each new journal job stores its creation time in a Markdown comment such as
+`<!-- cairn:time 2026-12-25T18:40:12Z -->`. The UTC time goes under the job's `##` heading, after the project
+comment if there is one. Adding items preserves the stored time, when present.
+`cairn journal show --json` includes `time` in the job's section data when the comment has a valid time.
+
 `cairn journal add --key <key>` makes a retried call safe. The items go between two comment lines,
 `<!-- cairn:key <key> -->` and `<!-- /cairn:key <key> -->`, under the job's heading. When the same key is already in
 that day, the new items replace the ones between the comments, in place, instead of being added again. A retry that

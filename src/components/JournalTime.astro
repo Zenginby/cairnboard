@@ -1,0 +1,10 @@
+---
+import { uiLanguage } from '../i18n/index.mjs';
+
+const { time, full = false, class: className } = Astro.props;
+const label = time && new Intl.DateTimeFormat(uiLanguage(), {
+  ...(full ? { day: 'numeric', month: 'long', year: 'numeric' } : {}),
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: process.env.TZ ?? undefined,
+}).format(new Date(time));
+---
+{time && <time class={className} datetime={time}>{label}</time>}

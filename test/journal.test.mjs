@@ -7,7 +7,7 @@ import { openContext } from '../core/context.mjs';
 import { readFile } from '../core/store.mjs';
 import { readEvents } from '../core/events.mjs';
 import { parseFile } from '../core/frontmatter.mjs';
-import { addEntry, show, list, entries } from '../core/journal.mjs';
+import { addEntry, show, list, entries, sections } from '../core/journal.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
 
 function fixture(t, preset = 'default') {
@@ -24,6 +24,8 @@ for (const [preset, language, label] of [['default', 'en', 'Pitfall'], ['tr-wiki
     assert.equal(first.path, preset === 'default' ? 'journal/2026-11-01.md' : 'wiki/gunluk-loglar/2026-11-01.md');
     const original = readFile(ctx, first.path).text;
     assert.deepEqual(parseFile(original).data, { date: '2026-11-01' });
+    assert.match(original, /## Work · acme\n\n<!-- cairn:time 2026-11-01T12:00:00Z -->\n\n/u);
+    ctx.clock.advance(60_000);
     assert.ok(original.includes(`- **${label}:** First\n`));
     addEntry(ctx, { date: '2026-11-01', title: 'Other', entries: [{ type: null, text: 'Keep' }] });
     assert.ok(readFile(ctx, first.path).text.startsWith(original));
@@ -35,6 +37,8 @@ for (const [preset, language, label] of [['default', 'en', 'Pitfall'], ['tr-wiki
     assert.equal(after.split('## Work').length, 2);
     assert.ok(after.indexOf('Processed') < after.indexOf('## Other'));
     assert.equal(show(ctx, '2026-11-01').body, parseFile(after).body);
+    assert.deepEqual(sections(parseFile(after).body).map(({ time }) => time),
+      ['2026-11-01T12:00:00Z', '2026-11-01T12:01:00Z']);
     assert.equal(list(ctx, { month: '2026-11' }).length, 1);
     assert.deepEqual(list(ctx, { month: '2026-10' }), []);
     assert.deepEqual(entries(ctx, { type: 'pitfall', unprocessed: true }).map(({ text }) => text), ['First']);

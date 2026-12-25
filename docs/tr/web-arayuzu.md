@@ -31,6 +31,11 @@ yanında süren ilk beş kart, sonra son günün en yeni beş kaydı, araştırm
 kalanını açan bir bağlantıyla biter. Geniş ekranda sağdaki Sabitlenenler paneli açıkken ve aynı notları gösterirken
 Sabitlenenler kutusu gizlenir; paneli kapatınca kutu geri gelir.
 
+**Günlük.** Gün sayfası, gün penceresi ve ay önizlemesi işleri, projelerin ilk göründüğü sırayla gruplar.
+Her projede işler dosyadaki sırayla eskiden yeniye dizilir ve projesiz işler en sonda yer alır. Yeni işlerin
+yazıldığı saat 24 saat biçiminde gösterilir. Proje sayfasındaki iş listesi tam tarihi ve saati gösterir.
+Saatler sunucunun yerel saat dilimine göre gösterilir. Eski işlerde saat bilgisi boş kalır.
+
 **Sen yokken.** 30 dakika etkinlik olmayınca ana sayfa değişiklik izinden biten ve başarısız ajan işlerini,
 taşınan kartları ve yeni kararları özetler. Ana sayfadaki iki küçük kart kapalı başlar, geniş ekranda yan yana,
 dar ekranda alt alta durur; açılan kart satırını kaplar, öbürü altına iner.

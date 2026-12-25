@@ -1,5 +1,6 @@
 ---
 import { t, uiLanguage } from '../i18n/index.mjs';
+import JournalTime from './JournalTime.astro';
 const language = uiLanguage();
 
 const { jobs = [], total = 0 } = Astro.props;
@@ -14,7 +15,8 @@ const dayLabel = (date) => day.format(new Date(`${date}T12:00:00Z`));
   {jobs.length ? <ul class="summary-list">{jobs.map((job) => <li><div class="summary-row">
     <div class="row-copy">
       <a class="row-title" href={`/journal/${encodeURIComponent(job.date)}`}>{job.title || t('home.untitled')}</a>
-      <p class="row-meta"><time datetime={job.date}>{dayLabel(job.date)}</time></p>
+      <p class="row-meta">{job.time ? <JournalTime time={job.time} full />
+        : <time datetime={job.date}>{dayLabel(job.date)}</time>}</p>
     </div>
     {job.label && <span class="chip">{job.label}</span>}
   </div></li>)}</ul> : <p class="empty-copy">{t('project.jobsEmpty')}</p>}

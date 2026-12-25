@@ -324,6 +324,44 @@ test('previous and next on the day page skip unrecorded days; it lists and links
   assert.match(month.body, /<dialog[^>]*data-journal-day-dialog[^>]*aria-labelledby="journal-dialog-title"/u);
 });
 
+test('day and preview share the contents order and show the recorded local time', async (t) => {
+  const { open, data } = fixture(t, { days: ['2026-11-12'] });
+  const path = join(data, 'journal/2026-11-12.md');
+  const time = '2026-11-12T21:05:00Z';
+  const original = ['## Loose', '- A', '## Beta first', `<!-- cairn:project ${BETA} -->`,
+    `<!-- cairn:time ${time} -->`, '', '- B', '## Alpha', `<!-- cairn:project ${ALPHA} -->`,
+    '<!-- cairn:time invalid -->', '', '- C', '## Beta old file', `<!-- cairn:project ${BETA} -->`, '', '- D',
+    '## Beta last', `<!-- cairn:project ${BETA} -->`, '<!-- cairn:time 2026-11-12T20:00:00Z -->', '', '- E',
+  ].join('\n');
+  writeFileSync(path, original);
+  const get = await page(t, open);
+  if (!get) return;
+  const tz = process.env.TZ;
+  const language = process.env.CAIRN_LANGUAGE;
+  t.after(() => {
+    if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz;
+    process.env.CAIRN_LANGUAGE = language;
+  });
+  process.env.TZ = 'Europe/Istanbul';
+  const order = ['Beta first', 'Beta old file', 'Beta last', 'Alpha', 'Loose'];
+  for (const locale of ['en', 'tr']) {
+    process.env.CAIRN_LANGUAGE = locale;
+    const day = await get('/journal/2026-11-12');
+    const toc = day.body.match(/<nav class="doc-toc"[\s\S]*?<\/nav>/u)[0];
+    const links = [...toc.matchAll(/href="#job-(\d+)"[^>]*>/gu)].map((match) => match[1]);
+    assert.deepEqual(links, ['2', '4', '5', '3', '1']);
+    assert.deepEqual([...day.body.matchAll(/<h2 id="job-\d+-title">([^<]+)</gu)].map((match) => match[1]), order);
+    const preview = await get('/journal?month=2026-11&day=2026-11-12');
+    assert.deepEqual([...preview.body.matchAll(/<h3>([^<]+)<\/h3>/gu)].map((match) => match[1]), order);
+    for (const { body } of [day, preview]) {
+      assert.match(body, /datetime="2026-11-12T21:05:00Z"[^>]*>00:05<\/time>/u);
+      assert.equal([...body.matchAll(/<time[^>]+datetime="[^"]+T/gu)].length, 2);
+      assert.doesNotMatch(body, /cairn:time/u);
+    }
+  }
+  assert.equal(readFileSync(path, 'utf8'), original);
+});
+
 test('an empty journal shows the current month and an empty state', async (t) => {
   const get = await page(t, fixture(t, { days: [] }).open);
   if (!get) return;
