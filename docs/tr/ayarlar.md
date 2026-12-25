@@ -223,8 +223,9 @@ bakabilirsin.
 Genel bölümünün ilk satırları, sunucuya hiç gönderilmeyen ve tarayıcı başına saklanan seçimlerdir: Mod (Sisteme uy,
 Açık ya da Koyu), Cam efekti, Arka plan hareketi ve Tarayıcı bildirimleri (bkz. [Web arayüzü](web-arayuzu.md); açmak
 tarayıcıdan izin ister, izin verilmezse kapalı kalır ve nedenini yazar). Mod ile üst çubuktaki açık/koyu düğmesi
-birbirini izler; "Sisteme uy" seçilince sayfa yeniden işletim sisteminin açık ya da koyu tercihini izler. Bu satırlar
-JavaScript ister, JavaScript yoksa gizli kalır.
+birbirini izler; "Sisteme uy" seçilince sayfa yeniden işletim sisteminin açık ya da koyu tercihini izler. **İpuçlarını
+göster** varsayılan olarak açıktır. Zil panelindeki ipuçlarını bu tarayıcıda gizlemek için bu seçeneği kapatın. Bu
+satırlar JavaScript ister, JavaScript yoksa gizli kalır.
 
 ## Komutlar
 

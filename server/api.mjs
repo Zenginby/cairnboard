@@ -66,7 +66,7 @@ export function createApi({ open, events, render = createRenderPool().render, li
         return true;
       } else if (path === '/api/board') view = boardView(ctx);
       else if (path === '/api/notifications') {
-        view = { data: notificationsView(ctx, updates?.status(ctx.config), updates?.notes()) };
+        view = { data: notificationsView(ctx, updates?.status(ctx.config), updates?.notes(), { panel: true }) };
       }
       else {
         const type = match[1] === 'cards' ? 'card' : 'note', id = normalizeId(match[2]) ?? match[2];

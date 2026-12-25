@@ -214,7 +214,8 @@ The first rows of General are per-browser choices that are never sent to the ser
 Dark), Glass effect, Background motion and Browser notifications (see [Notifications](web-interface.md); turning them
 on asks the browser for permission, and a refusal leaves them off with a note). Mode and the light/dark button in the
 top bar stay in step; choosing "Follow system" makes the page follow the operating system's light or dark preference
-again. The rows need JavaScript and stay hidden without it.
+again. **Show tips** is on by default. Turn it off to hide tips in the bell panel in this browser. The rows need
+JavaScript and stay hidden without it.
 
 ## Commands
 

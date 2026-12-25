@@ -76,10 +76,19 @@ sütunundaki ya da bir bitti sütununda işi biten ajan kartları, ayrıca bitti
 olarak görünür. Zildeki sayı bu tarayıcının henüz göstermediği öğeleri sayar; paneli açmak onları okundu sayar,
 listeden çıkıp geri dönen kart yeniden sayılır. Liste canlı güncelleme kanalını izler, sayfa açıkken değişir; sunucu
 bildirim durumu tutmaz. Ayarlar → Genel → Tarayıcı bildirimleri açıkken Cairnboard bir sekmede açık olduğu sürece
-her yeni öğe için sistem bildirimi gelir: gizli sekme dakikada bir sorar, kapalı sekmeye bildirim gelmez. Kartı
-`cairn card update <ref> --tag failed` ya da `--tag waiting` ile işaretleyin (`--tag` listenin tamamını yazar, kartın
-diğer etiketlerini de verin); ajanlara bunu ne zaman yapacaklarını projenin `AGENTS.md` dosyasında söyleyin.
-**Okunanları temizle** ile okunan öğeleri listeden çıkıp geri dönene kadar bu tarayıcıda gizleyebilirsin.
+yeni kart ve güncellemeler için sistem bildirimi gelir. Gizli sekme dakikada bir sorar, kapalı sekmeye bildirim
+gelmez. Kartı `cairn card update <ref> --tag failed` ya da `--tag waiting` ile işaretleyin. `--tag` listenin
+tamamını yazar, bu yüzden kartın diğer etiketlerini de verin. Ajanlara bunu ne zaman yapacaklarını projenin
+`AGENTS.md` dosyasında söyleyin.
+**Okunanları temizle** ile okunan öğeleri listeden çıkıp geri dönene kadar bu tarayıcıda gizleyebilirsiniz.
+
+**Uyarılar.** Panel, üstlenme süresi dolan kartlara, güncelleme bekleyen sürüyor kartlarına ve hâlâ üstlenilmiş
+bitmiş kartlara bağlantı verir. En fazla üç uyarı gösterir ve kalanları sayar. Uyarılar zilin sayısına eklenir,
+okunduktan sonra temizlenebilir ve yalnızca panelde görünür.
+
+**İpuçları.** En az beş kartı olan bir panoda uyarı yoksa, panelin altında kullanılmayan bir özellik için bir ipucu
+görünebilir. **Kapat**, o ipucunu bu tarayıcıda gizler. Başka bir ipucu sonraki bir gün görünebilir. İpuçları yalnızca
+panelde görünür ve zildeki sayıyı değiştirmez. Ayarlar → Genel → **İpuçlarını göster** seçeneğini kapatabilirsiniz.
 
 **Güncellemeler.** Zil yeni Cairnboard sürümlerini kartlardan ayrı gösterir. Sürümü seçerek
 [Ayarlar → Güncellemeler](ayarlar.md#güncellemeler) bölümünü açabilir, yeniden denetleyebilir, sürüm

@@ -2563,10 +2563,12 @@ a.notify-link:hover { background: var(--color-surface-inset); }
 .notify-kind-review, .notify-kind-update { background: var(--color-doing-bg); color: var(--color-doing); }
 .notify-kind-finished, .notify-kind-notes { background: var(--color-done-bg); color: var(--color-done); }
 .notify-kind-failed { background: var(--color-danger-bg); color: var(--color-danger); }
-.notify-kind-waiting { background: var(--color-warning-bg); color: var(--color-warning); }
+.notify-kind-waiting, .notify-kind-warning { background: var(--color-warning-bg); color: var(--color-warning); }
 .notify-new { color: var(--color-link); font-size: var(--font-caption-size); font-weight: var(--font-label-weight); }
 .notify-title { font-size: var(--font-ui-size); font-weight: var(--font-ui-weight); overflow-wrap: anywhere; }
 .notify-meta { color: var(--color-text-3); font-size: var(--font-caption-size); }
+.notify-detail, .notify-overflow { color: var(--color-text-2); font-size: var(--font-small-size); }
+.notify-overflow, .notify-dismiss-tip { margin-inline: var(--space-12); }
 .notify-whats-new { color: var(--color-link); }
 .update-notes-lines {
   margin: 0;

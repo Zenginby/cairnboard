@@ -125,7 +125,8 @@ async function request(app, path, { signedIn = true } = {}) {
 }
 
 test('GET /api/notifications answers with the list in the CLI envelope behind the guard', async (t) => {
-  const { open } = fixture(t);
+  const { open, card } = fixture(t);
+  card(5, { column: 'doing', updated: '2026-11-01T08:00:00Z' });
   const root = tempDir(t);
   const app = createApp({ root, api: createApi({ open }), guard: createGuard({ port, key, instance }),
     handler: () => assert.fail('API must not reach Astro') });
@@ -135,6 +136,8 @@ test('GET /api/notifications answers with the list in the CLI envelope behind th
   assert.equal(response.json.ok, true);
   assert.deepEqual(response.json.data.items.map((item) => item.key),
     notificationsView(open()).items.map((item) => item.key));
+  assert.deepEqual(response.json.data.warnings.map(({ key }) => key), ['warning:c-000005']);
+  assert.deepEqual(response.json.data.tips, []);
   assert.equal((await request(app, '/api/notifications/extra')).status, 404);
 });
 
@@ -153,4 +156,48 @@ test('GET /api/notifications includes fresh notes when the update check returns 
   const response = await request(app, '/api/notifications');
   assert.equal(response.status, 200);
   assert.deepEqual(response.json.data.items[0], notesItem);
+});
+
+test('panel warnings use board health priority, skip attention cards, and keep all warning keys', (t) => {
+  const { open, card } = fixture(t);
+  const ended = { assignee: 'worker', lease: '2026-11-17T12:00:00Z', updated: '2026-11-01T08:00:00Z' };
+  card(1, { ...ended, project: 'p-000002', column: 'review' });
+  card(3, { ...ended, column: 'doing', tags: ['failed'] });
+  card(4, { ...ended, column: 'doing', tags: ['waiting'] });
+  card(5, { ...ended, project: 'p-000001', column: 'doing' });
+  card(6, { updated: ended.updated, column: 'doing' });
+  card(7, { ...ended, project: 'p-000001', column: 'done', lease: '2026-11-27T12:00:00Z' });
+  card(8, { ...ended, column: 'doing' });
+  card(9, { column: 'doing', position: 'a8' }); // Unclaimed and shares a position, but is recent.
+  const data = notificationsView(open(), null, null, { panel: true, limit: 1 });
+  assert.equal(data.items.length, 1);
+  assert.deepEqual(data.warnings.map(({ key, kind, check, href }) => [key, kind, check, href]), [
+    ['warning:c-000005', 'warning', 'claim_ended', '/cards/c-000005'],
+    ['warning:c-000008', 'warning', 'claim_ended', '/cards/c-000008'],
+    ['warning:c-000006', 'warning', 'stale_doing', '/cards/c-000006'],
+    ['warning:c-000007', 'warning', 'state_mismatch', '/cards/c-000007'],
+  ]);
+  assert.deepEqual(data.warnings[0].card, { id: 'c-000005', title: 'Card 5', project: 'Garden' });
+  assert.equal(data.warnings[0].at, ended.lease);
+  assert.ok(data.warnings.every((warning) => warning.fix === undefined));
+  assert.deepEqual(data.tips, []);
+});
+
+test('panel tips reflect unused features only on boards with at least five cards', (t) => {
+  const { open, card, put } = fixture(t, { agents: false });
+  for (const id of [1, 5, 7]) card(id, { column: 'backlog' });
+  const tips = () => notificationsView(open(), null, null, { panel: true }).tips.map(({ key }) => key);
+  assert.deepEqual(tips(), ['agents', 'acceptance', 'journal', 'pin', 'featured'].map((id) => `tip:${id}`));
+  put('cards/card-5.md', { id: 'c-000005', title: 'Card 5', column: 'backlog', position: 'a5' },
+    '## Acceptance\n- [ ] Check the latch\n');
+  put('journal/2026-11-20.md', { date: '2026-11-20' }, '## Work\n- Checked the gate\n');
+  put('notes/checklist.md', { id: 'n-000001', title: 'Checklist', pinned: true });
+  assert.deepEqual(tips(), ['tip:agents', 'tip:featured']);
+
+  const home = tempDir(t), dataDir = tempDir(t);
+  seedDataDir(dataDir, { home, register: false });
+  const small = openContext({ mode: 'read', home, dataDir, env: {} });
+  assert.deepEqual(notificationsView(small, null, null, { panel: true }).tips, []);
+  card(5, { column: 'doing', updated: '2026-11-01T08:00:00Z' });
+  assert.deepEqual(tips(), []);
 });

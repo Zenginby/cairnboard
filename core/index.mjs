@@ -957,6 +957,11 @@ export function journalNoteTargets(ctx) {
   });
 }
 
+export function hasJournalEntries(ctx) {
+  return query(ctx, (db) => !!db.prepare('SELECT 1 FROM journal_entries LIMIT 1').get(),
+    (data) => data.entries.length > 0);
+}
+
 /** @param {*} ctx @param {{ type?: string, unprocessed?: boolean, since?: string }} [filters] */
 export function journalEntries(ctx, { type, unprocessed = false, since } = {}) {
   const matches = (entry) => (type === undefined || entry.type === type)

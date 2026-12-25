@@ -3,7 +3,7 @@ import { t } from '../i18n/index.mjs';
 // Per-browser choices: light or dark mode (src/scripts/mode-choice.js), and for the Cam theme glass
 // (src/scripts/glass-choice.js, which also shows this box; it needs script to work, so it starts hidden) and
 // background motion (src/scripts/scene-motion-choice.js), and browser notifications for the notification panel
-// (src/scripts/notify-choice.js, #44).
+// (src/scripts/notify-choice.js, #44) and its tips (src/scripts/tip-choice.js, #152).
 const options = ['system', 'on', 'off'];
 const modes = ['system', 'light', 'dark'];
 // The shell's Settings dialog and the General section both carry one; each needs its own radio group.
@@ -16,6 +16,8 @@ const motionLabelId = `scene-motion-label-${group}`;
 const motionAboutId = `scene-motion-about-${group}`;
 const notifyLabelId = `browser-notify-label-${group}`;
 const notifyAboutId = `browser-notify-about-${group}`;
+const tipsLabelId = `tips-choice-label-${group}`;
+const tipsAboutId = `tips-choice-about-${group}`;
 ---
 <div id={group === 'page' ? 'settings-look' : undefined} class="glass-choice" data-glass-choice hidden>
   <p class="panel-subtitle">{t('settings.look.about')}</p>
@@ -71,6 +73,18 @@ const notifyAboutId = `browser-notify-about-${group}`;
         {['on', 'off'].map((value) => <label class="glass-choice-option">
           <input type="radio" name={`cairn-browser-notify-${group}`} value={value} data-browser-notify-value />
           <span>{t(`settings.notifications.${value}`)}</span>
+        </label>)}
+      </div>
+    </li>
+    <li class="settings-item settings-fields">
+      <div class="settings-text">
+        <h3 id={tipsLabelId}>{t('settings.showTips')}</h3>
+        <p class="panel-subtitle" id={tipsAboutId}>{t('settings.showTips.about')}</p>
+      </div>
+      <div class="glass-choice-options" role="radiogroup" aria-labelledby={tipsLabelId} aria-describedby={tipsAboutId}>
+        {['on', 'off'].map((value) => <label class="glass-choice-option">
+          <input type="radio" name={`cairn-tips-${group}`} value={value} checked={value === 'on'} data-tips-value />
+          <span>{t(`settings.showTips.${value}`)}</span>
         </label>)}
       </div>
     </li>

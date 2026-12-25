@@ -5,6 +5,7 @@ import * as index from '../core/index.mjs';
 import { listCards, effectiveColumn, archiveColumn } from '../core/card.mjs';
 import { normalizeId } from '../core/ids.mjs';
 import { endedClaim } from '../core/claim.mjs';
+import { boardHealth } from '../core/board-health.mjs';
 import { toJson, compact, clean } from './output.mjs';
 import { readFile } from '../core/store.mjs';
 import { parseFile, sectionRange } from '../core/frontmatter.mjs';
@@ -301,14 +302,53 @@ function agentActivity(ctx, card, finished, now, { comments = true } = {}) {
 // item before the cap, so the browser forgets a seen key only when the list it got was complete. The server's away
 // summary passes its own `limit` to count every item; nothing else does.
 const NOTIFICATIONS_MAX = 50;
-export function notificationsView(ctx, update = null, notes = null, { limit = NOTIFICATIONS_MAX } = {}) {
+const WARNING_CHECKS = ['claim_ended', 'stale_doing', 'state_mismatch'];
+
+function notificationWarnings(ctx, cards, projects, items) {
+  // An unresolved or ambiguous id cannot link to the right card.
+  const byId = new Map(cards.filter(({ id, warnings }) =>
+    id && normalizeId(id) === id && !warnings.includes('duplicate_id')).map((card) => [card.id, card]));
+  for (const { kind, card } of items) {
+    if (['failed', 'waiting', 'review'].includes(kind)) byId.delete(card.id);
+  }
+  const findings = boardHealth(ctx, { cards, includeMaintenance: false });
+  const warnings = [];
+  for (const check of WARNING_CHECKS) {
+    for (const { kind, card: { id } } of findings) {
+      if (kind !== check || !byId.has(id)) continue;
+      const card = byId.get(id);
+      byId.delete(id);
+      warnings.push({ key: `warning:${id}`, kind: 'warning', check, href: `/cards/${encodeURIComponent(id)}`,
+        at: check === 'claim_ended' ? card.data.lease : null,
+        card: { id, title: line(card.title), project: projects.get(card.data.project) ?? null } });
+    }
+  }
+  return warnings;
+}
+
+const TIP_FEATURES = [
+  ['agents', '/settings#settings-agents', (ctx) => !ctx.config.agents?.project],
+  ['acceptance', '/board', (_ctx, cards) => !cards.some((card) => card.acceptance.total > 0)],
+  ['journal', '/journal', (ctx) => !index.hasJournalEntries(ctx)],
+  ['pin', '/notes', (ctx) => !index.rows(ctx, 'note').some((note) => note.data.pinned === true)],
+  ['featured', '/settings#settings-home', (ctx) => !ctx.config.home?.featuredProject],
+];
+
+function notificationTips(ctx, cards) {
+  if (cards.length < 5) return [];
+  return TIP_FEATURES.filter(([, , unused]) => unused(ctx, cards))
+    .map(([tip, href]) => ({ key: `tip:${tip}`, kind: 'tip', tip, href }));
+}
+
+export function notificationsView(ctx, update = null, notes = null, { limit = NOTIFICATIONS_MAX, panel = false } = {}) {
   const agents = agentProject(ctx);
   const projects = new Map();
   for (const project of entity.list(ctx, 'project')) {
     for (const ref of projectRefs(project)) projects.set(ref, project.title);
   }
   const items = [];
-  for (const card of listCards(ctx, { includeDone: true })) {
+  const cards = listCards(ctx, { includeDone: true });
+  for (const card of cards) {
     const column = effectiveColumn(ctx.config, card);
     if (column.hidden === true) continue;
     const tags = (Array.isArray(card.data.tags) ? card.data.tags : [card.data.tags])
@@ -335,7 +375,10 @@ export function notificationsView(ctx, update = null, notes = null, { limit = NO
   }
   if (update?.available) items.unshift({ key: `update:${update.latest}`, kind: 'update', version: update.latest,
     at: update.checkedAt, href: '/settings#settings-updates' });
-  return { items: items.slice(0, limit), total: items.length };
+  const data = { items: items.slice(0, limit), total: items.length };
+  if (!panel) return data;
+  const warnings = notificationWarnings(ctx, cards, projects, items);
+  return { ...data, warnings, tips: warnings.length ? [] : notificationTips(ctx, cards) };
 }
 
 // `scope` (web only; the CLI passes none and sees every column and card):
