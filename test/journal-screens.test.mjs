@@ -366,6 +366,8 @@ test('day and preview share the contents order and show the recorded local time'
   }
   process.env.TZ = ':Europe/Istanbul';
   assert.match((await get('/journal/2026-11-12')).body, />00:05<\/time>/u);
+  process.env.TZ = ':/etc/localtime';
+  assert.match((await get('/journal/2026-11-12')).body, /datetime="2026-11-11T21:05:00Z"[^>]*>[^<]*\d\d:05<\/time>/u);
   assert.equal(readFileSync(path, 'utf8'), original);
 });
 

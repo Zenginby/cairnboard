@@ -74,7 +74,8 @@ const toc = groups.map(({ project, jobs }) => ({
               <header class="journal-job-head">
                 <h2 id={`${job.id}-title`}>{job.title || t('journal.untitledJob')}</h2>
                 {job.label && <span class="chip journal-label">{job.label}</span>}
-                <JournalTime time={job.time} full={job.otherDay} class="panel-count" />
+                <JournalTime time={job.time} local={job.local}
+                  full={!job.local?.startsWith(data.date)} class="panel-count" />
               </header>
               {job.project && <p class="journal-job-project">{t('journal.project')}: <a
                 class={`journal-project tone-${job.project.tone}`}

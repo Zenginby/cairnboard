@@ -87,7 +87,7 @@ test('built Project cover renders open work details, recent jobs and safe body l
     const date = `2026-11-0${day}`;
     const body = day === 9
       ? `## Day 9 morning · laptop\n\n${mark('p-000001')}\n<!-- cairn:time 2026-11-15T12:00:00Z -->\n\n- A\n\n`
-        + `## Day 9 evening · desk\n\n${mark('p-000001')}\n<!-- cairn:time ${date}T17:30:00Z -->\n\n- B\n`
+        + `## Day 9 evening · desk\n\n${mark('p-000001')}\n<!-- cairn:time ${date}T10:30:00Z -->\n\n- B\n`
       : `## Day ${day} job · bench\n\n${mark('p-000001')}\n\n- Entry\n\n## Unrelated\n\n- Skip\n`;
     put(`journal/${date}.md`, { date }, body);
   }
@@ -131,7 +131,7 @@ test('built Project cover renders open work details, recent jobs and safe body l
   assert.match(jobsSection, /<time datetime="2026-11-09">9 Kasım 2026<\/time>/u);
   // The morning job was written on another day, so it shows only its journal date.
   assert.doesNotMatch(jobsSection, /2026-11-15/u);
-  const time = '2026-11-09T17:30:00Z';
+  const time = '2026-11-09T10:30:00Z';
   const local = new Intl.DateTimeFormat('tr', {
     day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   }).format(new Date(time));

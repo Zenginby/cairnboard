@@ -1,5 +1,5 @@
 import { basename, posix } from 'node:path';
-import { dayOf, validateDate } from '../core/dates.mjs';
+import { localTime, validateDate } from '../core/dates.mjs';
 import * as index from '../core/index.mjs';
 import { safeRelative } from '../core/paths.mjs';
 import { stripHidden, oneLine, pathKey } from '../core/text.mjs';
@@ -469,8 +469,8 @@ const isoDay = (value) => {
 };
 
 // Every recorded journal day, oldest first: its summary and its jobs (title, label, project, items).
-// A job can be added to another day (`--date`), where the clock alone would mislead.
-const writtenOn = (section, date) => !section.time || dayOf(new Date(section.time)) === date;
+// A job can be added to another day (`--date`), so the pages compare the local date with the journal's.
+const written = ({ time }) => time ? { time, local: localTime(new Date(time)) } : {};
 
 function journalDays(ctx, projects) {
   const found = new Map();
@@ -489,8 +489,7 @@ function journalDays(ctx, projects) {
       const parts = aligned ? jobParts(lines[order]) : { markdown: '', items: [] };
       return { id: journalJobId(order), title: oneLine(stripHidden(section.title).text),
         label: section.label === null ? null : oneLine(stripHidden(section.label).text),
-        project: projects.get(section.project) ?? null, time: section.time,
-        otherDay: !writtenOn(section, date),
+        project: projects.get(section.project) ?? null, ...written(section),
         items: parts.items, markdown: parts.markdown };
     });
     found.set(date, { date, path: item.path, summary, jobs });
@@ -526,7 +525,7 @@ export function journalMonthResult(ctx, { month, project, day } = {}) {
   const cells = inMonth.map((record) => ({ date: record.date, count: count(record) })).filter((cell) => cell.count > 0);
   const chosen = isoDay(day) && inMonth.find((record) => record.date === day);
   const jobsOf = (record) => record.jobs.filter((job) => !active || job.project?.id === active).map((job) => ({
-    id: job.id, title: job.title, label: job.label, project: job.project, time: job.time, otherDay: job.otherDay,
+    id: job.id, title: job.title, label: job.label, project: job.project, time: job.time, local: job.local,
     items: job.items.slice(0, JOURNAL_ITEMS), moreItems: Math.max(0, job.items.length - JOURNAL_ITEMS) }));
   return okEnvelope({
     month: shown, previousMonth: shiftMonth(shown, -1), nextMonth: shiftMonth(shown, 1),
@@ -584,8 +583,8 @@ function projectJobs(ctx, refs) {
     for (const section of journal.sections(parsed.body).reverse()) {
       if (!section.project || !refs.has(section.project)) continue;
       const label = section.label === null ? null : cleanLine(section.label) || null;
-      matched.push({ title: cleanLine(section.title), label, date,
-        ...(section.time && writtenOn(section, date) && { time: section.time }) });
+      const clock = written(section);
+      matched.push({ title: cleanLine(section.title), label, date, ...(clock.local?.startsWith(date) && clock) });
     }
   }
   return { jobs: matched.slice(0, COVER_JOBS), jobsTotal: matched.length };

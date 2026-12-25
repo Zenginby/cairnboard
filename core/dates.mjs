@@ -8,11 +8,25 @@ export function validateDate(value) {
   if (!year || month < 1 || month > 12 || day < 1 || day > days[month - 1]) throw new CairnError('validation', 'Invalid date.');
 }
 
-// POSIX allows an empty TZ and a leading colon, which Intl refuses.
-const localZone = () => process.env.TZ?.replace(/^:/u, '') || undefined;
+// Intl knows zone names, not every TZ value POSIX allows (`:/etc/localtime`); the others mean the system's own zone.
+let known = { env: undefined, name: undefined };
+function localZone() {
+  const env = process.env.TZ;
+  if (known.env !== env) {
+    let name = env?.replace(/^:/u, '') || undefined;
+    try { new Intl.DateTimeFormat('en', { timeZone: name }); } catch { name = undefined; }
+    known = { env, name };
+  }
+  return known.name;
+}
 
 export const dayOf = (date) => new Intl.DateTimeFormat('en-CA', {
   timeZone: localZone(), year: 'numeric', month: '2-digit', day: '2-digit',
 }).format(date);
+
+/** The local wall clock as `YYYY-MM-DDTHH:MM`. */
+export const localTime = (date) => `${dayOf(date)}T${new Intl.DateTimeFormat('en-GB', {
+  timeZone: localZone(), hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+}).format(date)}`;
 
 export const localDate = (ctx) => dayOf(ctx.clock.now());
