@@ -327,11 +327,11 @@ test('previous and next on the day page skip unrecorded days; it lists and links
 test('day and preview share the contents order and show the recorded local time', async (t) => {
   const { open, data } = fixture(t, { days: ['2026-11-12'] });
   const path = join(data, 'journal/2026-11-12.md');
-  const time = '2026-11-12T21:05:00Z';
+  const time = '2026-11-11T21:05:00Z';
   const original = ['## Loose', '- A', '## Beta first', `<!-- cairn:project ${BETA} -->`,
     `<!-- cairn:time ${time} -->`, '', '- B', '## Alpha', `<!-- cairn:project ${ALPHA} -->`,
     '<!-- cairn:time invalid -->', '', '- C', '## Beta old file', `<!-- cairn:project ${BETA} -->`, '', '- D',
-    '## Beta last', `<!-- cairn:project ${BETA} -->`, '<!-- cairn:time 2026-11-12T20:00:00Z -->', '', '- E',
+    '## Beta last', `<!-- cairn:project ${BETA} -->`, '<!-- cairn:time 2026-11-12T21:05:00Z -->', '', '- E',
   ].join('\n');
   writeFileSync(path, original);
   const get = await page(t, open);
@@ -350,15 +350,22 @@ test('day and preview share the contents order and show the recorded local time'
     const toc = day.body.match(/<nav class="doc-toc"[\s\S]*?<\/nav>/u)[0];
     const links = [...toc.matchAll(/href="#job-(\d+)"[^>]*>/gu)].map((match) => match[1]);
     assert.deepEqual(links, ['2', '4', '5', '3', '1']);
-    assert.deepEqual([...day.body.matchAll(/<h2 id="job-\d+-title">([^<]+)</gu)].map((match) => match[1]), order);
+    const titles = [...day.body.matchAll(/<h2 id="job-(\d+)-title">([^<]+)</gu)];
+    assert.deepEqual(titles.map((match) => match[1]), links);
+    assert.deepEqual(titles.map((match) => match[2]), order);
     const preview = await get('/journal?month=2026-11&day=2026-11-12');
     assert.deepEqual([...preview.body.matchAll(/<h3>([^<]+)<\/h3>/gu)].map((match) => match[1]), order);
     for (const { body } of [day, preview]) {
-      assert.match(body, /datetime="2026-11-12T21:05:00Z"[^>]*>00:05<\/time>/u);
+      assert.match(body, /datetime="2026-11-11T21:05:00Z"[^>]*>00:05<\/time>/u);
+      // Written after midnight for the day before: the clock alone would read as the start of that day.
+      assert.match(body, locale === 'en' ? /datetime="2026-11-12T21:05:00Z"[^>]*>November 13, 2026[^<]* 00:05</u
+        : /datetime="2026-11-12T21:05:00Z"[^>]*>13 Kasım 2026 00:05</u);
       assert.equal([...body.matchAll(/<time[^>]+datetime="[^"]+T/gu)].length, 2);
       assert.doesNotMatch(body, /cairn:time/u);
     }
   }
+  process.env.TZ = ':Europe/Istanbul';
+  assert.match((await get('/journal/2026-11-12')).body, />00:05<\/time>/u);
   assert.equal(readFileSync(path, 'utf8'), original);
 });
 

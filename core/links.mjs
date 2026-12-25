@@ -4,7 +4,7 @@ import { foldTr } from './text.mjs';
 const CLOSING_LINK = /→\s*(\[\[[^[\]\n]+\]\])\s*$/u;
 
 // The payload can be invalid and still belongs to the comment, not to the journal's visible text.
-export const JOURNAL_TIME_MARK = /^<!--[\t ]*cairn:time(?=[\t ]|-->)(.*)-->[\t ]*$/u;
+export const JOURNAL_TIME_MARK = /^<!--[\t ]*cairn:time(?=[\t ]|-->)((?:(?!-->).)*)-->[\t ]*$/u;
 
 function* visibleBodyLines(body, line) {
   let fence = null;

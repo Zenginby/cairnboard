@@ -15,7 +15,7 @@ const jobs = journalGroups(day.jobs).flatMap((group) => group.jobs);
     <div class="journal-job-head">
       <h3>{job.title || t('journal.untitledJob')}</h3>
       {job.label && <span class="chip journal-label">{job.label}</span>}
-      <JournalTime time={job.time} class="panel-count" />
+      <JournalTime time={job.time} full={job.otherDay} class="panel-count" />
     </div>
     {job.project && <p class="journal-job-project"><a class={`journal-project tone-${job.project.tone}`}
       href={`/projects/${encodeURIComponent(job.project.id)}`}>{job.project.title}</a></p>}

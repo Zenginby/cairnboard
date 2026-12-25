@@ -8,8 +8,11 @@ export function validateDate(value) {
   if (!year || month < 1 || month > 12 || day < 1 || day > days[month - 1]) throw new CairnError('validation', 'Invalid date.');
 }
 
+// POSIX allows an empty TZ and a leading colon, which Intl refuses.
+const localZone = () => process.env.TZ?.replace(/^:/u, '') || undefined;
+
 export const dayOf = (date) => new Intl.DateTimeFormat('en-CA', {
-  timeZone: process.env.TZ ?? undefined, year: 'numeric', month: '2-digit', day: '2-digit',
+  timeZone: localZone(), year: 'numeric', month: '2-digit', day: '2-digit',
 }).format(date);
 
 export const localDate = (ctx) => dayOf(ctx.clock.now());
