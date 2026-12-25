@@ -102,7 +102,7 @@ test('schema needs no data and matches the public snapshot', async (t) => {
   // Additive: the command that refreshes agent skills and Claude Code hooks after an update (#69).
   expected.commands.splice(expected.commands.findIndex(({ name }) => name === 'agent archive') + 1, 0, {
     name: 'post-update',
-    summary: 'After an update, refresh unedited agent skills and repoint installed Claude Code hooks.', args: [],
+    summary: 'After an update, refresh unedited agent skills and repoint installed hooks.', args: [],
     options: common, mode: 'write', needsData: false, dangerous: false, actor: false, agentVisible: false });
   // Additive: a card's one-line status fields (now, next, needs) and their add and update options.
   expected.fields.card.push('now', 'next', 'needs');
@@ -132,9 +132,9 @@ test('schema needs no data and matches the public snapshot', async (t) => {
   expected.commands.find((item) => item.name === 'search').options.type.summary =
     'Filter by type; raw searches raw sources instead of pages, doc only project documents.';
   expected.commands.find(({ name }) => name === 'context').options.hook = { type: 'string',
-    summary: 'Use session-start for Claude Code hook JSON. Missing or unreadable data produces no output.' };
+    summary: 'Use session-start for Claude Code and Codex or antigravity-session-start for Antigravity.' };
   expected.commands.find(({ name }) => name === 'agent install').options.hooks = { type: 'string', optionalValue: true,
-    summary: 'Add both Claude Code hooks. Use write for the wiki check or session for the board context.' };
+    summary: 'Add hooks. Use write for the Claude Code wiki check or session for the board context.' };
   // Additive: `lesson list` (#144), after the journal reads.
   expected.commands.splice(expected.commands.findIndex(({ name }) => name === 'search'), 0, {
     name: 'lesson list', summary: 'List discoveries, pitfalls and lessons with their evidence and possible repeats.',

@@ -150,6 +150,9 @@ test('context --hook session-start prints Claude Code SessionStart JSON with war
   assert.deepEqual(hook.json, {
     hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: plain.stdout },
   });
+  const agy = await runCli(['context', '--hook', 'antigravity-session-start'], opts);
+  assert.equal(agy.stderr, '');
+  assert.deepEqual(agy.json, { injectSteps: [{ systemMessage: { systemMessage: plain.stdout } }] });
   assert.ok(Buffer.byteLength(hook.stdout) < 8 * 1024);
   const json = await runCli([...args, '--json'], opts);
   assert.deepEqual(json.json, hook.json);
@@ -174,6 +177,8 @@ test('context --hook session-start fails open with no output; an unknown hook is
     const response = await runCli(['context', '--hook', 'session-start', ...extra], missing);
     assert.deepEqual([response.code, response.stdout, response.stderr], [0, '', '']);
   }
+  const agy = await runCli(['context', '--hook=antigravity-session-start'], missing);
+  assert.deepEqual([agy.code, agy.stdout, agy.stderr], [0, '{}\n', '']);
   const defaultMissing = await runCli(['context', '--hook', 'session-start'], { home, env });
   assert.deepEqual([defaultMissing.code, defaultMissing.stdout, defaultMissing.stderr], [0, '', '']);
   for (const path of [home, state, parent]) assert.deepEqual(readdirSync(path), []);
@@ -194,6 +199,8 @@ test('session hook fails open when SQLite is unavailable at startup', async (t) 
     const result = await spawnCli(args, opts);
     assert.deepEqual([result.code, result.stdout, result.stderr], [0, '', '']);
   }
+  const agy = await spawnCli(['context', '--hook=antigravity-session-start'], opts);
+  assert.deepEqual([agy.code, agy.stdout, agy.stderr], [0, '{}\n', '']);
   const normal = await spawnCli(['context', '--json'], opts);
   assert.equal(normal.code, 5);
   assert.equal(normal.json.error.code, 'runtime_unsupported');

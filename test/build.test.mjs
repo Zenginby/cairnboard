@@ -25,6 +25,8 @@ test('the bundled SessionStart command exits silently when its runtime is unsupp
   for (const flag of ['--no-experimental-sqlite', oldVersion]) {
     const hook = cli(flag, ['context', '--hook', 'session-start']);
     assert.deepEqual([hook.status, hook.stdout, hook.stderr], [0, '', '']);
+    const agy = cli(flag, ['context', '--hook', 'antigravity-session-start']);
+    assert.deepEqual([agy.status, agy.stdout, agy.stderr], [0, '{}\n', '']);
     const normal = cli(flag, ['context', '--json']);
     assert.equal(normal.status, 5, normal.stderr);
     assert.equal(JSON.parse(normal.stdout).error.code, 'runtime_unsupported');

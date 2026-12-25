@@ -120,6 +120,9 @@ export function hookOutput({ decision, reason, warnings }) {
 }
 
 /** The JSON Claude Code reads on stdout from a SessionStart hook: `text` is added to the session's context. */
-export function sessionHookOutput(text) {
+export function sessionHookOutput(text, hook = 'session-start') {
+  if (hook === 'antigravity-session-start') {
+    return `${JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: text } }] })}\n`;
+  }
   return `${JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } })}\n`;
 }

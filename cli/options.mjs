@@ -15,7 +15,7 @@ export const commonOptions = {
 export const readOptions = { preset: string('Read an uninitialized directory with default or tr-wiki schema.') };
 export const contextOptions = {
   budget: string('Token budget, characters / 4 (default: 1200).'),
-  hook: string('Use session-start for Claude Code hook JSON. Missing or unreadable data produces no output.'),
+  hook: string('Use session-start for Claude Code and Codex or antigravity-session-start for Antigravity.'),
 };
 
 export function options(definitions) {
@@ -23,13 +23,16 @@ export function options(definitions) {
     [name, { type, ...(multiple ? { multiple } : {}), ...(short ? { short } : {}) }]));
 }
 
+export const isSessionHook = (value) => value === 'session-start' || value === 'antigravity-session-start';
+
 // Recognize the hook before the runtime check can load SQLite or emit a diagnostic.
 export function isSessionHookInvocation(args) {
   if (!args.includes('context')) return false;
   try {
     const { positionals, values } = parseArgs({ args, allowPositionals: true,
       options: options({ ...commonOptions, ...readOptions, ...contextOptions }) });
-    return positionals.length === 1 && positionals[0] === 'context' && values.hook === 'session-start' && !values.help;
+    return positionals.length === 1 && positionals[0] === 'context' && !values.help
+      && isSessionHook(values.hook) && values.hook;
   } catch {
     return false;
   }

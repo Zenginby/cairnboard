@@ -53,10 +53,12 @@ Cairnboard will:
   create  ~/.claude/skills/cairnboard   skill for Claude Code
   create  ~/.agents/skills/cairnboard   skill for Codex
   create  ~/.claude/settings.json       board summary at session start
+  create  ~/.codex/hooks.json           board summary at session start
 
 Apply these changes? Type yes: `.replaceAll('/', sep));
   assert.equal(first.stdout,
-    'Done, checks passed. Restart open agent sessions. Run `cairnboard` to open your board.\n');
+    'Done, checks passed. Restart open agent sessions. Run `cairnboard` to open your board.\n'
+    + 'Codex runs a new hook only after you review it with `/hooks`.\n');
   assert.equal(JSON.parse(read(config)).language, 'en');
   assert.match(read(skill), /cairnboard-skill/u);
   assert.match(read('.agents/skills/cairnboard/commands.md'), /cairn card list/u);
@@ -105,12 +107,16 @@ test('agent evidence from folders, settings, overrides or PATH shares one agents
   const fromPath = await preview({ PATH: join(home, 'bin'), PATHEXT: '.CMD' });
   assert.deepEqual(fromPath.found, names);
   assert.equal(fromPath.steps.filter(({ target }) => target === 'agents').length, 1);
+  assert.deepEqual(fromPath.steps.slice(-3).map(({ target }) => target),
+    ['claude-session-hook', 'codex-session-hook', 'antigravity-session-hook']);
   assert.match(fromPath.steps[2].description, /Codex, Gemini CLI, Cursor/u);
   put('.gemini/settings.json', '{}');
   for (const dir of ['code', 'codex', '.cursor', '.gemini/antigravity-cli']) fs.mkdirSync(join(home, dir));
   const custom = await preview({ CLAUDE_CONFIG_DIR: join(home, 'code'), CODEX_HOME: join(home, 'codex') });
   assert.deepEqual(custom.found, names);
-  assert.equal(custom.steps.at(-1).path, join(home, 'code/settings.json'));
+  assert.deepEqual(custom.steps.slice(-3).map(({ path }) => path), [
+    join(home, 'code/settings.json'), join(home, 'codex/hooks.json'), join(home, '.gemini/config/hooks.json'),
+  ]);
 });
 
 test('locale sets the initial language without agents, explicit language wins, hooks are optional', async (t) => {
@@ -255,7 +261,8 @@ test('setup detects data and settings conflicts and retries only remaining steps
   assert.equal(read(settings), '{}');
   const retry = await run(['--json']);
   assert.equal(retry.code, 0);
-  assert.deepEqual(retry.json.data.steps.map((step) => step.status), ['unchanged', 'unchanged', 'unchanged', 'change']);
+  assert.deepEqual(retry.json.data.steps.map((step) => step.status),
+    ['unchanged', 'unchanged', 'unchanged', 'change', 'create']);
   assert.ok(retry.json.data.checks.every(({ ok }) => ok));
 });
 
@@ -493,4 +500,31 @@ test('a linked command list of an undetected target does not block setup', links
   const result = await run();
   assert.match(result.stdout, /^Changes applied\.|^Done/u);
   assert.doesNotMatch(result.stderr, /unsafe_path/u);
+});
+
+test('setup names invalid hook files and --no-hooks leaves them untouched', async (t) => {
+  for (const [dir, file] of [['.codex', '.codex/hooks.json'],
+    ['.gemini/antigravity-cli', '.gemini/config/hooks.json']]) {
+    const { run, put, read } = fixture(t, [dir]);
+    put(file, '{');
+    const error = await run();
+    assert.match(error.stderr, /hooks\.json.*\n.*--no-hooks/u);
+    assert.equal((await run(['--no-hooks'])).code, 0);
+    assert.equal(read(file), '{');
+  }
+});
+
+test('session hook installation refuses symlinks and concurrent edits for both hooks.json files', links, async (t) => {
+  for (const [dir, file] of [['.codex', '.codex/hooks.json'],
+    ['.gemini/antigravity-cli', '.gemini/config/hooks.json']]) {
+    const { home, run, put, read } = fixture(t, [dir]);
+    put(file, '{}');
+    const result = await run([], { stdin: during(() => put(file, '{"changed":true}')) });
+    assert.equal(result.code, 4, result.stderr);
+    assert.equal(read(file), '{"changed":true}');
+    fs.renameSync(join(home, file), join(home, 'original'));
+    fs.symlinkSync(join(home, 'original'), join(home, file));
+    assert.match((await run()).stderr, /symlink.*\n.*--no-hooks/u);
+    assert.equal(read('original'), '{"changed":true}');
+  }
 });
