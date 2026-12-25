@@ -62,6 +62,10 @@ Süresi dolan bir kartta (sahiplenme kontrolündeki gibi 5 dakikalık saat payı
 "Süresi doldu" etiketi görünür; kart sayfası kartı artık herkesin alabileceğini söyler ve ajanın adını kaldıran
 bir Bırak düğmesi sunar (`POST /cards/<id>/release`).
 
+**Kart penceresi.** Pano bir kartı pencerede açar. Kapat'ın yanındaki Geniş görünüm, uzun Markdown için pencereyi
+içerik genişliğinin tamamına açar; bu tarayıcı seçimi hatırlar. Geniş bir tablo kendi içinde yana kayar. Dar ekranda iki
+genişlik aynı olduğundan düğme gizlenir.
+
 **Araçlar (isteğe bağlı).** Cairnboard makinenizi taramaz. Kendi tarayıcınız her makine için bir görüntüyü
 `.cairn/tools/<makine>.json` dosyasına yazabilir; en az biri varsa Araçlar sekmesi her aracı türü, hangi makinelerde
 olduğu, kullanım sayısı ve açıklamasıyla listeler. Biçim, sürüm 1:

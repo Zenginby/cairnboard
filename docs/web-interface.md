@@ -79,6 +79,10 @@ project's Add card link. Only the dialog's Close button (or Esc) closes it, an e
 field, and the card is announced in a toast (a page with live updates off reloads first). Without scripts the button is
 a link to `/cards/new`.
 
+**Card dialog.** The board opens a card in a dialog. Wide view, beside Close, widens it to the full content width for
+long Markdown; this browser remembers the choice. A wide table scrolls sideways inside itself. On a narrow screen both
+widths are the same, so the button is hidden.
+
 **Notifications.** The bell beside the agent board button lists what waits for you: agent cards in the `review`
 column or finished in a done column (with an agents project set), and any card tagged `failed` or `waiting` (on your
 answer) outside the done and hidden columns. A failed card that also waits is listed once, as failed. The number on
