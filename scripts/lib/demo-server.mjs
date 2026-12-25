@@ -98,7 +98,7 @@ export async function withDemo(use) {
         sameSite: 'Strict' }]);
       return context.newPage();
     };
-    return await use({ demo, dataDir, home, baseURL, openRead, newPage, browser });
+    return await use({ temp, demo, dataDir, home, baseURL, openRead, newPage, browser });
   } finally {
     if (browser) await browser.close();
     if (group) { group.closeAllConnections(); await new Promise((resolve) => group.close(resolve)); }
