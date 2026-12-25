@@ -92,6 +92,20 @@ checks referenced code for drift after a project has been linked. Evidence check
 truth. Review findings and approve repairs before asking an agent to fix them. Journal entries can
 use `--decision`, `--discovery`, `--pitfall` and `--lesson` instead of an ordinary `--item`.
 
+### Secret text
+
+`secret_text` warns about likely credentials in cards, notes, research records, projects and journal days,
+including front matter. It checks editable pages in the index and leaves out raw sources. It checks the first
+16,384 characters on each line and follows the index's normal file-size limit.
+
+Run `cairn wiki lint --only secret_text` to see each location and credential kind. `cairn wiki check - --path <path>`
+also checks a draft, and `cairn context` gives a count and hides the text
+in its summaries. The warning never shows the suspected credential.
+Use **Settings → Wiki → Secret text** or set `lint.secret_text` to `off` in `.cairn/config.json` to disable it.
+
+Remove the text and replace the key at the service that issued it. In Settings, use **Clear the store** to clear
+earlier copies in the change trail. See [known security limitations](../SECURITY.md#known-limitations).
+
 A discovery, pitfall or lesson counts as processed once it links to a note with `→ [[note]]`. Lint's
 `unprocessed_lesson` reports each unprocessed entry from the last 30 days on its own line; older ones never drop
 out, they are grouped into one finding (target `older`) at the oldest entry, with their count. The context pack's

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync } from 'node:fs';
 import { join } from 'node:path';
+import { lint } from '../core/lint.mjs';
 import { openContext } from '../core/context.mjs';
 import { homeView, boardView, showView } from '../cli/views.mjs';
 import { fixedClock, tempDir } from './support/env.mjs';
@@ -40,4 +41,8 @@ test('sample data shows one card and one note', (t) => {
   const note = showView(ctx, 'note', 'n-cvr001');
   assert.equal(note.data.content.title, 'Çorbanın kıvamı');
   assert.deepEqual([...card.warnings, ...note.warnings], []);
+});
+
+test('sample data contains no secret text findings', (t) => {
+  assert.equal(lint(open(t), { only: ['secret_text'] }).findings.length, 0);
 });

@@ -85,6 +85,21 @@ bir iddianın doğru olduğunu kanıtlamaz. Bulguları inceleyip düzeltmeleri o
 uygulatın. Günlükte sıradan `--item` yerine `--decision`, `--discovery`, `--pitfall`, `--lesson` ile
 karar, keşif, tuzak ve ders kaydedebilirsiniz.
 
+### Gizli bilgi
+
+`secret_text`, kartlarda, notlarda, araştırma kayıtlarında, projelerde ve günlük dosyalarında kimlik bilgisine
+benzeyen metinleri bildirir. Üst bilgiler de denetlenir. Denetim dizindeki düzenlenebilir sayfaları kapsar.
+Ham kaynaklar kapsam dışındadır. Dizin boyut sınırına uyan dosyalarda her satırın ilk 16.384 karakteri denetlenir.
+
+Konumu ve gizli bilgi türünü görmek için `cairn wiki lint --only secret_text` çalıştırın.
+`cairn wiki check - --path <yol>` taslağı da denetler. `cairn context` bulgu sayısını verir ve özetlerinde bu metni
+gizler. Uyarı, şüpheli metni hiçbir zaman göstermez. Denetimi kapatmak için **Ayarlar → Wiki → Gizli bilgi**
+seçeneğini kullanın veya `.cairn/config.json` dosyasında `lint.secret_text` değerini `off` yapın.
+
+Metni kaldırın ve anahtarı aldığınız hizmetten yenileyin. Değişiklik izindeki önceki kopyaları silmek için
+Ayarlar'da **Depoyu temizle** düğmesini kullanın.
+[Bilinen güvenlik sınırlamalarına](../../SECURITY.md#known-limitations) bakın.
+
 Keşif, tuzak ya da ders `→ [[not]]` ile bir nota bağlandığında işlenmiş sayılır. Lint'in `unprocessed_lesson`
 bulgusu son 30 günün işlenmemiş kayıtlarını tek tek gösterir; daha eskiler kaybolmaz, en eski kayıtta tek bir
 bulguda (hedef `older`) sayılarıyla birlikte toplanır. Bağlam paketindeki `unprocessed_lessons` hepsini sayar,

@@ -179,6 +179,8 @@ The Wiki section holds the wiki settings that `wiki lint` and `wiki check` read 
   `links` and `filename`. Pick `error` (the write is refused), `warn`, `off`, or Default to remove the stored value.
   Required fields, sources and links warn by default. `filename` is off by default; with the `tr-wiki` schema its
   default is `info`, which `wiki check` treats as off and `cairn config get wiki-rules` prints as `info`.
+- `lint.secret_text` controls likely credential warnings. It defaults to `warn`. Change it under Wiki on
+  `/settings` or in `.cairn/config.json`. See [Secret text](wiki.md#secret-text).
 - **Web**: change the stale days or a rule's severity under Wiki on `/settings`. Each save checks the
   config revision, so a change made elsewhere first is refused with a conflict instead of being overwritten.
 - **CLI**: `cairn config get wiki-stale-days` prints the days and `cairn config set wiki-stale-days <days>` changes

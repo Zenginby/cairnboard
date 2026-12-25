@@ -27,6 +27,12 @@ const featuredStored = view.featuredProject?.id && !view.featuredProject.missing
 const featuredList = [...featuredStored, ...(view.featuredOptions ?? [])];
 const kib = (bytes) => `${(bytes / 1024).toFixed(1)} KiB`;
 const ready = view.state === 'ready';
+const wikiChecks = ready ? [...view.wikiRules, view.wikiSecretText].map((rule) => {
+  const lint = rule.name === 'secret_text';
+  return { rule, action: `/settings/wiki/${lint ? 'lint' : 'rules'}/${rule.name}`,
+    levels: lint ? ['error', 'warn', 'info', 'off'] : ['error', 'warn', 'off'],
+    levelName: (severity) => severity === 'info' ? wiki('lint.severity.info') : severityName(severity) };
+}) : [];
 const snapshot = view.updates?.result?.snapshot;
 const firstByRole = new Map();
 for (const column of ready ? view.columns : []) {
@@ -248,22 +254,22 @@ const lastState = lastAfter.every(Boolean) ? t('settings.on') : t('settings.off'
             <button type="submit" class="action-link">{wiki('staleDaysSave')}</button>
           </form>
         </li>
-        {view.wikiRules.map((rule) => <li class="settings-item settings-fields">
+        {wikiChecks.map(({ rule, action, levels, levelName }) => <li class="settings-item settings-fields">
           <div class="settings-text">
             <h3 id={`settings-wiki-rule-${rule.name}`}>{wiki(`rule.${rule.name}`)}</h3>
             <p class="panel-subtitle">{wiki(`rule.${rule.name}.about`)} · <code>{rule.name}</code></p>
           </div>
-          <form method="post" action={`/settings/wiki/rules/${rule.name}`} class="settings-control settings-choice"
+          <form method="post" action={action} class="settings-control settings-choice"
             data-settings-save>
             <input type="hidden" name="csrf" value={view.csrf} />
             <input type="hidden" name="revision" value={view.revision} />
             <div class="card-field">
               <select name="severity" aria-labelledby={`settings-wiki-rule-${rule.name}`}>
                 <option value="default" selected={rule.stored === null}>
-                  {wiki('severity.default')}: {severityName(rule.default)}
+                  {wiki('severity.default')}: {levelName(rule.default)}
                 </option>
-                {['error', 'warn', 'off'].map((severity) => <option value={severity}
-                  selected={rule.stored === severity}>{severityName(severity)}</option>)}
+                {levels.map((severity) => <option value={severity}
+                  selected={rule.stored === severity}>{levelName(severity)}</option>)}
               </select>
             </div>
             <button type="submit" class="action-link" aria-label={`${wiki('ruleSave')}: ${wiki(`rule.${rule.name}`)}`}>

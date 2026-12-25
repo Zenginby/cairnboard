@@ -42,7 +42,8 @@ test('CHECKS lists every spec code with its default severity', () => {
   assert.deepEqual(table, {
     orphan: 'warn', broken_link: 'warn', ambiguous_link: 'warn', missing_page: 'info', missing_frontmatter: 'warn',
     invalid_frontmatter: 'warn', unknown_kind: 'info', invalid_encoding: 'info', alias_conflict: 'error', stale: 'info',
-    unprocessed_lesson: 'info', unprocessed_source: 'info', raw_missing: 'error', raw_changed: 'error',
+    unprocessed_lesson: 'info', unprocessed_source: 'info', secret_text: 'warn',
+    raw_missing: 'error', raw_changed: 'error',
     wakeup_budget: 'warn', overview_multiple: 'warn', index_mismatch: 'info', filename: 'off',
     superseded_link: 'warn', expired: 'warn', superseded_missing: 'warn', invalid_validity: 'warn',
     evidence_missing: 'warn', code_changed: 'info', code_missing: 'warn', code_unlinked: 'info',
@@ -417,4 +418,37 @@ test('validity on the tr-wiki preset reads the canonical field names', (t) => {
   assert.deepEqual(paths(result, 'expired'), ['wiki/kavramlar/a.md']);
   assert.deepEqual(paths(result, 'superseded_missing'), ['wiki/kavramlar/b.md']);
   assert.deepEqual(found(result, 'superseded_link').map((f) => [f.path, f.line]), [['wiki/kavramlar/b.md', 8]]);
+});
+
+test('secret text covers editable page types and never echoes a credential in lint output', async (t) => {
+  const key = 'ghp' + '_' + 'Ab3d'.repeat(9);
+  const entries = Object.fromEntries(['cards/a.md', 'notes/b.md', 'projects/c.md', 'research/d.md',
+    'journal/2026-11-01.md', 'raw/e.md'].map((path) => [path, `---\ntitle: ${key}\n---\n# Setup\n`]));
+  entries['cards/a.md'] += `[[${key}]]\n`;
+  // Findings without a line, and an entry whose secret is on its second line, quote page text too.
+  entries['notes/f.md'] = `---\ntitle: F\nkind: ${key}\nvalid_from: ${key}\nsuperseded_by: ${key}\n---\n# F\n`;
+  entries['journal/2026-11-02.md'] = `## Work\n- **Lesson:** Rotate the token\n  ${key}\n`;
+  const { dir, ctx } = make(t, entries);
+  const { findings } = lint(ctx, { only: ['secret_text'] });
+  assert.equal(JSON.stringify(findings).includes(key), false);
+  assert.deepEqual(findings.map(({ path, line, target, severity, content }) => [path, line, target, severity, content]),
+    [
+      ['cards/a.md', 2], ['cards/a.md', 5], ['journal/2026-11-01.md', 2], ['journal/2026-11-02.md', 3],
+      ['notes/b.md', 2], ['notes/f.md', 3], ['notes/f.md', 4], ['notes/f.md', 5],
+      ['projects/c.md', 2], ['research/d.md', 2],
+    ].map(([path, line]) => [path, line, 'github_token', 'warn', undefined]));
+  const home = tempDir(t);
+  for (const options of [[], ['--json'], ['--json', '--raw']]) {
+    const args = ['wiki', 'lint', '--data', dir, '--preset', 'default', ...options];
+    const result = await runCli(args, { home, clock: clock() });
+    assert.equal(result.code, 0);
+    assert.equal((result.stdout + result.stderr).includes(key), false);
+    assert.match(result.stdout, /secret_text/u);
+    assert.match(result.stdout, /Clear the store/u);
+  }
+  writeFileSync(join(dir, 'cards/a.md'), '# Setup\n');
+  refresh(ctx);
+  assert.equal(paths(lint(ctx), 'secret_text').includes('cards/a.md'), false);
+  const disabled = make(t, entries, { config: { lint: { secret_text: 'off' } } });
+  assert.deepEqual(found(lint(disabled.ctx), 'secret_text'), []);
 });

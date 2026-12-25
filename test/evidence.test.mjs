@@ -36,6 +36,18 @@ test('extractClaims finds quotes of at least four words and number patterns with
   ]);
 });
 
+test('a missing quote does not repeat a secret whose label is outside the quote', (t) => {
+  const value = 'wH4m2Vz9' + 'kQ7c5Lf8';
+  const { ctx } = make(t, {
+    'raw/paper.md': 'Setup notes.\n',
+    'research/paper.md': '---\nkind: source\nraw: raw/paper.md\n---\n# Paper\n'
+      + `It set password: "${value} for the staging server".\n`,
+  });
+  const result = found(ctx);
+  assert.deepEqual(result.map((item) => [item.line, item.content]), [[6, undefined]]);
+  assert.equal(JSON.stringify(result).includes(value), false);
+});
+
 test('a quote or number found in the raw source is no finding, one that is missing is', (t) => {
   const { ctx } = make(t, {
     'raw/paper.md': 'The **quick** brown fox\njumps over; users: 11,2k and 20MB.\n',

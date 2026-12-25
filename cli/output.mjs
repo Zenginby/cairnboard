@@ -304,7 +304,8 @@ export function lintHuman(data) {
     // A link finding's excerpt is the link itself, which the target already names.
     const detail = [typeof item.target === 'string' ? item.target : '',
       Array.isArray(item.candidates) && item.candidates.length ? `(${item.candidates.map(String).join(', ')})` : '',
-      LINK_FINDINGS.has(item.code) && typeof item.target === 'string' ? '' : excerpt]
+      LINK_FINDINGS.has(item.code) && typeof item.target === 'string' ? '' : excerpt,
+      typeof item.hint === 'string' ? item.hint : '']
       .filter(Boolean).map((value) => oneLine(value)).join('  ');
     return [place, oneLine(String(item.severity ?? '')), oneLine(String(item.code ?? '')), detail];
   });
@@ -320,7 +321,8 @@ export function checkHuman(data) {
   const row = (severity) => (item) => {
     const target = typeof item.content?.target === 'string' ? `  ${item.content.target}` : '';
     const line = Number.isSafeInteger(item.line) ? `line ${item.line}: ` : '';
-    return [severity, oneLine(String(item.rule ?? '')), oneLine(`${line}${item.detail ?? ''}${target}`)];
+    const kind = typeof item.target === 'string' ? `${item.target}. ` : '';
+    return [severity, oneLine(String(item.rule ?? '')), oneLine(`${line}${kind}${item.detail ?? ''}${target}`)];
   };
   const rows = [...data.errors.map(row('error')), ...data.warnings.map(row('warn'))];
   const total = `${plural(data.errors.length, 'error')}, ${plural(data.warnings.length, 'warning')}`;

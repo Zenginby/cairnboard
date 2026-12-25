@@ -64,7 +64,7 @@ async function fixture(t, language = 'en') {
     await finished;
     return { status: res.statusCode, body: output.slice(output.indexOf('\r\n\r\n') + 4) };
   };
-  return { configFile, home, session, page, setConfig: (patch) => writeFileSync(configFile,
+  return { configFile, dataDir, home, session, page, setConfig: (patch) => writeFileSync(configFile,
     JSON.stringify({ ...JSON.parse(readFileSync(configFile, 'utf8')), ...patch })) };
 }
 
@@ -317,6 +317,25 @@ test('The Wiki checks card has a stale days form and a severity choice per write
   for (const name of ['required', 'filename']) assert.ok(form(body, `/settings/wiki/rules/${name}`), name);
   assert.ok((await f.page('/settings?saved=wiki')).body.includes('Saved: Wiki'));
 });
+
+for (const [language, label] of [['en', 'Secret text'], ['tr', 'Gizli bilgi']]) {
+  test(`Settings shows the secret text control without its suspected value (${language})`, { skip }, async (t) => {
+    const fakeKey = 'ghp' + '_' + 'Ab3d'.repeat(9);
+    const path = '/settings/wiki/lint/secret_text';
+    const f = await fixture(t, language);
+    mkdirSync(join(f.dataDir, 'cards'), { recursive: true });
+    writeFileSync(join(f.dataDir, 'cards', 'setup.md'), `# Setup\n${fakeKey}\n`);
+    const { body } = await f.page();
+    assert.equal(body.includes(fakeKey), false);
+    const markup = form(body, path);
+    assert.ok(markup.includes(label));
+    assert.match(markup, /<option value="default" selected>/u);
+    assert.equal((await f.page(path, { severity: 'off' })).status, 303);
+    const saved = (await f.page()).body;
+    assert.equal(saved.includes(fakeKey), false);
+    assert.match(form(saved, path), /<option value="off" selected>/u);
+  });
+}
 
 test('The Agents card has a stalled days form, 7 until set', { skip }, async (t) => {
   const f = await fixture(t);

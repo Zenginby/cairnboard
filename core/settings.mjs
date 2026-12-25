@@ -13,7 +13,8 @@ import { clearExternalHistory, revision } from './store.mjs';
 import { clearShadowBlobs, shadowStats, withShadow } from './shadow.mjs';
 import { foldTr, oneLine, stripHidden } from './text.mjs';
 import { documentSources, validFolder, validName, DOCUMENT_LIMITS } from './documents.mjs';
-import { filenameDefault, RULE_NAMES, RULE_SEVERITIES, WIKI_STALE_DAYS_DEFAULT } from './rules.mjs';
+import { filenameDefault, RULE_NAMES, RULE_SEVERITIES, SECRET_TEXT_DEFAULT, SEVERITIES,
+  WIKI_STALE_DAYS_DEFAULT } from './rules.mjs';
 import { resolveSchema } from './schema.mjs';
 
 export const LANGUAGES = Object.freeze(['tr', 'en']);
@@ -36,7 +37,7 @@ const plain = (value) => value !== null && typeof value === 'object'
 // The audited field names, sorted: events, the pending record and the stored digests all use exactly these.
 const FIELD_NAMES = Object.freeze(['agents.archiveAfterDays', 'agents.project', 'agents.staleAfterDays',
   'columns.hidden', 'columns.label', 'columns.order', 'documents', 'extensions', 'home.featuredProject',
-  'home.hiddenProjects', 'language', 'leaseMinutes', 'lessons.mode', 'lint.staleDays', 'rules']);
+  'home.hiddenProjects', 'language', 'leaseMinutes', 'lessons.mode', 'lint.secret_text', 'lint.staleDays', 'rules']);
 const ROLES = ['todo', 'doing', 'done'];
 
 // The raw stored value of a project setting (`agents.project`, `home.featuredProject`), null when absent or when the
@@ -100,6 +101,7 @@ function digests(config) {
     language: config.language,
     leaseMinutes: config.leaseMinutes,
     'lessons.mode': projectView(config, 'lessons', 'mode'),
+    'lint.secret_text': projectView(config, 'lint', 'secret_text'),
     'lint.staleDays': projectView(config, 'lint', 'staleDays'),
     rules: plain(config.rules) ? Object.entries(config.rules).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
       : config.rules ?? null,
@@ -346,6 +348,8 @@ export function readSettings(ctx, { stats = true } = {}) {
       lessonsMode: lessonsMode(disk.config),
       wikiStaleDays: wikiStaleDays(disk.config),
       wikiRules: wikiRules(disk.config),
+      wikiSecretText: { name: 'secret_text', stored: storedProject(disk.config, 'lint', 'secret_text'),
+        default: SECRET_TEXT_DEFAULT },
       documents: documentSources(disk.config),
       columns: disk.config.columns
         .map(({ key, label, role, hidden }) => ({ key, label, role, hidden: hidden === true })),
@@ -701,6 +705,17 @@ const FIELDS = Object.freeze({
       }
       if (current.staleDays === days) return config;
       return { ...config, lint: { ...current, staleDays: days } };
+    },
+  }),
+  wikiSecretText: Object.freeze({
+    parse(input) {
+      if (input !== null && !SEVERITIES.includes(input)) throw refuse('lint.secret_text');
+      return input;
+    },
+    apply(ctx, config, severity) {
+      const { secret_text: previous, ...rest } = config.lint ?? {};
+      if (previous === (severity ?? undefined)) return config;
+      return { ...config, lint: severity === null ? rest : { ...config.lint, secret_text: severity } };
     },
   }),
   // `{ <rule>: severity | null }`: a severity is stored, null removes it so the rule's default applies again.

@@ -1,6 +1,6 @@
 import { CairnError } from './errors.mjs';
 import { openIndex, unavailable, withIndex } from './index.mjs';
-import { CHECKS, loadView } from './lint-checks.mjs';
+import { CHECKS, clip, loadView } from './lint-checks.mjs';
 import { LINT_CODES, WIKI_STALE_DAYS_DEFAULT } from './rules.mjs';
 
 export { CHECKS };
@@ -53,6 +53,15 @@ export function lint(ctx, { only, verify = false, evidence = false, code = false
     const severity = settings[check.code] ?? check.defaultFor?.(ctx) ?? check.defaultSeverity;
     if (severity === 'off') continue;
     for (const item of check.run(ctx, opts)) findings.push({ ...item, severity });
+  }
+  // A quote or a link target has lost the words before it, such as `password:`, so `clip` alone cannot see that it is
+  // a secret: nothing is quoted from a line that holds one.
+  const secretLines = new Set(view.secrets.map(({ path, line }) => `${line}:${clip(path, 1024)}`));
+  for (const item of findings) {
+    if (item.code === 'secret_text' || !secretLines.has(`${item.line}:${item.path}`)) continue;
+    delete item.content;
+    delete item.target;
+    delete item.candidates;
   }
   saveDigests(ctx, view.newDigests);
   findings.sort((a, b) => ORDER[a.severity] - ORDER[b.severity] || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)

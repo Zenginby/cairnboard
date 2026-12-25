@@ -186,6 +186,9 @@ ayarlarını toplar:
   Zorunlu alanlar, kaynaklar ve bağlantılar varsayılan olarak uyarır. `filename` varsayılan olarak kapalıdır;
   `tr-wiki` şemasında varsayılanı `info` olur, `wiki check` bunu kapalı sayar ve `cairn config get wiki-rules` `info`
   olarak yazar.
+- `lint.secret_text`, kimlik bilgisine benzeyen metinler için varsayılan olarak `warn` düzeyinde uyarı verir.
+  Ayarı `/settings` sayfasındaki Wiki bölümünden veya `.cairn/config.json` dosyasından değiştirin.
+  [Gizli bilgi](wiki.md#gizli-bilgi) bölümüne bakın.
 - **Web**: `/settings` sayfasındaki Wiki bölümünden gün sayısını ya da bir kuralın ciddiyetini
   değiştirin. Her kayıt yapılandırma sürümünü denetler; başka yerden önce yapılmış bir değişiklik ezilmez, çakışma
   olarak reddedilir.

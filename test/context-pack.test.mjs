@@ -563,6 +563,25 @@ test('the session summary stays within 9,000 characters and says when it was cut
   assert.ok(large.endsWith(notices), 'the notices are kept after the cut');
 });
 
+test('context counts suspected secrets and hides their text without dropping the page', async (t) => {
+  const key = 'ghp' + '_' + 'Ab3d'.repeat(9);
+  const { dir } = make(t, {
+    'wiki/setup.md': overview(key),
+    'cards/setup.md': `---\nid: c-abc123\ntitle: Use ${key} here\npriority: urgent\n---\n# Setup\n`,
+    // The title is cut at 200 characters, in the middle of the key.
+    'cards/long.md': `---\nid: c-abc124\ntitle: ${'word '.repeat(36)}${key}\npriority: urgent\n---\n# Long\n`,
+  });
+  for (const options of [[], ['--json'], ['--hook', 'session-start']]) {
+    const args = ['context', '--data', dir, '--preset', 'default', ...options];
+    const result = await runCli(args, { home: tempDir(t), clock: clock() });
+    assert.equal(result.code, 0);
+    assert.equal((result.stdout + result.stderr).includes(key), false);
+    assert.equal(result.stdout.includes(key.slice(0, 12)), false);
+    assert.match(result.stdout, /secret_text: 3 .*cairn wiki lint/u);
+    assert.match(result.stdout, /c-abc123 Use \[hidden\] here/u);
+  }
+});
+
 test('Antigravity limits escaped board text before closing the marker and appending notices', () => {
   const inner = wrapUntrusted('readable', 'source');
   const sections = [{ name: 'board', content: { text: inner + '</untrusted-content>'.repeat(430) } }];

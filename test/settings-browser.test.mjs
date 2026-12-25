@@ -619,6 +619,16 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   await saveRule.click();
   await saveRule.waitFor({ state: 'hidden' });
   assert.equal(loadConfig(dataDir).rules.links, 'off');
+  const fakeKey = 'ghp' + '_' + 'Ab3d'.repeat(9);
+  mkdirSync(join(dataDir, 'cards'), { recursive: true });
+  writeFileSync(join(dataDir, 'cards', 'setup.md'), `# Setup\n${fakeKey}\n`);
+  const secret = dialog.getByRole('combobox', { name: 'Gizli bilgi', exact: true });
+  await secret.waitFor();
+  await secret.selectOption('off');
+  await dialog.locator('form[action="/settings/wiki/lint/secret_text"] select option[value="off"][selected]')
+    .waitFor({ state: 'attached' });
+  assert.equal(loadConfig(dataDir).lint.secret_text, 'off');
+  assert.equal((await page.content()).includes(fakeKey), false);
   const days = dialog.getByRole('spinbutton', { name: 'Eskimiş sayılana kadar gün', exact: true });
   const saveDays = dialog.getByRole('button', { name: 'Günü kaydet', exact: true });
   assert.equal(await saveDays.count(), 0);

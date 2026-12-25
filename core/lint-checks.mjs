@@ -7,8 +7,9 @@ import { analyzePage, extractClaims, normalizeForEvidence, unsupported } from '.
 import { dayOf, localDate, validateDate } from './dates.mjs';
 import { classify, isRawPath } from './schema.mjs';
 import { linkTarget } from './links.mjs';
-import { resolver } from './index.mjs';
-import { empty, filenameDefault, filenameOk, missingRequired } from './rules.mjs';
+import { hideSecrets } from './secret-text.mjs';
+import { indexedSecrets, resolver } from './index.mjs';
+import { empty, filenameDefault, filenameOk, missingRequired, SECRET_TEXT_DEFAULT, secretTextHint } from './rules.mjs';
 import { pathKey, stripHidden } from './text.mjs';
 import { wakeupSection } from './wiki.mjs';
 
@@ -37,7 +38,9 @@ export function unprocessedLessons(entries, now) {
 export const isUnprocessedSource = (data) => data?.processed === false || data?.processed === 'false';
 
 // Page text in a finding is cleaned of hidden characters and bounded; it only ever lands in `target` and `content`.
-export const clip = (value, max = EXCERPT_MAX) => stripHidden(String(value)).text.replace(/\s+/gu, ' ').trim().slice(0, max);
+// Every quoted piece of a page passes here, so a suspected secret is hidden before the text is cut.
+export const clip = (value, max = EXCERPT_MAX) =>
+  hideSecrets(stripHidden(String(value)).text).replace(/\s+/gu, ' ').trim().slice(0, max);
 
 /**
  * @param {string} code @param {string} path
@@ -59,7 +62,8 @@ export function loadView(ctx, db) {
         unknownKind: row.kind === 'note' && Object.hasOwn(data, 'kind') ? classify(ctx.schema, row.path, data).unknownKind : undefined };
     });
   const targets = db.prepare('SELECT path FROM targets ORDER BY path').all().map((row) => row.path);
-  return { files, targets, resolve: resolver(targets), links: db.prepare(`SELECT src_path, field, expr, target_name, target_path, status, line
+  return { files, targets, secrets: indexedSecrets(db), resolve: resolver(targets),
+    links: db.prepare(`SELECT src_path, field, expr, target_name, target_path, status, line
     FROM links ORDER BY src_path, line, rowid`).all(), catalog: db.prepare('SELECT target_name, line FROM catalog ORDER BY line').all(),
   entries: db.prepare('SELECT path, date, type, line, text, processed FROM journal_entries ORDER BY date, path, line').all(),
   digests: new Map(db.prepare('SELECT * FROM raw_digests').all().map((row) => [row.path, row])), newDigests: new Map(), raw: new Map(), rawNorm: new Map() };
@@ -326,6 +330,10 @@ export const CHECKS = [
   { code: 'unprocessed_source', defaultSeverity: 'info', run: (ctx, { view }) => view.files
     .filter((file) => file.type === 'research' && isUnprocessedSource(file.data))
     .map((file) => finding('unprocessed_source', file.path)) },
+  { code: 'secret_text', defaultSeverity: SECRET_TEXT_DEFAULT, run: (ctx, { view }) => {
+    const hint = secretTextHint(ctx);
+    return view.secrets.map(({ path, line, target }) => ({ ...finding('secret_text', path, { line, target }), hint }));
+  } },
   { code: 'raw_missing', defaultSeverity: 'error', run: (ctx, { view }) => rawPages(view)
     .filter((file) => rawFile(ctx, view, file.data.raw, { hash: false }).missing)
     .map((file) => finding('raw_missing', file.path, { excerpt: file.data.raw })) },

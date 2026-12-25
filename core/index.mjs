@@ -11,8 +11,9 @@ import { CairnError } from './errors.mjs';
 import { extract } from './extract.mjs';
 import { entityRef, normalizeId } from './ids.mjs';
 import { linkTarget, parseLinks, parseJournal, journalSearchText } from './links.mjs';
+import { secretText } from './secret-text.mjs';
 
-const SCHEMA_VERSION = 11;
+const SCHEMA_VERSION = 12;
 const UNREADABLE_FS = new Set(['EACCES', 'EPERM', 'EISDIR', 'ELOOP', 'ENOTDIR', 'EBUSY', 'ERR_FS_FILE_TOO_LARGE']);
 export const MAX_SIZE = 5 * 1024 * 1024;
 export const SKIPPED_DIRS = new Set(['.cairn', '.git', 'node_modules']);
@@ -58,7 +59,8 @@ function transaction(db, fn) {
   }
 }
 
-const TABLES = ['meta', 'files', 'links', 'catalog', 'journal_entries', 'fts', 'targets', 'raw_digests', 'raw_docs'];
+const TABLES = ['meta', 'files', 'links', 'catalog', 'journal_entries', 'fts', 'targets', 'raw_digests',
+  'raw_docs', 'secret_findings'];
 
 function createSchema(db, schema) {
   transaction(db, () => createTables(db, schema));
@@ -80,6 +82,7 @@ function createTables(db, schema) {
       CREATE TABLE files(path TEXT PRIMARY KEY, type TEXT, kind TEXT, id TEXT,
         mtime_ms REAL, ctime_ms REAL, size INTEGER, ino TEXT, hash TEXT, title TEXT,
         data_json TEXT, acc_done INTEGER, acc_total INTEGER, error TEXT, untitled INTEGER, conflicts TEXT, bad_encoding INTEGER, summary TEXT);
+      CREATE TABLE secret_findings(path TEXT, line INTEGER, target TEXT, PRIMARY KEY (path, line, target));
       CREATE TABLE links(src_path TEXT, field TEXT, expr TEXT, target_name TEXT,
         target_path TEXT, status TEXT, heading TEXT, line INTEGER);
       CREATE INDEX links_name ON links(target_name);
@@ -391,8 +394,10 @@ function sourceData(ctx, item, source) {
     row.error = 'too-large';
   }
   if (row?.type === 'journal' && row.body !== null) row.body = journalSearchText(row.body);
-  return { row, summary: row?.type === 'note' && row.kind !== 'note' && !source.invalid && !source.large
-    ? firstSentence(file.body) : '', links: parseLinks(source.text, { frontmatter: file.error ? null : row?.data ?? file.data,
+  return { row, secrets: row ? secretText(source.text) : [],
+    summary: row?.type === 'note' && row.kind !== 'note' && !source.invalid && !source.large
+      ? firstSentence(file.body) : '',
+    links: parseLinks(source.text, { frontmatter: file.error ? null : row?.data ?? file.data,
     frontmatterText: file.error ? source.text.slice(file.yamlStart, file.yamlEnd) : null }),
   entries: row?.type === 'journal' ? parseJournal(source.text, ctx.schema.entryTypes) : [] };
 }
@@ -446,6 +451,7 @@ function collect(ctx, previous = new Map(), verify = false,
 
 function removeSource(db, path) {
   db.prepare('DELETE FROM files WHERE path = ?').run(path);
+  db.prepare('DELETE FROM secret_findings WHERE path = ?').run(path);
   db.prepare("DELETE FROM fts WHERE path = ? AND type IS NOT 'raw'").run(path);
   db.prepare('DELETE FROM links WHERE src_path = ?').run(path);
   db.prepare('DELETE FROM journal_entries WHERE path = ?').run(path);
@@ -470,6 +476,10 @@ function saveSource(db, ctx, item, hash, data) {
       row.title, JSON.stringify(row.data), row.acceptance.done, row.acceptance.total, row.error,
       Number(row.untitled), row.conflicts.length ? JSON.stringify(row.conflicts) : null, Number(!!row.badEncoding), data.summary);
   if (!row.badEncoding) db.prepare('INSERT INTO fts VALUES (?, ?, ?, ?)').run(row.path, row.type, foldTr(row.title), foldTr(row.body ?? ''));
+  if (data.secrets.length) {
+    const insert = db.prepare('INSERT INTO secret_findings VALUES (?, ?, ?)');
+    for (const { line, target } of data.secrets) insert.run(row.path, line, target);
+  }
   const linkInsert = db.prepare('INSERT INTO links VALUES (?, ?, ?, ?, NULL, ?, ?, ?)');
   for (const link of data.links) linkInsert.run(row.path, link.field, link.expr, nameKey(link.targetName), 'unresolved', link.heading, link.line);
   const entryInsert = db.prepare('INSERT INTO journal_entries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
@@ -706,11 +716,12 @@ function rowFrom(ctx, item) {
 function snapshot(ctx, { raw = false } = {}) {
   const collected = collect(ctx, new Map(), false, { raw });
   const resolveTarget = resolver(collected.items.map((item) => item.path));
-  const result = { rows: [], links: [], entries: [],
+  const result = { rows: [], links: [], entries: [], secrets: [],
     raw: collected.rawChanges.filter((item) => item.text !== null).map((item) => ({ path: item.path, title: rawTitle(item.path), body: item.text })) };
   for (const { item, hash, data } of collected.changes) {
     if (!data?.row) continue;
     result.rows.push({ ...data.row, revision: hash });
+    for (const match of data.secrets) result.secrets.push({ path: item.path, ...match });
     result.links.push(...data.links.map((link) => ({ ...link, src_path: item.path, ...resolveTarget(link.targetName) })));
     result.entries.push(...data.entries.map((entry) => ({ ...entry, path: item.path,
       date: String(data.row.data.date ?? basename(item.path, '.md')) })));
@@ -784,6 +795,14 @@ export function withIndex(ctx, fn) {
   } finally {
     index?.close();
   }
+}
+
+export const indexedSecrets = (db) => db.prepare(
+  'SELECT path, line, target FROM secret_findings ORDER BY path, line, target',
+).all().map(({ path, line, target }) => ({ path: String(path), line: Number(line), target: String(target) }));
+
+export function secretFindings(ctx) {
+  return query(ctx, indexedSecrets, (snap) => snap.secrets);
 }
 
 export function findById(ctx, id) {
