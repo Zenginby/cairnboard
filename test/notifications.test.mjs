@@ -136,7 +136,8 @@ test('GET /api/notifications answers with the list in the CLI envelope behind th
   assert.equal(response.json.ok, true);
   assert.deepEqual(response.json.data.items.map((item) => item.key),
     notificationsView(open()).items.map((item) => item.key));
-  assert.deepEqual(response.json.data.warnings.map(({ key }) => key), ['warning:c-000005']);
+  assert.deepEqual(response.json.data.warnings.map(({ key }) => key),
+    ['warning:c-000005:stale_doing:2026-11-01T08:00:00Z']);
   assert.deepEqual(response.json.data.tips, []);
   assert.equal((await request(app, '/api/notifications/extra')).status, 404);
 });
@@ -158,7 +159,7 @@ test('GET /api/notifications includes fresh notes when the update check returns 
   assert.deepEqual(response.json.data.items[0], notesItem);
 });
 
-test('panel warnings use board health priority, skip attention cards, and keep all warning keys', (t) => {
+test('panel warnings use board health priority and skip hidden cards and cards the panel already lists', (t) => {
   const { open, card } = fixture(t);
   const ended = { assignee: 'worker', lease: '2026-11-17T12:00:00Z', updated: '2026-11-01T08:00:00Z' };
   card(1, { ...ended, project: 'p-000002', column: 'review' });
@@ -168,14 +169,17 @@ test('panel warnings use board health priority, skip attention cards, and keep a
   card(6, { updated: ended.updated, column: 'doing' });
   card(7, { ...ended, project: 'p-000001', column: 'done', lease: '2026-11-27T12:00:00Z' });
   card(8, { ...ended, column: 'doing' });
+  const live = { ...ended, lease: '2026-11-27T12:00:00Z' };
+  card(10, { ...live, project: 'p-000001', column: 'archive' });
+  card(11, { ...live, project: 'p-000002', column: 'done' });
   card(9, { column: 'doing', position: 'a8' }); // Unclaimed and shares a position, but is recent.
   const data = notificationsView(open(), null, null, { panel: true, limit: 1 });
   assert.equal(data.items.length, 1);
   assert.deepEqual(data.warnings.map(({ key, kind, check, href }) => [key, kind, check, href]), [
-    ['warning:c-000005', 'warning', 'claim_ended', '/cards/c-000005'],
-    ['warning:c-000008', 'warning', 'claim_ended', '/cards/c-000008'],
-    ['warning:c-000006', 'warning', 'stale_doing', '/cards/c-000006'],
-    ['warning:c-000007', 'warning', 'state_mismatch', '/cards/c-000007'],
+    [`warning:c-000005:claim_ended:${ended.lease}`, 'warning', 'claim_ended', '/cards/c-000005'],
+    [`warning:c-000008:claim_ended:${ended.lease}`, 'warning', 'claim_ended', '/cards/c-000008'],
+    [`warning:c-000006:stale_doing:${ended.updated}`, 'warning', 'stale_doing', '/cards/c-000006'],
+    [`warning:c-000007:state_mismatch:${ended.updated}`, 'warning', 'state_mismatch', '/cards/c-000007'],
   ]);
   assert.deepEqual(data.warnings[0].card, { id: 'c-000005', title: 'Card 5', project: 'Garden' });
   assert.equal(data.warnings[0].at, ended.lease);

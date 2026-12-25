@@ -306,11 +306,11 @@ const WARNING_CHECKS = ['claim_ended', 'stale_doing', 'state_mismatch'];
 
 function notificationWarnings(ctx, cards, projects, items) {
   // An unresolved or ambiguous id cannot link to the right card.
-  const byId = new Map(cards.filter(({ id, warnings }) =>
-    id && normalizeId(id) === id && !warnings.includes('duplicate_id')).map((card) => [card.id, card]));
-  for (const { kind, card } of items) {
-    if (['failed', 'waiting', 'review'].includes(kind)) byId.delete(card.id);
-  }
+  const byId = new Map(cards.filter((card) => card.id && normalizeId(card.id) === card.id
+    && !card.warnings.includes('duplicate_id') && effectiveColumn(ctx.config, card).hidden !== true)
+    .map((card) => [card.id, card]));
+  // One line per card: the panel already lists these.
+  for (const { card } of items) if (card) byId.delete(card.id);
   const findings = boardHealth(ctx, { cards, includeMaintenance: false });
   const warnings = [];
   for (const check of WARNING_CHECKS) {
@@ -318,7 +318,10 @@ function notificationWarnings(ctx, cards, projects, items) {
       if (kind !== check || !byId.has(id)) continue;
       const card = byId.get(id);
       byId.delete(id);
-      warnings.push({ key: `warning:${id}`, kind: 'warning', check, href: `/cards/${encodeURIComponent(id)}`,
+      // The lease or update time makes a later warning about the same card new again after it was cleared.
+      const since = check === 'claim_ended' ? card.data.lease : card.data.updated;
+      warnings.push({ key: `warning:${id}:${check}:${since ?? ''}`, kind: 'warning', check,
+        href: `/cards/${encodeURIComponent(id)}`,
         at: check === 'claim_ended' ? card.data.lease : null,
         card: { id, title: line(card.title), project: projects.get(card.data.project) ?? null } });
     }

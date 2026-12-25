@@ -142,7 +142,12 @@ test('tips and warnings in the notification panel at 390 px', { skip: appBuildSk
   await close.press('Escape');
   await panel.waitFor({ state: 'hidden' });
   await openPanel();
-  await panel.getByRole('button', { name: 'Clear read' }).click();
+  const clear = panel.getByRole('button', { name: 'Clear read' });
+  await clear.click();
+  // The fourth warning was only counted, so it appears now and is cleared on its own.
+  await warnings.getByText('Repair 4', { exact: true }).waitFor();
+  assert.equal(await warnings.getByRole('link').count(), 1);
+  await clear.click();
   await panel.getByText('Nothing new.', { exact: true }).waitFor();
   assert.equal(await tips.isHidden(), true);
   putWarnings('backlog');

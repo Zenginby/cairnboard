@@ -16,7 +16,8 @@ const ANNOUNCED_UPDATES = 'cairn-updates-announced';
 const UPDATES_URL = '/settings#settings-updates';
 const HIDDEN_POLL_MS = 60_000;
 const BADGE_MAX = 9;
-const LIVE_KINDS = ['card', 'board', 'project', 'update', 'journal', 'note'];
+const WARNINGS_SHOWN = 3;
+const LIVE_KINDS = ['card', 'board', 'project', 'update'];
 
 const root = document.querySelector('[data-notify]');
 const toggle = root?.querySelector('[data-notify-toggle]');
@@ -274,7 +275,7 @@ if (root && toggle && panel) {
       const entries = visible.filter((item) =>
         (item.kind === 'update' || item.kind === 'notes' ? 'updates'
           : item.kind === 'warning' ? 'warnings' : 'cards') === source);
-      renderGroup(group, entries, source === 'warnings' ? 3 : entries.length);
+      renderGroup(group, entries, source === 'warnings' ? WARNINGS_SHOWN : entries.length);
     }
   }
 
@@ -400,8 +401,10 @@ if (root && toggle && panel) {
   }
   clear.addEventListener('click', () => {
     const cleared = readKeys(CLEARED);
+    // Warnings behind "and 2 more" were only counted; they take the place of the cleared ones.
+    const counted = items.filter((item) => item.kind === 'warning' && !cleared.has(item.key)).slice(WARNINGS_SHOWN);
     for (const item of items) {
-      if (!fresh.has(item.key)) cleared.add(item.key);
+      if (!fresh.has(item.key) && !counted.includes(item)) cleared.add(item.key);
     }
     writeKeys(CLEARED, cleared);
     render();
