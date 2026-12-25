@@ -3,7 +3,7 @@
 // fills the lists from /api/notifications and keeps which items this browser has seen.
 import { t, uiLanguage } from '../i18n/index.mjs';
 
-const kinds = ['review', 'finished', 'failed', 'waiting', 'update'];
+const kinds = ['review', 'finished', 'failed', 'waiting', 'update', 'notes'];
 const panelId = 'notify-panel';
 ---
 <div class="notify" data-notify data-lang={uiLanguage()}
@@ -12,6 +12,8 @@ const panelId = 'notify-panel';
   data-empty={t('notifications.empty')} data-new={t('notifications.new')}
   data-empty-cleared={t('notifications.emptyCleared')}
   data-more={t('notifications.more')} data-update={t('notifications.update')}
+  data-update-ready={t('notifications.updateReady')} data-settings-update={t('notifications.settingsUpdate')}
+  data-notes={t('notifications.notes')} data-whats-new={t('notifications.whatsNew')}
   data-kinds={JSON.stringify(Object.fromEntries(kinds.map((kind) => [kind, t(`notifications.kind.${kind}`)])))}>
   <button type="button" class="shell-icon notify-toggle" data-notify-toggle aria-expanded="false"
     aria-controls={panelId} aria-label={t('notifications.button')} title={t('notifications.button')}>

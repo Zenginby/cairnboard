@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addToDay, dayItems, localDay, markCardDone, moveInDay, nextTask, parsePlans, reconcileTasks,
-  removeFromDay, setTarget, validDay } from '../src/scripts/focus-plan.js';
+import { addToDay, chooseTask, dayItems, localDay, markCardDone, moveInDay, nextTask, parsePlans, planTask,
+  reconcileTasks, removeFromDay, setTarget, unplanTask, validDay } from '../src/scripts/focus-plan.js';
 import { advance, initialState, parseState, pause, reset, skipBreak, start } from '../src/scripts/focus-state.js';
 
 test('daily plans add once, set bounded targets and reorder without changing persistent filters', () => {
@@ -94,8 +94,8 @@ test('automatic phases use the same ordered queue and follow reordering during t
   assert.equal(s.phase, 'focus');
   assert.equal(s.status, 'running');
   assert.equal(s.taskId, 'c-000003');
-  assert.equal(nextTask({ ...s, explicitTask: true, taskId: 'c-000004' }, day), 'c-000004',
-    'an explicit library task stays linked');
+  assert.equal(nextTask({ ...s, taskId: 'c-000004' }, day), 'c-000003',
+    'a task outside the plan never takes a planned focus');
 });
 
 test('skipping a pending break uses the task queue and never starts beyond the daily allocation', () => {
@@ -136,17 +136,39 @@ test('board completion and missing cards are skipped without inventing completed
   assert.equal(nextTask(refreshed, day), 'c-000001', 'a fresh response can reopen a card');
 });
 
-test('only an explicit library selection follows the timer into another day', () => {
+test('the first task added goes on the timer, removing it clears the choice and an active phase keeps its task', () => {
+  const day = '2026-12-15';
+  let s = planTask(initialState(), day, 'c-000001', false);
+  assert.equal(s.taskId, 'c-000001');
+  s = planTask(s, day, 'c-000002', false);
+  assert.equal(s.taskId, 'c-000001', 'a later task does not replace the choice');
+  assert.equal(unplanTask(s, day, 'c-000002', false).taskId, 'c-000001');
+  assert.equal(unplanTask(s, day, 'c-000001', false).taskId, null);
+  assert.equal(unplanTask(s, day, 'c-000001', true).taskId, 'c-000001');
+  assert.equal(planTask({ ...initialState(), taskId: null }, day, 'c-000001', true).taskId, null);
+  assert.equal(planTask(s, '2026-12-16', 'c-000003', false).taskId, 'c-000003',
+    'yesterday’s choice does not block a new day');
+  assert.equal(planTask(s, day, 'invalid', false).taskId, 'c-000001');
+});
+
+test('a row opened from stale markup cannot choose a task that was removed, completed or replaced by a phase', () => {
+  const day = '2026-12-15';
+  const s = addToDay(addToDay(initialState(), day, 'c-000001'), day, 'c-000002');
+  assert.equal(chooseTask(s, day, 'c-000002', false).taskId, 'c-000002');
+  assert.equal(chooseTask(s, day, 'c-000002', true), s);
+  const removed = removeFromDay(s, day, 'c-000002');
+  assert.equal(chooseTask(removed, day, 'c-000002', false), removed);
+  const completed = markCardDone(s, 'c-000002');
+  assert.equal(chooseTask(completed, day, 'c-000002', false), completed);
+});
+
+test('a task from another day or an older saved selection does not follow the timer into a new plan', () => {
   const now = new Date(2026, 11, 15, 23, 50).getTime();
   const tomorrow = '2026-12-16';
   const s = addToDay(addToDay(initialState(), localDay(now), 'c-000001'), tomorrow, 'c-000002');
-  const automatic = parseState(JSON.stringify(start(s, now, 'night')));
-  assert.equal(nextTask(automatic, tomorrow), 'c-000002');
-  const explicit = parseState(JSON.stringify({ ...automatic, explicitTask: true }));
-  assert.equal(nextTask(explicit, tomorrow), 'c-000001');
-  const missing = reconcileTasks(explicit, new Map([['c-000002', { status: 'todo' }]]));
-  assert.equal(missing.taskId, null);
-  assert.equal(nextTask(missing, tomorrow), 'c-000002');
+  const saved = parseState(JSON.stringify({ ...start(s, now, 'night'), explicitTask: true }));
+  assert.equal(saved.explicitTask, undefined);
+  assert.equal(nextTask(saved, tomorrow), 'c-000002');
 });
 
 test('an unavailable card can be removed from a full plan to free a slot', () => {

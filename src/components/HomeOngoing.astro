@@ -1,0 +1,18 @@
+---
+import { t } from '../i18n/index.mjs';
+const { cards } = Astro.props;
+---
+<section class="panel ongoing" aria-labelledby="ongoing-title">
+  <header class="panel-header"><h2 id="ongoing-title">{t('home.inProgress')}</h2>
+    <span class="panel-count">{cards.length}</span></header>
+  {cards.length ? <ul class="summary-list">{cards.slice(0, 5).map((card) => <li><div class="summary-row">
+    <div class="row-copy">
+      {card.id ? <a class="row-title" href={`/cards/${encodeURIComponent(card.id)}`}>{card.content.title}</a>
+        : <span class="row-title">{card.content.title}</span>}
+      {typeof card.content.now === 'string' && card.content.now.trim() && <p class="row-detail">{card.content.now}</p>}
+    </div>
+    {Array.isArray(card.content.tags) && typeof card.content.tags[0] === 'string' && card.content.tags[0]
+      && <span class="chip">{card.content.tags[0]}</span>}
+  </div></li>)}</ul> : <p class="empty-copy">{t('home.inProgressEmpty')}</p>}
+  <a class="action-link" href="/board">{t('home.seeBoard', { count: cards.length })}</a>
+</section>

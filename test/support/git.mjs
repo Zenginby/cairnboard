@@ -33,6 +33,8 @@ function baseRepo() {
   run(cwd, ['init', '-q', '-b', 'main']);
   run(cwd, ['config', 'user.name', 't']);
   run(cwd, ['config', 'user.email', 't@users.noreply.github.com']);
+  // A commit starts background maintenance that can change .git/objects while the template is copied.
+  run(cwd, ['config', 'maintenance.auto', 'false']);
   commit(cwd, { 'README.md': '# acme\n' }, 'init');
   process.once('exit', () => {
     try { rmSync(base, { recursive: true, force: true }); } catch {}

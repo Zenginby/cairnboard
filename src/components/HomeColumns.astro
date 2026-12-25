@@ -1,0 +1,23 @@
+---
+import { t } from '../i18n/index.mjs';
+const { columns } = Astro.props;
+const total = columns.reduce((sum, column) => sum + column.total, 0);
+let offset = 0;
+const segments = columns.map((column) => {
+  const width = total ? column.total / total * 100 : 0;
+  const segment = { ...column, x: offset, width };
+  offset += width;
+  return segment;
+});
+---
+<section class="panel home-distribution" aria-labelledby="distribution-title">
+  <h2 id="distribution-title"><a href="/board">{t('home.distribution')}</a></h2>
+  <p class="panel-subtitle">{t(total === 1 ? 'home.totalCardsSingle' : 'home.totalCards', { count: total })}</p>
+  <svg class="home-distribution-bar" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
+    {segments.map((segment, index) => <rect class={`tone-${index % 8 + 1}`}
+      x={segment.x} width={segment.width} height="1" />)}
+  </svg>
+  <dl class="home-column-counts">{columns.map((column) => <div>
+    <dt>{column.label}</dt><dd>{column.total}</dd>
+  </div>)}</dl>
+</section>

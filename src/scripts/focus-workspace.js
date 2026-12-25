@@ -17,13 +17,16 @@ if (root && timer) {
   const clock = one('[data-focus-clock]');
   const minutesInput = one('[data-focus-minutes]');
   const dialog = one('[data-focus-settings]');
-  const settingsOpener = document.querySelector('[data-focus-settings-open]');
+  const settingsOpener = one('[data-focus-settings-open]');
   const rows = all('[data-focus-task]');
   const tasks = new Map([...rows, ...all('[data-focus-closed-task]')].map((row) => [row.dataset.taskId, row.dataset]));
   const collator = new Intl.Collator(root.dataset.lang, { numeric: true, sensitivity: 'base' });
   const timeFormat = new Intl.DateTimeFormat(root.dataset.lang, { hour: '2-digit', minute: '2-digit' });
   const phaseField = (s) => ({ focus: 'focusMinutes', shortBreak: 'breakMinutes',
     longBreak: 'longBreakMinutes' })[s.phase];
+  const groups = all('[data-focus-group]');
+  const firstSet = 5;
+  const expanded = new Set();
   let query = '';
   let tableSignature = '';
   let dragging = null;
@@ -60,49 +63,100 @@ if (root && timer) {
     dial.setAttribute('aria-valuetext', Math.round(value) + ' ' + minutesInput.labels[0]?.textContent);
   }
 
-  function renderTable(s) {
-    const completed = new Set(s.plans.flatMap((day) => day.items.filter((item) => item.cardDone)
-      .map((item) => item.taskId)));
-    const signature = JSON.stringify([s.view, s.taskId, isActive(s), timer.disabled, query, [...completed]]);
-    if (signature === tableSignature) return;
-    tableSignature = signature;
-    const rank = { urgent: 0, important: 1, low: 2, none: 3 };
-    const sorted = [...rows].sort((a, b) => {
-      const left = a.dataset, right = b.dataset;
-      const order = s.view.sort === 'priority' ? (rank[left.priority] ?? 3) - (rank[right.priority] ?? 3)
-        : collator.compare(left[s.view.sort] ?? '', right[s.view.sort] ?? '');
-      return (order || collator.compare(left.title, right.title)) * (s.view.descending ? -1 : 1);
-    });
-    const body = one('tbody');
-    if (sorted.some((row, index) => body.children[index] !== row)) body.append(...sorted);
-    let visible = 0, hiddenCount = 0;
-    const search = query.toLocaleLowerCase(root.dataset.lang);
-    for (const row of rows) {
-      const task = row.dataset;
-      const closed = task.status === 'done' || completed.has(task.taskId);
-      const hidden = s.view.hiddenTasks.includes(task.taskId) || s.view.hiddenProjects.includes(task.projectId);
-      if (hidden && !closed) hiddenCount++;
-      const matches = (!s.view.project || s.view.project === task.projectId)
-        && (!s.view.status || s.view.status === task.status)
-        && (!s.view.priority || s.view.priority === task.priority)
-        && (!search || (task.title + ' ' + task.project).toLocaleLowerCase(root.dataset.lang).includes(search));
-      row.hidden = closed || !matches || (hidden && !s.view.showHidden);
-      if (!row.hidden) visible++;
-      row.dataset.excluded = String(hidden);
-      row.dataset.selected = String(task.taskId === s.taskId);
-      const select = row.querySelector('[data-focus-select]');
-      select.setAttribute('aria-pressed', String(task.taskId === s.taskId));
-      select.disabled = isActive(s) || timer.disabled || closed;
-    }
-    one('[data-focus-empty]').hidden = visible !== 0;
-    one('[data-focus-count]').textContent = texts.taskCount
-      .replace('{n}', String(visible)).replace('{hidden}', String(hiddenCount));
+  function renderFilters(s) {
     for (const control of all('[data-focus-filter]')) control.value = s.view[control.dataset.focusFilter];
-    one('[data-focus-sort]').value = s.view.sort;
+    one('[data-focus-sort]').value = s.view.order;
+    one('[data-focus-reverse]').setAttribute('aria-pressed', String(s.view.descending));
     one('[data-focus-show-hidden]').checked = s.view.showHidden;
     for (const box of all('[data-focus-project]')) {
       box.checked = !s.view.hiddenProjects.includes(box.dataset.focusProject);
     }
+    const chips = all('[data-focus-filter]').filter((control) => s.view[control.dataset.focusFilter])
+      .map((control) => ({ key: control.dataset.focusFilter,
+        text: control.selectedOptions[0]?.textContent ?? s.view[control.dataset.focusFilter],
+        clear: { [control.dataset.focusFilter]: '' } }));
+    if (s.view.showHidden) chips.push({ key: 'shown', text: texts.hiddenShown, clear: { showHidden: false } });
+    const hiddenProjects = all('[data-focus-project]').filter((box) => !box.checked).length;
+    if (hiddenProjects && !s.view.showHidden) {
+      chips.push({ key: 'hidden', text: texts.projectsHidden.replace('{n}', String(hiddenProjects)),
+        clear: { hiddenProjects: [] } });
+    }
+    const list = one('[data-focus-active-filters]');
+    list.hidden = chips.length === 0;
+    // A change in another tab redraws the chips; keep keyboard focus on the same one.
+    const focused = list.contains(document.activeElement) ? document.activeElement.dataset.chip : null;
+    list.replaceChildren(...chips.map(({ key, text, clear }) => {
+      const item = document.createElement('li');
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'focus-filter-chip';
+      chip.dataset.chip = key;
+      chip.setAttribute('aria-label', texts.removeFilter.replace('{name}', () => text));
+      const cross = document.createElement('span');
+      cross.setAttribute('aria-hidden', 'true');
+      cross.textContent = '×';
+      chip.append(text, cross);
+      chip.addEventListener('click', () => view(clear).then(() =>
+        (list.querySelector('button') ?? one('[data-focus-filter-toggle]')).focus({ preventScroll: true })));
+      item.append(chip);
+      return item;
+    }));
+    if (focused) list.querySelector('[data-chip="' + focused + '"]')?.focus({ preventScroll: true });
+    const count = one('[data-focus-filter-count]');
+    count.hidden = chips.length === 0;
+    count.textContent = String(chips.length);
+    one('[data-focus-filter-toggle]').setAttribute('aria-label',
+      chips.length ? texts.filterCount.replace('{n}', String(chips.length)) : texts.filter);
+  }
+
+  function renderTasks(s) {
+    const completed = new Set(s.plans.flatMap((day) => day.items.filter((item) => item.cardDone)
+      .map((item) => item.taskId)));
+    const signature = JSON.stringify([s.view, query, [...completed], [...expanded]]);
+    if (signature === tableSignature) return;
+    tableSignature = signature;
+    const rank = { urgent: 0, important: 1, low: 2, none: 3 };
+    const search = query.toLocaleLowerCase(root.dataset.lang);
+    // `rows` is in board order, and sorting is stable, so that order also settles ties.
+    const sorted = [...rows];
+    if (s.view.order !== 'board') sorted.sort(({ dataset: left }, { dataset: right }) =>
+      (s.view.order === 'priority' ? (rank[left.priority] ?? 3) - (rank[right.priority] ?? 3)
+        : collator.compare(left[s.view.order] ?? '', right[s.view.order] ?? ''))
+      || collator.compare(left.title, right.title));
+    if (s.view.descending) sorted.reverse();
+    let visible = 0, hiddenCount = 0;
+    for (const group of groups) {
+      const list = group.querySelector('ul');
+      const own = sorted.filter((row) => row.parentElement === list);
+      if (own.some((row, index) => list.children[index] !== row)) list.append(...own);
+      const open = expanded.has(group.dataset.focusGroup);
+      let shown = 0;
+      for (const row of own) {
+        const task = row.dataset;
+        const closed = task.status === 'done' || completed.has(task.taskId);
+        const hidden = s.view.hiddenTasks.includes(task.taskId) || s.view.hiddenProjects.includes(task.projectId);
+        if (hidden && !closed) hiddenCount++;
+        const matches = !closed && (!hidden || s.view.showHidden)
+          && (!s.view.project || s.view.project === task.projectId)
+          && (!s.view.status || s.view.status === task.status)
+          && (!s.view.priority || s.view.priority === task.priority)
+          && (!search || (task.title + ' ' + task.project).toLocaleLowerCase(root.dataset.lang).includes(search));
+        if (matches) shown++;
+        row.hidden = !matches || (!open && shown > firstSet);
+        row.dataset.excluded = String(hidden);
+      }
+      visible += shown;
+      group.hidden = shown === 0;
+      group.querySelector('[data-focus-group-count]').textContent = String(shown);
+      const more = group.querySelector('[data-focus-more]');
+      more.hidden = shown <= firstSet;
+      more.setAttribute('aria-expanded', String(open));
+      more.textContent = open ? texts.showLess : texts.showMore.replace('{n}', String(shown - firstSet));
+    }
+    one('[data-focus-empty]').hidden = visible !== 0;
+    setText(one('[data-focus-count]'), (hiddenCount ? texts.taskCountHidden : texts.taskCount)
+      .replace('{n}', String(visible)).replace('{hidden}', String(hiddenCount)));
+    renderFilters(s);
   }
 
   function render(s, status) {
@@ -158,7 +212,8 @@ if (root && timer) {
       button.disabled = active || status.disabled;
     }
     for (const button of all('[data-focus-preset]')) button.disabled = active || s.phase !== 'focus' || status.disabled;
-    const task = tasks.get(s.taskId);
+    // An idle selection counts only while today's plan shows it.
+    const task = (active || dayItems(s, localDay()).some((item) => item.taskId === s.taskId)) && tasks.get(s.taskId);
     for (const input of all('[data-focus-pref]')) {
       const key = input.dataset.focusPref;
       if (input.type === 'checkbox' && !pendingPrefs.has(key)) input.checked = s.prefs[key];
@@ -173,7 +228,7 @@ if (root && timer) {
     const soundWarning = one('[data-focus-sound-warning]');
     soundWarning.hidden = !s.prefs.sound || audio === 'ready' || status.disabled;
     setText(one('[data-focus-sound-warning-text]'), texts['sound' + audio[0].toUpperCase() + audio.slice(1)]);
-    renderTable(s);
+    renderTasks(s);
     planner.render(s);
     if (running && (panelFocused || focused === startControl || focused === resumeControl
       || focused === skipControl)) {
@@ -271,11 +326,11 @@ if (root && timer) {
     () => commitMinutes(Number(button.dataset.focusPreset)));
   one('[data-focus-search]').addEventListener('input', (event) => {
     query = event.target.value;
-    renderTable(timer.state);
+    renderTasks(timer.state);
   });
   for (const input of all('[data-focus-filter]')) input.addEventListener('change',
     () => view({ [input.dataset.focusFilter]: input.value }));
-  one('[data-focus-sort]').addEventListener('change', (event) => view({ sort: event.target.value }));
+  one('[data-focus-sort]').addEventListener('change', (event) => view({ order: event.target.value }));
   one('[data-focus-reverse]').addEventListener('click', () => view({ descending: !timer.state.view.descending }));
   one('[data-focus-show-hidden]').addEventListener('change', (event) => view({ showHidden: event.target.checked }));
   for (const box of all('[data-focus-project]')) box.addEventListener('change', () => {
@@ -283,21 +338,32 @@ if (root && timer) {
     if (box.checked) ids.delete(box.dataset.focusProject); else ids.add(box.dataset.focusProject);
     void view({ hiddenProjects: [...ids] });
   });
-  for (const row of rows) {
-    row.querySelector('[data-focus-select]').addEventListener('click',
-      () => timer.update((s) => isActive(s) ? s
-        : { ...s, explicitTask: s.taskId !== row.dataset.taskId,
-          taskId: s.taskId === row.dataset.taskId ? null : row.dataset.taskId }));
-  }
+  one('[data-focus-filter-toggle]').addEventListener('click', (event) => {
+    const panel = one('#focus-filter-panel');
+    panel.hidden = !panel.hidden;
+    event.currentTarget.setAttribute('aria-expanded', String(!panel.hidden));
+  });
+  for (const group of groups) group.querySelector('[data-focus-more]').addEventListener('click', () => {
+    const key = group.dataset.focusGroup;
+    const before = new Set(rows.filter((row) => !row.hidden));
+    if (!expanded.delete(key)) expanded.add(key);
+    renderTasks(timer.state);
+    // Opening continues at the first new task; closing stays on the button.
+    if (expanded.has(key)) {
+      const row = [...group.querySelectorAll('[data-focus-task]')].find((node) => !node.hidden && !before.has(node));
+      const button = row?.querySelector('button');
+      // A full plan disables the row's button; the row itself then takes focus.
+      if (button?.disabled) row.tabIndex = -1;
+      (button?.disabled ? row : button)?.focus();
+    } else group.querySelector('[data-focus-more]').scrollIntoView({ block: 'nearest' });
+  });
   one('[data-focus-clear-filters]').addEventListener('click', () => {
     query = '';
     one('[data-focus-search]').value = '';
-    void view({ hiddenTasks: [], hiddenProjects: [], project: '', status: '', priority: '' });
+    void view({ hiddenTasks: [], hiddenProjects: [], project: '', status: '', priority: '',
+      showHidden: false }).then(() => one('[data-focus-search]').focus());
   });
-  settingsOpener.addEventListener('click', (event) => {
-    event.preventDefault();
-    dialog.showModal();
-  });
+  settingsOpener.addEventListener('click', () => dialog.showModal());
   dialog.addEventListener('close', () => settingsOpener.focus({ preventScroll: true }));
   one('[data-focus-settings-close]').addEventListener('click', () => dialog.close());
   for (const input of all('[data-focus-pref]')) input.addEventListener('change', async () => {

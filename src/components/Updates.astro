@@ -3,8 +3,14 @@ import { t, uiLanguage } from '../i18n/index.mjs';
 import { relativeTime } from './relative-time.mjs';
 
 const { view } = Astro.props;
-const { running, latest, checkedAt, error, available, type, commands = [], canInstall } = view.updates;
+const { running, latest, checkedAt, error, available, type, commands = [], canInstall, notes } = view.updates;
 const when = relativeTime(checkedAt, { locale: uiLanguage() });
+const confirmSkill = Astro.url.searchParams.get('confirmSkill');
+const outdatedSkills = view.agentSkills.filter(({ outdated }) => outdated);
+const confirmAll = Astro.url.searchParams.get('confirmSkills') === view.skillsFingerprint;
+const editedSkills = outdatedSkills.filter(({ refresh }) => refresh === 'agent-install').map(({ target }) => target);
+const failedParam = Astro.url.searchParams.get('failedSkills')?.split(',') ?? [];
+const failedSkills = outdatedSkills.map(({ target }) => target).filter((target) => failedParam.includes(target));
 const unknown = available && type === 'unknown';
 const [beforeRefresh, afterRefresh] = t('settings.versions.run').split('{command}');
 const [beforeRestart, afterRestart] = t('settings.updates.restart').split('{command}');
@@ -30,32 +36,87 @@ const [beforeRestart, afterRestart] = t('settings.updates.restart').split('{comm
       </>}
     </div>
   </li>
+  {notes && <li class="settings-item settings-info">
+    <div class="settings-text settings-release-notes">
+      <h3>{t('settings.updates.whatsNew', { version: notes.version })}</h3>
+      {notes.items.map((item) => <>
+        {notes.items.length > 1 && <h4>{item.version}</h4>}
+        <ul class="update-notes-lines">
+          {(item[uiLanguage()] ?? item.en).map((line) => <li>{line}</li>)}
+        </ul>
+        <a class="action-link" href={`https://github.com/Zenginby/cairnboard/releases/tag/v${item.version}`}
+          aria-label={notes.items.length > 1 ? `${t('settings.updates.fullNotes')} ${item.version}` : undefined}
+          rel="noreferrer">{t('settings.updates.fullNotes')}</a>
+      </>)}
+    </div>
+  </li>}
   {(type === 'linked' || type === 'npx' || unknown || commands.length > 0) && <li class="settings-item settings-info">
     {type === 'linked' && <p class="panel-subtitle">{t('settings.updates.linked')}</p>}
     {type === 'npx' ? <p class="panel-subtitle">{t('settings.updates.npx')}</p>
       : canInstall ? <form method="post" action="/settings/updates/install" data-install
-        data-updating={t('settings.updates.updating')} data-refused={t('settings.updates.refused')}>
+        data-updating={t('settings.updates.updating')} data-refused={t('settings.updates.refused')}
+        data-backup-busy={t('settings.updates.backup.busy')} data-backup-space={t('settings.updates.backup.space')}
+        data-backup-permission={t('settings.updates.backup.permission')}
+        data-backup-failed={t('settings.updates.backup.failed')}>
         <input type="hidden" name="csrf" value={view.csrf} />
         <button type="submit" class="action-link">{t('settings.updates.install', { version: latest })}</button>
         <p class="panel-subtitle" role="status"></p>
       </form> : unknown ? <p class="panel-subtitle">{t('settings.updates.unknown')}</p>
-      : commands.length > 0 && <>
+      : null}
+    {type !== 'npx' && !unknown && commands.length > 0 &&
+      <div data-backup-manual={canInstall ? '' : undefined} hidden={canInstall}>
         <p class="panel-subtitle">{t('settings.updates.manual')}</p>
         {commands.map((command) => <p><code>{command}</code></p>)}
         <p class="panel-subtitle">{beforeRestart}<code>cairn start</code>{afterRestart}</p>
-      </>}
+      </div>}
+    {canInstall && <noscript>
+      <p class="panel-subtitle">{t('settings.updates.manual')}</p>
+      {commands.map((command) => <p><code>{command}</code></p>)}
+      <p class="panel-subtitle">{beforeRestart}<code>cairn start</code>{afterRestart}</p>
+    </noscript>}
   </li>}
   {view.agentSkills.length > 0 && <li class="settings-item settings-info settings-versions">
     <div class="settings-text">
       <h3>{t('settings.versions.skills')}</h3>
-      {view.agentSkills.map(({ target, version, outdated, refresh }) => <p class="panel-subtitle">
-        {target}{' '}{version ?? t('settings.versions.unknown')}{' '}
-        <span class:list={['chip', outdated ? 'status-warning' : 'status-done']}>
-          {t(outdated ? 'settings.versions.outdated' : 'settings.versions.current')}
-        </span>
-        {outdated && <> ({beforeRefresh}<code>{refresh === 'post-update' ? 'cairn post-update'
-          : `cairn agent install --target ${target}`}</code>{afterRefresh})</>}
-      </p>)}
+      {failedSkills.length > 0 && <p role="alert">
+        {t('settings.versions.failedTargets', { targets: failedSkills.join(', ') })}</p>}
+      {outdatedSkills.length > 1 && <form method="post" action="/settings/updates/skills">
+        <input type="hidden" name="csrf" value={view.csrf} />
+        <input type="hidden" name="fingerprint" value={view.skillsFingerprint} />
+        {confirmAll && <>
+          <input type="hidden" name="confirm" value="yes" />
+          <p id="skills-warning" role="alert">
+            {t('settings.versions.warningAll', { targets: editedSkills.join(', ') })}</p>
+        </>}
+        <button type="submit" class="action-link" aria-describedby={confirmAll ? 'skills-warning' : undefined}>
+          {t(confirmAll ? 'settings.versions.replaceAll' : 'settings.versions.refreshAll')}
+        </button>
+      </form>}
+      {view.agentSkills.map(({ target, version, outdated, refresh, fingerprint }) => {
+        const confirm = refresh === 'agent-install' && confirmSkill === fingerprint;
+        return <>
+          <p class="panel-subtitle">
+            {target}{' '}{version ?? t('settings.versions.unknown')}{' '}
+            <span class:list={['chip', outdated ? 'status-warning' : 'status-done']}>
+              {t(outdated ? 'settings.versions.outdated' : 'settings.versions.current')}
+            </span>
+            {outdated && <> ({beforeRefresh}<code>{refresh === 'post-update' ? 'cairn post-update'
+              : `cairn agent install --target ${target}`}</code>{afterRefresh})</>}
+          </p>
+          {outdated && <form method="post" action="/settings/updates/skill">
+            <input type="hidden" name="csrf" value={view.csrf} />
+            <input type="hidden" name="target" value={target} />
+            <input type="hidden" name="fingerprint" value={fingerprint} />
+            {confirm && <>
+              <input type="hidden" name="confirm" value="yes" />
+              <p id="skill-warning" role="alert">{t('settings.versions.warning')}</p>
+            </>}
+            <button type="submit" class="action-link" aria-describedby={confirm ? 'skill-warning' : undefined}>
+              {t(confirm ? 'settings.versions.replace' : 'settings.versions.refresh', { target })}
+            </button>
+          </form>}
+        </>;
+      })}
     </div>
   </li>}
 </ul>

@@ -5,7 +5,8 @@ import { join, dirname, win32 } from 'node:path';
 import * as fs from '../core/fsx.mjs';
 import { parseDocument } from 'yaml';
 import {
-  TARGETS, cliInvocation, renderSkill, renderAgentsMd, prepareInstall, installAgent, checkAgents, packageVersion,
+  TARGETS, cliInvocation, renderCommands, renderSkill, renderAgentsMd, prepareInstall,
+  prepareRefresh, installAgent, checkAgents, packageVersion,
   _diffLines,
 } from '../core/agent.mjs';
 import { commands } from '../cli/registry.mjs';
@@ -38,15 +39,17 @@ test('skill has quoted YAML, a first body version marker and full invocations', 
     assert.equal(doc.toJS().name, 'cairnboard');
     assert.match(frontmatter, /description: ".*"/u);
     assert.match(body, /^<!-- cairnboard-skill 1\.2\.3 sha256:[0-9a-f]{16} -->\n/u);
-    assert.ok(Buffer.byteLength(body) <= 24 * 1024);
-    assert.doesNotMatch(skill, /^cairn /mu);
+    const list = renderCommands({ version: '1.2.3', actor, commands });
+    assert.match(list, /^<!-- cairnboard-skill 1\.2\.3 sha256:[0-9a-f]{16} -->\n# Cairnboard commands\n/u);
+    assert.ok(skill.includes(`${invocation} schema --json`));
+    assert.ok(!list.includes(invocation));
     for (const command of commands.filter(({ hidden, agentVisible }) => !hidden && agentVisible !== false)) {
-      assert.ok(skill.includes(`${invocation} ${command.name}`), command.name);
+      assert.ok(list.includes(`\`cairn ${command.name}`), command.name);
     }
     for (const command of commands.filter(({ agentVisible }) => agentVisible === false)) {
-      assert.ok(!skill.includes(`${invocation} ${command.name} `), command.name);
+      assert.ok(!`${skill}${list}`.includes(`cairn ${command.name} `), command.name);
     }
-    assert.ok(!skill.includes('wiki hook'));
+    assert.ok(!`${skill}${list}`.includes('wiki hook'));
     assert.ok(skill.includes('--if-revision'));
     assert.ok(skill.includes('changes --target <ref> --diff'));
     assert.ok(skill.includes("never overwrite the owner's edit blindly"));
@@ -94,7 +97,8 @@ test('install previews, writes only selected skill folders and reports unchanged
   assert.deepEqual(files(f.home), []);
   assert.match(stderr, /new/u);
   installAgent(options);
-  assert.deepEqual(files(f.home), ['.agents/skills/cairnboard/SKILL.md', '.claude/skills/cairnboard/SKILL.md']);
+  assert.deepEqual(files(f.home), ['.agents/skills/cairnboard/SKILL.md', '.agents/skills/cairnboard/commands.md',
+    '.claude/skills/cairnboard/SKILL.md', '.claude/skills/cairnboard/commands.md']);
   assert.ok(checkAgents(f).filter(({ target }) => target !== 'antigravity-cli').every(({ ok }) => ok));
   assert.ok(installAgent(options).every(({ status }) => status === 'unchanged'));
   const path = preview[0].path;
@@ -156,30 +160,78 @@ test('invalid targets and missing bundle fail before any write', (t) => {
   assert.throws(() => installAgent(f), (error) => error.code === 'validation' && error.message.includes('npm run build:cli'));
 });
 
-test('oversized skills fail before installation and preserve existing skills for every target', (t) => {
+test('a long or non-ASCII package path installs for every target', (t) => {
   const f = fixture(t);
-  installAgent({ ...f, targets: Object.keys(TARGETS) });
-  const before = new Map(files(f.home).map((path) => [path, fs.readFileSync(join(f.home, path), 'utf8')]));
-  // Exceed the skill limit even with a short /tmp root, while keeping the test file below Windows MAX_PATH.
-  let repoRoot = f.repoRoot;
-  while (repoRoot.length < 230) repoRoot = join(repoRoot, 'a'.repeat(Math.max(1, Math.min(70, 230 - repoRoot.length - 1))));
+  // Up to 0.11.0 the path was repeated in every example and such a folder was refused; stay below Windows MAX_PATH.
+  let repoRoot = join(f.repoRoot, 'Proje Notları');
+  while (repoRoot.length < 220) repoRoot = join(repoRoot, 'a'.repeat(Math.min(70, 220 - repoRoot.length)));
   fs.mkdirSync(join(repoRoot, 'dist'), { recursive: true });
   fs.writeFileSync(join(repoRoot, 'dist/cairn.mjs'), '');
-  for (const target of Object.keys(TARGETS)) {
-    for (const dryRun of [false, true]) {
-      assert.throws(() => installAgent({ ...f, repoRoot, targets: [target], dryRun }),
-        (error) => error.code === 'validation' && /24 KB/u.test(error.message) && /shorter/u.test(error.message));
-    }
-  }
-  assert.deepEqual(new Map(files(f.home).map((path) => [path, fs.readFileSync(join(f.home, path), 'utf8')])), before);
-  const home = tempDir(t);
-  assert.throws(() => installAgent({ ...f, home, repoRoot }), { code: 'validation' });
-  assert.deepEqual(files(home), []);
+  installAgent({ ...f, repoRoot, targets: Object.keys(TARGETS) });
+  assert.ok(checkAgents(f).every(({ ok }) => ok));
 });
 
-test('skill size enforcement counts UTF-8 bytes including a Unicode invocation', () => {
-  const invocation = cliInvocation(join('acme', ...Array(3).fill('界'.repeat(40))));
-  assert.throws(() => renderSkill({ version: '1.2.3', invocation, actor: 'claude', commands }), { code: 'validation' });
+test('commands.md is installed, checked, repaired and protected together with SKILL.md', (t) => {
+  const f = fixture(t);
+  const [{ path }] = installAgent({ ...f, targets: ['claude'] });
+  const list = join(dirname(path), 'commands.md'), current = fs.readFileSync(list, 'utf8');
+  const check = () => checkAgents({ ...f, includeRefresh: true })[0];
+  assert.equal(check().ok, true);
+
+  fs.rmSync(list);
+  assert.deepEqual([check().ok, check().installed, check().refresh], [false, null, 'post-update']);
+  assert.equal(prepareRefresh(f).data[0].status, 'refreshed');
+  let stderr = '';
+  const plan = prepareInstall({ ...f, targets: ['claude'], stderr: { write: (text) => { stderr += text; } } });
+  assert.equal(plan.data[0].status, 'changed');
+  assert.match(stderr, /^claude: .*commands\.md \(new\)\n$/u, 'only the file that changes is shown');
+  prepareRefresh(f).apply();
+  assert.equal(fs.readFileSync(list, 'utf8'), current);
+
+  fs.writeFileSync(list, `${current}My note.\n`);
+  assert.equal(check().ok, true, 'a hand edit of the current version stays valid');
+  assert.deepEqual(prepareRefresh(f).data[0], { target: 'claude', path, status: 'kept', reason: 'edited' });
+
+  // A change in the second file while the prompt is open leaves both files alone.
+  fs.writeFileSync(path, 'Old\n');
+  const pending = prepareInstall({ ...f, targets: ['claude'] });
+  fs.writeFileSync(list, 'Mine\n');
+  assert.throws(() => pending.apply(), { code: 'conflict' });
+  assert.equal(fs.readFileSync(path, 'utf8'), 'Old\n');
+  assert.equal(fs.readFileSync(list, 'utf8'), 'Mine\n');
+});
+
+test('a failed write of the second file is reported as incomplete and repaired by the next refresh', (t) => {
+  const f = fixture(t);
+  t.after(() => fs.__setFsHooks());
+  let writes = 0;
+  fs.__setFsHooks({ rename(from, to) {
+    if (++writes === 2) throw Object.assign(new Error('Disk full'), { code: 'ENOSPC' });
+    return fs.renameSync(from, to);
+  } });
+  assert.throws(() => installAgent({ ...f, targets: ['claude'] }), { code: 'ENOSPC' });
+  fs.__setFsHooks();
+  assert.deepEqual(files(f.home), ['.claude/skills/cairnboard/SKILL.md']);
+  assert.equal(checkAgents(f)[0].ok, false);
+  prepareRefresh(f).apply();
+  assert.equal(checkAgents(f)[0].ok, true);
+});
+
+test('a symlinked commands.md is refused without touching its destination', (t) => {
+  const f = fixture(t), other = join(tempDir(t), 'other.md');
+  const [{ path }] = installAgent({ ...f, targets: ['claude'] });
+  const list = join(dirname(path), 'commands.md');
+  fs.writeFileSync(other, 'Keep\n');
+  fs.rmSync(list);
+  try { fs.symlinkSync(other, list); }
+  catch (error) {
+    if (['EPERM', 'EACCES', 'ENOSYS'].includes(error.code)) return t.skip('File symlinks unavailable.');
+    throw error;
+  }
+  assert.throws(() => installAgent({ ...f, targets: ['claude'] }), { code: 'unsafe_path' });
+  assert.equal(prepareRefresh(f).data[0].status, 'skipped');
+  assert.equal(checkAgents(f)[0].ok, false);
+  assert.equal(fs.readFileSync(other, 'utf8'), 'Keep\n');
 });
 
 function dirLink(t, from, to) {
@@ -195,7 +247,7 @@ test('a symlinked agent root such as ~/.claude is followed to its real directory
   if (!dirLink(t, outside, join(f.home, '.claude'))) return;
   const [plan] = installAgent({ ...f, targets: ['claude'] });
   assert.equal(plan.path, join(fs.realpathSync(outside), 'skills/cairnboard/SKILL.md'));
-  assert.deepEqual(files(outside), ['skills/cairnboard/SKILL.md']);
+  assert.deepEqual(files(outside), ['skills/cairnboard/SKILL.md', 'skills/cairnboard/commands.md']);
   assert.equal(checkAgents({ home: f.home }).find(({ target }) => target === 'claude').installed, packageVersion);
 });
 
@@ -298,8 +350,9 @@ test('feature:mentions template markers are stripped with mentions both on and o
     if (features?.mentions === false) {
       assert.ok(!skill.includes('mentions'));
       assert.match(skill, /wiki check - --path <target-path> --json\n```\n\nKeep conflicting claims/u);
+      assert.ok(!renderCommands({ version: '1.2.3', actor: 'claude', commands, features }).includes('mentions'));
     } else {
-      assert.ok(skill.includes(`${invocation} mentions <note-id> --json`));
+      assert.ok(skill.includes('cairn mentions <note-id> --json'));
     }
   }
 });

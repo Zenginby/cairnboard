@@ -1,0 +1,16 @@
+---
+import { t, uiLanguage } from '../i18n/index.mjs';
+const { latest, span } = Astro.props;
+const dayLabel = latest && new Intl.DateTimeFormat(uiLanguage(), { dateStyle: 'full', timeZone: 'UTC' })
+  .format(new Date(`${latest.date}T12:00:00Z`));
+// A journal day grows downwards, so its newest entries are the last ones.
+const jobs = latest ? latest.jobs.slice(-5).reverse() : [];
+---
+<section class:list={['panel', 'latest-day', span]} aria-labelledby="latest-day-title">
+  <h2 id="latest-day-title">{t('home.latestDay')}</h2>
+  {latest ? <>
+    <p class="panel-subtitle"><time datetime={latest.date}>{dayLabel}</time></p>
+    <ul class="home-day-jobs">{jobs.map((title) => <li>{title}</li>)}</ul>
+    <a class="action-link" href={`/journal/${latest.date}`}>{t('home.openDay', { count: latest.jobs.length })}</a>
+  </> : <p class="empty-copy">{t('home.noJournal')} <a href="/journal">{t('home.calendar')}</a></p>}
+</section>

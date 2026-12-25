@@ -1,0 +1,94 @@
+---
+import AppShell from '../layouts/AppShell.astro';
+import PageState from '../components/PageState.astro';
+import { relativeTime } from '../components/relative-time.mjs';
+import { t, uiLanguage } from '../i18n/index.mjs';
+
+let data, state, csrf;
+try {
+  data = (await Astro.locals.cairn.waiting()).data;
+  csrf = Astro.locals.cards?.token(Astro.request.headers.get('cookie'));
+} catch (error) {
+  state = error?.code === 'data_not_ready' ? 'notReady' : 'error';
+  if (state === 'error') console.error(error);
+  Astro.response.status = state === 'notReady' ? 409 : 500;
+}
+Astro.response.headers.set('Referrer-Policy', 'same-origin');
+const failed = Astro.locals.writeView?.url === '/waiting' ? Astro.locals.writeView : null;
+if (failed) Astro.response.status = failed.status;
+const matched = failed && csrf && data?.waiting.some((item) => item.id === failed.id);
+const answered = /^c-[0-9a-hjkmnp-tv-z]{6}$/u.test(Astro.url.searchParams.get('answered') ?? '');
+const when = (iso) => relativeTime(iso, { locale: uiLanguage() });
+---
+<AppShell title={t('waiting.title')} live="card project board" surface>
+  <meta slot="head" name="referrer" content="same-origin" />
+  <template data-waiting-unsent>
+    <section class="panel waiting-page" aria-label={t('waiting.unsent')}>
+      <label class="card-field">{t('waiting.unsent')}
+        <textarea rows="2" data-waiting-draft></textarea>
+      </label>
+    </section>
+  </template>
+  {failed && !matched && <section class="panel waiting-page" aria-label={t('waiting.unsent')}>
+    <p id="waiting-unsent-error" role="alert">{t(failed.message)}</p>
+    <label class="card-field" for="waiting-unsent">{t('waiting.unsent')}
+      <textarea id="waiting-unsent" rows="2" data-waiting-draft={failed.id} data-mark={failed.mark}
+        autofocus aria-invalid="true"
+        aria-describedby="waiting-unsent-error">{`\n${failed.text}`}</textarea>
+    </label>
+  </section>}
+  {state ? <PageState title={`state.${state}Title`} message={`state.${state}Body`} init={state === 'notReady'} /> : <>
+    <header class="screen-heading"><h1>{t('waiting.title')}</h1></header>
+    <section class="panel waiting-page" aria-label={t('waiting.title')}>
+      {answered && !failed && <p role="status">{t('waiting.saved')}</p>}
+      {data.waiting.length === 0 ? <p>{t('waiting.empty')} <a href="/board">{t('home.board')}</a></p>
+        : <ul class="waiting-list">{data.waiting.map((item) => {
+          const issue = failed?.id === item.id && matched ? failed : null;
+          const updated = when(item.updated);
+          const input = `answer-${item.id}`;
+          const errorId = `${input}-error`;
+          const titleId = `${input}-title`;
+          const description = issue ? `${titleId} ${errorId}` : titleId;
+          return <li class="waiting-row">
+            <h2 id={item.id ? titleId : undefined}>{item.id
+              ? <a href={`/cards/${encodeURIComponent(item.id)}`}>{item.title}</a> : item.title}</h2>
+            <p class="waiting-meta">{[item.project, item.column].filter(Boolean).join(' · ')}
+              {updated && <> · <time datetime={updated.iso} title={updated.full}>{updated.text}</time></>}
+              {['urgent', 'important'].includes(item.priority) && <span class={`chip priority-${item.priority}`}>
+                {t(`priority.${item.priority}`)}</span>}
+            </p>
+            <p class="waiting-needs"><strong>{t('waiting.needs')}</strong> {item.needs || t('waiting.noQuestion')}</p>
+            {item.id && csrf ? <form class="card-form" method="post" action={`/cards/${item.id}/answer`}
+              data-waiting-answer>
+              <input type="hidden" name="csrf" value={csrf} />
+              <input type="hidden" name="mark" value={item.mark} />
+              {issue && <p id={errorId} role="alert" class="waiting-error">{t(issue.message)}</p>}
+              <label class="card-field" for={input}>{t('waiting.answer')}
+                <textarea id={input} name="text" rows="2" required maxlength="2000" data-waiting-draft={item.id}
+                  autofocus={Boolean(issue)} aria-invalid={issue ? "true" : undefined}
+                  aria-describedby={description}>{`\n${issue?.text ?? ''}`}</textarea>
+              </label>
+              <button class="action-link action-primary" type="submit" aria-describedby={description}>
+                {t('waiting.send')}</button>
+            </form> : <p class="panel-subtitle">{t(item.id ? 'waiting.unavailable' : 'waiting.noId')}</p>}
+          </li>;
+        })}</ul>}
+      {data.answered.length > 0 && <>
+      <h2 class="waiting-answered">{t('waiting.answered', { count: data.answered.length })}</h2>
+      <p class="panel-subtitle">{t('waiting.answeredHint')}</p>
+      <ul class="waiting-list">{data.answered.map((item) => {
+        const at = when(item.answer.at);
+        return <li class="waiting-row">
+          <h3>{item.id ? <a href={`/cards/${encodeURIComponent(item.id)}`}>{item.title}</a> : item.title}</h3>
+          <p class="waiting-meta">{[item.project, item.column].filter(Boolean).join(' · ')}
+            {at && <> · <time datetime={at.iso} title={at.full}>{at.text}</time></>}</p>
+          {item.needs && <p class="waiting-needs"><strong>{t('waiting.needs')}</strong> {item.needs}</p>}
+          <p class="waiting-answer-text"><strong>{t('waiting.answerLabel')}</strong>{' '}
+            <span data-waiting-answered={item.id}>{item.answer.text}</span></p>
+        </li>;
+      })}</ul>
+      </>}
+    </section>
+  </>}
+</AppShell>
+<script src="../scripts/waiting-answer.js"></script>

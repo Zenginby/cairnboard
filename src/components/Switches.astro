@@ -1,0 +1,34 @@
+---
+import { t } from '../i18n/index.mjs';
+
+// One on/off row per name; each switch is its own form, so it works without script.
+const { view, route, names, values } = Astro.props;
+const label = (name) => t(`settings.${name}`);
+---
+<ul class="settings-list">
+  {names.map((name) => {
+    const on = values[name];
+    const passive = name === 'changeContent' && !view.features.changeTrail;
+    const action = on ? t('settings.turnOff') : t('settings.turnOn');
+    return <li class="settings-row">
+      <form method="post" action={route}>
+        <input type="hidden" name="csrf" value={view.csrf} />
+        <input type="hidden" name="name" value={name} />
+        <input type="hidden" name="value" value={on ? 'off' : 'on'} />
+        <input type="hidden" name="revision" value={view.revision} />
+        <div class="settings-text">
+          <h3>{label(name)}</h3>
+          <p class="panel-subtitle">{t(`settings.${name}.about`)}</p>
+          {passive && <p class="settings-hint">{t('settings.needsTrail')}</p>}
+        </div>
+        <div class="settings-control">
+          <p class="settings-state" data-state={on ? 'on' : 'off'}>{on ? t('settings.on') : t('settings.off')}</p>
+          <button type="submit" class="settings-switch" role="switch" aria-checked={String(on)}
+            disabled={passive} aria-label={`${label(name)}: ${action}`}>
+            <span class="settings-switch-track" aria-hidden="true"><span /></span>
+          </button>
+        </div>
+      </form>
+    </li>;
+  })}
+</ul>

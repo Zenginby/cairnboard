@@ -88,7 +88,8 @@ function checkRoute(route) {
  *   path: string | RegExp, form: string, bodyLimit?: number,
  *   back: { href: string, label: string } | ((params: Record<string, string>) => { href: string, label: string }),
  *   run: (input: { values: Record<string, string>, params: Record<string, string> }) => any,
- *   failure?: (error: CairnError) => any }> }} options
+ *   failure?: (error: CairnError, input: { values: Record<string, string>, params: Record<string, string> }) => any
+ * }> }} options
  * `run` returns the address to redirect to (303), or `{ status, title, message, headers?, view? }` to refuse with a
  * page; with a `view` (`{ url, ... }`) and the app's `render`, the refusal is drawn as that app page instead;
  * it may be async and may throw a CairnError. `failure` may map a CairnError to such a page before the defaults.
@@ -158,10 +159,11 @@ export function createWrites({ key, port, routes, now = Date.now, limit = 5 }) {
     try {
       result = await route.run({ values, params });
     } catch (error) {
-      const known = error instanceof CairnError ? route.failure?.(error) ?? FAILURES[error.code] : null;
-      if (known) return page(known);
-      console.error(error);
-      return page({ status: 500, title: 'write.errorTitle', message: 'write.error' });
+      result = error instanceof CairnError ? route.failure?.(error, { values, params }) ?? FAILURES[error.code] : null;
+      if (!result) {
+        console.error(error);
+        return page({ status: 500, title: 'write.errorTitle', message: 'write.error' });
+      }
     }
     const failed = () => page({ status: 500, title: 'write.errorTitle', message: 'write.error' });
     if (typeof result !== 'string') {
@@ -179,9 +181,11 @@ export function createWrites({ key, port, routes, now = Date.now, limit = 5 }) {
           }
           res.once('finish', complete).once('close', complete);
         }
-        if (typeof result.view?.url === 'string' && typeof render === 'function'
-          && await render({ ...result.view, status: result.status, title: result.title, message: result.message })) {
-          return true;
+        if (typeof result.view?.url === 'string' && typeof render === 'function') {
+          for (const [name, value] of Object.entries(result.headers ?? {})) res.setHeader(name, value);
+          if (await render({ ...result.view, status: result.status, title: result.title, message: result.message })) {
+            return true;
+          }
         }
         return page(result);
       }

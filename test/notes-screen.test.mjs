@@ -442,8 +442,8 @@ test('notes screen passes browser accessibility, 375px width, and header geometr
     }, regions);
     assert.deepEqual(filterAllowed(found, APP_ALLOWLIST), [], `${path}: no axe findings`);
 
-    // Check top-bar non-overlap at 1280px even with 7 tabs (when Tools snapshot is active), with Inter loaded: before
-    // it swaps in, a wider fallback font (DejaVu Sans on Linux) pushes the tabs over.
+    // Check top-bar non-overlap at 1280px even with 7 tabs (when Tools snapshot is active), with the web font
+    // loaded: before that, a wider fallback font (DejaVu Sans on Linux) pushes the tabs over.
     await page.evaluate(() => document.fonts.ready.then(() => true));
     const headerBoxes = await page.evaluate(() => {
       const box = (selector) => {

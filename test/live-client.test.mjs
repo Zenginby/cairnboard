@@ -5,15 +5,24 @@ import { runInNewContext } from 'node:vm';
 import { setImmediate } from 'node:timers/promises';
 import { pauseLive, resumeLive } from '../src/scripts/live-pause.js';
 
-function fixture(visibility = 'visible', { notReady = false, delivery, dispatched } = {}) {
+function fixture(visibility = 'visible', {
+  notReady = false, delivery, dispatched, kept, disclosures = [], links = [], nextLinks = [],
+} = {}) {
   const documentEvents = {}, windowEvents = {}, requests = [], sources = [], timers = new Map();
   let now = 100_000, timerId = 0, html = 'new content', replacements = 0, probeStatus = 200, pageText;
   const status = { textContent: '', dataset: { paused: 'Live updates paused', updated: 'Updated' } };
   const focused = { id: 'card-link', isConnected: true, getAttribute: () => '/cards/c-000001',
     focus(options) { this.restored = options.preventScroll; } };
+  let currentLinks = links;
   const region = { dataset: { live: 'card project board' }, innerHTML: 'old content', contains: () => true,
-    querySelectorAll: () => [], querySelector: (selector) => selector === '[data-not-ready]' && notReady ? {} : null,
-    replaceChildren: (...nodes) => { replacements++; region.innerHTML = nodes.join(''); } };
+    querySelectorAll: (selector) => {
+      if (selector === '[data-live-keep][id]') return kept ? [kept] : [];
+      if (selector === 'details[data-live-open][id]') return disclosures;
+      if (selector === '[href]') return currentLinks;
+      return [];
+    },
+    querySelector: (selector) => selector === '[data-not-ready]' && notReady ? {} : null,
+    replaceChildren: (...nodes) => { replacements++; region.innerHTML = nodes.join(''); currentLinks = nextLinks; } };
   const document = { documentElement: { dataset: {} }, visibilityState: visibility, activeElement: focused,
     querySelector: (selector) => selector === '[data-live]' ? region : status,
     getElementById: () => focused, addEventListener: (type, handler) => { documentEvents[type] = handler; },
@@ -27,7 +36,23 @@ function fixture(visibility = 'visible', { notReady = false, delivery, dispatche
     close() { this.readyState = EventSource.CLOSED; this.closed = true; }
   }
   class DOMParser {
-    parseFromString(text) { return { title: 'Updated board', querySelector: () => ({ innerHTML: text, childNodes: [text] }) }; }
+    parseFromString(text) {
+      const next = { innerHTML: text, get childNodes() { return [this.innerHTML]; },
+        querySelectorAll: (selector) => {
+          if (selector === '[data-live-keep][id]' && kept) return [{ id: kept.id, replaceWith(clone) {
+            next.innerHTML = text.replace('empty box', clone.innerHTML);
+          } }];
+          if (selector === 'details[data-live-open][id]') return disclosures.map(({ id }) => ({
+            id,
+            set open(value) {
+              next.innerHTML = next.innerHTML.replace(new RegExp(`<details id="${id}"(?: open)?>`, 'u'),
+                `<details id="${id}"${value ? ' open' : ''}>`);
+            },
+          }));
+          return [];
+        } };
+      return { title: 'Updated board', querySelector: () => next };
+    }
   }
   const fetch = async (url, options) => {
     requests.push({ url, options });
@@ -87,9 +112,11 @@ test('every change is passed on to the page as live:change, whether or not it to
   const dispatched = [];
   const f = fixture('visible', { dispatched });
   await f.emit('change', { kinds: ['journal'], ids: [] });
+  await f.emit('change', { kinds: ['update'], ids: [] });
+  assert.equal(f.requests.length, 0, 'notification-only changes do not fetch the main region');
   await f.emit('change', { kinds: ['card'], ids: ['c-000001'] });
   const changes = dispatched.filter((event) => event.type === 'live:change');
-  assert.equal(JSON.stringify(changes.map((event) => event.detail.kinds)), '[["journal"],["card"]]');
+  assert.equal(JSON.stringify(changes.map((event) => event.detail.kinds)), '[["journal"],["update"],["card"]]');
 });
 
 test('initial connection reconciles without refetching, swapping or announcing', async () => {
@@ -293,4 +320,65 @@ test('a pause flag cleared from outside does not leave a stale owner holding the
   resumeLive('B', doc);
   assert.equal(doc.documentElement.dataset.livePaused, undefined);
   assert.equal(doc.documentElement.dataset.livePausedBy, undefined);
+});
+
+test('client-rendered live content does not cause a swap until the server content changes', async () => {
+  const kept = { id: 'away-box', cloneNode(deep) {
+    assert.equal(deep, true);
+    return { innerHTML: 'drawn box' };
+  } };
+  const f = fixture('visible', { kept });
+  f.region.innerHTML = 'board drawn box';
+  f.setHTML('board empty box');
+  await f.emit('change', { kinds: ['card'] });
+  assert.equal(f.replacements(), 0);
+  assert.equal(f.status.textContent, '');
+  f.setHTML('changed board empty box');
+  await f.emit('change', { kinds: ['card'] });
+  assert.equal(f.replacements(), 1);
+  assert.equal(f.region.innerHTML, 'changed board drawn box');
+});
+
+
+test('live updates preserve both open and closed disclosures before deciding whether to swap', async () => {
+  const f = fixture('visible', { disclosures: [{ id: 'away-details', open: true },
+    { id: 'waiting-details', open: false }] });
+  const current = '<details id="away-details" open>away</details><details id="waiting-details">waiting</details>';
+  const server = '<details id="away-details">away</details><details id="waiting-details" open>waiting</details>';
+  f.region.innerHTML = current;
+  f.setHTML(server);
+  await f.emit('change', { kinds: ['card'] });
+  assert.equal(f.replacements(), 0);
+  assert.equal(f.status.textContent, '');
+  f.setHTML(server.replace('>waiting<', '>changed<'));
+  await f.emit('change', { kinds: ['card'] });
+  assert.equal(f.replacements(), 1);
+  assert.equal(f.region.innerHTML, current.replace('>waiting<', '>changed<'));
+});
+
+test('href focus returns to the corresponding visible match, or the first visible match if it vanished', async () => {
+  const link = (visible) => ({
+    getAttribute: () => '/cards/c-000001', checkVisibility: () => visible,
+    focus() { this.restored = true; },
+  });
+  for (const hasSecond of [true, false]) {
+    const active = link(true), hidden = link(false), first = link(true), second = link(true);
+    const f = fixture('visible', { links: [link(false), link(true), active],
+      nextLinks: [hidden, first, ...(hasSecond ? [second] : [])] });
+    f.document.activeElement = active;
+    await f.emit('change', { kinds: ['card'] });
+    assert.equal(hidden.restored, undefined);
+    assert.equal(first.restored, hasSecond ? undefined : true);
+    assert.equal(second.restored, hasSecond ? true : undefined);
+  }
+});
+
+test('href focus keeps the first match fallback when visibility checks are unavailable', async () => {
+  const link = () => ({ getAttribute: () => '/cards/c-000001', focus() { this.restored = true; } });
+  const active = link(), first = link(), second = link();
+  const f = fixture('visible', { links: [link(), active], nextLinks: [first, second] });
+  f.document.activeElement = active;
+  await f.emit('change', { kinds: ['card'] });
+  assert.equal(first.restored, true);
+  assert.equal(second.restored, undefined);
 });

@@ -29,6 +29,9 @@ test('the bundled SessionStart command exits silently when its runtime is unsupp
     assert.equal(normal.status, 5, normal.stderr);
     assert.equal(JSON.parse(normal.stdout).error.code, 'runtime_unsupported');
   }
+  const human = cli(oldVersion, ['card', 'list']);
+  assert.equal(human.stdout, '');
+  assert.match(human.stderr, /^runtime_unsupported: [^\n]*22\.23\.4 or newer; this is 20\.19\.0\.\nhint: [^\n]+\n$/u);
   assert.deepEqual(fs.readdirSync(home), []);
 });
 
@@ -75,6 +78,11 @@ test('bundle is standalone, matches source schema and runs from quoted Unicode p
   assert.equal(missing.status, 5, missing.stdout + missing.stderr);
   assert.equal(JSON.parse(missing.stdout).error.code, 'validation');
   assert.ok(JSON.parse(missing.stdout).error.message.includes('npm run build:cli'));
+  const setup = spawnSync(process.execPath, [join(repoRoot, 'dist/cairn-main.mjs'), 'setup', '--dry-run'], {
+    env: { ...env, HOME: otherHome, USERPROFILE: otherHome, PATH: '' }, encoding: 'utf8',
+  });
+  assert.equal(setup.status, 5, setup.stderr);
+  assert.match(setup.stderr, /npm run build:cli/u);
   assert.deepEqual(fs.readdirSync(otherHome), []);
 });
 
@@ -121,9 +129,10 @@ test('start initializes and registers the default folder, forwards flags and ret
   const [created] = started.stdout.split('\n');
   assert.ok(created.includes(path));
   assert.match(created, /--data <path>/u);
+  assert.match(started.stdout, /\n[^\n]*coding agent[^\n]*run `cairn setup`/u);
   const restarted = run(['start', '--language', 'en']);
   assert.equal(restarted.status, 23, restarted.stderr);
-  assert.doesNotMatch(restarted.stdout, /Created/u);
+  assert.doesNotMatch(restarted.stdout, /Created|cairn setup/u);
   assert.equal(languageAt(path), 'tr');
 });
 
@@ -285,18 +294,23 @@ spawn(process.execPath, ['--eval', ${JSON.stringify(worker)}], { stdio: 'inherit
 
 test('agent setup from an npx cache exits 2 before previewing or writing skills and hooks', (t) => {
   const { home, run } = launcher(t, { cached: '0123456789abcdef' });
+  const preview = run(['setup', '--dry-run']);
+  assert.equal(preview.status, 2);
+  assert.match(preview.stderr, /npm i -g cairnboard.*cairn setup/u);
   for (const args of [['install'], ['install', '--hooks'], ['check'], ['print']]) {
     const result = run(['agent', ...args, '--json']);
     assert.equal(result.status, 2, result.stdout + result.stderr);
     const { error } = JSON.parse(result.stdout);
     assert.equal(error.code, 'usage');
     assert.match(error.message, /npm i -g cairnboard.*cairn agent install/u);
-    // Node 22 prints an ExperimentalWarning for SQLite; anything else on stderr is a failure.
-    const stderr = result.stderr.split(/\r?\n/u)
-      .filter((line) => line && !/ExperimentalWarning|--trace-warnings/u.test(line));
-    assert.deepEqual(stderr, []);
+    assert.equal(result.stderr, '');
     assert.deepEqual(fs.readdirSync(home), []);
   }
+});
+
+test('first start from the npx cache suggests a stable install before setup', (t) => {
+  const { run } = launcher(t, { cached: '0123456789abcdef' });
+  assert.match(run(['start']).stdout, /npm i -g cairnboard.*cairn setup/u);
 });
 
 test('agent print works from a checkout with an ancestor named _npx', (t) => {

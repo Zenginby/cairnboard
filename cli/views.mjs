@@ -298,9 +298,10 @@ function agentActivity(ctx, card, finished, now, { comments = true } = {}) {
 // outside the done and hidden columns. A failed card that also waits is listed once, as failed. The list describes
 // the board as it is now; the browser keeps which keys it has seen, so the server keeps no notification state.
 // `key` is the kind and the card ref: a card that leaves the list and comes back is new again. `total` counts every
-// item before the cap, so the browser forgets a seen key only when the list it got was complete.
+// item before the cap, so the browser forgets a seen key only when the list it got was complete. The server's away
+// summary passes its own `limit` to count every item; nothing else does.
 const NOTIFICATIONS_MAX = 50;
-export function notificationsView(ctx, update = null) {
+export function notificationsView(ctx, update = null, notes = null, { limit = NOTIFICATIONS_MAX } = {}) {
   const agents = agentProject(ctx);
   const projects = new Map();
   for (const project of entity.list(ctx, 'project')) {
@@ -326,10 +327,15 @@ export function notificationsView(ctx, update = null) {
         column: line(column.label) } });
   }
   items.sort((a, b) => (time(b.at) || 0) - (time(a.at) || 0) || compare(a.key, b.key));
-  // Reserve a place even when more than 50 cards are waiting.
+  // Keep update items ahead of waiting cards, even when the list is full.
+  if (notes?.fresh) {
+    const { version, at, items: [{ en, tr }] } = notes;
+    items.unshift({ key: `notes:${version}`, kind: 'notes', version, at,
+      href: '/settings#settings-updates', notes: { en, tr } });
+  }
   if (update?.available) items.unshift({ key: `update:${update.latest}`, kind: 'update', version: update.latest,
     at: update.checkedAt, href: '/settings#settings-updates' });
-  return { items: items.slice(0, NOTIFICATIONS_MAX), total: items.length };
+  return { items: items.slice(0, limit), total: items.length };
 }
 
 // `scope` (web only; the CLI passes none and sees every column and card):

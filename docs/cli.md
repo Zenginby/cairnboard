@@ -2,7 +2,7 @@
 
 [← README](../README.md)
 
-Requires Node.js ≥ 24.24.0. Install the CLI globally:
+Requires Node.js ≥ 22.23.4. Install the CLI globally:
 
 ```sh
 npm i -g cairnboard
@@ -23,9 +23,10 @@ the initial language. Use `--data` to select an initialized folder, or `--no-ope
 Run `cairn open` to open the running server later.
 If `~/Cairn` already exists without a Cairnboard configuration, choose an initialized folder with `--data`.
 
-`cairn start` supervises updates requested from [Settings](settings.md#updates). It waits for the server to
-stop, runs the installation in your terminal, runs the new CLI's `post-update` on success, and restarts the server
-without opening another tab. A failed command also triggers a restart attempt. Ctrl-C stops the launcher.
+`cairn start` supervises updates requested from [Settings](settings.md#updates). The server backs up the data folder
+before handing off to the launcher. Once the server stops, the launcher runs the installation in your terminal,
+runs the new CLI's `post-update` on success, and restarts the server without opening another tab. A failed command
+also triggers a restart attempt. Ctrl-C stops the launcher.
 
 Initialize another data folder (quote paths containing spaces):
 
@@ -53,19 +54,18 @@ Overlapping roots warn and are skipped. Observed kind spellings are stored as ex
 
 Data discovery order is `--data` > `CAIRN_DATA` > the path registered by `init` in the platform's
 `state.json` > `~/Cairn`. Initialization registers the folder; it does not change your shell's environment.
-The examples below use `--data` explicitly. Reads need no actor; writes require `--actor` or
-`CAIRN_ACTOR` (except `agent install`). Events record `cli:owner`, while card ownership stores `owner`.
+The examples below use `--data` explicitly. Reads need no actor; writes take it from `--actor` or
+`CAIRN_ACTOR` (except `setup` and `agent install`). Events record `cli:owner`, while card ownership stores `owner`.
 
-In your own terminal, set `CAIRN_ACTOR` once instead of passing `--actor` on every write:
-
-```sh
-export CAIRN_ACTOR=owner
-cairn card add --title "Next step"
-```
+In your own terminal the actor defaults to `owner`, so `cairn card add --title "Next step"` works as it is. Set
+`CAIRN_ACTOR` to use another name. Scripts, redirected or `--json` output and coding agents' shells get no default: a
+write without an actor stops there with `actor_required`, so an agent's change is not recorded as yours.
 
 Run `cairn help` (or `cairn --help`, `cairn -h`) to list commands, and `cairn help card add`
-or `cairn card add --help` for options. The list is grouped (Getting started, Board, Wiki and research, Journal,
-Agents, Settings and data) and starts with `start`, `init`, `doctor` and `agent install`. Help works before
+or `cairn card add --help` for options. `cairn card` (or `cairn help card`) lists the commands of one group.
+A command's help shows its own options first and marks required ones. The list is
+grouped (Getting started, Board, Wiki and research, Journal,
+Agents, Settings and data) and starts with `start`, `setup`, `init`, `doctor` and `agent install`. Help works before
 initialization and supports `--json`, which keeps the flat command list.
 `--project` accepts an id, an existing `@path` selector, or an exact title or alias (case-insensitive).
 Ambiguous names report the matching ids; use an id to select one.
@@ -147,14 +147,74 @@ refreshes any other target whose skill file already exists (such as the Antigrav
 `--target claude` selects only the first; `--target agents` selects the second (Codex, Gemini CLI,
 Cursor and Antigravity desktop). `--target antigravity-cli` selects `~/.gemini/config/skills/`, the Antigravity
 CLI's machine-wide skills folder, writing `cairnboard/SKILL.md` there. Repeat `--target` to select several.
-The generated skill contains the quoted full CLI path. On Windows, a clone on a network share
+Each target gets two files: `SKILL.md`, the instructions, and `commands.md` beside it, the command list an agent opens
+when it needs it. `SKILL.md` gives the quoted full CLI path once and writes `cairn` after that. To remove a skill,
+delete its `cairnboard` folder. On Windows, a clone on a network share
 (UNC path) is written with forward slashes, `//server/share/...`, which Git Bash and PowerShell both pass to Node
 unchanged. For a stable path, `agent install`, `agent check`,
 and `agent print` require a global install when run from the `npx` cache.
 `agent check` reports installed versions and path validity. `agent print` prints a fragment you can
 copy into a project's `AGENTS.md` without editing the file.
-Generated skills must fit within 24 KB of UTF-8 text. If a long clone path makes them exceed that
-limit, installation and dry-run fail before changing any skill files. Move the clone to a shorter path and rebuild.
+
+## `cairn setup`
+
+Run this in your terminal to set up the data folder and skills for detected agents with one confirmation.
+Use `--no-hooks` to skip the Claude Code session summary. The wiki write hook requires a separate
+`cairn agent install --hooks write`. Choose a folder with `--data <path>`. The `--language en|tr` option
+applies only to a new folder and defaults to the same language as `start`.
+
+Coding-agent shells can only preview with `cairn setup --dry-run`, which writes nothing. Setup keeps edited
+and unsealed skills. Review them with `cairn agent install --target <target>`. A repeat run with no changes
+skips confirmation. Failed checks print hints and return exit code 5.
+
+In this example, `~/.claude/settings.json` already exists. Setup backs it up before adding the session summary.
+
+```text
+Found: Claude Code, Codex
+
+Cairnboard will:
+  create  ~/Cairn                       data folder (English), remembered as default
+  create  ~/.claude/skills/cairnboard   skill for Claude Code
+  create  ~/.agents/skills/cairnboard   skill for Codex
+  change  ~/.claude/settings.json       board summary at session start (backup kept)
+
+Apply these changes? Type yes: yes
+Done, checks passed. Restart open agent sessions. Run `cairnboard` to open your board.
+```
+
+## Journal retries and export
+
+`cairn journal add --key <key>` makes a retried call safe. The items go between two comment lines,
+`<!-- cairn:key <key> -->` and `<!-- /cairn:key <key> -->`, under the job's heading. When the same key is already in
+that day, the new items replace the ones between the comments, in place, instead of being added again. A retry that
+changes nothing returns the current revision and leaves the latest change undoable. A key is 1 to 128 letters,
+digits, dots, colons, dashes or underscores, starting with a letter or digit. It is unique within its day and stays in
+its job, so the same key with another `--title` or `--label` is refused. With `--json`, `data.keyed` is `added`,
+`updated` or `unchanged`. A start comment without its end, or the
+same key twice in a day, is refused rather than guessed, and so is a keyed entry in a day with an unclosed code block.
+Keyed titles and labels are trimmed. An item can begin with a code fence if the block is closed.
+The comments render as nothing in the web interface and in Obsidian's reading view.
+
+```sh
+cairn journal add --title "Nightly sync" --key sync-2026-11-01 --item "3 cards moved" --actor script --json
+```
+
+`cairn journal export --to <folder> [--since YYYY-MM-DD]` writes one Markdown file per journal day, named
+`YYYY-MM-DD.md`, into a folder outside the data folder, for example a daily-notes folder in an Obsidian vault. The
+export is one way: each file is the day's journal file with two fields added to its frontmatter,
+`cairnboard: journal-export` and `cairnboard-rev`, the first 16 hex digits of the SHA-256 of the file without its
+revision field. The journal stays the only place to edit. A relative `--to` is resolved from the current folder.
+The folder is created when missing, and files are written readable by others (mode 644). On the next run, a file
+that carries the mark and still matches its `cairnboard-rev` is rewritten when the day changed and left untouched
+otherwise. Other files with a day's name are reported as `skipped` with the warning `journal_export_skipped`.
+The reason is `edited` for changes to a marked file, including changes to frontmatter comments. Delete the file to
+export the day again. Other reasons are `not_generated` for missing marks, `not_a_file` for folders or symbolic links,
+and `changed` for a concurrent change.
+Files of days removed from the journal stay. When two journal files carry the same date, the one named after the
+date is exported and the warning `journal_export_duplicate_date` is given.
+`--dry-run` reports what would be written. Both modes refuse a dangling symbolic link in `--to` or its parents and
+read the data folder without writing its index. The command needs no actor and is not listed in the generated
+agent skill.
 
 ## What happens to agent skills on update
 
@@ -228,8 +288,10 @@ searches only documents; the other types leave them out. A compact line is `doc`
 {"v":1,"ok":false,"error":{"code":"conflict","message":"...","current":{}},"warnings":[]}
 ```
 
-`data` varies by command; `error.current` is optional. `--compact --json` returns one text line per
-item inside `data.items`. Writes return a revision for `--if-revision`. `schema --json` lists commands,
+`data` varies by command; `error.current` is optional. `error.hint` appears when there is a next step to suggest:
+the closest command or option, the accepted values, or what to pass. Plain output prints it on a `hint:` line.
+`--compact --json` returns one text line per item
+inside `data.items`. Writes return a revision for `--if-revision`. `schema --json` lists commands,
 options, fields and error codes. `doctor` can return `ok: true` with exit 5 when a check fails. Without `--json`,
 `cairn doctor` prints a readable list of checks and exits 5 when a check fails.
 
@@ -275,8 +337,7 @@ entry date for each note, and groups of possible repeats. Possible repeats have 
 with fewer than three words of three letters or more count only when their words are the same.
 Entry text is marked like outside content.
 `--compact` prints one line per entry (day, type, project, `path:line`, repeat group, section title) without the
-text. The command is not listed in the generated agent skill, which is at its 24 KB limit; agents find it with
-`cairn help`.
+text.
 
 A lesson can also live in a note: a line that ends with a block id ` ^d-<id>` (lowercase letters, digits and
 dashes, unique in the note). Code blocks and notes larger than 5 MiB are skipped. A journal entry supports the lesson
@@ -344,9 +405,66 @@ need an actor). `undo` reverts only the caller's own latest operation. Another a
 `card release`, `move`, `check` and `done`.
 
 Confirmation is a speed bump, not a security boundary. `project rm`, `card claim --steal`, `link`,
-`init --set-default` and `agent install` refuse to run when a known coding-agent shell is detected
+`init --set-default`, `setup`, `agent install` and `restore --replace` refuse to run in known coding-agent shells
 (`CLAUDECODE`, `CODEX_SANDBOX`, `GEMINI_CLI`, …) and otherwise ask for `yes` on a terminal; an agent that
 drives its own pseudo-terminal could still answer. Run these commands yourself. `init` records the default
 data folder only once; `--set-default` replaces it. Reads do not modify Markdown.
 External edits are checked immediately before rename; a very short race window remains between
 that check and rename.
+
+## Backup and restore
+
+The data folder is plain files, so any copy is a backup. `backup` makes a checked one:
+
+```sh
+cairn backup
+cairn backup --to /path/to/backups --keep 10
+cairn backup list
+cairn restore snapshot-2026-11-01T120000Z
+cairn restore snapshot-2026-11-01T120000Z --from /path/to/backups --to ~/Cairn-restored
+```
+
+`backup` writes a dated snapshot folder, `snapshot-YYYY-MM-DDTHHMMSSZ` in UTC. It holds `data/`, a copy of the
+Markdown, raw sources, attachments, settings (`.cairn/config.json`), history, events, trash and the shadow trail, and
+`cairn-backup.json`, which lists every file with its size and SHA-256. The search index (`.cairn/index.db`), locks,
+unfinished writes, agent read cursors, earlier backups, a `.git` folder and temporary index, staging and history
+files are left out. The index is rebuilt on the next read. Symbolic links and unsupported names such as
+`notes/What next?.md` are skipped with a `backup_skipped:<path>` warning and left alone by replace. Without `--to`,
+snapshots go to `.cairn/backup/` in the data folder, which only protects against bad edits, not against losing the
+folder: pass `--to` with a folder outside the data folder (on another disk or a synced folder) for that. A `--to`
+inside the data folder is refused. `--keep <n>` then removes this data folder's oldest snapshots in that folder beyond
+`n`. It counts only `snapshot-*` folders whose manifest names this data folder, so snapshots of another data folder
+sharing the same `--to`, `-before-restore` and `-before-update` snapshots, and folders named otherwise, such as
+format-migration backups in `.cairn/backup/`, are never removed. If the data folder moves, its earlier snapshots
+are no longer counted. Remove them yourself. A run only prunes snapshots strictly older than its own, so
+overlapping runs or equal timestamps can leave more than `n` snapshots. `backup` stops with `locked` while a
+`restore --replace` runs.
+If one starts just before pruning, or the data folder is read-only, old snapshots stay and a
+`backup_prune_skipped` warning says so.
+
+A recoverable unfinished write blocks backup until it finishes or a write command recovers it. Malformed records
+stay in `.cairn/pending/` for inspection and produce an `invalid_pending` warning. Backup lets writers continue and
+compares the file tree before and after copying. If it keeps changing, backup stops with `conflict` after three
+attempts. Pause the web app, agents and editors and try again. Both `backup` and `restore` reject `--dry-run`.
+
+`backup list` shows the snapshots in `.cairn/backup/` or in `--from <folder>`, newest first. `restore <snapshot>`
+takes a snapshot name (looked up there) or a path to a snapshot folder. It checks every file against the manifest
+before writing anything, then restores into a new folder beside the data folder
+(`<data folder>-restored-<time>`) or into `--to <folder>`, which must not exist or be empty and must not be inside the
+data folder. The live data folder is
+not touched and the new folder is not made the default: open it with `--data`, or move it into place yourself.
+`restore --replace` instead writes the snapshot over the live data folder and removes files the snapshot does not
+have. It requires an actor and terminal confirmation showing the resolved snapshot path. Keep the snapshot outside
+the files being replaced or in `.cairn/backup/`. Restore rejects a symlinked `data/` and conflicting destination
+paths. Replace checks the snapshot and its settings before recovery, locks the folder against Cairn writers, checks
+target paths and saves the current state as `snapshot-<time>-before-restore` in `.cairn/backup/`. It resets agent
+read cursors and rebuilds the index afterwards. Stop the web app, agents and editors first. External editors can
+still write. If a file differs from the saved state just before removal or overwrite, replace stops with `conflict`.
+If the replace stops
+partway, the error names the `-before-restore` snapshot to restore. The replace itself is not recorded in history, so
+`undo` does not reverse it; restore that snapshot instead.
+
+To keep the data folder in a private Git repository, commit it as it is: `.cairn/.gitignore`, written by `init`,
+already keeps the index, history, shadow trail, agent cursors, unfinished writes, trash, locks and `.cairn/backup/`
+out of Git. Commit the Markdown folders, `raw/` and `.cairn/config.json`; `.cairn/events/` is optional. Git keeps
+file history but not Cairnboard's undo history or trash, which a `backup` does keep.

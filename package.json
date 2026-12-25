@@ -1,6 +1,6 @@
 {
   "name": "cairnboard",
-  "version": "0.10.0",
+  "version": "0.13.0",
   "description": "Local project board, notes and journal for developers working with coding agents.",
   "type": "module",
   "license": "MIT",
@@ -18,18 +18,19 @@
     "coding-agents"
   ],
   "engines": {
-    "node": ">=24.24.0"
+    "node": ">=22.23.4"
   },
   "files": [
     "dist/app/",
     "dist/cairn.mjs",
     "dist/cairnboard.mjs",
     "dist/cairn-main.mjs",
-    "src/",
+    "src/i18n/",
     "core/",
     "cli/",
     "server/",
     "agents/",
+    "release-notes/",
     "README.md",
     "LICENSE"
   ],
@@ -48,6 +49,7 @@
     "check:types": "tsc -p tsconfig.json",
     "check:app": "node scripts/check-app.mjs",
     "screenshots": "node scripts/screenshots.mjs",
+    "demo:gif": "node scripts/demo-gif.mjs",
     "design:serve": "node scripts/design-serve.mjs",
     "build:app": "node scripts/build-app.mjs",
     "start": "node server/start.mjs --build",
@@ -62,6 +64,7 @@
     "dev:doctor": "node security/doctor.mjs",
     "release:check": "node security/release-check.mjs",
     "release:verify": "node scripts/release-version.mjs",
+    "release:notes": "node scripts/release-notes.mjs",
     "release:changelog": "node scripts/changelog.mjs --release"
   },
   "dependencies": {
@@ -79,10 +82,16 @@
   },
   "devDependencies": {
     "@google/design.md": "0.5.0",
-    "@types/node": "24.19.5",
+    "@types/node": "22.20.8",
     "axe-core": "4.14.1",
     "esbuild": "0.28.2",
     "playwright-core": "1.66.0",
     "typescript": "7.0.2"
+  },
+  "overrides": {
+    "svgo": {
+      "css-select": "7.0.0",
+      "css-what": "8.1.0"
+    }
   }
 }

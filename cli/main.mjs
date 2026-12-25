@@ -4,7 +4,7 @@ import { checkRuntime } from '../core/runtime.mjs';
 import { CairnError, ERRORS } from '../core/errors.mjs';
 import { findDataDir, findProjectLink } from '../core/roots.mjs';
 import { oneLine } from '../core/text.mjs';
-import { confirm } from './confirm.mjs';
+import { confirm, defaultActor, shellWord } from './confirm.mjs';
 import { isSessionHookInvocation } from './options.mjs';
 import { actorPattern, clean, human, okEnvelope, errorEnvelope } from './output.mjs';
 
@@ -31,9 +31,11 @@ export async function main(argv, io) {
     json = opts.json === true;
     const sessionHook = command.name === 'context' && opts.hook === 'session-start';
     failOpen = sessionHook;
-    const actor = sessionHook ? null : opts.actor ?? io.env.CAIRN_ACTOR;
+    let actor = sessionHook ? null : opts.actor ?? io.env.CAIRN_ACTOR;
     const mode = command.writeOption && opts[command.writeOption] !== undefined ? 'write' : command.mode;
     if ((mode === 'write' && command.actor !== false) || opts.assignee === 'me') {
+      // Commands that read opts.actor themselves must see the same name.
+      if (!actor && defaultActor(io, opts)) actor = opts.actor = defaultActor(io, opts);
       if (!actor) throw new CairnError('actor_required', 'An actor is required.');
       if (!actorPattern.test(actor)) throw new CairnError('usage', 'Invalid actor name.');
     }
@@ -41,7 +43,8 @@ export async function main(argv, io) {
     const prepared = await command.prepare?.(args, opts, io);
     const dangerous = command.dangerous === true || (command.dangerous
       && opts[command.dangerous.option] !== undefined && opts[command.dangerous.option] !== false);
-    if (dangerous && !opts['dry-run'] && !await confirm(io, `Confirm ${describe(command, args, opts, io)}?`)) {
+    if (dangerous && !opts['dry-run'] && prepared?.prompt !== false
+      && !await confirm(io, prepared?.prompt ?? `Confirm ${describe(command, args, opts, io, prepared)}?`)) {
       throw new CairnError('confirmation_required', 'Confirmation was declined.');
     }
     if (command.needsData) {
@@ -82,7 +85,8 @@ export async function main(argv, io) {
   } catch (error) {
     if (failOpen) return 0;
     const known = error instanceof CairnError;
-    const envelope = errorEnvelope(error, ctx?.warnings ?? [], opts);
+    const hint = errorHint(error, opts);
+    const envelope = errorEnvelope(error, ctx?.warnings ?? [], opts, hint);
     const { code, message } = envelope.error;
     if (json) io.stdout.write(`${JSON.stringify(envelope)}\n`);
     else {
@@ -90,7 +94,6 @@ export async function main(argv, io) {
       const last = envelope.error.current?.last;
       const label = (value) => oneLine(clean(typeof value === 'string' ? value : 'unknown'));
       if (last) io.stderr.write(`Changed by ${label(last.actor)} at ${label(last.ts)} (${label(last.op)}).\n`);
-      const hint = errorHint(error, opts);
       if (hint) io.stderr.write(`hint: ${hint}\n`);
     }
     if (!known && io.env.CAIRN_DEBUG === '1') io.stderr.write(`${error?.stack ?? error}\n`);
@@ -111,7 +114,7 @@ function errorHint(error, opts) {
   if (error.code === 'validation' && error.message === 'Initialization is required.') {
     const data = typeof opts?.data === 'string' ? text(opts.data) : '';
     // The hint is meant to be copied, so the path is one shell word and the write names an actor.
-    const word = /^[\w@%+=:,./-]+$/u.test(data) ? data : `'${data.replaceAll("'", "'\\''")}'`;
+    const word = shellWord(data);
     const cmd = `cairn init${data ? ` --data ${word}` : ''} --actor owner`;
     return `Run \`${cmd}\` to initialize a data folder, or \`cairnboard\` to start with ~/Cairn.`;
   }
@@ -130,12 +133,15 @@ function errorHint(error, opts) {
 }
 
 // The prompt names what will change and where, so a human can tell what an agent asked for.
-function describe(command, args, opts, io) {
-  const words = [command.name, ...args, ...(command.writeOption ? [`--${command.writeOption}`, opts[command.writeOption]] : [])]
+function describe(command, args, opts, io, prepared) {
+  if (command.name === 'restore') args = [prepared.path];
+  const value = command.writeOption && opts[command.writeOption];
+  const flag = value === true ? [`--${command.writeOption}`] : value ? [`--${command.writeOption}`, value] : [];
+  const words = [command.name, ...args, ...flag]
     .map((part) => oneLine(clean(part))).join(' ');
   const env = { ...io.env, ...(io.env.CAIRN_DATA ? { CAIRN_DATA: resolve(io.cwd, io.env.CAIRN_DATA) } : {}) };
   const where = command.name === 'init' && args[0] ? resolve(io.cwd, args[0])
-    : command.needsData || command.name === 'init'
+    : command.needsData || ['init', 'restore'].includes(command.name)
       ? findDataDir({ flag: opts.data && resolve(io.cwd, opts.data), env, home: io.env.HOME ?? io.env.USERPROFILE, platform: platform() }).path
       : null;
   return where ? `${words} (data: ${oneLine(clean(where))})` : words;

@@ -14,10 +14,12 @@ import { documentRoots } from '../core/documents.mjs';
 import { docLinkResolutions, markCurrent, projectDocTree, readDoc, sourceHref, wikiResolutions }
   from '../core/project-docs.mjs';
 import { readFile } from '../core/store.mjs';
-import { homeView, boardView, showView, projectsView, projectSummary, result, agentProject } from '../cli/views.mjs';
+import { homeView, boardView, showView, projectsView, projectSummary, result, agentProject,
+  notificationsView } from '../cli/views.mjs';
 import { okEnvelope } from '../cli/output.mjs';
 import { createRenderPool } from './render-pool.mjs';
 import { searchView } from './search.mjs';
+import { awaySummary, waitingCards } from './away.mjs';
 import { hasToolSnapshots, mergeTools, readToolSnapshots } from '../core/tools.mjs';
 import { uiLanguage } from '../src/i18n/index.mjs';
 
@@ -98,6 +100,14 @@ export class DataNotReadyError extends Error {
 
 export function homeResult(ctx, view = homeView(ctx)) {
   return okEnvelope(view.data, [...ctx.warnings, ...(view.warnings ?? [])]);
+}
+
+// The bell's own classification without its cap, so counts are exact and an older failed card is not left out.
+const attentionView = (ctx) => notificationsView(ctx, null, null, { limit: Infinity });
+
+export function awayResult(ctx, since) {
+  return index.withReadCache(ctx, () => okEnvelope(
+    awaySummary(ctx, { since, attention: attentionView(ctx), agents: agentProject(ctx) }), ctx.warnings));
 }
 
 export function projectMap(ctx, { includeRef = false } = {}) {
@@ -318,6 +328,11 @@ export function createRead({ open, render = createRenderPool().render }) {
         return okEnvelope(view.data, [...ctx.warnings, ...view.warnings]);
       });
     },
+    async waiting() {
+      const ctx = await openRead();
+      return index.withReadCache(ctx, () => okEnvelope(
+        waitingCards(ctx, { attention: attentionView(ctx) }), ctx.warnings));
+    },
     async home() {
       let ctx;
       try { ctx = await open(); } catch (error) { throw new DataNotReadyError(error); }
@@ -353,7 +368,8 @@ export function homeOverview(ctx, today = null) {
     ? today.body : journal.show(ctx, latest.date).body;
   const latestDay = latest ? { date: latest.date,
     jobs: journal.sections(latestBody).map((job) => stripHidden(job.title).text) } : null;
-  return { today: now, inProgress, upNext, latestDay,
+  const { waiting } = waitingCards(ctx, { attention: attentionView(ctx) });
+  return { today: now, inProgress, upNext, latestDay, waiting: { total: waiting.length, items: waiting.slice(0, 3) },
     journalCount: new Set(days.map((day) => day.date)).size,
     calendar: { today: now, month, latest: latest?.date ?? null,
       days: [...new Set(days.filter((day) => day.date.startsWith(`${month}-`)).map((day) => day.date))] },
@@ -407,14 +423,9 @@ function jobLines(body) {
   let current = null;
   let fence = null;
   for (const content of body.split(/\r?\n/u)) {
-    const marker = content.match(/^ {0,3}(`{3,}|~{3,})(.*)$/u);
-    if (fence) {
-      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = null;
-      current?.push(content);
-      continue;
-    }
-    if (marker && (marker[1][0] === '~' || !marker[2].includes('`'))) {
-      fence = marker[1];
+    const wasFenced = fence !== null;
+    fence = journal.nextFence(content, fence);
+    if (wasFenced || fence) {
       current?.push(content);
       continue;
     }
@@ -428,19 +439,20 @@ function jobLines(body) {
 // Without the project mark line (a comment that renders as nothing); the first items as plain text.
 function jobParts(lines) {
   const kept = [];
+  const items = [];
   let marked = false;
+  let fence = null;
   for (const content of lines) {
     if (!marked && content.trim()) {
       marked = true;
       if (/^<!--[\t ]*cairn:project[\t ]/u.test(content)) continue;
     }
+    const wasFenced = fence !== null;
+    fence = journal.nextFence(content, fence);
+    // A keyed entry's start and end comments (#78) render as nothing and are not items; inside code they are text.
+    if (!fence && journal.isKeyMark(content)) continue;
     kept.push(content);
-  }
-  const items = [];
-  let fence = false;
-  for (const content of kept) {
-    if (/^ {0,3}(`{3,}|~{3,})/u.test(content)) { fence = !fence; continue; }
-    if (fence || !content.trim()) continue;
+    if (wasFenced || fence || !content.trim()) continue;
     const bullet = content.match(/^[-*+][\t ]+(.*)$/u);
     if (bullet) items.push(bullet[1]);
     else if (/^\s/u.test(content) && items.length) items[items.length - 1] += ` ${content.trim()}`;

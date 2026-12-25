@@ -20,29 +20,60 @@ default to on when omitted from `.cairn/config.json`:
 - **Check for updates (`update-check` / `updateCheck`)** checks npm for a new Cairnboard version. Turn it off
   under Updates or run `cairn config set update-check off` before starting the server to prevent requests.
 
-On `/settings` the cards follow a fixed order: Appearance, Language, Board, Agents project, Home project, Wiki checks,
-Features, Extensions, Updates, Change trail store and Dangerous actions. Choose a section from the vertical tabs or from
-**Settings section** on a small screen. Links such as `/settings#settings-board` open that section, and saving a change
-opens the relevant section with its confirmation. Without JavaScript, the server-rendered cards stay stacked with links
-to each section. The Settings dialog in the top bar shows the same sections and tabs; picking a tab there keeps the
+`/settings` has six sections: General (appearance, language and the Home project), Board, Agents, Wiki, Features (with
+the extensions and the change trail store) and Updates. Choose one from the vertical tabs or from **Settings section**
+on a small screen. Links such as `/settings#settings-board` open that section; a link to a row, such as
+`/settings#settings-language`, opens the section that holds it.
+
+A switch or a choice saves at once. A text or number field shows its Save button once you change it, and so does a
+choice made with the arrow keys or while another field has an unsaved edit. Saving opens the relevant section with its
+confirmation. Without JavaScript, the server-rendered sections stay stacked with links to each, and every form keeps
+its Save button. The Settings dialog in the top bar shows the same sections and tabs; picking a tab there keeps the
 current page address.
 
 ## Updates
 
 Updates shows the running Cairnboard version and marks each installed agent skill as current or outdated in both
-the Settings page and dialog. For a skill with a different or unknown version, run `cairn post-update` if the
-skill is as Cairnboard wrote it. For a modified skill, run `cairn agent install --target <target>` to review it.
+the Settings page and dialog. Choose **Refresh** for an outdated skill to update just that target without
+restarting Cairnboard. An intact seal allows a one-click refresh. If you edited the file or it has no seal,
+confirm the replacement to keep a copy beside it, `SKILL.md.bak-<timestamp>` or `commands.md.bak-<timestamp>`, before
+installing the new skill.
+With two or more outdated skills, **Refresh all skills** does the same for all of them: intact skills are refreshed at
+once, and the edited ones are listed for one confirmation. If one fails, the others are still refreshed.
+If the file changed while Settings was open, reload Settings and review it again.
 
-The server checks `https://registry.npmjs.org/cairnboard/latest` in the background at most once a day.
-It sends no board data or cookies and caches the version or a failed check in the local state folder.
+From the terminal, use `cairn post-update` for intact skills or `cairn agent install --target <target>` to
+review changes to one skill.
+
+When update checks are on, the server checks `https://registry.npmjs.org/cairnboard/latest` in the background at
+startup if it has no saved check or the last one is at least an hour old. During use, the daily check still runs
+when the cached check is a day old.
+It sends no board data or cookies. A failed check records the error in the local state folder and keeps the last
+known version. The update and restart button requires a successful check.
 **Check now** forces a fresh check. Open the release notes to review changes before installing.
 
+A new version puts a dot on the Settings button and shows a card in the lower left. The button and the card's
+**Update** link open **Settings → Updates**, where you can install the update. Dismiss the card to hide that version
+in this browser. The dot stays until there is no available update.
+
+**What's new** below the running version shows its changes when release notes are available. If you skipped
+versions, it also shows the notes for those releases. Each version links to its full release notes.
+These notes are available even when **Check for updates** is off.
+
 With `cairn start`, a newer version offers an update and restart for a global npm install or a clean checkout
-on `main`. When a newer version is available and you update a global npm install or a linked checkout manually,
+on `main`. The button first saves a snapshot of the active data folder in `.cairn/backup` with the suffix
+`-before-update` and keeps the newest three automatic snapshots for that folder. If the backup fails, the server
+keeps running and Settings shows the reason and the manual commands. The running version takes the snapshot, so
+the first automatic backup happens on the update after you install a version with this feature. After installing
+that version, stop `cairn start` once and run it again; until then Settings cannot name the snapshot, but
+`cairn backup list` does. Files a snapshot leaves out, such as symbolic links, are named in the terminal.
+After the restart, Settings shows the result and the snapshot name once. Pass that name to `cairn restore` to
+restore a copy. Run `cairn open` if the browser needs to sign in again.
+
+When a newer version is available and you update a global npm install or a linked checkout manually,
 stop the server, run the listed install commands and `cairn post-update`, then start the server again with
 `cairn start`. If Cairnboard cannot identify the installation, update it with the tool you used to install it,
 then run `cairn post-update`. With npx, start again to use the latest version.
-After a restart, Settings shows the result once. Run `cairn open` if the browser needs to sign in again.
 
 ## Extensions
 
@@ -56,12 +87,12 @@ folder's `.cairn/config.json`. Switch changes log `config.change` with `extensio
 not interface-only: journal section labels, the Turkish writing rules and the wiki sort order follow it. Board column
 names are your data and are never translated.
 
-- **Web**: choose English or Türkçe under Language on `/settings` and save. The running server switches in the same
+- **Web**: choose English or Türkçe under General on `/settings`. The running server switches in the same
   process, so the next page (the error pages included) is already in the new language; no restart.
 - **CLI**: `config get language` prints the code and `config set language tr|en` changes it, under the same
   owner-only rule as the features (type `language` to confirm). `config --json` includes `language`.
 - After a CLI change or a hand edit, the running interface keeps its previous language until you restart the server
-  or save the language on `/settings`.
+  or press the Save button that appears beside the language on `/settings`.
 
 ## Board
 
@@ -74,8 +105,9 @@ Hidden columns and their cards appear in the archive. Showing the last hidden co
 board. Column order decides the destinations for new, claimed, finished, and restored cards. Lanes keep their role
 order, and changing the order leaves existing cards in their columns.
 
-Set Claim lease to a whole number from 5 to 1440 minutes. The new value applies to future claims and renewals.
-If settings changed elsewhere while the page was open, reopen Settings and repeat the action on the latest values.
+The claim lease is under Agents on `/settings`. Set it to a whole number from 5 to 1440 minutes. The new value applies
+to future claims and renewals. If settings changed elsewhere while the page was open, reopen Settings and repeat the
+action on the latest values.
 
 The same settings are available from the terminal:
 
@@ -91,7 +123,7 @@ The same settings are available from the terminal:
 notes off your own boards onto the Agents board; choosing none shows setup steps there instead. Neither choice changes
 any card file.
 
-- **Web**: pick a project, or "No project chosen", under Agents project on `/settings` and save. A stored id that no
+- **Web**: pick a project, or "No project chosen", under Agents on `/settings`. A stored id that no
   longer matches a project is shown as a selected "no longer exists" option until you pick another or clear it.
 - **CLI**: `cairn config get agents-project` prints the id or `none`; `cairn config set agents-project <id>|none`
   changes it. The id must be an existing project's exact id; titles and aliases are not accepted.
@@ -100,7 +132,7 @@ Finished agent cards can be moved to the archive automatically after a number of
 
 - `agents.archiveAfterDays` is a whole number from 0 to 365; 0 (or no value) turns it off. Set it with
   `cairn config set agents-archive-days <days>` and read it with `cairn config get agents-archive-days`.
-  It can also be set under Agents project on `/settings`.
+  It can also be set under Agents on `/settings`.
 - `cairn agent archive` moves done cards of the agents project that were last updated more than that many days ago
   into the archive (hidden) column. `--days <n>` overrides the setting for one run, `--dry-run` lists the cards
   without moving them and `--json` prints the result as data. A card that changed after the list was made stops the
@@ -115,7 +147,7 @@ Cards that stall in a doing column are listed in the `stale_cards` section of `c
 
 - `agents.staleAfterDays` is a whole number from 0 to 365; with no value it is 7, and 0 turns the section off. Set it
   with `cairn config set agents-stale-days <days>` (7 removes the stored value), read it with
-  `cairn config get agents-stale-days`, or change it under Agents project on `/settings`.
+  `cairn config get agents-stale-days`, or change it under Agents on `/settings`.
 
 ## Lessons
 
@@ -131,14 +163,14 @@ the lessons from notes they would offer an agent to `.cairn/lessons/usage.jsonl`
 `home.featuredProject` is the project Home features. With "Automatic" (no value) Home features the active project
 with the most open cards. The agents project cannot be featured.
 
-- **Web**: pick a project, or "Automatic", under Home project on `/settings` and save. Which projects Home lists at
+- **Web**: pick a project, or "Automatic", for Home project under General on `/settings`. Which projects Home lists at
   all is chosen on Home itself.
 - **CLI**: `cairn config get featured-project` prints the id or `none`; `cairn config set featured-project <id>|none`
   changes it, with the same exact-id rule.
 
 ## Wiki checks
 
-The Wiki checks card holds the wiki settings that `wiki lint` and `wiki check` read from `.cairn/config.json`:
+The Wiki section holds the wiki settings that `wiki lint` and `wiki check` read from `.cairn/config.json`:
 
 - `lint.staleDays` is the age, in days, of a page's `updated` date after which `wiki lint` reports it as `stale`. It
   is a whole number from 0 to 3650; with no value it is 180, and 0 turns the report off. Saving 180 removes the stored
@@ -147,7 +179,7 @@ The Wiki checks card holds the wiki settings that `wiki lint` and `wiki check` r
   `links` and `filename`. Pick `error` (the write is refused), `warn`, `off`, or Default to remove the stored value.
   Required fields, sources and links warn by default. `filename` is off by default; with the `tr-wiki` schema its
   default is `info`, which `wiki check` treats as off and `cairn config get wiki-rules` prints as `info`.
-- **Web**: change the stale days or a rule's severity under Wiki checks on `/settings` and save. Each save checks the
+- **Web**: change the stale days or a rule's severity under Wiki on `/settings`. Each save checks the
   config revision, so a change made elsewhere first is refused with a conflict instead of being overwritten.
 - **CLI**: `cairn config get wiki-stale-days` prints the days and `cairn config set wiki-stale-days <days>` changes
   them. `cairn config get wiki-rules` lists each rule with its severity, marked `default` when nothing is stored.
@@ -178,11 +210,11 @@ The web interface reads Markdown files from these folders read-only and never wr
 
 ## Appearance
 
-Appearance holds per-browser choices that are never sent to the server: Mode (Follow system, Light or Dark), Glass
-effect, Background motion and Browser notifications (see [Notifications](web-interface.md); turning them on asks the
-browser for permission, and a refusal leaves them off with a note). Mode and the light/dark button in the top bar stay
-in step; choosing "Follow system" makes the page follow the operating system's light or dark preference again. The
-card needs JavaScript and stays hidden without it.
+The first rows of General are per-browser choices that are never sent to the server: Mode (Follow system, Light or
+Dark), Glass effect, Background motion and Browser notifications (see [Notifications](web-interface.md); turning them
+on asks the browser for permission, and a refusal leaves them off with a note). Mode and the light/dark button in the
+top bar stay in step; choosing "Follow system" makes the page follow the operating system's light or dark preference
+again. The rows need JavaScript and stay hidden without it.
 
 ## Commands
 
@@ -223,7 +255,7 @@ its own pseudo-terminal could respond, and `.cairn/config.json` can be edited on
 
 ## Pomodoro workspace
 
-The **Pomodoro workspace** switch under **Extensions** enables `/pomodoro` and stores
+The **Pomodoro workspace** switch under **Features** enables `/pomodoro` and stores
 `extensions.focusWorkspace`. It is off by default. While enabled it replaces the compact floating timer with a
 navigation tab and a full workspace; the existing Pomodoro extension preference is kept.
 Starting a workspace focus stops a running compact timer, including in other open tabs. Turning the workspace off

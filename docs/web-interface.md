@@ -3,8 +3,8 @@
 [← README](../README.md)
 
 The interface uses the data folder's `language` (`en` or `tr`, set by `init --language`) and falls back to English.
-Change it under Language on `/settings`: the running server switches at once. After a change from the CLI or by hand,
-restart the server or save the language once on `/settings` ([Settings](settings.md)).
+Change it under General on `/settings`: the running server switches at once. After a change from the CLI or by hand,
+restart the server or press Save beside the language on `/settings` ([Settings](settings.md)).
 
 Run `npm start` to build and start the web interface and open your browser. The server uses the first
 free port in 4321–4340 and listens only on the loopback (`127.0.0.1` and `::1`). Use `cairn open` to reopen a
@@ -21,9 +21,23 @@ one-time link that is valid for 60 seconds; the cookie then lasts 30 days and su
 without it sees a page that asks you to run `cairn open`. The key behind it is kept in your user state folder,
 never in the data folder.
 
-The cookie-protected read API serves `/api/home`, `/api/board`, `/api/notifications`, `/api/cards/:id` and
+The cookie-protected read API serves `/api/home`, `/api/board`, `/api/notifications`, `/api/away?since=<ISO>`,
+`/api/cards/:id` and
 `/api/notes/:id` via GET
 (HEAD is also supported).
+
+**Home.** Below the greeting and the journal calendar come the two summary cards, your projects, the first five cards
+in progress beside the board breakdown and agent work, then the five newest entries of the latest day, research and
+recent notes. Each shortened list ends with a link to the rest. On wide screens the open Pinned panel at the right
+replaces the Pinned box when it lists the same notes; the box returns when you close the panel.
+
+**While you were away.** After 30 minutes without activity, Home summarizes finished and failed agent jobs,
+card moves and new decisions from the change trail. The two compact cards on Home start collapsed, side by side
+on wide screens and stacked on small screens; an open card fills its row and the other moves below it. Expand
+While you were away for details, or dismiss it until your
+next visit even while collapsed. Expand Waiting for you to see up to three cards and the link to `/waiting`,
+where you can answer directly. Answers become card comments and appear with the original question in Answered
+until an agent updates a card that still needs your input.
 
 **Smooth scrolling and page changes.** In the Cam theme the glass boxes (panels, board columns, headings, document
 pages) are drawn as their glass tint over `cam-<mode>-frost.png`, a pre-blurred copy of the scene fixed to the
@@ -73,7 +87,7 @@ column or finished in a done column (with an agents project set), and any card t
 answer) outside the done and hidden columns. A failed card that also waits is listed once, as failed. The number on
 the bell counts items this browser has not shown yet; opening the panel marks them read, and a card that leaves the
 list and comes back counts again. The list follows the live update channel, so it changes while the page is open;
-the server keeps no notification state. Turn on Settings → Appearance → Browser notifications to get a system
+the server keeps no notification state. Turn on Settings → General → Browser notifications to get a system
 notification for each new item while Cairnboard is open in a tab: a hidden tab asks once a minute, a closed tab gets
 nothing. Tag a card with `cairn card update <ref> --tag failed` or `--tag waiting` (`--tag` sets the whole list,
 so repeat the card's other tags); tell agents in a project's `AGENTS.md` when to do so.
@@ -81,9 +95,11 @@ Use **Clear read** to hide read items in this browser until they leave the list 
 
 **Updates.** The bell lists new Cairnboard versions separately from cards. Select a version to open
 [Settings → Updates](settings.md#updates), check again, read the release notes or install the update.
+For 14 days after an update, the bell also shows the installed version's changes when notes are available.
+Select **What's new** to open the notes in Settings. The notes appear even when update checks are off.
 Keep the tab open while the server restarts. Use `cairn open` if it cannot reconnect.
 
-**Pomodoro timer.** Off by default; turn it on under Settings → Extensions. A timer button then sits above the Quick
+**Pomodoro timer.** Off by default; turn it on under Settings → Features. A timer button then sits above the Quick
 note button and shows the time of day, or the phase and time left while a timer is set. Clicking it opens a panel (not
 a dialog: the page stays usable) to pick the lengths (25/5, 50/10 or your own), link a card from a To do or Doing
 column, and choose a comment on that card, a sound or a desktop notification when a phase ends; Minimize or Esc closes

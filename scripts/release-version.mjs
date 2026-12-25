@@ -1,13 +1,17 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fragmentEntryCount, isValidDate, readFragments } from './changelog.mjs';
 
+// The post-merge hook can run --pending before dependencies are installed.
+const require = createRequire(import.meta.url);
+
 const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const RELEASE_HEADING_RE = /^## \[([^\]]+)\] - (\d{4}-\d{2}-\d{2})$/;
 
-export function checkReleaseVersion({ pkg, lock, readme, readmeTr, schema, changelog }) {
+export function checkReleaseVersion({ pkg, lock, readme, readmeTr, schema, changelog, notes }) {
   const problems = [];
   const version = pkg?.version;
   const validVersion = typeof version === 'string' && SEMVER_RE.test(version);
@@ -40,6 +44,10 @@ export function checkReleaseVersion({ pkg, lock, readme, readmeTr, schema, chang
 
     if (schema?.cli !== version) {
       problems.push(`test/fixtures/schema.json: cli is ${schema?.cli ?? 'missing'}, expected ${version}`);
+    }
+    const { noteProblems } = require('../core/release-notes.mjs');
+    for (const problem of noteProblems(notes)) {
+      problems.push(`release-notes/${version}.json: ${problem}`);
     }
   }
 
@@ -176,7 +184,9 @@ function main(argv = process.argv.slice(2), cwd = process.cwd()) {
   const schema = readJson(join(cwd, 'test/fixtures/schema.json'));
   const changelog = readFileSync(join(cwd, 'CHANGELOG.md'), 'utf8');
 
-  const problems = checkReleaseVersion({ pkg, lock, readme, readmeTr, schema, changelog });
+  const { readNotesJson } = require('../core/release-notes.mjs');
+  const notes = readNotesJson(pkg.version, cwd);
+  const problems = checkReleaseVersion({ pkg, lock, readme, readmeTr, schema, changelog, notes });
   if (!problems.length && flags.has('--tag')) {
     problems.push(...checkTag(pkg.version, cwd));
   }

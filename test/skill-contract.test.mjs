@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import * as fs from '../core/fsx.mjs';
 import { commands } from '../cli/registry.mjs';
-import { cliInvocation, renderSkill, renderAgentsMd } from '../core/agent.mjs';
+import { cliInvocation, packageVersion, renderCommands, renderSkill, renderAgentsMd } from '../core/agent.mjs';
 import { initDataDir } from '../core/roots.mjs';
 import { writeServerState } from '../server/state.mjs';
 import { runCli } from './support/cli.mjs';
@@ -60,38 +60,43 @@ test('every fenced skill command succeeds with real fixtures and dry-run', async
     '<revision>': (await run(['card', 'show', ids['<card-id>'], '--json'])).revision,
     '<trash-id>': trash.items[0].trashId };
   const invocation = cliInvocation(join(home, 'Proje Notları'));
-  const prefix = split(invocation);
   const skill = renderSkill({ version: '1.2.3', invocation, actor: null, commands });
-  assert.ok(Buffer.byteLength(skill) <= 24 * 1024, 'rendered skill exceeds 24 KB');
+  const list = renderCommands({ version: '1.2.3', actor: null, commands });
+  // Fenced lines of SKILL.md, then one `cairn …` line per command in commands.md; both use the short form.
+  const examples = [...skill.matchAll(/```[^\n]*\n([\s\S]*?)```/gu)].flatMap(([, block]) => block.trim().split('\n'));
+  assert.equal(examples[0], `${invocation} schema --json`, 'the full command is shown once');
+  examples[0] = 'cairn schema --json';
+  const listed = [...list.matchAll(/^- (.+)\n {2}`(cairn .+)`$/gmu)];
+  assert.equal(listed.length, list.match(/^- /gmu).length, 'every entry carries one runnable line');
+  examples.push(...listed.filter(([, summary]) => !summary.endsWith('Human only.')).map(([, , line]) => line));
   const before = snapshot(data);
   const seen = new Set();
   let count = 0;
-  for (const [, block] of skill.matchAll(/```[^\n]*\n([\s\S]*?)```/gu)) {
-    for (const line of block.trim().split('\n')) {
-      const lessonText = 'The registry timed out';
-      const isLessonMatch = line.startsWith(`${invocation} lesson match `);
-      const args = split(isLessonMatch ? line.replace('<text>', lessonText) : line);
-      assert.deepEqual(args.splice(0, prefix.length), prefix, line);
-      if (isLessonMatch) assert.deepEqual(args, ['lesson', 'match', lessonText, '--json']);
-      const filled = args.map((arg) => Object.hasOwn(values, arg) ? values[arg] : arg);
-      assert.ok(filled.every((arg) => typeof arg === 'string' && !/<[^>]+>/u.test(arg)), line);
-      const command = [...commands].reverse().find(({ name }) => name.split(' ').every((word, i) => filled[i] === word));
-      assert.ok(command, line);
-      if (command.name === 'research update' && filled.includes('--if-revision')) {
-        filled[filled.indexOf('--if-revision') + 1] = (await run(['research', 'show', ids['<research-id>'], '--json'])).revision;
-      }
-      assert.ok(command.dangerous !== true, line);
-      assert.ok(!filled.includes('--steal'), line);
-      seen.add(command.name);
-      const result = await run([...filled, '--dry-run'], {
-        stdin: command.name === 'wiki check'
-          ? '---\nkind: concept\ntags: [acme]\nupdated: 2026-11-01\nsources: [acme]\n---\n# Draft\n'
-          : 'A fictional raw source.\n',
-      });
-      if (command.name === 'wiki check') assert.deepEqual(result, { errors: [], warnings: [] });
-      if (command.name === 'ingest') assert.ok(result.raw.path.startsWith('raw/'));
-      count++;
+  for (const line of examples) {
+    const lessonText = 'The registry timed out';
+    const isLessonMatch = line.startsWith('cairn lesson match ');
+    const args = split(isLessonMatch ? line.replace('<text>', lessonText) : line);
+    assert.equal(args.shift(), 'cairn', line);
+    if (isLessonMatch) assert.deepEqual(args, ['lesson', 'match', lessonText, '--json']);
+    const filled = args.map((arg) => Object.hasOwn(values, arg) ? values[arg] : arg);
+    assert.ok(filled.every((arg) => typeof arg === 'string' && !/<[^>]+>/u.test(arg)), line);
+    const command = [...commands].reverse().find(({ name }) => name.split(' ').every((word, i) => filled[i] === word));
+    assert.ok(command, line);
+    if (command.name === 'research update' && filled.includes('--if-revision')) {
+      const { revision } = await run(['research', 'show', ids['<research-id>'], '--json']);
+      filled[filled.indexOf('--if-revision') + 1] = revision;
     }
+    assert.ok(command.dangerous !== true, line);
+    assert.ok(!filled.includes('--steal'), line);
+    seen.add(command.name);
+    const result = await run([...filled, '--dry-run'], {
+      stdin: command.name === 'wiki check'
+        ? '---\nkind: concept\ntags: [acme]\nupdated: 2026-11-01\nsources: [acme]\n---\n# Draft\n'
+        : 'A fictional raw source.\n',
+    });
+    if (command.name === 'wiki check') assert.deepEqual(result, { errors: [], warnings: [] });
+    if (command.name === 'ingest') assert.ok(result.raw.path.startsWith('raw/'));
+    count++;
   }
   const visible = commands.filter(({ hidden, agentVisible }) => !hidden && agentVisible !== false);
   assert.ok(count >= visible.length - 3);
@@ -103,15 +108,24 @@ test('every fenced skill command succeeds with real fixtures and dry-run', async
   assert.deepEqual(fs.readdirSync(home).filter((name) => ['.claude', '.agents', '.gemini'].includes(name)), []);
 });
 
+test('the skill stays small with a 200-character package path, and a longer path still installs', () => {
+  for (const actor of ['claude', null]) {
+    const options = { version: packageVersion, actor, commands };
+    const skill = renderSkill({ ...options, invocation: cliInvocation(`/${'a'.repeat(199)}`) });
+    assert.ok(Buffer.byteLength(skill) <= 12 * 1024, `${Buffer.byteLength(skill)} bytes`);
+    assert.equal(skill.split('a'.repeat(199)).length, 2, 'the path appears once');
+    assert.ok(Buffer.byteLength(renderCommands(options)) <= 12 * 1024);
+  }
+});
+
 test('wiki workflow gives runnable context, capture, draft check, index and lint commands for every agent', () => {
   const invocation = cliInvocation(join('acme', 'Proje Notları'));
   for (const actor of ['claude', 'antigravity', null]) {
     const skill = renderSkill({ version: '1.2.3', invocation, actor, commands });
-    assert.ok(Buffer.byteLength(skill) <= 24 * 1024, `${actor}: rendered skill exceeds 24 KB`);
     const wiki = skill.match(/^## Wiki\n([\s\S]*?)(?=^## |$(?![\s\S]))/mu)?.[1];
     assert.ok(wiki, `${actor}: missing Wiki workflow`);
     for (const command of ['context --json', 'ingest --title', 'wiki check - --path', 'wiki index --json', 'wiki lint --json']) {
-      assert.ok(wiki.includes(`${invocation} ${command}`), `${actor}: missing ${command}`);
+      assert.ok(wiki.includes(`cairn ${command}`), `${actor}: missing ${command}`);
     }
     const fragment = renderAgentsMd({ version: '1.2.3', invocation, commands });
     assert.ok(fragment.includes(`${invocation} context --json`));
@@ -121,9 +135,8 @@ test('wiki workflow gives runnable context, capture, draft check, index and lint
     const noMentions = renderSkill({
       version: '1.2.3', invocation, actor, commands, features: { mentions: false },
     });
-    assert.ok(Buffer.byteLength(noMentions) <= 24 * 1024);
     assert.ok(!noMentions.includes('feature:mentions'));
-    assert.ok(noMentions.includes(`${invocation} wiki lint --json`));
+    assert.ok(noMentions.includes('cairn wiki lint --json'));
   }
 });
 
@@ -145,9 +158,10 @@ test('the documented source completion command clears lint and pending counts wi
   assert.equal((await run(['wiki', 'lint', '--only', 'unprocessed_source'])).findings.length, 1);
   const invocation = cliInvocation(join(home, 'acme'));
   const skill = renderSkill({ version: '1.2.3', invocation, actor: 'codex', commands });
-  const line = skill.split('\n').find((text) => text.startsWith(`${invocation} research update <research-id> --processed`));
+  const line = skill.split('\n').find((text) => text.startsWith('cairn research update <research-id> --processed'));
   assert.ok(line, 'missing runnable source completion command');
-  const args = split(line).slice(split(invocation).length).map((arg) => ({ '<research-id>': ref, '<revision>': summary.revision })[arg] ?? arg);
+  const filled = { '<research-id>': ref, '<revision>': summary.revision };
+  const args = split(line).slice(1).map((arg) => filled[arg] ?? arg);
   const before = snapshot(data);
   await run([...args, '--dry-run']);
   const sources = (map) => [...map].filter(([path]) => !/^\.cairn\/index\.db/u.test(path)).sort();

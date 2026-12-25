@@ -1,5 +1,4 @@
-// The Settings sections in page order (Appearance comes first and is the browser's own card), with their i18n keys.
-export const sections = ['language', 'board', 'agents', 'home', 'wiki', 'features', 'extensions', 'updates',
-  'shadow', 'danger'];
-const headings = { shadow: 'settings.shadowTitle', danger: 'settings.dangerTitle' };
-export const sectionKey = (name) => headings[name] ?? `settings.${name}`;
+// The Settings sections in page order, with their i18n keys. Each is one tab; the rows inside keep their own anchors
+// (`#settings-language`, `#settings-extensions` and so on), so older links still open the right section.
+export const sections = ['general', 'board', 'agents', 'wiki', 'features', 'updates'];
+export const sectionKey = (name) => `settings.${name}`;

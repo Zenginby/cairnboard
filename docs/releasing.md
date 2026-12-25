@@ -32,6 +32,9 @@ waiting for users. A release with any minor-level line is a minor release.
    fragments in `changelog.d/` and any `## [Unreleased]` lines into one dated section `## [X.Y.Z] - YYYY-MM-DD`
    under an empty `## [Unreleased]`, ordered Breaking, Added, Changed, Fixed, and deletes the fragments it used.
    It stops without changing anything on a malformed fragment. Read the new section and edit its wording if needed.
+   Write `release-notes/X.Y.Z.json` with matching `en` and `tr` arrays of 3 to 5 short lines each (1 to 5 for a
+   patch). Each line is plain text up to 160 characters. Have the maintainer approve the Turkish lines in the
+   release pull request.
 2. Bump the version in all five version-bearing files:
    - Run `npm version X.Y.Z --no-git-tag-version` to update `package.json` and `package-lock.json`.
    - Update `README.md` (`**Status:**` line), `README.tr.md` (`**Durum:**` line), and `test/fixtures/schema.json`
@@ -43,8 +46,8 @@ waiting for users. A release with any minor-level line is a minor release.
    per line and use `#` for comments; a staged edit counts. The comma-separated
    `CAIRN_ALLOW_IDENTITIES` adds to the file and `user.email` for identity checks (release:check reads the
    repository-local setting; the hooks read it from any Git scope and keep the repository-local one too).
-5. Stage the deleted fragments with the rest (`git add -A CHANGELOG.md changelog.d`) and commit the release with
-   message `Release X.Y.Z`.
+5. Stage the new notes file and the deleted fragments with the rest
+   (`git add -A CHANGELOG.md changelog.d release-notes`) and commit the release with message `Release X.Y.Z`.
 6. Create an annotated tag: `git tag -a vX.Y.Z -m "Release X.Y.Z"`.
 7. Push the branch, then the tag (only with maintainer approval).
 8. Pushing the tag starts the `Publish` workflow (`.github/workflows/publish.yml`). It checks that the tag is on
@@ -59,8 +62,10 @@ waiting for users. A release with any minor-level line is a minor release.
    A tag push runs the workflow file from the tagged commit, so the `Release tags` ruleset lets only repository
    admins create, move or delete `v*` tags.
 
-9. Create the GitHub Release (only with maintainer approval) with a short hand-written summary, not a CHANGELOG dump:
-   `gh release create vX.Y.Z --verify-tag --title "Cairnboard X.Y.Z" --notes-file <file>`.
+9. Set `notes_file="$(mktemp)"` and generate the GitHub Release body with
+   `npm run --silent release:notes -- X.Y.Z > "$notes_file"`.
+   Create the GitHub Release with maintainer approval using that file.
+   `gh release create vX.Y.Z --verify-tag --title "Cairnboard X.Y.Z" --notes-file "$notes_file"`.
 10. Finish with `npm run release:verify -- --tag --github`.
 11. Review `ROADMAP.md`: remove what shipped (it is in the CHANGELOG now), update **Now** and **Next** and their
     issues, and set `Last reviewed` to the new version.
@@ -97,4 +102,4 @@ Remove a row when an update resolves it.
 
 | Advisory | Path | Why accepted | Recorded |
 |---|---|---|---|
-| GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff | `astro` → `svgo` → `css-select` → `css-what` 7.0.0 | Astro loads `svgo` only through `svgoOptimizer`, which `astro.config.mjs` does not use, and the app builds with `svgo` removed. Astro 7.5.1 still requires svgo 4.1, which requires css-what 7; the fix is css-what 8.1.0. | after 0.8.0, 2026-12-13 |
+| GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff (`css-what`); GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr (high) and four moderate ones (`domutils`) | `astro` → `svgo` → `css-select` 6 → `css-what` 7, `domutils` 3 | Astro loads `svgo` only through `svgoOptimizer`, which `astro.config.mjs` does not use; the app builds and starts with `svgo` removed. `overrides` in `package.json` gives this repository the fixed versions, but npm ignores a dependency's `overrides`, so an installed Cairnboard still has the old, unused ones until svgo accepts css-select 7. | after 0.8.0, 2026-12-13; `domutils` 2026-12-24 |

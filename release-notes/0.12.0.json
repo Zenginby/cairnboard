@@ -1,0 +1,16 @@
+{
+  "en": [
+    "After an update, the notification panel and Settings → Updates show what changed.",
+    "The Update button saves a copy of your data folder before it installs a new version.",
+    "Settings is simpler: six sections instead of eleven, and choices save as soon as you pick them.",
+    "CLI errors now say which option is wrong and suggest the closest one; cairn help card lists a group's commands.",
+    "The agent skill is smaller and has a second file. Run cairn post-update to refresh installed skills."
+  ],
+  "tr": [
+    "Güncellemeden sonra bildirim panelinde ve Ayarlar → Güncellemeler bölümünde nelerin değiştiği görünür.",
+    "Güncelle düğmesi, yeni sürümü kurmadan önce veri klasörünün bir kopyasını saklar.",
+    "Ayarlar sadeleşti: on bir bölüm yerine altı bölüm var ve seçimler yapıldığı anda kaydedilir.",
+    "Komut satırı hatalı seçeneği söyleyip en yakınını önerir; cairn help card bir grubun komutlarını listeler.",
+    "Ajan yeteneği küçüldü ve ikinci bir dosyası var. Kurulu yetenekleri yenilemek için cairn post-update çalıştır."
+  ]
+}

@@ -1,0 +1,1 @@
+- The board and Home say "1 card" instead of "1 cards" when there is one card, and "1 column" for one column.

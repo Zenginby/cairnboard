@@ -1,0 +1,422 @@
+/* /pomodoro reference. Values match the merged screen (src/styles/focus-workspace.css); every value is a token. */
+.skip-link { position: fixed; top: var(--space-sm); left: var(--space-md); z-index: 100; transform: translateY(-200%); }
+.skip-link:focus { transform: none; }
+.workspace { --workspace-max: calc(var(--space-focus-column) + var(--space-focus-table) * 2 + var(--space-lg) * 2 + var(--space-md) * 2); }
+.focus-nav-clock { margin-left: var(--space-xs); font-variant-numeric: tabular-nums; }
+.focus-workspace .box { padding: var(--space-md); }
+.focus-workspace .input { height: auto; }
+.focus-settings { width: min(var(--space-focus-column), calc(100vw - var(--space-xl))); max-height: calc(100dvh - var(--space-xl)); overflow-y: auto; }
+.focus-settings-head { justify-content: space-between; }
+.focus-settings h2 { font-size: var(--font-title-size); }
+.focus-settings-group { display: grid; gap: var(--space-md); margin: 0; padding: var(--space-md) 0; border: 0; border-top: var(--space-hairline) solid var(--color-line); }
+.focus-settings-group legend { font-weight: var(--font-title-weight); padding: 0 var(--space-sm) 0 0; }
+.focus-workspace { padding-block: var(--space-lg) var(--space-xl); }
+.focus-workspace [hidden] { display: none !important; }
+.focus-duration-control,
+.focus-presets, .focus-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+.focus-secondary, .focus-reset, .focus-presets button {
+  border: var(--space-hairline) solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-glass-surface);
+  color: var(--color-text);
+  padding: var(--space-sm) var(--space-md);
+  cursor: pointer;
+}
+.focus-columns {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--space-focus-column) minmax(0, 1fr);
+  grid-template-areas: "plan timer tasks";
+  gap: var(--space-lg);
+  align-items: start;
+}
+.focus-columns > .box { margin: 0; min-width: 0; }
+.focus-timer {
+  position: relative;
+  z-index: 1;
+  grid-area: timer;
+  text-align: center;
+  padding: var(--space-lg);
+  align-self: start;
+}
+.focus-plan, .focus-tasks {
+  position: relative;
+  z-index: 0;
+  transform-origin: top center;
+  opacity: 1;
+  transition: transform var(--motion-duration-very-slow) var(--motion-ease-settle),
+    opacity var(--motion-duration-very-slow) var(--motion-ease-out);
+}
+.focus-workspace[data-tasks-hidden="true"] :is(.focus-plan, .focus-tasks) {
+  transform: translate(var(--focus-panel-x, 0px), var(--focus-panel-y, 0px)) scale(var(--motion-scale-enter));
+  opacity: 0;
+  pointer-events: none;
+  transition-duration: var(--motion-duration-slow);
+  transition-timing-function: var(--motion-ease-out);
+}
+.focus-phases {
+  display: flex;
+  padding: var(--space-xs);
+  border-radius: var(--radius-full);
+  background: var(--color-glass-surface-inset);
+  gap: var(--space-xs);
+}
+.focus-phases button {
+  flex: 1;
+  padding: var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-text-2);
+  font-size: var(--font-small-size);
+  cursor: pointer;
+}
+.focus-phases [aria-pressed="true"] {
+  background: var(--color-glass-pill-indicator);
+  color: var(--color-text);
+  box-shadow: var(--shadow-indicator);
+}
+.focus-dial {
+  width: min(100%, var(--space-focus-dial));
+  margin-inline: auto;
+  aspect-ratio: 1;
+  border-radius: var(--radius-full);
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.focus-dial[data-dragging] { cursor: grabbing; }
+.focus-dial[aria-disabled="true"] { cursor: default; }
+.focus-art { display: block; width: 100%; height: 100%; --focus-dial-color: var(--color-tone-6); }
+.focus-art { --focus-hand-color: var(--color-tone-6); --focus-dial-bg: var(--color-tone-6-bg); }
+.focus-dial-face { fill: var(--focus-dial-bg); }
+.focus-hour-layers { isolation: isolate; }
+.focus-sector { fill: var(--focus-dial-color); opacity: 0.48; mix-blend-mode: multiply; }
+/* Keep the first coat visible on a dark face; every later coat deepens the same color. */
+.focus-sector[data-sector="0"] { mix-blend-mode: normal; }
+.focus-tick { stroke: var(--color-line-strong); stroke-width: var(--space-hairline); }
+.focus-tick.major { stroke: var(--color-text-3); stroke-width: var(--space-2xs); }
+.focus-mark { fill: var(--color-text-3); font-size: var(--font-caption-size); font-variant-numeric: tabular-nums; }
+.focus-hand {
+  transform-origin: 50% 50%;
+  transition: transform var(--motion-duration-fast) var(--motion-ease-spring-fallback);
+  filter: drop-shadow(var(--shadow-indicator));
+}
+.focus-hand line {
+  stroke: var(--focus-hand-color);
+  stroke-width: var(--space-focus-dial-stroke);
+  stroke-linecap: round;
+}
+.focus-hand circle { fill: var(--focus-hand-color); }
+.focus-hand .focus-hand-cap { fill: var(--color-surface); }
+.focus-dial[data-dragging] .focus-hand { transition: none; }
+.focus-clock {
+  display: block;
+  font-size: var(--font-hero-size);
+  font-weight: var(--font-display-weight);
+  line-height: var(--font-display-line-height);
+  letter-spacing: var(--font-display-letter-spacing);
+  font-variant-numeric: tabular-nums;
+}
+.focus-end-time { color: var(--color-text-2); margin-top: var(--space-sm); font-size: var(--font-small-size); }
+.focus-duration-control {
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+}
+.focus-duration-control > label { color: var(--color-text-2); font-size: var(--font-small-size); }
+.focus-duration-control input { width: var(--space-header-height-wide); text-align: center; }
+.focus-presets { gap: var(--space-xs); }
+.focus-presets button { padding: var(--space-xs) var(--space-sm); font-variant-numeric: tabular-nums; }
+.focus-controls { flex-wrap: wrap; justify-content: center; margin-block: var(--space-lg) 0; gap: var(--space-sm); }
+.focus-start {
+  width: 100%;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+  color: var(--color-on-accent);
+  padding: var(--space-md) var(--space-lg);
+  font-weight: var(--font-title-weight);
+  cursor: pointer;
+}
+.focus-controls .focus-secondary { flex: 1; background: var(--color-glass-surface-inset); }
+.focus-controls #skip-break { white-space: nowrap; padding-inline: var(--space-sm); }
+.focus-reset { font-size: var(--font-small-size); }
+.focus-tasks {
+  grid-area: tasks;
+  padding: var(--space-md);
+  align-self: start;
+}
+.focus-find { display: flex; align-items: center; gap: var(--space-sm); }
+.focus-search { flex: 1; min-width: 0; }
+.focus-filter-count {
+  min-width: var(--space-18);
+  padding-inline: var(--space-xs);
+  border-radius: var(--radius-full);
+  background: var(--color-focus);
+  color: var(--color-on-accent);
+  font-size: var(--font-caption-size);
+  font-variant-numeric: tabular-nums;
+}
+.focus-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12);
+  margin-top: var(--space-sm);
+  padding: var(--space-12);
+  border-radius: var(--radius-sm);
+  background: var(--color-glass-surface-inset);
+}
+.focus-filters label {
+  display: grid;
+  gap: var(--space-xs);
+  color: var(--color-text-2);
+  font-size: var(--font-small-size);
+  min-width: 0;
+}
+.focus-filters select { width: 100%; }
+.focus-sort { display: flex; align-items: end; gap: var(--space-xs); min-width: 0; }
+.focus-sort label { flex: 1; }
+.focus-sort .button { padding-inline: var(--space-sm); }
+.focus-sort [aria-pressed="true"] { background: var(--color-focus-bg); border-color: var(--color-focus); }
+.focus-projects, .focus-filters > .focus-check { grid-column: 1 / -1; }
+.focus-projects summary { font-size: var(--font-small-size); color: var(--color-text-2); cursor: pointer; }
+.focus-projects > div { display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-md); padding-top: var(--space-sm); }
+.focus-active-filters { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin: var(--space-sm) 0 0; padding: 0; list-style: none; }
+.focus-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: var(--space-lg);
+  padding: var(--space-2xs) var(--space-10);
+  border: var(--space-hairline) solid var(--color-line-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-focus-bg);
+  color: var(--color-text);
+  font-size: var(--font-label-size);
+  text-align: start;
+  cursor: pointer;
+}
+.focus-workspace input, .focus-workspace select {
+  border: var(--space-hairline) solid var(--color-line-strong);
+  border-radius: var(--radius-xs);
+  background: var(--color-glass-surface);
+  color: var(--color-text);
+  padding: var(--space-sm);
+  min-width: 0;
+  accent-color: var(--color-focus);
+}
+.focus-workspace input[type="checkbox"] { width: auto; flex-shrink: 0; margin: 0; }
+.focus-check { display: flex !important; align-items: center; gap: var(--space-sm); font-size: var(--font-small-size); }
+.focus-group { margin-top: var(--space-md); }
+.focus-group-title { margin: 0; font-size: var(--font-small-size); font-weight: var(--font-title-weight); }
+.focus-group-count { color: var(--color-text-3); font-weight: var(--font-row-weight); font-variant-numeric: tabular-nums; }
+.focus-task-list { margin: 0; padding: 0; list-style: none; }
+.focus-task {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding-block: var(--space-10);
+  border-bottom: var(--space-hairline) solid var(--color-line);
+}
+.focus-task-list > :last-child { border-bottom: 0; }
+.focus-task[data-excluded="true"] .focus-task-title { color: var(--color-text-3); }
+.focus-task-info { flex: 1; min-width: 0; }
+.focus-task-title {
+  margin: 0;
+  font-size: var(--font-ui-size);
+  font-weight: var(--font-ui-weight);
+  line-height: var(--font-ui-line-height);
+  overflow-wrap: anywhere;
+}
+.focus-task-meta { margin: 0; color: var(--color-text-3); font-size: var(--font-label-size); overflow-wrap: anywhere; }
+.focus-priority-urgent { color: var(--color-urgent); }
+.focus-priority-important { color: var(--color-important); }
+.focus-today {
+  flex-shrink: 0;
+  min-height: calc(var(--space-md) * 2);
+  padding: var(--space-xs) var(--space-12);
+  border: var(--space-hairline) solid var(--color-line-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-glass-surface);
+  color: var(--color-link);
+  font-size: var(--font-label-size);
+  font-weight: var(--font-label-weight);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.focus-today[data-planned="true"] { border-color: var(--color-done-bg); background: var(--color-done-bg); color: var(--color-done); }
+.focus-more {
+  width: 100%;
+  min-height: calc(var(--space-md) * 2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-glass-surface-inset);
+  color: var(--color-text-2);
+  font-size: var(--font-label-size);
+  font-weight: var(--font-label-weight);
+  cursor: pointer;
+}
+.focus-task-select {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+  padding: 0;
+}
+.focus-task-dot {
+  display: block;
+  width: var(--space-12);
+  height: var(--space-12);
+  flex-shrink: 0;
+  border: var(--space-hairline) solid var(--color-line-strong);
+  border-radius: var(--radius-full);
+}
+[data-selected="true"] .focus-task-dot { background: var(--color-focus); border-color: var(--color-focus); }
+.focus-count { margin-top: var(--space-md); color: var(--color-text-3); font-size: var(--font-caption-size); }
+.focus-empty { text-align: center; padding: var(--space-xl) var(--space-md); color: var(--color-text-2); }
+.focus-empty button { margin-top: var(--space-sm); }
+.focus-plan {
+  grid-area: plan;
+  width: min(100%, var(--space-focus-column));
+  justify-self: end;
+  padding: var(--space-md);
+  align-self: start;
+}
+.focus-plan-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-sm); }
+.focus-plan-head h2 { margin: 0; font-size: var(--font-title-size); }
+.focus-plan-summary { margin: 0; color: var(--color-text-2); font-size: var(--font-label-size); font-variant-numeric: tabular-nums; }
+.focus-plan-hint { margin-block: var(--space-xs) 0; color: var(--color-text-2); font-size: var(--font-small-size); }
+.focus-plan-list { display: grid; gap: var(--space-2xs); margin: var(--space-sm) calc(-1 * var(--space-sm)) 0; padding: 0; list-style: none; }
+.focus-plan-item { border-radius: var(--radius-sm); }
+.focus-plan-item[data-selected="true"] { background: var(--color-focus-bg); }
+.focus-plan-text { display: grid; min-width: 0; }
+.focus-plan-name { font-size: var(--font-ui-size); font-weight: var(--font-ui-weight); line-height: var(--font-ui-line-height); overflow-wrap: anywhere; }
+.focus-plan-meta { color: var(--color-text-3); font-size: var(--font-label-size); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.focus-plan-current { color: var(--color-link); font-weight: var(--font-title-weight); }
+.focus-plan-status { color: var(--color-done); }
+.focus-plan-item:is([data-finished="true"], [data-card-done="true"]) .focus-task-dot { background: var(--color-done); border-color: var(--color-done); }
+.focus-plan-item .focus-task-select { padding: var(--space-sm); border-radius: var(--radius-sm); }
+.focus-plan-chevron {
+  flex-shrink: 0;
+  width: var(--space-sm);
+  height: var(--space-sm);
+  margin-inline: auto var(--space-xs);
+  border: solid var(--color-text-3);
+  border-width: 0 var(--space-2xs) var(--space-2xs) 0;
+  transform: rotate(45deg);
+  transition: transform var(--motion-duration-quick) var(--motion-ease-out);
+}
+[aria-expanded="true"] > .focus-plan-chevron { transform: rotate(225deg); }
+.focus-plan-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: 0 var(--space-sm) var(--space-sm);
+}
+.focus-plan-action {
+  min-width: calc(var(--space-md) * 2);
+  min-height: calc(var(--space-md) * 2);
+  padding: var(--space-xs) var(--space-10);
+  border: var(--space-hairline) solid var(--color-line-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-glass-surface);
+  color: var(--color-text);
+  font-size: var(--font-label-size);
+  font-weight: var(--font-label-weight);
+  cursor: pointer;
+}
+.focus-plan-goal { display: flex; flex-basis: 100%; align-items: center; gap: var(--space-sm); color: var(--color-text-2); font-size: var(--font-label-size); }
+.focus-plan-goal-value { min-width: var(--space-md); color: var(--color-text); text-align: center; font-variant-numeric: tabular-nums; }
+.focus-plan-empty { color: var(--color-text-3); font-size: var(--font-small-size); padding-block: var(--space-sm); }
+.focus-workspace button:disabled { opacity: 0.5; cursor: default; }
+.focus-workspace button:focus-visible, .focus-dial:focus-visible, .focus-workspace a:focus-visible,
+.focus-workspace input:focus-visible, .focus-workspace select:focus-visible {
+  outline: var(--space-2xs) solid var(--color-focus);
+  outline-offset: var(--space-2xs);
+}
+.focus-workspace[data-panels-collapsed="true"] .focus-columns {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "timer";
+}
+.focus-workspace[data-panels-collapsed="true"] .focus-timer {
+  width: min(100%, var(--space-focus-column));
+  margin-inline: auto;
+}
+.focus-workspace[data-focus-motion="less"] :is(.focus-hand, .focus-plan-chevron),
+html[data-motion="less"] :is(.focus-hand, .focus-plan-chevron) { transition: none; }
+.focus-workspace[data-focus-motion="less"] :is(.focus-plan, .focus-tasks),
+html[data-motion="less"] .focus-workspace :is(.focus-plan, .focus-tasks) {
+  transform: none;
+  transition: opacity var(--motion-duration-quick) var(--motion-ease-out);
+}
+.focus-art[data-dial-color="tone-1"] {
+  --focus-dial-color: var(--color-tone-1);
+  --focus-dial-bg: var(--color-tone-1-bg);
+}
+.focus-art[data-dial-color="tone-2"] {
+  --focus-dial-color: var(--color-tone-2);
+  --focus-dial-bg: var(--color-tone-2-bg);
+}
+.focus-art[data-dial-color="tone-3"] {
+  --focus-dial-color: var(--color-tone-3);
+  --focus-dial-bg: var(--color-tone-3-bg);
+}
+.focus-art[data-dial-color="tone-4"] {
+  --focus-dial-color: var(--color-tone-4);
+  --focus-dial-bg: var(--color-tone-4-bg);
+}
+.focus-art[data-dial-color="tone-5"] {
+  --focus-dial-color: var(--color-tone-5);
+  --focus-dial-bg: var(--color-tone-5-bg);
+}
+.focus-art[data-dial-color="tone-6"] {
+  --focus-dial-color: var(--color-tone-6);
+  --focus-dial-bg: var(--color-tone-6-bg);
+}
+.focus-art[data-dial-color="tone-7"] {
+  --focus-dial-color: var(--color-tone-7);
+  --focus-dial-bg: var(--color-tone-7-bg);
+}
+.focus-art[data-dial-color="tone-8"] {
+  --focus-dial-color: var(--color-tone-8);
+  --focus-dial-bg: var(--color-tone-8-bg);
+}
+.focus-art[data-hand-color="tone-1"] { --focus-hand-color: var(--color-tone-1); }
+.focus-art[data-hand-color="tone-2"] { --focus-hand-color: var(--color-tone-2); }
+.focus-art[data-hand-color="tone-3"] { --focus-hand-color: var(--color-tone-3); }
+.focus-art[data-hand-color="tone-4"] { --focus-hand-color: var(--color-tone-4); }
+.focus-art[data-hand-color="tone-5"] { --focus-hand-color: var(--color-tone-5); }
+.focus-art[data-hand-color="tone-6"] { --focus-hand-color: var(--color-tone-6); }
+.focus-art[data-hand-color="tone-7"] { --focus-hand-color: var(--color-tone-7); }
+.focus-art[data-hand-color="tone-8"] { --focus-hand-color: var(--color-tone-8); }
+@media (prefers-reduced-motion: reduce) {
+  .focus-hand, .focus-plan-chevron { transition: none; }
+  .focus-workspace[data-tasks-hidden] :is(.focus-plan, .focus-tasks) {
+    transform: none;
+    transition: opacity var(--motion-duration-quick) var(--motion-ease-out);
+  }
+}
+@media (max-width: 1100px) {
+  .focus-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: "timer timer" "plan tasks";
+  }
+  .focus-plan { width: auto; justify-self: stretch; }
+  .focus-timer { width: min(100%, var(--space-focus-column)); margin-inline: auto !important; }
+}
+@media (max-width: 650px) {
+  .focus-columns { grid-template-columns: minmax(0, 1fr); grid-template-areas: "timer" "plan" "tasks"; }
+}

@@ -4,15 +4,17 @@ import { readFileSync } from 'node:fs';
 
 const oku = (yol) => readFileSync(new URL(`../${yol}`, import.meta.url), 'utf8');
 
-test('package.json is publishable, ESM, MIT, Node >= 24.24.0 with exactly pinned dependencies', () => {
+test('package.json is publishable, ESM, MIT, Node >= 22.23.4 with exactly pinned dependencies', () => {
   const p = JSON.parse(oku('package.json'));
   assert.equal(Object.hasOwn(p, 'private'), false);
   assert.deepEqual(p.bin, { cairn: 'dist/cairn.mjs', cairnboard: 'dist/cairnboard.mjs' });
   assert.equal(p.type, 'module');
-  assert.equal(p.engines.node, '>=24.24.0');
+  assert.equal(p.engines.node, '>=22.23.4');
   assert.equal(p.license, 'MIT');
   assert.ok(Array.isArray(p.files));
   assert.ok(!p.files.includes('scripts/build-app.mjs'));
+  // The built app is in dist/app; of its sources only the interface texts are read at run time.
+  assert.deepEqual(p.files.filter((path) => path.startsWith('src')), ['src/i18n/']);
   assert.ok(!Object.hasOwn(p.scripts, 'prepack'));
   // Names only: a new package needs a test change, a version update from Dependabot does not (#160).
   assert.deepEqual(Object.keys(p.dependencies).sort(), ['@astrojs/node', 'astro', 'chokidar', 'rehype-sanitize',

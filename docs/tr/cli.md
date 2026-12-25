@@ -2,7 +2,7 @@
 
 [← README](../../README.tr.md)
 
-Node.js ≥ 24.24.0 gerekir. Komut satırı aracını genel olarak kurun:
+Node.js ≥ 22.23.4 gerekir. Komut satırı aracını genel olarak kurun:
 
 ```sh
 npm i -g cairnboard
@@ -23,6 +23,11 @@ Sistem yerel ayarı `tr` ile başlıyorsa Türkçe, diğer durumlarda İngilizce
 `--language` ile seçin. Başlatılmış başka bir veri klasörü için `--data`, tarayıcıyı açmadan başlatmak için
 `--no-open` kullanın. Çalışan sunucuyu sonradan tarayıcıda açmak için `cairn open` komutunu çalıştırın.
 `~/Cairn` zaten varsa ve Cairnboard yapılandırması içermiyorsa `--data` ile başlatılmış bir klasör seçin.
+
+`cairn start`, [Ayarlar'dan](ayarlar.md#güncellemeler) başlatılan güncellemeleri yönetir. Sunucu önce veri klasörünü
+yedekler. Sunucu durunca başlatıcı kurulumu terminalde çalıştırır, kurulum başarılıysa yeni CLI ile `post-update`
+komutunu çalıştırır ve yeni sekme açmadan sunucuyu yeniden başlatır. Kurulum komutu başarısız olursa da sunucuyu
+yeniden başlatmayı dener. Ctrl-C başlatıcıyı durdurur.
 
 Başka bir veri klasörü başlatmak için aşağıdaki komutu kullanın (boşluklu yolları tırnaklayın):
 
@@ -50,13 +55,20 @@ Başlatılmış kasalarda tespit yalnız eksik şema girdilerini ekler; mevcut k
 
 Veri keşif sırası: `--data` > `CAIRN_DATA` > `init` ile platformun `state.json` dosyasına kaydedilen yol
 > `~/Cairn`. Başlatma klasörü kaydeder; kabuğun ortam değişkenlerini değiştirmez. Aşağıdaki örnekler
-`--data` kullanır. Okumalarda aktör gerekmez; yazmalarda `--actor` ya da `CAIRN_ACTOR` zorunludur
-(`agent install` hariç). Olaylarda `cli:owner`, kartın sahip alanında `owner` tutulur.
+`--data` kullanır. Okumalarda aktör gerekmez; yazmalar onu `--actor` ya da `CAIRN_ACTOR` ile alır
+(`setup` ve `agent install` hariç). Olaylarda `cli:owner`, kartın sahip alanında `owner` tutulur.
+
+Kendi terminalinizde aktör varsayılan olarak `owner` olur; `cairn card add --title "Sonraki adım"` olduğu gibi
+çalışır. Başka bir ad için `CAIRN_ACTOR` ayarlayın. Betiklerde, yönlendirilen ya da `--json` çıktıda ve kod
+ajanlarının kabuklarında varsayılan yoktur: aktörsüz yazma `actor_required` ile durur, böylece ajanın değişikliği
+sizin adınıza kaydedilmez.
 
 `cairn help` (veya `cairn --help`, `cairn -h`) komutları listeler; `cairn help card add`
-ya da `cairn card add --help` seçenekleri gösterir. Liste gruplanmıştır (Getting started, Board, Wiki and research,
-Journal, Agents, Settings and data) ve `start`, `init`, `doctor`, `agent install` ile başlar. Yardım başlatmadan
-önce çalışır ve `--json` destekler; `--json` düz komut listesini korur.
+ya da `cairn card add --help` seçenekleri gösterir. `cairn card` (ya da `cairn help card`) tek bir grubun
+komutlarını listeler. Komut yardımı önce komutun kendi seçeneklerini gösterir, zorunluları işaretler. Liste
+gruplanmıştır (Getting started, Board, Wiki and research,
+Journal, Agents, Settings and data) ve `start`, `setup`, `init`, `doctor`, `agent install` ile başlar.
+Yardım başlatmadan önce çalışır ve `--json` destekler; `--json` düz komut listesini korur.
 `--project` kimlik, mevcut `@path` seçicisi veya büyük/küçük harf duyarsız tam başlık ya da takma ad kabul eder.
 Belirsiz adlarda eşleşen kimlikler listelenir; birini seçmek için kimlik kullanın.
 
@@ -138,15 +150,75 @@ cairn agent print
 `--target agents` ikincisini seçer (Codex, Gemini CLI, Cursor ve Antigravity masaüstü).
 `--target antigravity-cli`, Antigravity CLI'nin makine geneli yetenek klasörü `~/.gemini/config/skills/`
 altında `cairnboard/SKILL.md` yazar.
-Birden çok hedef için `--target` tekrarlanabilir. Üretilen skill, CLI'nin tırnaklanmış tam yolunu içerir.
+Birden çok hedef için `--target` tekrarlanabilir. Her hedefe iki dosya yazılır: yönergeleri içeren `SKILL.md` ve
+yanında ajanın gerektiğinde açtığı komut listesi `commands.md`. `SKILL.md`, CLI'nin tırnaklanmış tam yolunu bir kez
+verir, sonrasında `cairn` yazar. Bir yeteneği kaldırmak için `cairnboard` klasörünü sil.
 Windows'ta ağ paylaşımındaki (UNC yolu) bir klon, Git Bash ile PowerShell'in Node'a değiştirmeden ilettiği
 `//sunucu/paylasim/...` biçiminde, düz eğik çizgiyle yazılır.
 `npx` önbelleğinden çalıştırılan `agent install`, `agent check` ve `agent print`, kalıcı bir yol için
 genel kurulum ister.
 `agent check` kurulu sürümleri ve yol geçerliliğini bildirir. `agent print`, projenin `AGENTS.md` dosyasına
 kopyalayabileceğiniz bir parça basar.
-Üretilen skill UTF-8 olarak en fazla 24 KB olabilir. Uzun klon yolu sınırı aştırırsa kurulum ve
-önizleme hiçbir skill dosyasını değiştirmeden hata verir. Klonu daha kısa bir yola taşıyıp yeniden derleyin.
+
+## `cairn setup`
+
+Kendi terminalinizde çalıştırın. Komut, algıladığı ajanların yeteneklerini ve veri klasörünü tek onayla kurar.
+Claude Code oturum özetini atlamak için `--no-hooks` kullanın. Wiki yazma kancası için ayrıca
+`cairn agent install --hooks write` çalıştırın. `--data <yol>` veri klasörünü seçer. `--language en|tr`
+yalnızca yeni klasörün dilini belirler. Varsayılan dil `start` ile aynı kurala göre seçilir.
+
+Ajan kabuğunda yalnızca dosya yazmayan `cairn setup --dry-run` önizlemesi çalışır. Komut elle düzenlenmiş veya
+mühürsüz yetenekleri korur. Bunları `cairn agent install --target <hedef>` ile inceleyin. Değişiklik yoksa
+onay istenmez. Denetimler başarısız olursa komut ipuçlarını gösterir ve 5 koduyla çıkar.
+
+Bu örnekte `~/.claude/settings.json` zaten var. Kurulum, oturum özetini eklemeden önce dosyayı yedekler.
+İngilizce terminal çıktısının Türkçe karşılığı aşağıdadır. Onay için `yes` yazın.
+
+```text
+Bulunan ajanlar: Claude Code, Codex
+
+Cairnboard şu değişiklikleri yapacak:
+  oluştur  ~/Cairn                       veri klasörü (İngilizce), varsayılan olarak kaydedilecek
+  oluştur  ~/.claude/skills/cairnboard   Claude Code yeteneği
+  oluştur  ~/.agents/skills/cairnboard   Codex yeteneği
+  değiştir ~/.claude/settings.json       oturum başında pano özeti (yedek saklanır)
+
+Değişiklikler uygulansın mı? yes yazın: yes
+Bitti, denetimler başarılı. Açık ajan oturumlarını yeniden başlatın. Panoyu açmak için `cairnboard` çalıştırın.
+```
+
+## Günlükte yeniden deneme ve dışa aktarma
+
+`cairn journal add --key <anahtar>` yeniden denenen bir çağrıyı güvenli yapar. Maddeler işin başlığının altında iki
+yorum satırının, `<!-- cairn:key <anahtar> -->` ve `<!-- /cairn:key <anahtar> -->`, arasına yazılır. Aynı anahtar o
+günde zaten varsa yeni maddeler yeniden eklenmez, yorumların arasındakilerin yerine aynı yerde yazılır. Değişiklik
+yapmayan bir yeniden deneme güncel revizyonu döndürür ve son değişiklik geri alınabilir kalır. Anahtar harf ya da
+rakamla başlar ve harf, rakam, nokta, iki nokta, tire ya da alt çizgi içeren 1–128 karakterden oluşur. Günü içinde
+tektir ve işinde kalır, bu yüzden başka bir `--title` ya da `--label` ile aynı anahtar reddedilir. `--json` ile
+`data.keyed` `added`, `updated` ya da `unchanged` olur. Sonu olmayan
+bir başlangıç yorumu ya da bir günde iki kez geçen anahtar tahmin edilmez, reddedilir; kapanmamış bir kod bloğu olan
+günde anahtarlı ekleme de reddedilir. Anahtarlı eklemelerde başlık ve etiketin başındaki ve sonundaki boşluklar
+temizlenir. Kod bloğu kapanıyorsa madde kod bloğuyla başlayabilir. Yorumlar web arayüzünde ve Obsidian'ın okuma
+görünümünde görünmez.
+
+```sh
+cairn journal add --title "Gece eşitlemesi" --key sync-2026-11-01 --item "3 kart taşındı" --actor script --json
+```
+
+`cairn journal export --to <klasör> [--since YYYY-AA-GG]` her günlük günü için `YYYY-AA-GG.md` adlı bir Markdown
+dosyasını veri klasörünün dışındaki bir klasöre yazar; örneğin bir Obsidian kasasındaki günlük notlar klasörüne. Dışa
+aktarma tek yönlüdür: her dosya, ön bilgisine iki alan eklenmiş günlük dosyasıdır: `cairnboard: journal-export` ve
+revizyon alanı çıkarılmış dosyanın SHA-256 değerinin ilk 16 onaltılık hanesi olan `cairnboard-rev`. Düzenleme yeri
+yine yalnız günlüktür. Göreli `--to` geçerli klasöre göre çözülür. Klasör yoksa oluşturulur ve dosyalar başkalarınca
+okunabilir yazılır (644 kipi). Sonraki çalıştırmada işareti taşıyan ve `cairnboard-rev` değeri hâlâ tutan dosya gün
+değiştiyse yeniden yazılır, değişmediyse dokunulmaz. Bir günün adını taşıyan başka hiçbir şeyin üzerine yazılmaz;
+`journal_export_skipped` uyarısıyla `skipped` olarak bildirilir. Ön bilgi yorumları dahil düzenlenen işaretli bir
+dosya için `edited` (günü yeniden aktarmak için dosyayı silin), işareti olmayan bir dosya için `not_generated`, bir
+klasör veya sembolik bağ için `not_a_file`, dışa aktarma sırasında oluşan değişiklik için `changed` döner. Günlükten
+silinen günlerin dosyaları kalır. İki günlük dosyası aynı tarihi taşıyorsa adı tarihle aynı olan aktarılır ve
+`journal_export_duplicate_date` uyarısı verilir. `--dry-run` yazılacakları bildirir. Her iki kipte `--to` yolundaki
+hedefi bulunamayan sembolik bağlar reddedilir ve veri klasörünün indeksi yazılmaz. Komut aktör istemez ve üretilen
+ajan yeteneğinde listelenmez.
 
 ## Güncellemede ajan yeteneklerine ne olur?
 
@@ -223,7 +295,9 @@ türler belgeleri dışarıda bırakır. Kısa satır `doc`, proje kimliği, yol
 {"v":1,"ok":false,"error":{"code":"conflict","message":"...","current":{}},"warnings":[]}
 ```
 
-`data` komuta göre değişir; `error.current` isteğe bağlıdır. `--compact --json`, `data.items` içinde
+`data` komuta göre değişir; `error.current` isteğe bağlıdır. Önerilecek bir sonraki adım
+varsa `error.hint` gelir: en yakın komut ya da seçenek, geçerli değerler ya da verilmesi gereken seçenek. Düz çıktı
+bunu `hint:` satırında yazar. `--compact --json`, `data.items` içinde
 öğe başına tek metin satırı döndürür. Yazmalar `--if-revision` için revision döndürür. `schema --json`
 komutları, seçenekleri, alanları ve hata kodlarını listeler. `doctor`, denetim başarısızsa `ok: true`
 yanında çıkış 5 döndürebilir. `--json` olmadan
@@ -270,8 +344,7 @@ Kayıtlardan sonra bağlandıkları notlar gelir. Her not için kaç kaydın ona
 yazar. Kelimeleri en az %60 örtüşen kayıtlar olası tekrar sayılır. Üç harfli ya da daha uzun kelimesi üçten az olan
 kayıtlar yalnız kelimeleri aynıysa sayılır. Kayıt metni dış içerik gibi işaretlenir. `--compact` her kayıt için
 metinsiz bir satır yazar (gün,
-tür, proje, `yol:satır`, tekrar grubu, bölüm başlığı). Komut, 24 KB sınırında olan ajan becerisinde listelenmez;
-ajanlar onu `cairn help` ile bulur.
+tür, proje, `yol:satır`, tekrar grubu, bölüm başlığı).
 
 Bir ders bir notta da durabilir: ` ^d-<kimlik>` blok kimliğiyle biten bir satır (küçük harf, rakam ve tire; not
 içinde tek). Kod blokları ve 5 MiB üzerindeki notlar atlanır. Bir günlük kaydı `→ [[not#^d-<kimlik>]]` gibi bir
@@ -340,9 +413,69 @@ kullanın (yazmalarda aktör gerekir). `undo` yalnız çağıranın kendi son i�
 aktörün süresi dolmamış sahiplenmesi `card release`, `move`, `check` ve `done` komutlarını engeller.
 
 Onay bir güvenlik sınırı değil, yavaşlatıcıdır. `project rm`, `card claim --steal`, `link`,
-`init --set-default` ve `agent install`, bilinen bir kodlama ajanı kabuğu algılanınca (`CLAUDECODE`,
-`CODEX_SANDBOX`, `GEMINI_CLI`, …) çalışmayı reddeder; aksi halde terminalde `yes` ister. Kendi sahte
+`init --set-default`, `setup`, `agent install` ve `restore --replace`, bilinen bir kodlama ajanı kabuğu algılanınca
+(`CLAUDECODE`, `CODEX_SANDBOX`, `GEMINI_CLI`, …) çalışmayı reddeder; aksi halde terminalde `yes` ister. Kendi sahte
 terminalini süren bir ajan yine de yanıt verebilir; bu komutları kendiniz çalıştırın. `init` varsayılan
 veri klasörünü yalnız bir kez kaydeder; `--set-default` onu değiştirir.
 Okumalar Markdown'ı değiştirmez. Dış düzenlemeler rename'den hemen önce yeniden denetlenir;
 bu denetim ile rename arasında çok kısa bir yarış penceresi kalır.
+
+## Yedekleme ve geri yükleme
+
+Veri klasörü düz dosyalardan oluşur; her kopya bir yedektir. `backup` denetlenebilir bir yedek alır:
+
+```sh
+cairn backup
+cairn backup --to /path/to/backups --keep 10
+cairn backup list
+cairn restore snapshot-2026-11-01T120000Z
+cairn restore snapshot-2026-11-01T120000Z --from /path/to/backups --to ~/Cairn-restored
+```
+
+`backup`, UTC saatiyle `snapshot-YYYY-MM-DDTHHMMSSZ` adında tarihli bir anlık görüntü klasörü yazar. İçinde
+`data/` (Markdown, ham kaynaklar, ekler, ayarlar (`.cairn/config.json`), geçmiş, olaylar, çöp ve gölge izinin
+kopyası) ve her dosyayı boyutu ve SHA-256 değeriyle listeleyen `cairn-backup.json` bulunur. Arama dizini
+(`.cairn/index.db`), kilitler, yarım kalmış yazmalar, ajan okuma imleçleri, önceki yedekler, `.git` klasörü ve geçici
+dizin, işlem ve geçmiş dosyaları alınmaz. Dizin bir sonraki okumada yeniden kurulur. Sembolik bağlantılar ve
+`notes/What next?.md` gibi desteklenmeyen adlar `backup_skipped:<yol>` uyarısıyla atlanır. Yerinde geri yükleme bu
+dosyalara dokunmaz. `--to` verilmezse anlık görüntüler veri klasöründeki `.cairn/backup/` altına yazılır. Bu yalnız
+hatalı düzenlemelere karşı korur, klasörün kaybına karşı korumaz. Bunun için veri klasörü dışında (başka bir diskte ya
+da eşitlenen bir klasörde) bir `--to` verin. Veri klasörü içindeki bir `--to` reddedilir. `--keep <n>`, o klasörde bu
+veri klasörünün en yeni `n` anlık görüntüsü dışındakileri siler. Yalnız manifesti bu veri klasörünü gösteren
+`snapshot-*` klasörlerini sayar; aynı `--to` klasörünü kullanan başka bir veri klasörünün anlık görüntülerine, aşağıda
+anlatılan `-before-restore` ve `-before-update` anlık görüntülerine ve `.cairn/backup/` içindeki biçim geçişi
+yedekleri gibi başka adlı klasörlere dokunmaz. Veri klasörü taşınırsa önceki anlık görüntüleri artık sayılmaz.
+Onları kendiniz silin.
+Her işlem yalnızca kendi yedeğinden daha eski olanları siler. Eşzamanlı işlemlerde veya zaman damgaları aynı
+olduğunda `n` taneden fazla yedek kalabilir. Bir `restore --replace` sürerken `backup` `locked` hatasıyla durur; tam
+silme öncesinde başlarsa ya da veri klasörü salt okunursa eski yedekler kalır ve `backup_prune_skipped` uyarısı verilir.
+
+Kurtarılabilir bir yazma yarım kaldıysa bitmesini bekleyin veya bir yazma komutuyla kurtarın. Bozuk kayıtlar
+`.cairn/pending/` içinde inceleme için bırakılır ve `invalid_pending` uyarısı verilir. Yedekleme yazmaları
+engellemez. Kopyalamadan önce ve sonra dosya ağacını karşılaştırır. Değişiklikler sürerse üç denemenin ardından
+`conflict` hatasıyla durur. Web uygulamasını, ajanları ve editörleri durdurup yeniden deneyin. Hem `backup` hem de
+`restore`, `--dry-run` seçeneğini reddeder.
+
+`backup list`, `.cairn/backup/` ya da `--from <klasör>` içindeki anlık görüntüleri en yeniden eskiye listeler.
+`restore <anlık görüntü>` bir ad (orada aranır) ya da bir anlık görüntü klasörünün yolunu alır. Hiçbir şey yazmadan önce
+her dosyayı manifest ile karşılaştırır, sonra veri klasörünün yanında yeni bir klasöre
+(`<veri klasörü>-restored-<zaman>`) ya da veri klasörünün içinde olmayan, var olmayan veya boş bir `--to <klasör>`
+içine geri yükler. Canlı veri
+klasörüne dokunulmaz ve yeni klasör varsayılan yapılmaz: `--data` ile açın ya da kendiniz yerine taşıyın.
+`restore --replace` ise anlık görüntüyü canlı veri klasörünün üzerine yazar ve anlık görüntüde olmayan dosyaları
+siler. Aktör ve terminalde onay ister. Onay sorusunda anlık görüntünün tam yolu gösterilir. Anlık görüntüyü
+değiştirilecek dosyaların dışında veya `.cairn/backup/` altında tutun. Geri yükleme, sembolik bağlantı olan
+`data/` klasörünü ve hedefte çakışan yolları reddeder. Yerinde geri yükleme, kurtarmadan önce anlık görüntüyü ve
+ayarlarını doğrular. Klasörü Cairn yazmalarına karşı kilitler, hedef yolları denetler ve mevcut durumu
+`.cairn/backup/` içine `snapshot-<zaman>-before-restore` olarak kaydeder. Ajan okuma imleçlerini sıfırlar ve
+ardından dizini yeniden kurar. Önce web uygulamasını, ajanları ve editörleri durdurun. Harici editörler hâlâ
+yazabilir. Silme veya üzerine yazma öncesinde dosya kaydedilen halinden farklıysa işlem `conflict` hatasıyla durur.
+Değiştirme yarıda kalırsa hata, geri yüklenecek
+`-before-restore` anlık görüntüsünü adlandırır. Değiştirme işlemi geçmişe yazılmaz, bu yüzden `undo` onu geri almaz; o
+anlık görüntüyü geri yükleyin.
+
+Veri klasörünü özel bir Git deposunda tutmak için olduğu gibi commit edin: `init`'in yazdığı `.cairn/.gitignore`
+dizini, geçmişi, gölge izini, ajan imleçlerini, yarım yazmaları, çöpü, kilitleri ve `.cairn/backup/` klasörünü zaten
+Git dışında tutar. Markdown klasörlerini, `raw/` klasörünü ve `.cairn/config.json` dosyasını commit edin;
+`.cairn/events/` isteğe bağlıdır. Git dosya geçmişini tutar ama Cairnboard'un geri alma geçmişini ve çöpünü tutmaz;
+`backup` bunları da alır.

@@ -2,6 +2,82 @@
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-24
+
+### Added
+
+- Settings → Updates refreshes all outdated agent skills with one button. Skills you edited, or installed before 0.10.0,
+  are listed for one confirmation and backed up first (#245).
+
+### Changed
+
+- In your own terminal, writes no longer need `--actor` or `CAIRN_ACTOR`: the actor defaults to `owner`. Scripts,
+  `--json` output and coding agents' shells still have to name one (#215).
+- An older Node.js now gets one readable error that says which version is needed and how to install it, and the first
+  start tells how to install the skill for your coding agent (#215).
+- The npm package is about a fifth smaller: source files that only the build needs are left out (#215).
+- Cairnboard runs on Node.js 22.23.4 or newer again, instead of 24.24.0. Node 22 gets security fixes until 2027-04-30;
+  the minimum will rise again before then. Older supported versions no longer print Node's SQLite warning (#215).
+- The Pomodoro workspace is easier to read (#248). The task list is grouped by column, cards in progress first, five
+  at a time; filters and sorting sit behind one Filter button, and active filters show as chips you can remove. Each
+  task has one action, Add to today. Today's plan is a short list: press a task to put it on the timer and to open its
+  target, order, completion and removal. Sorting starts again in board order.
+- The interface uses Atkinson Hyperlegible Next, a font drawn to keep similar letters and digits apart, instead of Inter
+  (#250).
+
+### Fixed
+
+- The background picture covers tall windows too, instead of ending in a straight line near the bottom (#246).
+- On the Pomodoro page the gear in the header opens the general settings, as on every other page. Timer settings have
+  their own button on the timer (#247).
+- The floating Pomodoro panel and its button have an opaque background, so the cards behind them no longer show through
+  the text (#249).
+
+## [0.12.0] - 2026-12-22
+
+### Added
+
+- The Update button in Settings saves a snapshot of the data folder first and keeps the newest three; if the backup
+  fails, nothing is installed (#69).
+- After an update, the notification panel and Settings → Updates show what changed in a few lines,
+  in English or Turkish (#151).
+
+### Changed
+
+- The agent skill installs from any folder: it names the CLI path once and keeps its command list in a second file,
+  `commands.md`, that agents open when needed. Run `cairn post-update` to refresh installed skills (#238).
+- `cairn card`, `cairn card --help` and `cairn help card` list the commands of a group. Command help shows its own
+  options first, marks required ones and leaves out general options without effect (#238).
+- CLI errors name the wrong option, suggest the closest command or option and list valid columns, priorities, statuses
+  and research kinds. `--json` errors carry the same text in `error.hint` (#238).
+- `card list` reports an unknown `--column`, `--column-role` or `--priority` instead of returning an empty list, and
+  `wiki lint --code` and `--evidence` work again (#238).
+- Settings has six sections instead of eleven, and older section links still open the right one. A choice saves as soon
+  as you pick it, a text or number field shows Save only after you change it, and each board column takes one line. The
+  claim lease is now under Agents.
+
+## [0.11.0] - 2026-12-22
+
+### Added
+
+- `cairn backup [--to <folder>] [--keep <n>]` saves a dated, checksummed snapshot of the data folder without the
+  search index or temporary files; `cairn backup list` lists snapshots and `cairn restore <snapshot>` restores one
+  into a new folder, or over the data folder with `--replace` after confirmation and an automatic snapshot.
+  Backup retries concurrent changes. Replace locks out Cairn writers and resets agent read cursors (#77).
+- `cairn journal add --key <key>` replaces the items written earlier that day with the same key instead of adding
+  them again. An unchanged retry keeps the latest change undoable (#78).
+- `cairn journal export --to <folder> [--since <date>]` writes one Markdown file per journal day into a folder outside
+  the data folder, one way; it marks and hashes its own files and on the next run rewrites only those still as it
+  wrote them. It preserves notes created during export and reads the data folder without writing its index (#78).
+- Refresh individual outdated agent skills in Settings → Updates. Edited or unsealed skills require
+  confirmation and are backed up before replacement (#229).
+
+### Fixed
+
+- Settings → Updates shows installed agent skill versions and refresh commands on the page and in the dialog.
+  Manual update steps appear only for newer releases, respect the install type, and include skill refresh and
+  restart (#226).
+
 ## [0.10.0] - 2026-12-18
 
 ### Added

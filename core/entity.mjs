@@ -23,7 +23,7 @@ import { assertRules, checkPage, ruleWarnings } from './check.mjs';
 
 const prefixes = { project: 'p', note: 'n', research: 'r', card: 'c' };
 export { dayOf, localDate, validateDate };
-const invalid = (message) => new CairnError('validation', message);
+const invalid = (message, hint) => new CairnError('validation', message, hint ? { hint } : {});
 const missing = (ref) => new CairnError('not_found', 'Entity was not found.',
   typeof ref === 'string' && ref ? { ref } : {});
 
@@ -45,7 +45,9 @@ export function requireCardOwner(ctx, data) {
 }
 
 export function validatePriority(priority) {
-  if (!['urgent', 'important', 'low'].includes(priority)) throw invalid('Invalid card priority.');
+  if (!['urgent', 'important', 'low'].includes(priority)) {
+    throw invalid('Invalid card priority.', 'Use urgent, important or low.');
+  }
 }
 
 // Only a patch is checked here: a page of another type may already carry its own `category` key.
@@ -56,7 +58,9 @@ function rejectForeignCategory(type, patch) {
 export function validate(type, fields) {
   if (typeof fields.title !== 'string' || !fields.title.trim()) throw invalid('Title is required.');
   if (type === 'project') {
-    if (fields.status !== undefined && !['active', 'paused', 'archived'].includes(fields.status)) throw invalid('Invalid project status.');
+    if (fields.status !== undefined && !['active', 'paused', 'archived'].includes(fields.status)) {
+      throw invalid('Invalid project status.', 'Use active, paused or archived.');
+    }
     if (fields.tone !== undefined && (!Number.isInteger(fields.tone) || fields.tone < 1 || fields.tone > 8)) throw invalid('Invalid project tone.');
     if (fields.kind !== undefined && fields.kind !== 'project') throw invalid('Invalid project kind.');
   }
@@ -65,7 +69,9 @@ export function validate(type, fields) {
     if (fields.pinned !== undefined && typeof fields.pinned !== 'boolean') throw invalid('Invalid pinned value.');
   }
   if (type === 'research') {
-    if (!['source', 'review', 'analysis'].includes(fields.kind)) throw invalid('Invalid research kind.');
+    if (!['source', 'review', 'analysis'].includes(fields.kind)) {
+      throw invalid('Invalid research kind.', 'Use source, review or analysis.');
+    }
     if (fields.date !== undefined) validateDate(fields.date);
     const category = fields.category;
     if (category !== undefined && (typeof category !== 'string' || !category.trim() || oneLine(category) !== category

@@ -21,11 +21,12 @@ const replace = (url, text, mode) => {
 };
 const output = await build({
   absWorkingDir: root, write: false, entryPoints: ['cli/main.mjs'], outfile: 'dist/cairn-main.mjs',
-  bundle: true, platform: 'node', format: 'esm', target: 'node24.24',
+  bundle: true, platform: 'node', format: 'esm', target: 'node22.23',
   banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
   define: {
     __CAIRN_VERSION__: JSON.stringify(JSON.parse(text('package.json')).version),
     __CAIRN_SKILL__: JSON.stringify(text('agents/skill-template.md')),
+    __CAIRN_COMMANDS__: JSON.stringify(text('agents/commands-template.md')),
     __CAIRN_AGENTS__: JSON.stringify(text('agents/agents-md-template.md')),
   },
   footer: { js: `process.exitCode = await main(process.argv.slice(2), {

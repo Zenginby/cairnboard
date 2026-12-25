@@ -75,6 +75,7 @@ const projects = boardProject ? []
   : [...projectEntries.values()].sort((a, b) => collator.compare(a.title, b.title));
 const priorities = PRIORITY_ORDER.filter((priority) => presentPriorities.has(priority));
 const totalCards = columns.reduce((sum, column) => sum + column.total, 0);
+const columnText = t(columns.length === 1 ? 'board.columnCountSingle' : 'board.columnCount', { n: columns.length });
 // The filter lists only projects with visible cards. My Projects and the agent board cover the rest.
 const projectList = result && !archive && !boardProject && !projectEntries.size
   ? await Astro.locals.cairn.projects?.().catch(() => null) : null;
@@ -135,9 +136,10 @@ const showFirstSteps = agentBoard?.data.agentProject === null;
             ))}
           </div>
         )}
-        <p class="board-summary" aria-live="polite" data-board-summary data-template={t('board.summary')}
-          data-total-cards={totalCards} data-column-count={columns.length}>
-          {t('board.summary', { n: totalCards, m: columns.length })}
+        <p class="board-summary" aria-live="polite" data-board-summary
+          data-template={t('board.summary', { columns: columnText })}
+          data-template-single={t('board.summarySingle', { columns: columnText })} data-total-cards={totalCards}>
+          {t(totalCards === 1 ? 'board.summarySingle' : 'board.summary', { n: totalCards, columns: columnText })}
         </p>
         <button type="button" class="action-link board-clear" data-board-clear hidden>{t('board.clear')}</button>
         {canGroup && <a class="action-link board-columns-toggle" href={toggleHref}>

@@ -8,13 +8,18 @@ const context = (await Astro.locals.settings?.focusWorkspace?.()) ?? { enabled: 
 if (!context.enabled) return Astro.redirect('/settings#settings-extensions');
 let board = null;
 try { board = await Astro.locals.cairn.board({ scope: 'owner' }); } catch { Astro.response.status = 503; }
-const tasks = (board?.data?.columns ?? [])
-  .filter((column) => ['todo', 'doing'].includes(column.role) && column.hidden !== true)
-  .flatMap((column) => column.cards.filter((card) => /^c-[0-9a-hjkmnp-tv-z]{6}$/u.test(card.id))
-    .map((card) => ({ id: card.id, title: card.content?.title || card.id, role: column.role,
-      status: column.label, priority: ['urgent', 'important', 'low'].includes(card.meta?.priority)
-        ? card.meta.priority : 'none',
-      projectId: card.project?.id || 'unassigned', project: card.project?.title || t('focus.unassigned') })));
+// Cards in progress come first, then the to-do columns; inside a column the board's own order is kept.
+const groups = ['doing', 'todo'].flatMap((role) => (board?.data?.columns ?? [])
+  .filter((column) => column.role === role && column.hidden !== true)
+  .map((column) => ({ key: column.key, role, label: column.label,
+    tasks: column.cards.filter((card) => /^c-[0-9a-hjkmnp-tv-z]{6}$/u.test(card.id))
+      .map((card) => ({ id: card.id, title: card.content?.title || card.id, role,
+        priority: ['urgent', 'important', 'low'].includes(card.meta?.priority) ? card.meta.priority : 'none',
+        projectId: card.project?.id || 'unassigned', project: card.project?.title || t('focus.unassigned') })) })));
+// The status filter uses the board's own column names, like the group headings.
+const roleLabel = (role) => groups.filter((group) => group.role === role).map((group) => group.label).join(' / ')
+  || t('focus.' + role);
+const tasks = groups.flatMap((group) => group.tasks);
 const projects = [...new Map(tasks.map((task) => [task.projectId, task.project])).entries()];
 const closedTasks = (board?.data?.columns ?? []).filter((column) => column.role === 'done')
   .flatMap((column) => column.cards.map((card) => ({ id: card.id, title: card.content?.title || card.id,
@@ -24,12 +29,13 @@ const colors = Array.from({ length: 8 }, (_, index) => index + 1);
 const copyKeys = ['finishAt', 'start', 'startBreak', 'resume', 'taskCount',
   'invalid', 'disabled', 'storageFailed', 'notificationFailed',
   'soundOff', 'soundReady', 'soundBlocked', 'soundMuted', 'soundUnsupported',
-  'planSummary', 'planProgress', 'planMoved', 'planRemoved', 'addToday', 'removeToday', 'planTarget',
-  'targetReached', 'planFinished', 'completeCard', 'confirmComplete', 'confirmActiveComplete', 'cardCompleted',
-  'cardCompleteFailed', 'unavailable'];
+  'planSummary', 'planProgress', 'planMoved', 'planAdded', 'planRemoved', 'planTargetSet', 'addToday', 'today',
+  'todayRemove', 'onTimer', 'taskCountHidden', 'filter', 'filterCount', 'removeFilter', 'hiddenShown',
+  'projectsHidden', 'showMore',
+  'showLess', 'targetReached', 'planFinished', 'completeCard', 'confirmComplete', 'confirmActiveComplete',
+  'cardCompleted', 'cardCompleteFailed', 'unavailable'];
 ---
-<AppShell title={t('focus.title')} current="/pomodoro" quickNoteFab={false} showPinned={false}
-  focusSettings={Boolean(board)}>
+<AppShell title={t('focus.title')} current="/pomodoro" quickNoteFab={false} showPinned={false}>
   {board ? <div class="focus-workspace" data-focus-workspace data-scope={context.scope} data-lang={uiLanguage()}>
     <div hidden data-focus-copy {...Object.fromEntries(copyKeys.map((key) =>
       ['data-' + key.replace(/[A-Z]/gu, (letter) => '-' + letter.toLowerCase()), t('focus.' + key)]))}
@@ -49,25 +55,29 @@ const copyKeys = ['finishAt', 'start', 'startBreak', 'resume', 'taskCount',
       <button class="action-link" type="button" data-focus-unlock-sound>{t('focus.testSound')}</button>
     </div>
     <div class="focus-columns">
-      <section class="focus-plan panel" data-focus-plan aria-label={t('focus.planLabel')}>
-        <p class="focus-plan-summary" data-focus-plan-summary />
-        <ol class="focus-plan-list" data-focus-plan-list aria-label={t('focus.planLabel')} />
+      <section class="focus-plan panel" data-focus-plan aria-labelledby="focus-plan-title">
+        <div class="focus-plan-head"><h2 id="focus-plan-title">{t('focus.today')}</h2>
+          <p class="focus-plan-summary" data-focus-plan-summary /></div>
+        <p class="focus-plan-hint" data-focus-plan-hint hidden>{t('focus.planHint')}</p>
+        <ol class="focus-plan-list" data-focus-plan-list aria-labelledby="focus-plan-title" />
         <p class="focus-plan-empty" data-focus-plan-empty>{t('focus.planEmpty')}</p>
         <p class="sr-only" role="status" aria-live="polite" data-focus-plan-announcement />
         <template data-focus-plan-template>
           <li class="focus-plan-item">
-            <div class="focus-plan-task"><button class="focus-task-select" type="button" data-plan-select
-              aria-pressed="false" /><p data-plan-project />
-              <span class="focus-plan-status" data-plan-status hidden /></div>
-            <label class="focus-plan-target">{t('focus.planTarget')}
-              <input type="number" min="1" max="24" step="1" value="1" data-plan-target /></label>
-            <p class="focus-plan-progress" data-plan-progress />
-            <div class="focus-plan-actions">
-              <button type="button" data-plan-complete aria-label={t('focus.completeCard')}
-                title={t('focus.completeCard')}>✓</button>
-              <button type="button" data-plan-up aria-label={t('focus.planUp')} title={t('focus.planUp')}>↑</button>
-              <button type="button" data-plan-remove aria-label={t('focus.removeToday')}
-                title={t('focus.removeToday')}>×</button>
+            <button class="focus-task-select" type="button" data-plan-select aria-expanded="false">
+              <span class="focus-task-dot" aria-hidden="true" />
+              <span class="focus-plan-text"><span class="focus-plan-name" data-plan-name />
+                <span class="focus-plan-meta" data-plan-meta /></span>
+              <span class="focus-plan-chevron" aria-hidden="true" />
+            </button>
+            <div class="focus-plan-options" role="group" data-plan-options hidden>
+              <div class="focus-plan-goal" data-plan-goal><span aria-hidden="true">{t('focus.planTarget')}</span>
+                <button type="button" data-plan-less aria-label={t('focus.targetLess')}>−</button>
+                <span class="focus-plan-goal-value" data-plan-target />
+                <button type="button" data-plan-more aria-label={t('focus.targetMore')}>+</button></div>
+              <button type="button" data-plan-complete>{t('focus.completeCard')}</button>
+              <button type="button" data-plan-up>{t('focus.planUp')}</button>
+              <button type="button" data-plan-remove>{t('focus.removeToday')}</button>
             </div>
           </li>
         </template>
@@ -115,66 +125,71 @@ const copyKeys = ['finishAt', 'start', 'startBreak', 'resume', 'taskCount',
           <button class="focus-secondary" type="button" data-focus-resume hidden>{t('focus.resume')}</button>
           <button class="focus-secondary" type="button" data-focus-skip-break hidden>{t('focus.skipBreak')}</button>
           <button class="focus-reset" type="button" data-focus-reset>{t('focus.reset')}</button>
+          <button class="focus-reset" type="button" data-focus-settings-open aria-haspopup="dialog"
+            aria-controls="focus-settings-dialog">{t('focus.settings')}</button>
         </div>
       </section>
       <section class="focus-tasks panel" data-focus-tasks aria-label={t('focus.allTasks')}>
         <h2 class="sr-only">{t('focus.allTasks')}</h2>
-        <div class="focus-filters">
-          <label class="focus-search">{t('focus.search')}<input type="search" data-focus-search /></label>
+        <div class="focus-find">
+          <input class="focus-search" type="search" data-focus-search aria-label={t('focus.search')}
+            placeholder={t('focus.search')} />
+          <button class="focus-filter-toggle" type="button" data-focus-filter-toggle aria-expanded="false"
+            aria-controls="focus-filter-panel">{t('focus.filter')}<span class="focus-filter-count"
+              data-focus-filter-count hidden /></button>
+        </div>
+        <div class="focus-filters" id="focus-filter-panel" role="group" aria-label={t('focus.filter')} hidden>
           <label>{t('focus.project')}<select data-focus-filter="project">
             <option value="">{t('focus.allProjects')}</option>
             {projects.map(([id, title]) => <option value={id}>{title}</option>)}
           </select></label>
           <label>{t('focus.status')}<select data-focus-filter="status">
             <option value="">{t('focus.allStatuses')}</option>
-            <option value="todo">{t('focus.todo')}</option><option value="doing">{t('focus.doing')}</option>
+            {['doing', 'todo'].map((role) => <option value={role}>{roleLabel(role)}</option>)}
           </select></label>
           <label>{t('focus.priority')}<select data-focus-filter="priority">
             <option value="">{t('focus.allPriorities')}</option>
             {['urgent', 'important', 'low', 'none'].map((priority) =>
               <option value={priority}>{t('focus.' + priority)}</option>)}
           </select></label>
-        </div>
-        <div class="focus-table-tools">
-          <label>{t('focus.sort')}<select data-focus-sort>
-            {['priority', 'title', 'project', 'status'].map((sort) =>
-              <option value={sort}>{t(sort === 'title' ? 'focus.titleColumn' : 'focus.' + sort)}</option>)}
-          </select></label>
-          <button class="action-link" type="button" data-focus-reverse aria-label={t('focus.reverse')}>↑↓</button>
+          <div class="focus-sort">
+            <label>{t('focus.sort')}<select data-focus-sort>
+              {['board', 'priority', 'title', 'project'].map((order) => <option value={order}>
+                {t(order === 'title' ? 'focus.titleColumn' : order === 'board' ? 'focus.boardOrder'
+                  : 'focus.' + order)}</option>)}
+            </select></label>
+            <button type="button" data-focus-reverse aria-pressed="false"
+              aria-label={t('focus.reverse')}>↑↓</button>
+          </div>
+          <details class="focus-projects">
+            <summary>{t('focus.projectVisibility')}</summary>
+            <div>{projects.filter(([id]) => id !== 'unassigned').map(([id, title]) =>
+              <label class="focus-check"><input type="checkbox" data-focus-project={id} checked />{title}
+              </label>)}</div>
+          </details>
           <label class="focus-check"><input type="checkbox" data-focus-show-hidden />{t('focus.showHidden')}</label>
         </div>
-        <details class="focus-projects">
-          <summary>{t('focus.projectVisibility')}</summary>
-          <div>{projects.filter(([id]) => id !== 'unassigned').map(([id, title]) =>
-            <label class="focus-check"><input type="checkbox" data-focus-project={id} checked />{title}</label>)}</div>
-        </details>
-        <div class="focus-table-wrap">
-          <table class="focus-table">
-            <thead><tr>
-              <th scope="col">{t('focus.titleColumn')}</th><th scope="col">{t('focus.project')}</th>
-              <th scope="col">{t('focus.status')}</th><th scope="col">{t('focus.priority')}</th>
-            </tr></thead>
-            <tbody>
-              {tasks.map((task) => <tr data-focus-task data-task-id={task.id} data-title={task.title}
-                data-project-id={task.projectId} data-project={task.project} data-status={task.role}
-                data-priority={task.priority}>
-                <th scope="row"><div class="focus-task-choice">
-                  <label class="focus-add-today" title={t('focus.addToday')}>
-                    <input type="checkbox" data-focus-add-today={task.id}
-                      aria-label={t('focus.addToday') + ': ' + task.title} />
-                  </label>
-                  <button type="button" class="focus-task-select" data-focus-select={task.id}
-                  aria-pressed="false"><span class="focus-task-dot" aria-hidden="true" />
-                    {task.title}</button></div></th>
-                <td>{task.project}</td>
-                <td><span class={'focus-state focus-state-' + task.role}>{task.status}</span></td>
-                <td>{t('focus.' + task.priority)}</td>
-              </tr>)}
-            </tbody>
-          </table>
-          <div class="focus-empty" data-focus-empty hidden><p>{t('focus.empty')}</p>
-            <button class="action-link" type="button" data-focus-clear-filters>{t('focus.clearFilters')}</button></div>
-        </div>
+        <ul class="focus-active-filters" data-focus-active-filters aria-label={t('focus.activeFilters')} hidden />
+        {groups.map((group) => <section class="focus-group" data-focus-group={group.key}
+          aria-labelledby={'focus-group-' + group.key}>
+          <h3 class="focus-group-title" id={'focus-group-' + group.key}>{group.label}
+            <span class="focus-group-count" data-focus-group-count>{group.tasks.length}</span></h3>
+          <ul class="focus-task-list">
+            {group.tasks.map((task) => <li class="focus-task" data-focus-task data-task-id={task.id}
+              data-title={task.title} data-project-id={task.projectId} data-project={task.project}
+              data-status={task.role} data-priority={task.priority}>
+              <div class="focus-task-info"><p class="focus-task-title">{task.title}</p>
+                <p class="focus-task-meta">{task.project}{task.priority !== 'none' && <Fragment> · <span
+                  class={'focus-priority-' + task.priority}>{t('focus.' + task.priority)}</span></Fragment>}</p></div>
+              <button type="button" class="focus-today" data-focus-add-today={task.id}
+                aria-label={t('focus.addToday') + ': ' + task.title}><span aria-hidden="true" data-today-tick
+                  hidden>✓ </span><span data-today-text>{t('focus.addToday')}</span></button>
+            </li>)}
+          </ul>
+          <button type="button" class="focus-more" data-focus-more aria-expanded="false" hidden />
+        </section>)}
+        <div class="focus-empty" data-focus-empty hidden><p>{t('focus.empty')}</p>
+          <button class="action-link" type="button" data-focus-clear-filters>{t('focus.clearFilters')}</button></div>
         <p class="focus-count" role="status" data-focus-count />
       </section>
     </div>

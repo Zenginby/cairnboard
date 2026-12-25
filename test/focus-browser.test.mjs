@@ -81,6 +81,8 @@ const settled = (page) => page.evaluate(async () => {
   }
 });
 const click = async (page, selector) => { await page.locator(selector).click(); await settled(page); };
+const openPlan = (page, id) => click(page, '[data-plan-id="' + id + '"] [data-plan-select]');
+const openFilters = (page) => page.locator('[data-focus-filter-toggle]').click();
 const panelsSettled = (page) => page.evaluate(async () => {
   for (;;) {
     const animations = [...document.querySelectorAll('[data-focus-plan], [data-focus-tasks]')]
@@ -179,10 +181,20 @@ test('task selection and saved project, status, priority and sort filters surviv
   const before = env.open().config.columns;
   await page.goto(origin + '/pomodoro');
   assert.equal(await page.locator('[data-focus-task]').count(), 2);
-  await click(page, '[data-focus-select="' + card.id + '"]');
-  assert.equal((await stored(page)).taskId, card.id);
-  await click(page, '[data-focus-select="' + card.id + '"]');
-  assert.equal((await stored(page)).taskId, null, 'selecting a pressed task unlinks it');
+  await click(page, '[data-focus-add-today="' + card.id + '"]');
+  assert.equal((await stored(page)).taskId, card.id, 'the first task added goes on the timer');
+  await click(page, '[data-focus-add-today="' + card.id + '"]');
+  assert.equal((await stored(page)).taskId, null, 'removing the chosen task clears the choice');
+  await page.evaluate((id) => {
+    const key = Object.keys(localStorage).find((name) => name.startsWith('cairn:focus:v1:'));
+    const state = JSON.parse(localStorage.getItem(key));
+    localStorage.setItem(key, JSON.stringify({ ...state, taskId: id, explicitTask: true }));
+  }, card.id);
+  await page.reload();
+  assert.equal(await page.locator('[data-focus-pref="comment"]').isDisabled(), true,
+    'a selection saved outside the plan is not treated as the timer’s task');
+  assert.equal(await page.locator('#focus-filter-panel').isVisible(), false);
+  await openFilters(page);
   await page.locator('[data-focus-filter="project"]').selectOption(project.id);
   await settled(page);
   await page.locator('[data-focus-filter="status"]').selectOption('todo');
@@ -196,15 +208,19 @@ test('task selection and saved project, status, priority and sort filters surviv
   for (const [name, value] of Object.entries({ project: project.id, status: 'todo', priority: 'none' })) {
     assert.equal(await page.locator('[data-focus-filter="' + name + '"]').inputValue(), value);
   }
-  assert.equal((await stored(page)).view.sort, 'title');
+  assert.equal((await stored(page)).view.order, 'title');
   assert.equal((await stored(page)).view.descending, true);
   assert.equal(JSON.stringify(await stored(page)).includes('Sketch the reading corner'), false);
+  await openFilters(page);
   await page.locator('.focus-projects summary').click();
   await page.locator('[data-focus-project="' + project.id + '"]').uncheck();
   await settled(page);
   await page.reload();
   assert.deepEqual((await stored(page)).view.hiddenProjects, [project.id]);
   assert.equal(await page.locator('[data-focus-task][data-task-id="' + card.id + '"]').isVisible(), false);
+  assert.equal(await page.locator('[data-focus-active-filters] [data-chip="hidden"]').getAttribute('aria-label'),
+    'Remove filter: Hidden projects: 1');
+  await openFilters(page);
   await page.locator('[data-focus-show-hidden]').check();
   await settled(page);
   assert.equal(await page.locator('[data-focus-task][data-task-id="' + card.id + '"]').isVisible(), true);
@@ -212,7 +228,100 @@ test('task selection and saved project, status, priority and sort filters surviv
   assert.deepEqual(env.errors, []);
 });
 
-test('minimal workspace opens timer preferences from the header and retains access to general settings', async (t) => {
+test('the task list is grouped, starts short and shows active filters while the panel is closed', async (t) => {
+  const env = await boot(t);
+  if (!env) return;
+  const { page, origin, project } = env;
+  const added = Array.from({ length: 98 }, (_, n) => addCard(env.openWrite(), { title: 'Shelf ' + (n + 1),
+    column: 'backlog', ...(n === 0 ? { priority: 'urgent', project: project.id } : {}) }).entity.id);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(origin + '/pomodoro');
+  const visible = page.locator('[data-focus-task]:visible');
+  const board = env.open().config.columns;
+  assert.deepEqual(await page.locator('[data-focus-group]:visible').evaluateAll((nodes) =>
+    nodes.map((node) => node.dataset.focusGroup)), ['doing', 'todo'].flatMap((role) =>
+    board.filter((column) => column.role === role && ['doing', 'backlog'].includes(column.key)).map(({ key }) => key)));
+  assert.equal(await visible.first().getAttribute('data-title'), 'Choose the desk lighting');
+  assert.equal(await visible.count(), 6, 'one card in progress and the first five to do');
+  assert.ok(await visible.evaluateAll((rows) => rows.filter((row) =>
+    row.getBoundingClientRect().bottom <= innerHeight).length) >= 5, 'five tasks fit without scrolling');
+  const more = page.locator('[data-focus-group="backlog"] [data-focus-more]');
+  assert.equal(await more.textContent(), 'Show 94 more');
+  await more.click();
+  assert.equal(await visible.count(), 100);
+  assert.equal(await page.evaluate(() => [...document.activeElement.closest('ul').children]
+    .indexOf(document.activeElement.closest('li'))), 5, 'focus continues at the first new task');
+  await more.click();
+  assert.equal(await visible.count(), 6);
+  // A full plan disables the buttons of tasks outside it; focus then goes to the row.
+  await page.locator('[data-focus-add-today="' + added[4] + '"]').evaluate((node) => { node.disabled = true; });
+  await more.click();
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.taskId), added[4]);
+  await page.locator('[data-focus-add-today="' + added[4] + '"]').evaluate((node) => { node.disabled = false; });
+  await more.click();
+
+  const toggle = page.locator('[data-focus-filter-toggle]');
+  await toggle.click();
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+  await page.locator('[data-focus-filter="priority"]').selectOption('urgent');
+  await settled(page);
+  await page.locator('[data-focus-filter="project"]').selectOption(project.id);
+  await settled(page);
+  await toggle.click();
+  assert.equal(await toggle.getAttribute('aria-label'), 'Filter, 2 on');
+  const chips = page.locator('[data-focus-active-filters] button');
+  assert.deepEqual(await chips.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('aria-label'))),
+    ['Remove filter: Garden studio', 'Remove filter: Urgent']);
+  assert.deepEqual(await visible.evaluateAll((rows) => rows.map((row) => row.dataset.taskId)), [added[0]]);
+  await chips.nth(1).focus();
+  const other = await env.context.newPage();
+  await other.goto(origin + '/pomodoro');
+  await openFilters(other);
+  await other.locator('[data-focus-sort]').selectOption('title');
+  await settled(other);
+  await page.waitForFunction(() => document.querySelector('[data-focus-sort]').value === 'title');
+  assert.equal(await chips.nth(1).evaluate((node) => node === document.activeElement), true,
+    'a change in another tab keeps focus on the chip');
+  await other.locator('[data-focus-sort]').selectOption('board');
+  await settled(other);
+  await other.close();
+  await page.waitForFunction(() => document.querySelector('[data-focus-sort]').value === 'board');
+  await chips.first().click();
+  await settled(page);
+  assert.equal(await chips.count(), 1);
+  assert.equal(await chips.first().evaluate((node) => node === document.activeElement), true);
+  await chips.first().click();
+  await settled(page);
+  assert.equal(await toggle.evaluate((node) => node === document.activeElement), true);
+  await page.locator('[data-focus-search]').fill('nothing like this');
+  assert.equal(await page.locator('[data-focus-empty]').isVisible(), true);
+  await page.locator('[data-focus-clear-filters]').click();
+  await settled(page);
+  assert.equal(await visible.count(), 6);
+
+  const today = page.locator('[data-focus-add-today="' + added[0] + '"]');
+  await today.click();
+  await settled(page);
+  assert.equal(await today.getAttribute('aria-label'), 'Today, remove: Shelf 1');
+  assert.match(await page.locator('[data-plan-id="' + added[0] + '"] [data-plan-meta]').textContent(),
+    /^On the timer · 0\/1 pomodoros · Garden studio$/u);
+  await openPlan(page, added[0]);
+  const less = page.locator('[data-plan-less]:visible');
+  assert.equal(await less.isDisabled(), true);
+  await openPlan(page, added[0]);
+  assert.equal(await page.locator('[data-plan-options]:visible').count(), 0);
+  assert.equal((await stored(page)).taskId, added[0], 'closing a row keeps its task on the timer');
+  await openPlan(page, added[0]);
+  await today.click();
+  await settled(page);
+  await today.click();
+  await settled(page);
+  assert.equal(await page.locator('[data-plan-id="' + added[0] + '"]').count(), 1);
+  assert.equal(await page.locator('[data-plan-options]:visible').count(), 0, 'a task added again starts closed');
+  assert.deepEqual(env.errors, []);
+});
+
+test('the timer panel opens timer preferences and the header gear opens the general settings', async (t) => {
   const env = await boot(t);
   if (!env) return;
   const { page, origin } = env;
@@ -221,9 +330,17 @@ test('minimal workspace opens timer preferences from the header and retains acce
     + '[data-focus-completed], [data-focus-hide], .focus-row-actions, [data-focus-refresh], '
     + '[data-focus-plan-date], .focus-plan-heading').count(), 0);
   assert.ok((await page.locator('[data-focus-workspace] h1').boundingBox()).width <= 1);
-  const opener = page.locator('.app-shell [data-focus-settings-open]');
+  const opener = page.locator('.focus-timer [data-focus-settings-open]');
   assert.equal(await opener.count(), 1);
-  await click(page, '[data-focus-settings-open]');
+  const gear = page.locator('.app-shell [data-settings-open]');
+  assert.equal(await gear.getAttribute('aria-label'), 'Settings');
+  await gear.click();
+  assert.equal(await page.locator('[data-settings-dialog]').evaluate((node) => node.open), true);
+  assert.equal(await page.locator('[data-focus-settings]').evaluate((node) => node.open), false);
+  await page.keyboard.press('Escape');
+  assert.equal(await gear.evaluate((node) => node === document.activeElement), true);
+  await opener.focus();
+  await page.keyboard.press('Enter');
   assert.equal(await page.locator('[data-focus-settings]').evaluate((node) => node.open), true);
   assert.equal(await page.locator('[data-focus-settings] a[href="/settings"]').textContent(), 'General settings');
   await page.locator('[data-focus-pref="hideTasks"]').check();
@@ -264,10 +381,11 @@ test('selected tasks sit left of the dial and both panels follow run, pause, res
   const [left, center, right] = await Promise.all([plan.boundingBox(), timer.boundingBox(), library.boundingBox()]);
   assert.ok(left.x + left.width <= center.x, 'the selected-task panel is on the left');
   assert.ok(center.x + center.width <= right.x, 'the task library is on the right');
-  await page.locator('[data-focus-add-today="' + card.id + '"]').check();
+  await page.locator('[data-focus-add-today="' + card.id + '"]').click();
   await settled(page);
   assert.equal(await plan.locator('[data-plan-id="' + card.id + '"]').count(), 1);
-  await click(page, '[data-plan-id="' + card.id + '"] [data-plan-select]');
+  await openPlan(page, card.id);
+  await openFilters(page);
   await page.locator('[data-focus-filter="project"]').selectOption(project.id);
   await settled(page);
   await page.locator('[data-focus-filter="status"]').selectOption('todo');
@@ -312,7 +430,7 @@ test('panels slide under the timer, stay inert while closing and reverse without
   if (!env) return;
   const { page, origin, card } = env;
   await page.goto(origin + '/pomodoro');
-  await page.locator('[data-focus-add-today="' + card.id + '"]').check();
+  await page.locator('[data-focus-add-today="' + card.id + '"]').click();
   await settled(page);
   const before = await page.locator('.focus-timer').boundingBox();
   await page.locator('[data-focus-start]').evaluate((node) => node.click());
@@ -406,19 +524,19 @@ test('a filled target turns the plan item green and the next focus after a break
   await page.goto(origin + '/pomodoro');
   const ids = await page.locator('[data-focus-add-today]').evaluateAll((boxes) =>
     boxes.map((box) => box.dataset.focusAddToday));
-  for (const id of ids) { await page.locator('[data-focus-add-today="' + id + '"]').check(); await settled(page); }
+  for (const id of ids) { await page.locator('[data-focus-add-today="' + id + '"]').click(); await settled(page); }
   await click(page, '[data-focus-start]');
-  assert.equal((await stored(page)).taskId, ids[0], 'starting selects the first planned task');
+  assert.equal((await stored(page)).taskId, ids[0], 'the first task added is the one that starts');
   await page.clock.fastForward(25 * 60_000 + 1000);
   await settled(page);
   await panelsSettled(page);
   const first = page.locator('[data-plan-id="' + ids[0] + '"]');
   assert.equal(await first.getAttribute('data-finished'), 'true');
   assert.equal(await first.locator('[data-plan-status]').textContent(), 'Target reached');
-  const background = await first.evaluate((node) => getComputedStyle(node).backgroundColor);
+  const background = await first.locator('.focus-task-dot').evaluate((node) => getComputedStyle(node).backgroundColor);
   const green = await first.evaluate((node) => {
     const sample = document.createElement('span');
-    sample.style.backgroundColor = 'var(--color-done-bg)';
+    sample.style.backgroundColor = 'var(--color-done)';
     node.append(sample);
     const color = getComputedStyle(sample).backgroundColor;
     sample.remove();
@@ -453,10 +571,10 @@ test('skip break works before, during and after pausing a break without changing
   assert.equal(await skip.isVisible(), false);
   const ids = await page.locator('[data-focus-add-today]').evaluateAll((boxes) =>
     boxes.map((box) => box.dataset.focusAddToday));
-  for (const id of ids) { await page.locator('[data-focus-add-today="' + id + '"]').check(); await settled(page); }
-  await page.locator('[data-plan-id="' + ids[1] + '"] [data-plan-target]').fill('2');
-  await page.locator('[data-plan-id="' + ids[1] + '"] [data-plan-target]').press('Tab');
-  await settled(page);
+  for (const id of ids) { await page.locator('[data-focus-add-today="' + id + '"]').click(); await settled(page); }
+  await openPlan(page, ids[1]);
+  await click(page, '[data-plan-id="' + ids[1] + '"] [data-plan-more]');
+  await openPlan(page, ids[0]);
   await click(page, '[data-focus-settings-open]');
   await page.locator('[data-focus-pref="longBreakEvery"]').fill('2');
   await page.locator('[data-focus-pref="longBreakEvery"]').press('Tab');
@@ -516,11 +634,13 @@ test('completing a real card asks first, preserves focus counts and survives rel
   await other.goto(origin + '/pomodoro');
   const ids = await page.locator('[data-focus-add-today]').evaluateAll((boxes) =>
     boxes.map((box) => box.dataset.focusAddToday));
-  for (const id of ids) { await page.locator('[data-focus-add-today="' + id + '"]').check(); await settled(page); }
+  for (const id of ids) { await page.locator('[data-focus-add-today="' + id + '"]').click(); await settled(page); }
   const item = page.locator('[data-plan-id="' + card.id + '"]');
   const posts = [];
   context.on('request', (request) => { if (request.method() === 'POST') posts.push(request); });
   const original = resolveCard(env.open(), 'card', card.id);
+  await openPlan(page, card.id);
+  assert.equal((await stored(page)).taskId, card.id, 'opening a row puts its task on the timer');
   await item.locator('[data-plan-complete]').click();
   assert.equal(await page.locator('[data-confirm-dialog]').evaluate((node) => node.open), true);
   assert.match(await page.locator('[data-confirm-text]').textContent(), /Mark this task as completed\?/u);
@@ -533,8 +653,6 @@ test('completing a real card asks first, preserves focus counts and survives rel
   await item.locator('[data-plan-complete]').click();
   await page.keyboard.press('Escape');
   assert.deepEqual(posts, []);
-  await item.locator('[data-plan-select]').click();
-  await settled(page);
   await click(page, '[data-focus-start]');
   await click(page, '[data-focus-pause]');
   await panelsSettled(page);
@@ -562,7 +680,8 @@ test('completing a real card asks first, preserves focus counts and survives rel
   assert.equal(await other.locator('[data-focus-task][data-task-id="' + card.id + '"]').isVisible(), false);
   await page.reload();
   assert.equal(await item.getAttribute('data-card-done'), 'true');
-  assert.equal(await item.locator('[data-plan-select]').isDisabled(), true);
+  await openPlan(page, card.id);
+  assert.notEqual((await stored(page)).taskId, card.id, 'a completed card opens but does not go on the timer');
   await click(page, '[data-focus-start]');
   assert.equal((await stored(page)).taskId, ids.find((id) => id !== card.id));
   assert.deepEqual(env.errors, []);
@@ -573,8 +692,9 @@ test('a changed data folder refuses a confirmed completion without sending a car
   if (!env) return;
   const { page, origin, card, context } = env;
   await page.goto(origin + '/pomodoro');
-  await page.locator('[data-focus-add-today="' + card.id + '"]').check();
+  await page.locator('[data-focus-add-today="' + card.id + '"]').click();
   await settled(page);
+  await openPlan(page, card.id);
   await page.locator('[data-plan-id="' + card.id + '"] [data-plan-complete]').click();
   const next = tempDir(t, 'cairn-focus-complete-changed-');
   seedDataDir(next, { register: false });
@@ -682,7 +802,7 @@ test('folder switch creates a separate timer scope and clears the selected task'
   const { page, origin, card } = env;
   await page.goto(origin + '/pomodoro');
   const firstScope = await page.locator('[data-focus-workspace]').getAttribute('data-scope');
-  await click(page, '[data-focus-select="' + card.id + '"]');
+  await click(page, '[data-focus-add-today="' + card.id + '"]');
   const next = tempDir(t, 'cairn-focus-other-');
   seedDataDir(next, { register: false });
   const path = join(next, '.cairn/config.json');
@@ -710,7 +830,7 @@ test('two tabs complete once, comment only after opt-in, and never contact an ex
   await page.clock.pauseAt(new Date('2026-12-15T10:00:01Z'));
   await page.goto(origin + '/pomodoro');
   assert.notEqual(await page.locator('[data-focus-runtime]').getAttribute('data-csrf'), '');
-  await click(page, '[data-focus-select="' + card.id + '"]');
+  await click(page, '[data-focus-add-today="' + card.id + '"]');
   await click(page, '[data-focus-settings-open]');
   await page.locator('[data-focus-pref="comment"]').check();
   await settled(page);
@@ -774,7 +894,7 @@ test('a stale tab cannot comment after the data folder changes', async (t) => {
   await page.clock.install({ time: new Date('2026-12-15T10:00:00Z') });
   await page.clock.pauseAt(new Date('2026-12-15T10:00:01Z'));
   await page.goto(origin + '/pomodoro');
-  await click(page, '[data-focus-select="' + card.id + '"]');
+  await click(page, '[data-focus-add-today="' + card.id + '"]');
   await click(page, '[data-focus-settings-open]');
   await page.locator('[data-focus-pref="comment"]').check();
   await settled(page);
@@ -805,24 +925,27 @@ test('daily targets and up-button ordering survive reload independently of proje
   await page.goto(origin + '/pomodoro');
   const boxes = page.locator('[data-focus-add-today]');
   const ids = await boxes.evaluateAll((nodes) => nodes.map((node) => node.dataset.focusAddToday));
-  for (const id of ids) { await page.locator('[data-focus-add-today="' + id + '"]').check(); await settled(page); }
+  for (const id of ids) { await page.locator('[data-focus-add-today="' + id + '"]').click(); await settled(page); }
   const first = page.locator('[data-plan-id="' + ids[0] + '"]');
   const second = page.locator('[data-plan-id="' + ids[1] + '"]');
-  await first.locator('[data-plan-target]').fill('3');
-  await first.locator('[data-plan-target]').press('Tab');
-  await settled(page);
+  await openPlan(page, ids[0]);
+  for (let n = 0; n < 2; n++) { await first.locator('[data-plan-more]').click(); await settled(page); }
   assert.equal((await stored(page)).plans[0].items[0].target, 3);
   assert.equal(await first.locator('[data-plan-up]').isDisabled(), true);
   assert.equal(await page.locator('[data-plan-drag], [data-plan-down]').count(), 0);
+  await openPlan(page, ids[1]);
+  assert.equal(await first.locator('[data-plan-options]').isVisible(), false, 'one row is open at a time');
   await second.locator('[data-plan-up]').focus();
   await page.keyboard.press('Enter');
   await settled(page);
   assert.deepEqual((await stored(page)).plans[0].items.map((item) => item.taskId), [...ids].reverse());
   await page.reload();
   assert.deepEqual((await stored(page)).plans[0].items.map((item) => item.taskId), [...ids].reverse());
+  await openPlan(page, ids[0]);
   await first.locator('[data-plan-up]').click();
   await settled(page);
   assert.deepEqual((await stored(page)).plans[0].items.map((item) => item.taskId), ids);
+  await openFilters(page);
   await page.locator('.focus-projects summary').click();
   await page.locator('[data-focus-project="' + project.id + '"]').uncheck();
   await settled(page);
@@ -832,6 +955,7 @@ test('daily targets and up-button ordering survive reload independently of proje
   assert.deepEqual((await stored(page)).plans[0].items.map((item) => item.taskId), ids);
   assert.equal(JSON.stringify(await stored(page)).includes('Sketch'), false);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await openPlan(page, card.id);
   await page.locator('[data-plan-id="' + card.id + '"] [data-plan-remove]').click();
   await settled(page);
   assert.equal((await stored(page)).plans[0].items.some((item) => item.taskId === card.id), false);
@@ -846,9 +970,8 @@ test('daily plan counts one focus across tabs and starts empty after local midni
   await page.clock.install({ time: now });
   await page.clock.pauseAt(now + 1000);
   await page.goto(origin + '/pomodoro');
-  await page.locator('[data-focus-add-today="' + card.id + '"]').check();
+  await page.locator('[data-focus-add-today="' + card.id + '"]').click();
   await settled(page);
-  await click(page, '[data-focus-select="' + card.id + '"]');
   const today = (await stored(page)).plans[0].date;
   await click(page, '[data-focus-start]');
   const other = await context.newPage();
@@ -862,7 +985,7 @@ test('daily plan counts one focus across tabs and starts empty after local midni
   assert.equal((await stored(page)).plans.find((plan) => plan.date === today).items[0].done, 1);
   assert.equal(await page.locator('[data-focus-plan-list] > li').count(), 0);
   assert.equal(await page.locator('[data-focus-plan-empty]').isVisible(), true);
-  await page.locator('[data-focus-add-today="' + card.id + '"]').check();
+  await page.locator('[data-focus-add-today="' + card.id + '"]').click();
   await settled(page);
   assert.equal((await stored(page)).plans[0].items[0].done, 0);
   assert.equal((await stored(page)).plans.length, 2);

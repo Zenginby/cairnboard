@@ -1,0 +1,231 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { IncomingMessage, ServerResponse } from 'node:http';
+import { Socket } from 'node:net';
+import { Writable } from 'node:stream';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { openContext } from '../core/context.mjs';
+import { addCard, claimCard, commentCard, doneCard } from '../core/card.mjs';
+import { resolve, update } from '../core/entity.mjs';
+import { reconcileExternal } from '../core/changes.mjs';
+import { CairnError } from '../core/errors.mjs';
+import { notificationsView } from '../cli/views.mjs';
+import { waitingCards } from '../server/away.mjs';
+import { createRead } from '../server/read.mjs';
+import { createCards, mark } from '../server/cards.mjs';
+import { createWrites } from '../server/writes.mjs';
+import { createApp } from '../server/app.mjs';
+import { createGuard } from '../server/guard.mjs';
+import { cookieName, csrfToken, mintCookie, siteHost } from '../server/session.mjs';
+import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
+import { runCli } from './support/cli.mjs';
+
+const key = Buffer.alloc(32, 5), port = 4332, instance = 'run-eeeeeeeeeeeeeeee';
+const site = `${siteHost(key)}:${port}`;
+
+function fixture(t) {
+  const dataDir = tempDir(t), home = tempDir(t), clock = fixedClock('2026-11-20T10:00:00Z');
+  seedDataDir(dataDir, { home, register: false });
+  const path = join(dataDir, '.cairn/config.json'), config = JSON.parse(readFileSync(path, 'utf8'));
+  config.columns.push({ key: 'archive', label: 'Archive', role: 'done', hidden: true });
+  const save = () => writeFileSync(path, JSON.stringify(config));
+  save();
+  const opts = { dataDir, home, clock, env: {} };
+  const open = () => openContext({ ...opts, mode: 'read' });
+  const actor = (name = 'cli:worker') => openContext({ ...opts, mode: 'write', actor: name });
+  const add = (title, fields = {}) => addCard(actor(), { title, column: 'backlog', ...fields }).entity.id;
+  const get = () => { const ctx = open(); return waitingCards(ctx, { attention: notificationsView(ctx) }); };
+  const card = (id) => resolve(open(), 'card', id);
+  const reader = createRead({ open, render: async () => ({ html: '' }) });
+  let fail, beforeWrite;
+  const cards = createCards({ key, port, open, openWrite: () => {
+    if (fail) throw fail;
+    beforeWrite?.();
+    return actor('web:owner');
+  } });
+  const writes = createWrites({ key, port, routes: cards.routes });
+  let view;
+  const app = createApp({ root: dataDir, guard: createGuard({ key, port, instance, writable: writes.writable }),
+    writes: writes.handle, handler(req, res, _next, locals) {
+      assert.equal(req.url, '/waiting');
+      view = locals.writeView;
+      res.writeHead(view.status);
+      res.end();
+    } });
+  const post = async (id, values, { csrf = true } = {}) => {
+    view = undefined;
+    const cookie = mintCookie(key, port);
+    const body = Buffer.from(new URLSearchParams({ ...(csrf ? { csrf: csrfToken(key, port, cookie, 'card') } : {}),
+      ...values }).toString());
+    const req = new IncomingMessage(new Socket());
+    Object.assign(req, { method: 'POST', url: `/cards/${id}/answer`, headers: {
+      host: site, origin: `http://${site}`, 'sec-fetch-site': 'same-origin',
+      cookie: `${cookieName(port)}=${cookie}`, 'content-type': 'application/x-www-form-urlencoded',
+      'content-length': String(body.length),
+    } });
+    req.push(body);
+    req.push(null);
+    const res = new ServerResponse(req);
+    res.useChunkedEncodingByDefault = false;
+    res.assignSocket(new Writable({ write(_chunk, _encoding, done) { done(); } }));
+    const finished = new Promise((resolve) => res.once('finish', resolve));
+    await app(req, res);
+    await finished;
+    return { status: res.statusCode, headers: res.getHeaders(), view };
+  };
+  return { opts, actor, open, add, get, card, reader, clock, config, save, post,
+    fail: (error) => { fail = error; }, beforeWrite: (fn) => { beforeWrite = fn; } };
+}
+
+test('waiting includes needs and notification-only cards, with priority order and plain text', async (t) => {
+  const f = fixture(t);
+  const low = f.add('Low', { needs: 'Decide', priority: 'low' });
+  const tagged = f.add('Tagged', { tags: ['waiting'] });
+  const urgent = f.add('Urgent', { needs: '<b>Decide</b>', priority: 'urgent' });
+  const important = f.add('Important', { needs: 'Decide', priority: 'important' });
+  f.add('Done', { column: 'done', needs: 'Decide' });
+  f.add('Archived', { column: 'archive', needs: 'Decide' });
+  f.add('No question');
+  mkdirSync(join(f.opts.dataDir, 'cards'), { recursive: true });
+  writeFileSync(join(f.opts.dataDir, 'cards/no-id.md'), '---\ntitle: No id\nneeds: Question\ncolumn: backlog\n---\n');
+  const { waiting, answered } = f.get();
+  assert.deepEqual(waiting.map((item) => item.id), [urgent, important, tagged, null, low]);
+  assert.deepEqual(answered, []);
+  assert.equal(waiting[0].needs, '<b>Decide</b>');
+  assert.equal(waiting[0].mark, mark('<b>Decide</b>'));
+  assert.equal(waiting[2].needs, '');
+  assert.equal(waiting[2].mark, mark(''));
+  assert.deepEqual((await f.reader.waiting()).data, { waiting, answered });
+  assert.deepEqual((await f.reader.home()).data.waiting, { total: 5, items: waiting.slice(0, 3) });
+});
+
+test('owner answers survive claim and timer comments but agent updates reopen the question', (t) => {
+  const f = fixture(t);
+  const card = f.add('Question', { needs: 'Decide' }), timer = f.add('Timer', { needs: 'Decide' });
+  const other = f.add('Other', { needs: 'Decide' });
+  f.clock.advance(1000);
+  commentCard(f.actor('web:owner'), timer, 'Pomodoro: 25 dk odak');
+  commentCard(f.actor('web:owner'), card, 'Yes');
+  commentCard(f.actor('cli:owner'), other, 'Agent named owner');
+  assert.deepEqual(f.get().answered.map((item) => item.id), [card]);
+  f.clock.advance(1000);
+  claimCard(f.actor(), card);
+  commentCard(f.actor('web:owner'), card, 'Pomodoro: 25 min focus');
+  assert.deepEqual(f.get().answered[0].answer, { at: '2026-11-20T10:00:01.000Z', text: 'Yes' });
+  f.clock.advance(1000);
+  update(f.actor(), 'card', card, { now: 'Follow-up' });
+  assert.deepEqual(f.get().answered, []);
+  assert.ok(f.get().waiting.some((item) => item.id === card));
+  f.clock.advance(1000);
+  commentCard(f.actor('web:owner'), card, 'Again');
+  f.config.features = { changeTrail: false };
+  f.save();
+  assert.ok(f.get().answered.some((item) => item.id === card));
+  f.clock.advance(1000);
+  commentCard(f.actor(), card, 'Follow-up');
+  assert.ok(f.get().waiting.some((item) => item.id === card));
+});
+
+test('answer requires CSRF, preserves rejected drafts and accepts a comment on a claimed card', async (t) => {
+  const f = fixture(t);
+  const id = f.add('Question', { needs: 'Decide' });
+  claimCard(f.actor(), id);
+  const text = 'Yes, <b>continue</b>', values = { text, mark: mark('Decide') };
+  assert.equal((await f.post(id, values, { csrf: false })).status, 403);
+  const conflict = await f.post(id, { ...values, mark: mark('Old question') });
+  assert.equal(conflict.status, 409);
+  assert.deepEqual(conflict.view, { url: '/waiting', id, text, mark: mark('Old question'),
+    message: 'waiting.conflict', status: 409, title: 'card.conflictTitle' });
+  const invalid = await f.post(id, { ...values, extra: 'extra' });
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.view.text, text);
+  f.fail(new CairnError('locked', 'Busy'));
+  const locked = await f.post(id, values);
+  assert.equal(locked.status, 503);
+  assert.equal(locked.view.message, 'waiting.busy');
+  assert.equal(locked.view.text, text);
+  assert.equal(locked.headers['retry-after'], '1');
+  f.fail(undefined);
+  const success = await f.post(id, values);
+  assert.equal(success.status, 303);
+  assert.equal(success.headers.location, `/waiting?answered=${id}`);
+  assert.equal(f.card(id).data.needs, 'Decide');
+  const shown = await runCli(['card', 'show', id, '--json'],
+    { home: f.opts.home, data: f.opts.dataDir, clock: f.clock });
+  assert.equal(shown.code, 0);
+  assert.ok(shown.json.data.content.body.includes(`owner: ${text}`));
+  doneCard(f.actor(), id);
+  const done = await f.post(id, values);
+  assert.equal(done.status, 409);
+  assert.equal(done.view.text, text);
+});
+
+test('answer uses the revision read while planning, preserving text on a concurrent edit', async (t) => {
+  const f = fixture(t);
+  const id = f.add('Question', { needs: 'Decide' });
+  f.beforeWrite(() => update(f.actor(), 'card', id, { needs: 'Changed' }));
+  const response = await f.post(id, { text: 'Yes', mark: mark('Decide') });
+  assert.equal(response.status, 409);
+  assert.equal(response.view.text, 'Yes');
+  assert.equal(f.card(id).data.needs, 'Changed');
+  assert.doesNotMatch(f.card(id).body, /owner: Yes/u);
+});
+
+test('answer refuses an uninitialised folder with the submitted text and without opening a write context', () => {
+  const cards = createCards({ key, port,
+    open: () => { throw new CairnError('validation', 'Initialization is required.'); },
+    openWrite: () => assert.fail('nothing may be written') });
+  const id = 'c-000000', text = 'Yes';
+  const route = cards.routes.find((route) => route.path instanceof RegExp && route.path.test(`/cards/${id}/answer`));
+  const result = route.run({ values: { text, mark: mark('Decide') }, params: { id } });
+  assert.equal(result.status, 409);
+  assert.equal(result.message, 'card.notReady');
+  assert.deepEqual(result.view, { url: '/waiting', id, text, mark: mark('Decide'), message: 'card.notReady' });
+});
+
+test('answer detection uses events even without the trail, in sequence order', (t) => {
+  const f = fixture(t);
+  f.config.features = { changeTrail: false };
+  f.save();
+  const named = f.add('Agent named owner', { needs: 'Decide' });
+  const same = f.add('Same time', { needs: 'Decide' });
+  const backwards = f.add('Backwards clock', { needs: 'Decide' });
+  commentCard(f.actor('cli:owner'), named, 'Agent');
+  commentCard(f.actor('web:owner'), same, 'Yes');
+  update(f.actor(), 'card', same, { now: 'Follow-up' });
+  commentCard(f.actor('web:owner'), same, 'Pomodoro: 25 min focus');
+  f.clock.advance(1000);
+  commentCard(f.actor('web:owner'), backwards, 'Yes');
+  f.clock.advance(-1000);
+  update(f.actor(), 'card', backwards, { now: 'Follow-up' });
+  assert.deepEqual(f.get().answered, []);
+});
+
+test('an external edit recorded after the answer that covered it leaves the card answered', (t) => {
+  const f = fixture(t);
+  const id = f.add('Late record');
+  reconcileExternal(f.actor());
+  f.clock.advance(1000);
+  const path = join(f.opts.dataDir, resolve(f.open(), 'card', id).path);
+  writeFileSync(path, readFileSync(path, 'utf8').replace('title:', 'needs: Decide\ntitle:'));
+  commentCard(f.actor('web:owner'), id, 'Yes');
+  f.clock.advance(1000);
+  reconcileExternal(f.actor());
+  assert.deepEqual(f.get().answered.map((item) => item.id), [id]);
+  update(f.actor(), 'card', id, { now: 'Follow-up' });
+  assert.deepEqual(f.get().waiting.map((item) => item.id), [id]);
+});
+
+test('answer keeps the repair and not-ready refusal messages and text', async (t) => {
+  const f = fixture(t);
+  const id = f.add('Question', { needs: 'Decide' });
+  for (const [code, message] of [['duplicate_id', 'card.blocked'], ['unsupported_frontmatter', 'card.blocked'],
+    ['format_too_new', 'card.notReady'], ['validation', 'card.notReady']]) {
+    f.fail(new CairnError(code, 'Unavailable'));
+    const response = await f.post(id, { text: 'Keep this', mark: mark('Decide') });
+    assert.equal(response.status, 409);
+    assert.equal(response.view.message, message);
+    assert.equal(response.view.text, 'Keep this');
+  }
+});

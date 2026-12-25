@@ -21,32 +21,61 @@ kapatabilir. `.cairn/config.json` içinde yazılmayan özellik varsayılan olara
   İstekleri engellemek için Güncellemeler bölümünden kapat ya da sunucuyu başlatmadan önce
   `cairn config set update-check off` komutunu çalıştır.
 
-`/settings` sayfasındaki kartlar sabit bir sıradadır: Görünüm, Dil, Pano, Ajan projesi, Ana sayfa projesi, Wiki
-denetimleri, Özellikler, Eklentiler, Güncellemeler, Değişiklik izi deposu ve Tehlikeli işlemler.
-Bölümü dikey sekmelerden, dar ekranda **Ayarlar bölümü** listesinden seç.
-`/settings#settings-board` gibi bağlantılar ilgili bölümü açar. Bir değişiklik kaydedildiğinde
-onay iletisiyle birlikte ilgili bölüm açılır. JavaScript kapalıyken sunucunun hazırladığı kartlar alt alta kalır ve
-bölüm bağlantıları çalışır. Üst çubuktaki Ayarlar penceresi de aynı bölümleri sekmelerle gösterir; orada sekme seçmek
-sayfanın adresini değiştirmez.
+`/settings` sayfasında altı bölüm var: Genel (görünüm, dil ve ana sayfa projesi), Pano, Ajanlar, Wiki, Özellikler
+(eklentiler ve değişiklik izi deposuyla birlikte) ve Güncellemeler. Bölümü dikey sekmelerden, dar ekranda
+**Ayarlar bölümü** listesinden seç. `/settings#settings-board` gibi bağlantılar ilgili bölümü,
+`/settings#settings-language` gibi bir satırın bağlantısı da o satırın bulunduğu bölümü açar.
+
+Anahtarlar ve seçimler hemen kaydedilir. Bir metin ya da sayı alanında Kaydet düğmesi, değeri değiştirince çıkar; ok
+tuşlarıyla ya da başka bir alanda kaydedilmemiş değişiklik varken yapılan seçimlerde de öyledir. Kaydedince onay
+iletisiyle birlikte ilgili bölüm açılır. JavaScript kapalıyken bölümler alt alta kalır, bölüm bağlantıları çalışır ve
+her formun Kaydet düğmesi görünür. Üst çubuktaki Ayarlar penceresi de aynı bölümleri sekmelerle gösterir; orada sekme
+seçmek sayfanın adresini değiştirmez.
 
 ## Güncellemeler
 
 Güncellemeler bölümü, Ayarlar sayfasında ve penceresinde çalışan Cairnboard sürümünü ve her kurulu ajan
-yeteneğinin güncel mi eski mi olduğunu gösterir. Sürüm farklıysa veya bilinmiyorsa ve yetenek Cairnboard'un
-yazdığı gibiyse `cairn post-update` komutunu çalıştır. Elle düzenlenen yeteneği gözden geçirmek için
-`cairn agent install --target <target>` komutunu çalıştır.
+yeteneğinin güncel mi eski mi olduğunu gösterir. Eski bir yeteneği **Yenile** düğmesiyle Cairnboard’u
+yeniden başlatmadan tek başına güncelleyebilirsin. Mührü sağlamsa tek tıklama yeterli. Dosyayı düzenlediysen
+veya mührü yoksa önce onayın istenir. Onayladığında mevcut dosya aynı klasöre `SKILL.md.bak-<zaman damgası>`
+ya da `commands.md.bak-<zaman damgası>` adıyla yedeklenir, ardından
+yeni yetenek kurulur. Birden çok yetenek eskiyse **Yeteneklerin hepsini yenile** düğmesi mührü sağlam olanları
+hemen yeniler, düzenlediklerini tek onayda listeler; biri yenilenemezse öbürleri yine yenilenir. Ayarlar açıkken
+dosya değiştiyse Ayarları yeniden yükle ve yeteneği tekrar gözden geçir.
 
-Sunucu arka planda günde en fazla bir kez `https://registry.npmjs.org/cairnboard/latest` adresine sorar.
-Pano verilerini veya çerezleri göndermez. Sürümü ya da başarısız denetimi yerel durum klasöründe saklar.
+Terminalde mührü sağlam yetenekler için `cairn post-update` komutunu, tek bir yetenekteki değişiklikleri
+gözden geçirmek için `cairn agent install --target <target>` komutunu kullan.
+
+Güncelleme denetimi açıksa sunucu, kayıtlı denetim yokken veya son denetimin üzerinden en az bir saat geçmişse,
+açılışta arka planda `https://registry.npmjs.org/cairnboard/latest` adresine sorar. Kullanım sırasında günlük
+denetim, kayıtlı denetimin üzerinden bir gün geçince yapılır.
+Pano verilerini veya çerezleri göndermez. Denetim başarısız olursa hatayı yerel durum klasörüne yazar ve bilinen
+son sürümü korur. Güncelle ve yeniden başlat düğmesi için başarılı bir denetim gerekir.
 **Şimdi denetle** ile beklemeden tekrar sorgulayabilirsin. Kurmadan önce sürüm notlarını inceleyebilirsin.
 
+Yeni sürüm varsa Ayarlar düğmesinde bir nokta, sol altta bir kart görürsün. Ayarlar düğmesi ve karttaki
+**Güncelle** bağlantısı, kurulumu başlatabileceğin **Ayarlar → Güncellemeler** bölümünü açar. Kartı kapatırsan o
+sürümün kartı bu tarayıcıda yeniden çıkmaz. Yeni sürüm olduğu sürece nokta görünür.
+
+Sürüm notları varsa çalışan sürümün altındaki bölümde nelerin değiştiğini görebilirsin.
+Sürüm atladıysan aradaki sürümlerin notları da burada görünür. Her sürüm, notlarının tamamına bağlantı verir.
+**Güncellemeleri denetle** kapalıyken de bu notları görebilirsin.
+
 `cairn start` ile başlattığında yeni sürüm varsa genel npm kurulumunda veya `main` dalındaki temiz bir git
-deposunda güncelleyip yeniden başlatabilirsin. Yeni sürüm varsa ve genel npm kurulumunu veya bağlı depoyu
+deposunda güncelleyip yeniden başlatabilirsin. Düğme önce açık veri klasörünün anlık görüntüsünü `.cairn/backup`
+altına `-before-update` son ekiyle kaydeder ve o klasörün en yeni üç otomatik yedeğini tutar. Yedek alınamazsa
+sunucu çalışmaya devam eder, Ayarlar'da hatanın nedeni ve elle güncelleme komutları görünür. Yedeği çalışan sürüm
+alır. İlk otomatik yedek, bu özelliği içeren bir sürümü kurduktan sonraki güncellemede alınır. O sürümü kurduktan
+sonra `cairn start` komutunu bir kez durdurup yeniden çalıştır; o zamana kadar yedeğin adı Ayarlar'da çıkmaz, ama
+`cairn backup list` ile görünür. Sembolik bağlantılar gibi yedeğe girmeyen dosyaların adı terminale yazılır.
+Yeniden başlayınca sonuç ve yedeğin adı Ayarlar'da bir kez görünür. Yedeği bir kopyaya geri yüklemek için adını
+`cairn restore` komutuna ver. Tarayıcı tekrar oturum açmanı isterse `cairn open` komutunu çalıştır.
+
+Yeni sürüm varsa ve genel npm kurulumunu veya bağlı depoyu
 elle güncelliyorsan sunucuyu durdur, listelenen kurulum komutlarını ve `cairn post-update` komutunu çalıştır,
 ardından `cairn start` ile sunucuyu yeniden başlat. Cairnboard kurulum türünü belirleyemezse kurulumda
 kullandığın araçla güncelle, ardından `cairn post-update` komutunu çalıştır.
-npx ile son sürümü kullanmak için yeniden başlat. Sonuç Ayarlar'da bir kez görünür.
-Tarayıcı tekrar oturum açmanı isterse `cairn open` komutunu çalıştır.
+npx ile son sürümü kullanmak için yeniden başlat.
 
 ## Eklentiler
 
@@ -61,12 +90,12 @@ olarak kaydedilir.
 etkilemez: günlük bölüm etiketleri, Türkçe yazım kuralları ve wiki sıralaması da bu değeri izler. Pano sütun adları
 sizin verinizdir, çevrilmez.
 
-- **Web**: `/settings` sayfasındaki Dil bölümünden English ya da Türkçe seçip kaydedin. Çalışan sunucu aynı süreçte
+- **Web**: `/settings` sayfasındaki Genel bölümünden English ya da Türkçe seçin. Çalışan sunucu aynı süreçte
   dil değiştirir; sonraki sayfa (hata sayfaları dahil) yeni dildedir, yeniden başlatma gerekmez.
 - **CLI**: `config get language` kodu yazar, `config set language tr|en` değiştirir; özelliklerle aynı yalnız-sahip
   kuralı geçerlidir (onay için `language` yazılır). `config --json` çıktısında `language` bulunur.
 - CLI değişikliği ya da elle düzenleme sonrasında arayüz önceki dilde kalır. Yeni dili görmek için sunucuyu yeniden
-  başlatın ya da dili `/settings` sayfasında kaydedin.
+  başlatın ya da `/settings` sayfasında dilin yanında çıkan Kaydet düğmesine basın.
 
 ## Pano
 
@@ -79,9 +108,9 @@ Gizli sütunlar ve kartları arşivde görünür. Son gizli sütunu gösterdiği
 sahiplenilen, bitirilen ve arşivden geri alınan kartların hedefini belirler. Şeritler rol sırasını korur. Sıra değişince
 mevcut kartlar kendi sütunlarında kalır.
 
-Sahiplenme süresini 5 ile 1440 arasında tam dakika olarak ayarlayabilirsiniz. Yeni süre sonraki sahiplenmeler ve
-yenilemeler için geçerlidir. Sayfa açıkken ayarlar başka yerden değişirse Ayarlar'ı yeniden açıp işlemi güncel
-değerlerle tekrarlayın.
+Sahiplenme süresi Ajanlar bölümündedir. Süreyi 5 ile 1440 arasında tam dakika olarak ayarlayabilirsiniz. Yeni süre
+sonraki sahiplenmeler ve yenilemeler için geçerlidir. Sayfa açıkken ayarlar başka yerden değişirse Ayarlar'ı yeniden
+açıp işlemi güncel değerlerle tekrarlayın.
 
 Aynı ayarlara terminalden de ulaşabilirsiniz.
 
@@ -97,7 +126,7 @@ Aynı ayarlara terminalden de ulaşabilirsiniz.
 ve notlarını kendi panolarınızdan Ajanlar panosuna taşır; proje seçmemek orada kurulum adımlarını gösterir. İki seçim
 de hiçbir kart dosyasını değiştirmez.
 
-- **Web**: `/settings` sayfasındaki Ajan projesi bölümünden bir proje ya da "Proje seçilmedi" seçip kaydedin. Artık
+- **Web**: `/settings` sayfasındaki Ajanlar bölümünden bir proje ya da "Proje seçilmedi" seçin. Artık
   bir projeye karşılık gelmeyen kayıtlı kimlik, başka bir seçim yapılana ya da seçim kaldırılana kadar seçili bir
   "artık yok" seçeneği olarak görünür.
 - **CLI**: `cairn config get agents-project` kimliği ya da `none` yazar; `cairn config set agents-project <id>|none`
@@ -107,7 +136,7 @@ Biten ajan kartları belirli bir gün sayısından sonra kendiliğinden arşive 
 
 - `agents.archiveAfterDays` 0 ile 365 arasında bir tam sayıdır; 0 (ya da değer olmaması) kapalı demektir.
   `cairn config set agents-archive-days <days>` ile ayarlanır, `cairn config get agents-archive-days` ile okunur.
-  `/settings` sayfasında Ajan projesi kartından da ayarlanabilir.
+  `/settings` sayfasında Ajanlar bölümünden de ayarlanabilir.
 - `cairn agent archive`, ajan projesinin son güncellemesi bu gün sayısından eski olan bitmiş kartlarını arşiv (gizli)
   sütununa taşır. `--days <n>` tek bir çalıştırma için ayarın yerine geçer, `--dry-run` kartları taşımadan listeler,
   `--json` sonucu veri olarak yazar. Liste çıkarıldıktan sonra değişen bir kart çalışmayı durdurur; taşınmış kartlar
@@ -122,7 +151,7 @@ Yapılıyor sütununda takılan kartlar `cairn context` çıktısının `stale_c
 
 - `agents.staleAfterDays` 0 ile 365 arasında bir tam sayıdır; değer yoksa 7'dir, 0 bölümü kapatır.
   `cairn config set agents-stale-days <days>` ile ayarlanır (7 kayıtlı değeri siler), `cairn config get
-  agents-stale-days` ile okunur ya da `/settings` sayfasında Ajan projesi kartından değiştirilir.
+  agents-stale-days` ile okunur ya da `/settings` sayfasında Ajanlar bölümünden değiştirilir.
 
 ## Dersler
 
@@ -139,14 +168,14 @@ gösterir. Bkz. [CLI](cli.md).
 `home.featuredProject`, ana sayfanın öne çıkardığı projedir. "Otomatik" (değer yok) seçiliyken ana sayfa en çok açık
 kartı olan etkin projeyi öne çıkarır. Ajan projesi öne çıkarılamaz.
 
-- **Web**: `/settings` sayfasındaki Ana sayfa projesi bölümünden bir proje ya da "Otomatik" seçip kaydedin. Ana
+- **Web**: `/settings` sayfasındaki Genel bölümünden bir proje ya da "Otomatik" seçin. Ana
   sayfanın hangi projeleri listelediği ana sayfanın kendisinden seçilir.
 - **CLI**: `cairn config get featured-project` kimliği ya da `none` yazar; `cairn config set featured-project
   <id>|none` aynı tam kimlik kuralıyla değiştirir.
 
 ## Wiki denetimleri
 
-Wiki denetimleri kartı, `wiki lint` ve `wiki check` komutlarının `.cairn/config.json` dosyasından okuduğu wiki
+Wiki bölümü, `wiki lint` ve `wiki check` komutlarının `.cairn/config.json` dosyasından okuduğu wiki
 ayarlarını toplar:
 
 - `lint.staleDays`, bir sayfanın `updated` tarihi bu kadar günden eskiyse `wiki lint` komutunun onu `stale` olarak
@@ -157,8 +186,8 @@ ayarlarını toplar:
   Zorunlu alanlar, kaynaklar ve bağlantılar varsayılan olarak uyarır. `filename` varsayılan olarak kapalıdır;
   `tr-wiki` şemasında varsayılanı `info` olur, `wiki check` bunu kapalı sayar ve `cairn config get wiki-rules` `info`
   olarak yazar.
-- **Web**: `/settings` sayfasındaki Wiki denetimleri bölümünden gün sayısını ya da bir kuralın ciddiyetini değiştirip
-  kaydedin. Her kayıt yapılandırma sürümünü denetler; başka yerden önce yapılmış bir değişiklik ezilmez, çakışma
+- **Web**: `/settings` sayfasındaki Wiki bölümünden gün sayısını ya da bir kuralın ciddiyetini
+  değiştirin. Her kayıt yapılandırma sürümünü denetler; başka yerden önce yapılmış bir değişiklik ezilmez, çakışma
   olarak reddedilir.
 - **CLI**: `cairn config get wiki-stale-days` gün sayısını yazar, `cairn config set wiki-stale-days <days>`
   değiştirir. `cairn config get wiki-rules` her kuralı ciddiyetiyle listeler; kayıtlı değer yoksa satır `default` ile
@@ -191,11 +220,11 @@ bakabilirsin.
 
 ## Görünüm
 
-Görünüm, sunucuya hiç gönderilmeyen ve tarayıcı başına saklanan seçimleri tutar: Mod (Sistemi izle, Açık ya da Koyu),
-Cam efekti, Arka plan hareketi ve Tarayıcı bildirimleri (bkz. [Web arayüzü](web-arayuzu.md); açmak tarayıcıdan izin
-ister, izin verilmezse kapalı kalır ve nedenini yazar). Mod ile üst çubuktaki açık/koyu düğmesi birbirini izler;
-"Sistemi izle" seçilince sayfa yeniden işletim sisteminin açık ya da koyu tercihini izler. Kart JavaScript ister,
-JavaScript yoksa gizli kalır.
+Genel bölümünün ilk satırları, sunucuya hiç gönderilmeyen ve tarayıcı başına saklanan seçimlerdir: Mod (Sisteme uy,
+Açık ya da Koyu), Cam efekti, Arka plan hareketi ve Tarayıcı bildirimleri (bkz. [Web arayüzü](web-arayuzu.md); açmak
+tarayıcıdan izin ister, izin verilmezse kapalı kalır ve nedenini yazar). Mod ile üst çubuktaki açık/koyu düğmesi
+birbirini izler; "Sisteme uy" seçilince sayfa yeniden işletim sisteminin açık ya da koyu tercihini izler. Bu satırlar
+JavaScript ister, JavaScript yoksa gizli kalır.
 
 ## Komutlar
 

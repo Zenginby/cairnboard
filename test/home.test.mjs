@@ -92,10 +92,40 @@ test('Home renders stored board, project and newest journal data through the ser
   for (const label of ['Queue', 'Work', 'Review', 'Finished']) {
     assert.match(distribution, new RegExp(`<dt>${label}</dt><dd>1</dd>`, 'u'));
   }
-  assert.match(body, /<ol class="home-day-jobs"><li>River survey<\/li><li>Label review<\/li><\/ol>/u);
+  assert.match(body, /<ul class="home-day-jobs"><li>Label review<\/li><li>River survey<\/li><\/ul>/u, 'newest first');
+  assert.match(body, /Panoda gör \(1\)/u);
+  assert.match(body, /Günü aç \(2\)/u);
   assert.ok(body.indexOf('calendar-box') < body.indexOf('project-featured'));
   assert.ok(body.indexOf('project-featured') < body.indexOf('panel ongoing'));
   assert.doesNotMatch(body, /<style\b|\bstyle=|project-percent|project-acceptance/u);
+});
+
+test('Home shortens long lists to five rows and says how many there are', { skip }, async (t) => {
+  const f = fixture(t);
+  const result = await f.reader().home();
+  const { data } = result;
+  data.inProgress = Array.from({ length: 7 }, (_, i) => ({ ...data.inProgress[0], content: { title: `Card ${i}` } }));
+  data.latestDay.jobs = Array.from({ length: 8 }, (_, i) => `Job ${i}`);
+  const note = { type: 'note', id: null, ref: 'n-1', meta: {}, content: {} };
+  data.recentNotes = Array.from({ length: 10 }, (_, i) => ({ ...note, content: { title: `Note ${i}` } }));
+  data.pinned = [{ ...note, content: { title: 'Kept note' } }];
+  const box = (body, name) => body.match(new RegExp(`<section class="panel ${name}[^>]*>[\\s\\S]*?</section>`, 'u'))[0];
+  const rows = (html) => (html.match(/<li>/gu) ?? []).length;
+  let { body } = await render({ home: () => result });
+  assert.equal(rows(box(body, 'ongoing')), 5);
+  assert.match(box(body, 'ongoing'), /panel-count">7<[\s\S]*Panoda gör \(7\)/u);
+  const day = box(body, 'latest-day');
+  assert.deepEqual([...day.matchAll(/<li>(Job \d)/gu)].map((match) => match[1]),
+    ['Job 7', 'Job 6', 'Job 5', 'Job 4', 'Job 3']);
+  assert.match(day, /Günü aç \(8\)/u);
+  const recent = box(body, 'recent');
+  assert.equal(rows(recent), 5);
+  assert.doesNotMatch(recent, /panel-count|class="chip"/u);
+  assert.match(recent, /href="\/notes">Notları aç/u);
+  assert.match(box(body, 'pinned'), /class="panel pinned rail-hidden/u, 'the open rail replaces a notes-only box');
+  data.pinned.push({ ...note, type: 'card', id: 'c-000001', content: { title: 'Kept card' } });
+  ({ body } = await render({ home: () => result }));
+  assert.doesNotMatch(body, /rail-hidden/u, 'the rail does not list a pinned card');
 });
 
 test('Home handles empty journal and project selection without browser storage', { skip }, async (t) => {
@@ -128,7 +158,7 @@ test('Home and Board guide a workspace with no projects and hide the guide after
     assert.match(guide, /<h2 id="first-steps-title">İlk adımlar<\/h2>/u);
     assert.equal((guide.match(/<li>/gu) ?? []).length, 3);
     assert.match(guide, /href="\/projects\/new">İlk projeni ekle<\/a>/u);
-    assert.match(guide, /value="cairn agent install" readonly/u);
+    assert.match(guide, /value="cairn setup" readonly/u);
     assert.match(guide, /Komutu kopyala/u);
     assert.match(guide, /Ajana bir kart ver/u);
   }

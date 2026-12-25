@@ -1,6 +1,7 @@
 ---
 import { t } from '../i18n/index.mjs';
-const { items, title, subtitle, className, cards = false, span } = Astro.props;
+// With `link` the list is a shortened one: the link opens the rest, so the box shows no count of its own rows.
+const { items, title, subtitle, className, span, link } = Astro.props;
 const linkFor = (item) => {
   const ref = item.id ?? (item.type === 'note' ? item.ref : null);
   return ref && ['card', 'note'].includes(item.type)
@@ -8,12 +9,12 @@ const linkFor = (item) => {
 };
 ---
 {items.length > 0 && <section class:list={['panel', className, span]} aria-label={t(title)}>
-  <header class="panel-header"><h2>{t(title)}</h2><span class="panel-count">{items.length}</span></header>
+  <header class="panel-header"><h2>{t(title)}</h2>
+    {!link && <span class="panel-count">{items.length}</span>}</header>
   <p class="panel-subtitle">{t(subtitle)}</p>
   <ul class="summary-list">
     {items.map((item) => {
       const href = linkFor(item);
-      const priority = ['urgent', 'important', 'low'].includes(item.meta.priority) ? item.meta.priority : 'other';
       const type = ['card', 'note', 'project', 'journal', 'research'].includes(item.type) ? item.type : 'other';
       return <li><div class="summary-row">
         <div class="row-copy">
@@ -21,8 +22,9 @@ const linkFor = (item) => {
             : <span class="row-title">{item.content.title || t('home.untitled')}</span>}
           {item.content.snippet && <p class="row-detail">{item.content.snippet}</p>}
         </div>
-        <span class:list={['chip', cards && `priority-${priority}`]}>{t(cards ? `priority.${priority}` : `type.${type}`)}</span>
+        {!link && <span class="chip">{t(`type.${type}`)}</span>}
       </div></li>;
     })}
   </ul>
+  {link && <a class="action-link" href={link.href}>{link.label}</a>}
 </section>}

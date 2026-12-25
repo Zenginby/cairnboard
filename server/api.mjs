@@ -3,8 +3,9 @@ import { normalizeId, isNoteKey } from '../core/ids.mjs';
 import { createRenderPool } from './render-pool.mjs';
 import { boardView, notificationsView, showView } from '../cli/views.mjs';
 import { okEnvelope, errorEnvelope } from '../cli/output.mjs';
-import { homeResult, renderView, projectMap } from './read.mjs';
+import { homeResult, renderView, projectMap, awayResult } from './read.mjs';
 import { searchView, WEB_SEARCH_TYPES } from './search.mjs';
+import { awaySince } from './away.mjs';
 
 // `/api/search?q=&type=&limit=`; an empty or absent `type` searches every type, an invalid `limit` uses the default.
 function searchParams(url) {
@@ -34,10 +35,11 @@ export function createApi({ open, events, render = createRenderPool().render, li
       const match = /^\/api\/(cards|notes)\/([^/]+)$/u.exec(path ?? '');
       if (/%(?:2f|5c)/iu.test(req.url.split('?')[0])
         || (path !== '/api/home' && path !== '/api/board' && path !== '/api/search' && path !== '/api/notifications'
+          && path !== '/api/away'
           && (!match || !(normalizeId(match[2]) || (match[1] === 'notes' && isNoteKey(match[2])))))) {
         throw new CairnError('not_found', 'Entity was not found.');
       }
-      let search;
+      let search, since;
       if (path === '/api/search') {
         phase = 'params';
         search = searchParams(req.url);
@@ -45,17 +47,27 @@ export function createApi({ open, events, render = createRenderPool().render, li
           throw new CairnError('validation', 'Invalid search type.');
         }
       }
+      if (path === '/api/away') {
+        phase = 'params';
+        since = new URL(req.url, 'http://localhost').searchParams.get('since');
+        awaySince(since);
+      }
       phase = 'open';
       ctx = await open();
       phase = 'view';
       if (path === '/api/home') {
         send(req, res, 200, homeResult(ctx));
         return true;
+      } else if (path === '/api/away') {
+        send(req, res, 200, awayResult(ctx, since));
+        return true;
       } else if (path === '/api/search') {
         send(req, res, 200, okEnvelope(searchView(ctx, search, projectMap(ctx)), ctx.warnings));
         return true;
       } else if (path === '/api/board') view = boardView(ctx);
-      else if (path === '/api/notifications') view = { data: notificationsView(ctx, updates?.status(ctx.config)) };
+      else if (path === '/api/notifications') {
+        view = { data: notificationsView(ctx, updates?.status(ctx.config), updates?.notes()) };
+      }
       else {
         const type = match[1] === 'cards' ? 'card' : 'note', id = normalizeId(match[2]) ?? match[2];
         phase = 'lookup';
@@ -66,7 +78,7 @@ export function createApi({ open, events, render = createRenderPool().render, li
       send(req, res, 200, okEnvelope(view.data, [...ctx.warnings, ...(view.warnings ?? [])]));
     } catch (error) {
       const missing = ['route', 'lookup'].includes(phase) && error instanceof CairnError && error.code === 'not_found';
-      // Only query-parameter validation (an invalid search type) is the caller's fault; it runs before data is opened.
+      // Only query-parameter validation is the caller's fault; it runs before data is opened.
       const invalid = phase === 'params' && error instanceof CairnError && error.code === 'validation';
       const status = phase === 'open' ? 409 : missing ? 404 : invalid ? 400 : 500;
       const code = status === 409 || invalid ? 'validation' : missing ? 'not_found' : 'internal';

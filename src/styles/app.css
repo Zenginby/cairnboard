@@ -111,18 +111,43 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .page-frame:has(> .board) > :not(.board) { max-width: var(--space-content-max); margin-inline: auto; }
 .bento { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-md); align-items: stretch; }
 .panel { min-width: 0; padding: var(--space-lg); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-box); }
-.panel h2 { font-family: var(--font-box-title-family); font-size: var(--font-box-title-size); font-weight: var(--font-box-title-weight); line-height: var(--font-box-title-line-height); letter-spacing: var(--font-box-title-letter-spacing); }
+.panel h2, .waiting-row h3 {
+  font-family: var(--font-box-title-family);
+  font-size: var(--font-box-title-size);
+  font-weight: var(--font-box-title-weight);
+  line-height: var(--font-box-title-line-height);
+  letter-spacing: var(--font-box-title-letter-spacing);
+}
 .panel-header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-12); }
 .panel-count, .eyebrow { color: var(--color-text-3); font-size: var(--font-label-size); font-weight: var(--font-label-weight); }
 .panel-count { font-variant-numeric: tabular-nums; }
 .panel-subtitle { margin-top: var(--space-xs); color: var(--color-text-2); font-size: var(--font-ui-size); }
-.hero { grid-column: span 4; padding: clamp(var(--space-28), 4vw, calc(var(--space-xl) + var(--space-xs))); }
-.hero h1 { margin-top: var(--space-6); font-family: var(--font-hero-family); font-size: clamp(calc(var(--font-hero-size) - var(--space-28)), 7vw, var(--font-hero-size)); font-weight: var(--font-hero-weight); line-height: var(--font-hero-line-height); letter-spacing: var(--font-hero-letter-spacing); }
-.hero-summary { max-width: 46ch; margin-block: var(--space-md) var(--space-lg); color: var(--color-text-2); font-size: var(--font-lead-size); line-height: var(--font-lead-line-height); }
+.hero { grid-column: span 4; display: flex; flex-direction: column; justify-content: center; }
+.hero h1 {
+  margin-top: var(--space-6);
+  font-family: var(--font-hero-family);
+  font-size: clamp(var(--font-display-size), 4vw, var(--space-xl));
+  font-weight: var(--font-hero-weight);
+  line-height: var(--font-display-line-height);
+  letter-spacing: var(--font-hero-letter-spacing);
+}
+.hero-summary {
+  max-width: 46ch;
+  margin-block: var(--space-sm) var(--space-md);
+  color: var(--color-text-2);
+  font-size: var(--font-lead-size);
+  line-height: var(--font-lead-line-height);
+}
 .action-link { display: inline-flex; align-items: center; min-height: calc(var(--space-xl) + var(--space-xs)); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-full); background: var(--color-surface-inset); color: var(--color-text); font-size: var(--font-ui-size); font-weight: var(--font-ui-weight); text-decoration: none; }
 .pinned, .recent, .today, .project-box { grid-column: span 2; }
-.ongoing { grid-column: span 4; grid-row: span 2; }
-.agents-box { grid-column: span 2; display: flex; flex-direction: column; gap: var(--space-md); }
+.ongoing { grid-column: span 4; }
+.ongoing, .latest-day, .recent { display: flex; flex-direction: column; }
+:is(.ongoing, .latest-day, .recent) > .action-link { align-self: flex-start; margin-top: auto; }
+:is(.ongoing, .recent) > .summary-list { margin-bottom: var(--space-md); }
+/* Board breakdown over Agent work, beside In progress. */
+.home-side { grid-column: span 2; min-width: 0; display: flex; flex-direction: column; gap: var(--space-md); }
+.home-side > * { flex: 1 1 auto; }
+.agents-box { display: flex; flex-direction: column; gap: var(--space-md); }
 .agents-box .action-link { align-self: flex-start; margin-top: auto; }
 .research-box { grid-column: span 2; display: flex; flex-direction: column; gap: var(--space-md); }
 .research-box .summary-list { margin-top: 0; }
@@ -302,9 +327,7 @@ a, button { -webkit-tap-highlight-color: transparent; }
   color: var(--project-ink);
   font-variant-numeric: tabular-nums;
 }
-.home-distribution { grid-column: span 2; }
-.latest-day { grid-column: span 3; }
-.home-distribution { grid-row: span 2; }
+.latest-day { grid-column: span 2; }
 /* Spans from src/components/bento-pack.mjs close the holes auto-placement leaves; wide screens only. */
 @media (min-width: 64.0625rem) {
   .bento > .span-2 { grid-column: span 2; }
@@ -312,6 +335,13 @@ a, button { -webkit-tap-highlight-color: transparent; }
   .bento > .span-4 { grid-column: span 4; }
   .bento > .span-5 { grid-column: span 5; }
   .bento > .span-6 { grid-column: span 6; }
+}
+/* While the pinned rail is open it already lists the notes of the Pinned box; the other boxes take its place. */
+@media (min-width: 90rem) {
+  :root:not([data-pinned-rail="closed"]) body:has(> .pinned-rail) .bento > .rail-hidden { display: none; }
+  :root:not([data-pinned-rail="closed"]) body:has(> .pinned-rail) .bento > .rail-span-2 { grid-column: span 2; }
+  :root:not([data-pinned-rail="closed"]) body:has(> .pinned-rail) .bento > .rail-span-3 { grid-column: span 3; }
+  :root:not([data-pinned-rail="closed"]) body:has(> .pinned-rail) .bento > .rail-span-6 { grid-column: span 6; }
 }
 .home-distribution-bar {
   display: block;
@@ -325,7 +355,9 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .home-column-counts { margin: 0; display: grid; gap: var(--space-sm); }
 .home-column-counts div { display: flex; justify-content: space-between; gap: var(--space-sm); }
 .home-column-counts dd { margin: 0; font-variant-numeric: tabular-nums; }
-.home-day-jobs { padding-left: var(--space-lg); margin-block: var(--space-md); overflow-wrap: anywhere; }
+.home-day-jobs { list-style: none; padding: 0; margin-block: var(--space-sm) var(--space-md); overflow-wrap: anywhere; }
+.home-day-jobs li { padding-block: var(--space-14); }
+.home-day-jobs li + li { border-top: var(--space-hairline) solid var(--color-line); }
 @media (prefers-reduced-motion: reduce) {
   .project-go, .project-box:has(.project-cover-link), .summary-row { transition: none; }
 }
@@ -368,6 +400,11 @@ a, button { -webkit-tap-highlight-color: transparent; }
   background: var(--color-tone-1-bg); color: var(--color-tone-1-text); font-weight: var(--font-title-weight);
 }
 .month-day.is-latest { box-shadow: inset 0 0 0 var(--space-hairline) var(--color-focus); color: var(--color-text); }
+/* From tablet up the days are short fixed rounds; on a phone they fill their column as touch targets. */
+@media (min-width: 40.01rem) {
+  .month-grid { row-gap: 0; }
+  .month-day { justify-self: center; width: var(--space-28); height: var(--space-28); }
+}
 /* Archived projects keep their box but lose the tone: a neutral wash and muted ink. */
 .project-archived {
   --project-wash: var(--color-surface-inset);
@@ -378,9 +415,10 @@ a, button { -webkit-tap-highlight-color: transparent; }
 /* Home project picker: a disclosure under the hero links; each project is a token in its own tone. */
 .hero-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
 .picker-saved { margin-top: var(--space-md); color: var(--color-done); font-size: var(--font-small-size); }
-.project-picker { margin-top: var(--space-md); }
-.picker-trigger { gap: var(--space-sm); cursor: pointer; list-style: none; }
-.picker-trigger::-webkit-details-marker { display: none; }
+.project-picker[open] { flex-basis: 100%; }
+.picker-trigger { gap: var(--space-sm); }
+.picker-trigger, .home-peek-trigger { cursor: pointer; list-style: none; }
+.picker-trigger::-webkit-details-marker, .home-peek-trigger::-webkit-details-marker { display: none; }
 .picker-form {
   display: flex;
   flex-direction: column;
@@ -1312,12 +1350,11 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
 }
 @media (max-width: 64rem) {
   .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .hero, .project-featured, .ongoing, .latest-day { grid-column: span 2; grid-row: auto; }
-  .pinned, .recent, .today, .project-box:not(.project-featured), .calendar-box, .home-distribution, .agents-box,
-  .research-box {
-    grid-column: span 1;
-    grid-row: auto;
-  }
+  .hero, .project-featured, .ongoing, .calendar-box, .home-side { grid-column: span 2; }
+  .pinned, .recent, .today, .project-box:not(.project-featured), .latest-day, .research-box { grid-column: span 1; }
+  .bento > .mid-span-2 { grid-column: span 2; }
+  .home-side { flex-direction: row; }
+  .home-side > * { flex: 1; }
 }
 @media (max-width: 40rem) {
   .app-shell { padding-inline: var(--space-md); }
@@ -1325,8 +1362,8 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
   .shell-actions { gap: var(--space-xs); }
   .brand { gap: var(--space-sm); padding-inline: var(--space-10) var(--space-12); font-size: var(--font-ui-size); }
   .bento { grid-template-columns: minmax(0, 1fr); }
-  .bento > * { grid-column: 1; grid-row: auto; }
-  .hero { padding: var(--space-lg); }
+  .bento > *, .bento > .mid-span-2 { grid-column: 1; }
+  .home-side { flex-direction: column; }
   .summary-row { flex-wrap: wrap; }
   .chip { max-width: 100%; }
   .shell-search {
@@ -1521,7 +1558,8 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
 @media (min-width: 80rem) {
   .app-shell[data-tab-count="6"] .shell-search { width: calc(var(--space-search-width) / 2); }
   /* Six or seven tabs fill the centre to within a few pixels of the search pill, and Linux text rendering makes
-   * Inter a little wider, so these tabs take a slightly narrower padding to keep a margin on every platform (#183). */
+   * the font a little wider, so these tabs take a slightly narrower padding to keep a margin on every platform
+   * (#183). */
   .app-shell:is([data-tab-count="6"], [data-tab-count="7"]) .app-tabs a { padding-inline: var(--space-12); }
   .app-shell[data-tab-count="8"] .app-tabs a { padding-inline: var(--space-sm); }
   .app-shell:is([data-tab-count="6"], [data-tab-count="7"], [data-tab-count="8"]) .search-key { display: none; }
@@ -2232,33 +2270,66 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) { .note-view-tool { transition: none; } }
 [data-motion="less"] .note-view-tool { transition: none; }
 
-/* A short confirmation at the bottom of the screen, above the floating buttons. */
-.app-toast {
+/* Stack the update card above any toast. On phones both sit above the floating buttons. */
+.bottom-notices {
   position: fixed;
-  left: 50%;
+  left: calc(var(--space-md) + env(safe-area-inset-left, 0px));
+  right: calc(var(--space-md) + env(safe-area-inset-right, 0px));
   bottom: calc(var(--space-xl) + var(--space-md) + env(safe-area-inset-bottom, 0px));
   z-index: 10;
-  max-width: min(calc(var(--space-search-width) * 1.4), calc(100vw - var(--space-md) * 2));
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  pointer-events: none;
+}
+.app-toast {
+  max-width: min(calc(var(--space-search-width) * 1.4), 100%);
   margin: 0;
   padding: var(--space-sm) var(--space-md);
-  transform: translateX(-50%);
   border-radius: var(--radius-full);
   background: var(--color-text);
   color: var(--color-on-accent);
   box-shadow: var(--shadow-box-raised);
   font-size: var(--font-ui-size);
   font-weight: var(--font-ui-weight);
+  overflow-wrap: anywhere;
+  pointer-events: auto;
 }
 .app-toast:empty { padding: 0; box-shadow: none; }
 .app-toast a { color: inherit; text-decoration: underline; text-underline-offset: var(--space-2xs); }
-/* On a phone the toast is as wide as the screen, so it rides above the floating buttons instead of over them: one row
-   for Quick add, two with the Pomodoro timer. While it shows, an open timer panel moves up by the toast's real height
-   (pomodoro.js measures it into --pomodoro-lift). */
+.update-card {
+  position: relative;
+  align-self: flex-start;
+  width: min(calc(var(--space-search-width) * 1.25), 100%);
+  padding: var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-box-raised);
+  pointer-events: auto;
+}
+.update-card[hidden],
+body:has([data-settings-dialog][open], [data-notify-panel]:not([hidden])) .update-card { display: none; }
+.app-toast:not(:empty) + .update-card { margin-bottom: var(--space-sm); }
+.update-card h2 {
+  margin: 0 0 var(--space-12);
+  padding-inline-end: var(--space-xl);
+  font-size: var(--font-ui-size);
+  font-weight: var(--font-title-weight);
+  overflow-wrap: anywhere;
+}
+.update-card-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.update-card .notify-close { position: absolute; top: var(--space-xs); inset-inline-end: var(--space-xs); margin: 0; }
+@media (width >= 40rem) {
+  /* Leave the right-hand panel's full width and a gutter at the narrowest desktop widths. */
+  .update-card { max-width: calc(100% - var(--space-search-width) * 1.6 - var(--space-md)); }
+}
+/* One row for Quick add, two with the timer. The open timer panel rides above the measured notices. */
 @media (width < 40rem) {
-  body:has(> .quick-fabs, > .quick-fabs-stack) > .app-toast {
+  body:has(> .quick-fabs, > .quick-fabs-stack) > .bottom-notices {
     bottom: calc((var(--space-xl) + var(--space-md)) * 2 + var(--space-md) + env(safe-area-inset-bottom, 0px));
   }
-  body:has(> .quick-fabs-stack) > .app-toast {
+  body:has(> .quick-fabs-stack) > .bottom-notices {
     bottom: calc((var(--space-xl) + var(--space-md)) * 3 + var(--space-md) + env(safe-area-inset-bottom, 0px));
   }
   .pomodoro-panel {
@@ -2395,6 +2466,19 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
   font-variant-numeric: tabular-nums;
 }
 .notify-badge[hidden] { display: none; }
+[data-settings-open] { position: relative; }
+.settings-update-dot {
+  position: absolute;
+  top: var(--space-2xs);
+  right: var(--space-2xs);
+  width: var(--space-sm);
+  height: var(--space-sm);
+  border-radius: var(--radius-full);
+  background: var(--color-focus);
+}
+@media print {
+  .update-card, .settings-update-dot { display: none; }
+}
 .notify-panel {
   position: absolute;
   top: calc(100% + var(--space-xs));
@@ -2486,12 +2570,20 @@ a.notify-link:hover { background: var(--color-surface-inset); }
   font-weight: var(--font-caption-weight);
 }
 .notify-kind-review, .notify-kind-update { background: var(--color-doing-bg); color: var(--color-doing); }
-.notify-kind-finished { background: var(--color-done-bg); color: var(--color-done); }
+.notify-kind-finished, .notify-kind-notes { background: var(--color-done-bg); color: var(--color-done); }
 .notify-kind-failed { background: var(--color-danger-bg); color: var(--color-danger); }
 .notify-kind-waiting { background: var(--color-warning-bg); color: var(--color-warning); }
 .notify-new { color: var(--color-link); font-size: var(--font-caption-size); font-weight: var(--font-label-weight); }
 .notify-title { font-size: var(--font-ui-size); font-weight: var(--font-ui-weight); overflow-wrap: anywhere; }
 .notify-meta { color: var(--color-text-3); font-size: var(--font-caption-size); }
+.notify-whats-new { color: var(--color-link); }
+.update-notes-lines {
+  margin: 0;
+  padding-inline-start: var(--space-lg);
+  list-style: disc;
+  overflow-wrap: anywhere;
+}
+.settings-release-notes h4 { margin: var(--space-sm) 0 0; font-size: var(--font-small-size); }
 @media (prefers-reduced-motion: reduce) {
   .notify-panel { transform: none; }
 }
@@ -2501,4 +2593,74 @@ a.notify-link:hover { background: var(--color-surface-inset); }
   .theme-toggle, .shell-icon { width: var(--space-xl); height: var(--space-xl); padding: var(--space-sm); }
   .shell-search { min-width: var(--space-xl); min-height: var(--space-xl); }
   .shell-top-row { gap: var(--space-xs); }
+}
+
+/* Return summary and waiting answers. */
+.home-peeks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-md); }
+.home-peeks:not(:has(> .home-peek:not([hidden]))) { display: none; }
+/* An open card takes the whole row and the closed one moves below it. */
+.home-peek:has(> details[open]) { flex-basis: 100%; }
+.home-peek { position: relative; flex: 1; padding: var(--space-md) var(--space-lg); overflow-wrap: anywhere; }
+.home-peek[hidden], .away-box [hidden] { display: none; }
+.home-peek-trigger {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-sm);
+}
+.home-peek-trigger > * { grid-column: 1; text-wrap: balance; }
+.home-peek-trigger::after {
+  content: "";
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: start;
+  margin-block-start: calc((var(--space-xl) - var(--space-sm)) / 2);
+  width: var(--space-sm);
+  height: var(--space-sm);
+  margin-inline-end: var(--space-xs);
+  border-right: var(--space-2xs) solid currentColor;
+  border-bottom: var(--space-2xs) solid currentColor;
+  transform: rotate(45deg);
+  transition: transform var(--motion-duration-quick) var(--motion-ease-out);
+}
+details[open] > .home-peek-trigger::after {
+  transform: rotate(225deg);
+  transition-duration: var(--motion-duration-fast);
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-peek-trigger::after { transition: none; }
+}
+[data-motion="less"] .home-peek-trigger::after { transition: none; }
+.home-peek details[open] > summary { margin-bottom: var(--space-md); }
+.away-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-top: var(--space-sm); }
+/* Wide cards keep "Seen" beside the chevron, so a collapsed card is only its heading and summary line. */
+@media (min-width: 64.01rem) {
+  .away-actions:not(:has(> :not([data-away-dismiss], [hidden]))) { margin-top: 0; }
+  .away-box [data-away-dismiss] {
+    position: absolute; top: var(--space-md); inset-inline-end: calc(var(--space-lg) + var(--space-xl));
+  }
+  .away-box .home-peek-trigger > * { padding-inline-end: calc(var(--space-xl) * 3.5); }
+}
+.away-groups {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--space-xl) * 5)), 1fr));
+  gap: var(--space-lg);
+}
+.away-groups:has(> :not([hidden])) { margin-top: var(--space-lg); }
+.away-groups h3 { font-size: var(--font-ui-size); font-weight: var(--font-ui-weight); }
+.away-groups li { padding-block: var(--space-sm); }
+.waiting-box .summary-row { display: block; }
+.waiting-page { margin-top: var(--space-lg); overflow-wrap: anywhere; }
+.waiting-list { list-style: none; padding: 0; margin: 0; }
+.waiting-row { padding-block: var(--space-lg); }
+.waiting-row + .waiting-row { border-top: var(--space-hairline) solid var(--color-line); }
+.waiting-meta { color: var(--color-text-3); font-size: var(--font-small-size); margin-top: var(--space-xs); }
+.waiting-meta .chip { display: inline-block; margin-inline-start: var(--space-sm); }
+.waiting-needs { margin-top: var(--space-sm); white-space: pre-wrap; }
+.waiting-error { color: var(--color-danger); }
+.waiting-answer-text { white-space: pre-wrap; margin-top: var(--space-sm); }
+.waiting-answered { border-top: var(--space-hairline) solid var(--color-line); padding-top: var(--space-lg); }
+@media (min-width: 40.01rem) {
+  .home-peeks:not(:has(> .away-box:not([hidden]) > details[open])) > .waiting-box:has(> details[open]) { order: -1; }
+}
+@media (max-width: 40rem) {
+  .home-peeks { flex-flow: column; }
+  .home-peek { flex: auto; width: 100%; }
+  .away-groups { grid-template-columns: minmax(0, 1fr); }
 }

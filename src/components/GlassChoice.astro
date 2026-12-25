@@ -6,9 +6,8 @@ import { t } from '../i18n/index.mjs';
 // (src/scripts/notify-choice.js, #44).
 const options = ['system', 'on', 'off'];
 const modes = ['system', 'light', 'dark'];
-// The shell's Settings dialog and the /settings page both carry one; each needs its own radio group.
+// The shell's Settings dialog and the General section both carry one; each needs its own radio group.
 const { group = 'page' } = Astro.props;
-const titleId = `glass-choice-title-${group}`;
 const modeLabelId = `mode-choice-label-${group}`;
 const modeAboutId = `mode-choice-about-${group}`;
 const labelId = `glass-choice-label-${group}`;
@@ -18,12 +17,10 @@ const motionAboutId = `scene-motion-about-${group}`;
 const notifyLabelId = `browser-notify-label-${group}`;
 const notifyAboutId = `browser-notify-about-${group}`;
 ---
-<section id={group === 'page' ? 'settings-look' : undefined} class="panel glass-choice" data-glass-choice hidden
-  aria-labelledby={titleId}>
-  <h2 id={titleId}>{t('settings.look')}</h2>
+<div id={group === 'page' ? 'settings-look' : undefined} class="glass-choice" data-glass-choice hidden>
   <p class="panel-subtitle">{t('settings.look.about')}</p>
   <ul class="settings-list">
-    <li class="settings-item">
+    <li class="settings-item settings-fields">
       <div class="settings-text">
         <h3 id={modeLabelId}>{t('settings.look.modeTitle')}</h3>
         <p class="panel-subtitle" id={modeAboutId}>{t('settings.look.mode')}</p>
@@ -35,7 +32,7 @@ const notifyAboutId = `browser-notify-about-${group}`;
         </label>)}
       </div>
     </li>
-    <li class="settings-item">
+    <li class="settings-item settings-fields">
       <div class="settings-text">
         <h3 id={labelId}>{t('settings.glass')}</h3>
         <p class="panel-subtitle" id={aboutId}>{t('settings.glass.about')}</p>
@@ -48,7 +45,7 @@ const notifyAboutId = `browser-notify-about-${group}`;
         </label>)}
       </div>
     </li>
-    <li class="settings-item">
+    <li class="settings-item settings-fields">
       <div class="settings-text">
         <h3 id={motionLabelId}>{t('settings.sceneMotion')}</h3>
         <p class="panel-subtitle" id={motionAboutId}>{t('settings.sceneMotion.about')}</p>
@@ -62,7 +59,7 @@ const notifyAboutId = `browser-notify-about-${group}`;
         </label>)}
       </div>
     </li>
-    <li class="settings-item">
+    <li class="settings-item settings-fields">
       <div class="settings-text">
         <h3 id={notifyLabelId}>{t('settings.notifications')}</h3>
         <p class="panel-subtitle" id={notifyAboutId}>{t('settings.notifications.about')}</p>
@@ -71,11 +68,11 @@ const notifyAboutId = `browser-notify-about-${group}`;
       </div>
       <div class="glass-choice-options" role="radiogroup" aria-labelledby={notifyLabelId}
         aria-describedby={notifyAboutId}>
-        {['off', 'on'].map((value) => <label class="glass-choice-option">
+        {['on', 'off'].map((value) => <label class="glass-choice-option">
           <input type="radio" name={`cairn-browser-notify-${group}`} value={value} data-browser-notify-value />
           <span>{t(`settings.notifications.${value}`)}</span>
         </label>)}
       </div>
     </li>
   </ul>
-</section>
+</div>

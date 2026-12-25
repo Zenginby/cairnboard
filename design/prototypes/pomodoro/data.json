@@ -1,0 +1,28 @@
+{
+  "cards": [
+    { "id": "card-1", "priority": "important" },
+    { "id": "card-2", "priority": "urgent" },
+    { "id": "card-41", "projectId": "tez-taslagi", "title": "Yöntem bölümünün ilk taslağını yaz", "status": "planned", "priority": "important", "criteria": [] },
+    { "id": "card-42", "projectId": "mutfak-defteri", "title": "Hafta sonu alışveriş listesini çıkar", "status": "planned", "priority": "low", "criteria": [] },
+    { "id": "card-43", "projectId": "haftalik-plan", "title": "Pazartesi toplantısının gündemini hazırla", "status": "doing", "criteria": [] },
+    { "id": "card-44", "projectId": "tez-taslagi", "title": "Kaynakçadaki eksik sayfa numaralarını bul", "status": "planned", "criteria": [] },
+    { "id": "card-45", "title": "Bisiklet lastiğini değiştir", "status": "planned", "priority": "low", "criteria": [] }
+  ],
+  "notes": [],
+  "plan": [
+    { "id": "card-2", "target": 2, "done": 1 },
+    { "id": "card-41", "target": 3, "done": 0 },
+    { "id": "card-43", "target": 1, "done": 1 }
+  ],
+  "many": [
+    ["tez-taslagi", "{n}. görüşmenin dökümünü gözden geçir"],
+    ["mutfak-defteri", "{n}. haftanın yemek listesini hazırla"],
+    ["okuma-listesi", "Okuma notlarının {n}. sayfasını temize çek"],
+    ["haftalik-plan", "{n}. hafta için takvimi düzenle"],
+    ["bahce-notlari", "{n}. sıradaki fideleri seyrelt"],
+    ["kucuk-araclar", "Çeviri betiğinin {n}. testini yaz"],
+    ["tasarim-denemesi", "Afişin {n}. taslağını bastırıp karşılaştır"],
+    ["sonbahar-albumu", "Albümün {n}. sayfasına fotoğraf seç"]
+  ],
+  "longTitle": "Görüşme notlarındaki bütün alıntıları kaynak, tarih ve sayfa numarasıyla eşleştirip tez taslağının ikinci bölümüne taşı, sonra danışmanın işaretlediği yerleri tek tek kontrol et"
+}

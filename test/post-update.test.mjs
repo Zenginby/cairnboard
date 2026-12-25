@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import * as fs from '../core/fsx.mjs';
 import {
-  TARGETS, checkAgents, cliInvocation, installAgent, packageVersion, prepareHookRepair, prepareRefresh, renderSkill,
+  TARGETS, checkAgents, cliInvocation, installAgent, packageVersion, prepareHookRepair, prepareRefresh,
+  renderCommands, renderSkill,
   installedAgentSkills, repoRoot, skillSeal,
 } from '../core/agent.mjs';
 import { commands } from '../cli/registry.mjs';
@@ -85,6 +86,9 @@ test('refresh overwrites unedited skills, keeps edited and unsealed ones and cre
   const current = renderSkill({ version: packageVersion, invocation: cliInvocation(resolve(f.repoRoot)),
     actor: 'claude', commands });
   assert.equal(fs.readFileSync(claude, 'utf8'), current);
+  assert.equal(fs.readFileSync(join(claude, '../commands.md'), 'utf8'),
+    renderCommands({ version: packageVersion, actor: 'claude', commands }), 'an older one-file skill gains its list');
+  assert.ok(!fs.existsSync(join(agents, '../commands.md')));
   assert.equal(fs.readFileSync(agents, 'utf8'), edited);
   assert.equal(fs.readFileSync(antigravity, 'utf8'), legacy);
   assert.deepEqual(refreshHints(), [
