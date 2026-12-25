@@ -100,3 +100,22 @@ test('hideSecrets replaces only the suspected text and every line of a key block
     '[hidden]', lines[5], lines[6]].join('\n'));
   assert.equal(hideSecrets(lines[0]), lines[0]);
 });
+
+test('key blocks with headers, long lines, indents or no end are hidden without touching the text after them', () => {
+  const [begin, end] = ['-----BEGIN ' + 'PRIVATE KEY-----', '-----END ' + 'PRIVATE KEY-----'];
+  const pgp = ['-----BEGIN ' + 'PGP PRIVATE KEY BLOCK-----', 'Version: GnuPG v2', '', `${mixed}/${mixed}`, '=aB3d',
+    '-----END ' + 'PGP PRIVATE KEY BLOCK-----'];
+  const hidden = (lines) => hideSecrets(lines.join('\n')).split('\n');
+  assert.deepEqual(secretText(pgp.join('\n')), [{ line: 1, target: 'private_key' }]);
+  assert.deepEqual(hidden(pgp), ['[hidden]', pgp[1], '', '[hidden]', '[hidden]', pgp[5]]);
+  assert.deepEqual(hidden([begin, `${mixed}/`.repeat(40), end]), ['[hidden]', '[hidden]', end]);
+  assert.deepEqual(hidden([`  ${begin}`, `  ${mixed}`, `  ${end}  # rotated`]),
+    ['  [hidden]', '  [hidden]', `  ${end}  # rotated`]);
+  assert.deepEqual(hidden([`> ${begin}`, `> ${mixed}`, `> ${end}`]), ['> [hidden]', '> [hidden]', `> ${end}`]);
+  const aws = 'AK' + 'IA' + 'A2BC3DE4FG5HI6JK';
+  const open = [begin, mixed, '', '## Notes', 'Deployment', aws];
+  assert.deepEqual(hidden(open), ['[hidden]', '[hidden]', '', '## Notes', 'Deployment', '[hidden]']);
+  assert.deepEqual(secretText(open.join('\n')), [{ line: 1, target: 'private_key' }, { line: 6, target: 'aws_key' }]);
+  assert.deepEqual(secretText([begin, mixed, aws, end].join('\n')),
+    [{ line: 1, target: 'private_key' }, { line: 3, target: 'aws_key' }]);
+});

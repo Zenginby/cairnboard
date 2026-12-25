@@ -16,7 +16,9 @@ const FORMATS = [
 const KEY_START = /-----BEGIN (?:[A-Z0-9]{1,16} ){0,3}PRIVATE KEY(?: BLOCK)?-----/u;
 const KEY_END = /-----END (?:[A-Z0-9]{1,16} ){0,3}PRIVATE KEY(?: BLOCK)?-----/u;
 // Text that only names the header line is not a key; one is followed by its data, on the same line or the next.
-const KEY_DATA = /^(?:\\r)?(?:\\n)?(?:[A-Za-z0-9+/]{16}|Proc-Type:)/u;
+const KEY_DATA = /^(?:\\r)?(?:\\n)?(?:[A-Za-z0-9+/]{16}|(?:Proc-Type|Version|Comment|Hash|Charset|MessageID): )/u;
+// One line of a key block, or the checksum that closes a PGP block.
+const KEY_LINE = /^=?[A-Za-z0-9+/]+={0,2}$/u;
 // `password:`, `DB_PASSWORD=`, `client_secret:`, `aws_secret_access_key =`
 const ASSIGNMENT = new RegExp('(?<![\\p{L}\\p{N}_-])(?:[a-z0-9]{1,32}_){0,4}'
   + '(password|secret|token|api[ _-]?key|ş[iİ]fre|parola)(?:_access)?(?:_key)?["\']?[ \\t]{0,32}[:=]', 'giu');
@@ -68,9 +70,13 @@ const assignedSecret = (value) => /[/\\]/u.test(value)
   ? /^[A-Za-z0-9+/]{32,}={0,2}$/u.test(value) && digits(value) >= 4 && randomLike(value, 32, 4.3)
   : randomLike(value, 12, 3.3);
 
+// A line of a key block without its indent or quote mark.
+const bare = (value) => value.replace(/^[\s>]+/u, '').trimEnd();
+
 /** Yield { line, target, value } for each suspected secret; the lines inside a key block have `body: true`. */
 function* scan(text) {
-  let inKey = false;
+  // '' outside a key block, then 'open', 'body' after its first data line and 'gap' after a blank line that follows.
+  let block = '';
   let line = 0;
   for (let start = 0; start < text.length;) {
     const next = text.indexOf('\n', start);
@@ -78,23 +84,30 @@ function* scan(text) {
     const prefix = text.slice(start, Math.min(end, start + LINE_LIMIT));
     start = end + 1;
     line++;
-    if (inKey && KEY_END.test(prefix)) {
-      inKey = false;
-      yield { line, target: 'private_key', value: prefix.slice(0, prefix.search(KEY_END)), body: true };
-      continue;
-    }
-    if (inKey && /^[A-Za-z0-9+/]{1,80}={0,2}$/u.test(prefix.trim())) {
-      yield { line, target: 'private_key', value: prefix.trim(), body: true };
-      continue;
+    if (block) {
+      const closing = prefix.search(KEY_END);
+      const value = bare(closing < 0 ? prefix : prefix.slice(0, closing));
+      if (closing < 0 && !value) {
+        if (block === 'body') block = 'gap';
+        continue;
+      }
+      // A block that was never closed ends at a blank line, unless a full line of data follows it.
+      if (closing < 0 && block === 'gap' && !(value.length >= 32 && KEY_LINE.test(value))) block = '';
+      else if (KEY_LINE.test(value) || closing >= 0) {
+        const kind = known(value);
+        if (value.length > 1) yield { line, target: kind ?? 'private_key', value, body: !kind };
+        block = closing < 0 ? 'body' : '';
+        continue;
+      }
     }
     if (prefix.length < 12 || !/[\d:=_-]|\.eyJ/u.test(prefix)) continue;
     const opening = prefix.search(KEY_START);
     const data = opening < 0 ? '' : prefix.slice(opening).replace(KEY_START, '').trim()
-      || text.slice(start, start + 200).trimStart();
+      || bare(text.slice(start, start + 200));
     if (KEY_DATA.test(data)) {
       const closing = prefix.search(KEY_END);
-      inKey = closing < opening;
-      yield { line, target: 'private_key', value: prefix.slice(opening, inKey ? undefined : closing) };
+      block = closing < opening ? 'open' : '';
+      yield { line, target: 'private_key', value: prefix.slice(opening, block ? undefined : closing).trimEnd() };
     }
     const assigned = new Set();
     const settings = maskReferences(prefix, false);
