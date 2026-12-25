@@ -30,8 +30,13 @@ export function filterBoardCards(cards, selection = {}, columnKeys = []) {
   return { visible, total: visible.length, counts, priorityCounts };
 }
 
-function formatSummary(template, cardsCount, columnsCount) {
-  return template.replace('{n}', String(cardsCount)).replace('{m}', String(columnsCount));
+/**
+ * The "3 cards · 3 columns" line; one card has its own template, because English spells it differently.
+ * @param {{ template?: string, templateSingle?: string }} templates The summary element's dataset.
+ * @param {number} total
+ */
+export function summaryText({ template, templateSingle }, total) {
+  return ((total === 1 && templateSingle) || template || '{n}').replace('{n}', String(total));
 }
 
 /** @param {string} href Absolute URL of a board add-card link. @param {string} project */
@@ -131,10 +136,8 @@ function initBoardFilter() {
 
     const summaryEl = toolbar.querySelector('[data-board-summary]');
     if (summaryEl) {
-      const template = summaryEl.dataset.template || '{n} kart · {m} sütun';
       const total = active ? result.total : Number(summaryEl.dataset.totalCards ?? result.total);
-      const columnCount = Number(summaryEl.dataset.columnCount ?? columns.length);
-      summaryEl.textContent = formatSummary(template, total, columnCount);
+      summaryEl.textContent = summaryText(summaryEl.dataset, total);
     }
   };
 
