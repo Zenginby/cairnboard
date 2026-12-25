@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { secretText } from '../core/secret-text.mjs';
+import { hideSecrets, secretText } from '../core/secret-text.mjs';
 
 const mixed = 'wH4m2Vz9' + 'kQ7c5Lf8' + 'pR3n6Jt1' + 'sY0d2Bx5';
 const letters = mixed + 'Ab9x';
@@ -20,7 +20,7 @@ test('names known credential formats without returning any of their bytes', () =
     ['Stripe secret', 'sk' + '_live_' + letters, 'stripe_key'],
     ['Stripe restricted', 'rk' + '_live_' + letters, 'stripe_key'],
     ['npm', 'np' + 'm_' + letters, 'npm_token'],
-    ['private key', '-----BEGIN ' + 'OPENSSH PRIVATE KEY-----', 'private_key'],
+    ['private key', '-----BEGIN ' + `OPENSSH PRIVATE KEY-----\\n${mixed}`, 'private_key'],
     ['JWT', ['ey' + 'JhbGciOiJIUzI1NiJ9', 'ey' + 'JzdWIiOiJmaXh0dXJlIn0', mixed].join('.'), 'jwt'],
   ];
   for (const [name, value, target] of cases) {
@@ -37,6 +37,8 @@ test('finds random assignments and standalone tokens by line and kind', () => {
     `"şifre": "${value}", "api key": "${value}"`,
     `secret=${value}`,
     `Value: ${mixed}`,
+    `DB_PASSWORD=${value}`,
+    `aws_secret_access_key = ${mixed.slice(0, 16)}/${mixed.slice(16)}+${letters.slice(-6)}`,
   ].join('\n'));
   assert.equal(JSON.stringify(result).includes(value), false);
   assert.equal(JSON.stringify(result).includes(mixed), false);
@@ -44,6 +46,7 @@ test('finds random assignments and standalone tokens by line and kind', () => {
     { line: 1, target: 'password' }, { line: 1, target: 'token' },
     { line: 2, target: 'password' }, { line: 2, target: 'api_key' },
     { line: 3, target: 'secret' }, { line: 4, target: 'high_entropy_token' },
+    { line: 5, target: 'password' }, { line: 6, target: 'secret' },
   ]);
 });
 
@@ -62,6 +65,9 @@ test('ordinary board text and example settings stay quiet', () => {
     ['image data', `iVBORw0KGgo${mixed}==`],
     ['Turkish words', 'Çekoslovakyalılaştıramadıklarımızdanmışsınızcasına'],
     ['identifiers', 'createSettingsAndInitialize' + 'BoardV20261108 HTTP_REQUEST_TIMEOUT_MS_V2'],
+    ['algorithm and class names', 'token: OAuth2Client password: Argon2idHash secret = PBKDF2WithHmacSHA256'],
+    ['key header in a sentence', 'A block opens with `-----BEGIN ' + 'PRIVATE KEY-----` and its data.'],
+    ['function call', 'const token = getAccessToken2()'],
     ['examples', 'password: xxxx token: <token> secret: your-key-here şifre: … parola: ***'],
     ['env references', 'password: $TOKEN token=${TOKEN} secret: process.env.X'],
     ['ordinary assignments', 'password: required token=enabled api_key: my-local-key'],
@@ -83,4 +89,14 @@ test('a private key block reports its opening and still checks nearby credential
   const output = JSON.stringify(result);
   assert.equal(output.includes(mixed) || output.includes(value), false);
   assert.deepEqual(result, [{ line: 1, target: 'private_key' }, { line: 3, target: 'github_token' }]);
+});
+
+test('hideSecrets replaces only the suspected text and every line of a key block', () => {
+  const token = 'ghp' + '_' + letters;
+  const lines = ['c-abc123 Move the deployment-credentials to the vault', `- Use ${token}, then reload`,
+    '-----BEGIN ' + 'PRIVATE KEY-----', mixed.repeat(2), 'Ab3d==', '-----END ' + 'PRIVATE KEY-----',
+    'After the block'];
+  assert.equal(hideSecrets(lines.join('\n')), [lines[0], '- Use [hidden], then reload', '[hidden]', '[hidden]',
+    '[hidden]', lines[5], lines[6]].join('\n'));
+  assert.equal(hideSecrets(lines[0]), lines[0]);
 });

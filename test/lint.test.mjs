@@ -425,12 +425,16 @@ test('secret text covers editable page types and never echoes a credential in li
   const entries = Object.fromEntries(['cards/a.md', 'notes/b.md', 'projects/c.md', 'research/d.md',
     'journal/2026-11-01.md', 'raw/e.md'].map((path) => [path, `---\ntitle: ${key}\n---\n# Setup\n`]));
   entries['cards/a.md'] += `[[${key}]]\n`;
+  // Findings without a line, and an entry whose secret is on its second line, quote page text too.
+  entries['notes/f.md'] = `---\ntitle: F\nkind: ${key}\nvalid_from: ${key}\nsuperseded_by: ${key}\n---\n# F\n`;
+  entries['journal/2026-11-02.md'] = `## Work\n- **Lesson:** Rotate the token\n  ${key}\n`;
   const { dir, ctx } = make(t, entries);
   const { findings } = lint(ctx, { only: ['secret_text'] });
   assert.equal(JSON.stringify(findings).includes(key), false);
   assert.deepEqual(findings.map(({ path, line, target, severity, content }) => [path, line, target, severity, content]),
     [
-      ['cards/a.md', 2], ['cards/a.md', 5], ['journal/2026-11-01.md', 2], ['notes/b.md', 2],
+      ['cards/a.md', 2], ['cards/a.md', 5], ['journal/2026-11-01.md', 2], ['journal/2026-11-02.md', 3],
+      ['notes/b.md', 2], ['notes/f.md', 3], ['notes/f.md', 4], ['notes/f.md', 5],
       ['projects/c.md', 2], ['research/d.md', 2],
     ].map(([path, line]) => [path, line, 'github_token', 'warn', undefined]));
   const home = tempDir(t);

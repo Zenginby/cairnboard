@@ -15,7 +15,11 @@ const FORMATS = [
 ];
 const KEY_START = /-----BEGIN (?:[A-Z0-9]{1,16} ){0,3}PRIVATE KEY(?: BLOCK)?-----/u;
 const KEY_END = /-----END (?:[A-Z0-9]{1,16} ){0,3}PRIVATE KEY(?: BLOCK)?-----/u;
-const ASSIGNMENT = /(?<![\p{L}\p{N}_-])(password|secret|token|api[ _-]key|ş[iİ]fre|parola)["']?[ \t]{0,32}[:=]/giu;
+// Text that only names the header line is not a key; one is followed by its data, on the same line or the next.
+const KEY_DATA = /^(?:\\r)?(?:\\n)?(?:[A-Za-z0-9+/]{16}|Proc-Type:)/u;
+// `password:`, `DB_PASSWORD=`, `client_secret:`, `aws_secret_access_key =`
+const ASSIGNMENT = new RegExp('(?<![\\p{L}\\p{N}_-])(?:[a-z0-9]{1,32}_){0,4}'
+  + '(password|secret|token|api[ _-]?key|ş[iİ]fre|parola)(?:_access)?(?:_key)?["\']?[ \\t]{0,32}[:=]', 'giu');
 const VALUE = /^[ \t]{0,32}["'`]?(?<value>[\w.!#$%&*+/:=?@^~-]{12,256})(?![\w.!#$%&*+/:=?@^~-])/u;
 const TOKEN = /[A-Za-z0-9_.-]+/gu;
 const REFERENCE = /(?:^|[:=])(?=(?:[a-z][a-z0-9+.-]{0,15}:\/\/|www\.|data:|sha(?:1|256|384|512)[-:]|\$))/iu;
@@ -27,18 +31,22 @@ function allowed(value) {
     || /^(?:iVBORw0KGgo|\/9j\/|R0lGOD|UklGR|PHN2Z)/u.test(value);
 }
 
-// Mask URLs, file paths, integrity attributes and environment expressions as a unit. Keep any assignment before them.
-function maskReferences(text) {
+// Mask URLs, integrity attributes, environment expressions and, with `paths`, file paths as a unit. Keep any
+// assignment before them.
+function maskReferences(text, paths = true) {
   return text.replace(/[^\s"'`()[\]{};<>]+/gu, (word) => {
     const start = word.search(REFERENCE);
     if (start >= 0) return word.slice(0, start + Number(/[:=]/u.test(word[start]))) + ' ';
-    return /[/\\]/u.test(word) ? ' ' : word;
+    return paths && /[/\\]/u.test(word) ? ' ' : word;
   });
 }
 
 function randomLike(value, minLength, minEntropy) {
   if (value.length < minLength || value.length > 256 || allowed(value)) return false;
   if (!/[a-z]/u.test(value) || !/[A-Z]/u.test(value) || !/[0-9]/u.test(value)) return false;
+  // Names such as PBKDF2WithHmacSHA256 keep one kind of character for a while; random text keeps changing it.
+  const kinds = [...value].map((char) => [/[a-z]/u, /[A-Z]/u, /[0-9]/u].findIndex((kind) => kind.test(char)));
+  if (kinds.filter((kind, index) => index && kind !== kinds[index - 1]).length / value.length < 0.45) return false;
   const counts = new Map();
   for (const char of value) counts.set(char, (counts.get(char) ?? 0) + 1);
   let entropy = 0;
@@ -50,18 +58,18 @@ function randomLike(value, minLength, minEntropy) {
 }
 
 const assignmentKind = (name) => ({ şifre: 'password', parola: 'password', 'api key': 'api_key',
-  'api-key': 'api_key', api_key: 'api_key' })[name] ?? name;
+  'api-key': 'api_key', apikey: 'api_key' })[name] ?? name;
 
-/** The text with the long words of reported lines hidden, for summaries that quote pages. */
-export function hideSecrets(text) {
-  const lines = new Set(secretText(text).map(({ line }) => line));
-  return lines.size ? text.split('\n').map((value, index) =>
-    lines.has(index + 1) ? value.replace(/\S{12,}/gu, '[hidden]') : value).join('\n') : text;
-}
+const digits = (value) => value.replace(/[^0-9]/gu, '').length;
+const known = (value) => FORMATS.find(([, shape]) => shape.test(value))?.[0];
 
-/** Return one { line, target } per line and credential kind. Never return matched text. */
-export function secretText(text) {
-  const matches = [];
+// A base64 secret can hold slashes, which otherwise mean a path.
+const assignedSecret = (value) => /[/\\]/u.test(value)
+  ? /^[A-Za-z0-9+/]{32,}={0,2}$/u.test(value) && digits(value) >= 4 && randomLike(value, 32, 4.3)
+  : randomLike(value, 12, 3.3);
+
+/** Yield { line, target, value } for each suspected secret; the lines inside a key block have `body: true`. */
+function* scan(text) {
   let inKey = false;
   let line = 0;
   for (let start = 0; start < text.length;) {
@@ -72,39 +80,64 @@ export function secretText(text) {
     line++;
     if (inKey && KEY_END.test(prefix)) {
       inKey = false;
+      yield { line, target: 'private_key', value: prefix.slice(0, prefix.search(KEY_END)), body: true };
       continue;
     }
-    if (inKey && /^[A-Za-z0-9+/]{32,80}={0,2}$/u.test(prefix.trim())) continue;
+    if (inKey && /^[A-Za-z0-9+/]{1,80}={0,2}$/u.test(prefix.trim())) {
+      yield { line, target: 'private_key', value: prefix.trim(), body: true };
+      continue;
+    }
     if (prefix.length < 12 || !/[\d:=_-]|\.eyJ/u.test(prefix)) continue;
-    const kinds = new Set();
-    const inline = maskReferences(prefix);
-    if (KEY_START.test(inline)) {
-      kinds.add('private_key');
-      inKey = !KEY_END.test(inline);
+    const opening = prefix.search(KEY_START);
+    const data = opening < 0 ? '' : prefix.slice(opening).replace(KEY_START, '').trim()
+      || text.slice(start, start + 200).trimStart();
+    if (KEY_DATA.test(data)) {
+      const closing = prefix.search(KEY_END);
+      inKey = closing < opening;
+      yield { line, target: 'private_key', value: prefix.slice(opening, inKey ? undefined : closing) };
     }
     const assigned = new Set();
-    for (const { 0: assignment, 1: name, index } of inline.matchAll(ASSIGNMENT)) {
-      const start = index + assignment.length;
-      const value = VALUE.exec(inline.slice(start, start + 291))?.groups.value;
+    const settings = maskReferences(prefix, false);
+    for (const { 0: assignment, 1: name, index } of settings.matchAll(ASSIGNMENT)) {
+      const from = index + assignment.length;
+      const value = VALUE.exec(settings.slice(from, from + 291))?.groups.value;
       if (!value) continue;
-      const kind = FORMATS.find(([, shape]) => shape.test(value))?.[0];
-      if (kind) kinds.add(kind);
-      else if (randomLike(value, 12, 3.3)) {
-        kinds.add(assignmentKind(name.toLowerCase().replace('i\u0307', 'i')));
-        assigned.add(value);
-      }
+      const kind = known(value) ?? (assignedSecret(value)
+        ? assignmentKind(name.toLowerCase().replace('i\u0307', 'i')) : null);
+      if (!kind) continue;
+      assigned.add(value);
+      yield { line, target: kind, value };
     }
-    for (const [word] of inline.matchAll(TOKEN)) {
+    for (const [word] of maskReferences(prefix).matchAll(TOKEN)) {
       if (word.length < 20 || word.length > 5200) continue;
       const value = word.endsWith('.') ? word.slice(0, -1) : word;
-      const kind = FORMATS.find(([, shape]) => shape.test(value))?.[0];
-      if (kind) kinds.add(kind);
-      else if (!assigned.has(value) && /^[A-Za-z0-9_-]{32,256}$/u.test(value)
-        && /[0-9].*[0-9].*[0-9].*[0-9]/u.test(value) && randomLike(value, 32, 4.5)) {
-        kinds.add('high_entropy_token');
-      }
+      if (assigned.has(value)) continue;
+      const kind = known(value) ?? (/^[A-Za-z0-9_-]{32,256}$/u.test(value) && digits(value) >= 4
+        && randomLike(value, 32, 4.5) ? 'high_entropy_token' : null);
+      if (kind) yield { line, target: kind, value };
     }
-    for (const target of kinds) matches.push({ line, target });
+  }
+}
+
+/** Return one { line, target } per line and credential kind. Never return matched text. */
+export function secretText(text) {
+  const seen = new Set();
+  const matches = [];
+  for (const { line, target, body } of scan(text)) {
+    const key = `${line}:${target}`;
+    if (body || seen.has(key)) continue;
+    seen.add(key);
+    matches.push({ line, target });
   }
   return matches;
+}
+
+/** The text with every suspected secret replaced, for output that quotes pages. */
+export function hideSecrets(text) {
+  let lines;
+  for (const { line, value } of scan(text)) {
+    lines ??= text.split('\n');
+    if (value) lines[line - 1] = lines[line - 1].replaceAll(value, '[hidden]');
+  }
+  return lines ? lines.join('\n') : text;
 }

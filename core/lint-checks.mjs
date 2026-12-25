@@ -7,6 +7,7 @@ import { analyzePage, extractClaims, normalizeForEvidence, unsupported } from '.
 import { dayOf, localDate, validateDate } from './dates.mjs';
 import { classify, isRawPath } from './schema.mjs';
 import { linkTarget } from './links.mjs';
+import { hideSecrets } from './secret-text.mjs';
 import { indexedSecrets, resolver } from './index.mjs';
 import { empty, filenameDefault, filenameOk, missingRequired, SECRET_TEXT_DEFAULT, secretTextHint } from './rules.mjs';
 import { pathKey, stripHidden } from './text.mjs';
@@ -37,7 +38,9 @@ export function unprocessedLessons(entries, now) {
 export const isUnprocessedSource = (data) => data?.processed === false || data?.processed === 'false';
 
 // Page text in a finding is cleaned of hidden characters and bounded; it only ever lands in `target` and `content`.
-export const clip = (value, max = EXCERPT_MAX) => stripHidden(String(value)).text.replace(/\s+/gu, ' ').trim().slice(0, max);
+// Every quoted piece of a page passes here, so a suspected secret is hidden before the text is cut.
+export const clip = (value, max = EXCERPT_MAX) =>
+  hideSecrets(stripHidden(String(value)).text).replace(/\s+/gu, ' ').trim().slice(0, max);
 
 /**
  * @param {string} code @param {string} path

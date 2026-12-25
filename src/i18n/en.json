@@ -304,7 +304,6 @@
   "settings.wiki.rule.filename.about": "A file name is not only lowercase letters, digits and hyphens.",
   "settings.wiki.rule.secret_text": "Secret text",
   "settings.wiki.rule.secret_text.about": "Report text that looks like a password, token, or private key.",
-  "settings.wiki.lint.severity.error": "Error",
   "settings.wiki.lint.severity.info": "Information",
   "settings.wiki.severity.default": "Default",
   "settings.wiki.severity.error": "Error: the write is refused",

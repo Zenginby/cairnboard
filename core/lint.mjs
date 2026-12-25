@@ -1,6 +1,6 @@
 import { CairnError } from './errors.mjs';
 import { openIndex, unavailable, withIndex } from './index.mjs';
-import { CHECKS, clip, loadView } from './lint-checks.mjs';
+import { CHECKS, loadView } from './lint-checks.mjs';
 import { LINT_CODES, WIKI_STALE_DAYS_DEFAULT } from './rules.mjs';
 
 export { CHECKS };
@@ -53,21 +53,6 @@ export function lint(ctx, { only, verify = false, evidence = false, code = false
     const severity = settings[check.code] ?? check.defaultFor?.(ctx) ?? check.defaultSeverity;
     if (severity === 'off') continue;
     for (const item of check.run(ctx, opts)) findings.push({ ...item, severity });
-  }
-  // Other checks can quote page text (for example a broken link on the same line as a credential).
-  const sensitiveLines = new Map();
-  for (const { path, line } of view.secrets) {
-    const key = clip(path, 1024);
-    if (!sensitiveLines.has(key)) sensitiveLines.set(key, new Set());
-    sensitiveLines.get(key).add(line);
-  }
-  for (const item of findings) {
-    const lines = sensitiveLines.get(item.path);
-    if (item.code !== 'secret_text' && lines?.has(item.line)) {
-      delete item.content;
-      delete item.target;
-      delete item.candidates;
-    }
   }
   saveDigests(ctx, view.newDigests);
   findings.sort((a, b) => ORDER[a.severity] - ORDER[b.severity] || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)

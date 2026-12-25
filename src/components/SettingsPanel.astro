@@ -31,8 +31,7 @@ const wikiChecks = ready ? [...view.wikiRules, view.wikiSecretText].map((rule) =
   const lint = rule.name === 'secret_text';
   return { rule, action: `/settings/wiki/${lint ? 'lint' : 'rules'}/${rule.name}`,
     levels: lint ? ['error', 'warn', 'info', 'off'] : ['error', 'warn', 'off'],
-    levelName: (severity) => lint && ['error', 'info'].includes(severity)
-      ? wiki(`lint.severity.${severity}`) : severityName(severity) };
+    levelName: (severity) => severity === 'info' ? wiki('lint.severity.info') : severityName(severity) };
 }) : [];
 const snapshot = view.updates?.result?.snapshot;
 const firstByRole = new Map();

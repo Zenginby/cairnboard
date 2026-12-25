@@ -26,7 +26,9 @@ const LIMIT = 10;
 const LINE_MAX = 200;
 const OPEN_PRIORITIES = ['urgent', 'important'];
 
-const line = (value, max = LINE_MAX) => oneLine(stripHidden(String(value ?? '')).text).replace(/\s+/gu, ' ').trim().slice(0, max);
+// Secrets are hidden before the cut: a shortened key would no longer be recognized.
+const line = (value, max = LINE_MAX) =>
+  hideSecrets(oneLine(stripHidden(String(value ?? '')).text)).replace(/\s+/gu, ' ').trim().slice(0, max);
 const bullets = (items) => items.map((item) => `- ${item}`).join('\n');
 
 // Cuts at a line boundary when one exists in the second half, never inside a surrogate pair.
