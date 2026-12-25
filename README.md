@@ -77,15 +77,9 @@ An MCP server would help apps that cannot run commands, such as a chat app. If y
   alt="Demo: you ask your agent for a project and then for a feature; it opens both, claims the card, checks its
   criteria as it works, finishes it and logs the work in the journal, while the pages below update live">
 
-```mermaid
-flowchart LR
-    you["You<br/>web interface"]
-    data[("Markdown folder<br/>cards · notes · journal")]
-    agent["Your agent, in its terminal<br/><code>cairn card claim · done</code><br/><code>cairn journal add</code>"]
-    you -->|plans| data
-    data -.->|live| you
-    agent -->|works| data
-```
+<img src="docs/images/how-it-works.svg" width="640"
+  alt="You ask your agent for work and plan on the web page; the agent reads and writes the same Markdown folder with
+  cairn, and you see each change live">
 
 ## Quick start
 
@@ -108,49 +102,25 @@ Already have an Obsidian vault? Preview how its folders would map with
 
 ## Use it with your agent
 
-`cairn setup` installs the skill for detected agents and adds a session summary for Claude Code.
-Use `cairn agent install` to choose specific targets or hooks.
+`cairn setup` installs a skill that teaches each agent it finds to use Cairnboard. After that you talk to your agent as
+usual; it runs the commands itself and you follow the work on the board. For example, say:
 
-```sh
-cairn agent install
-```
+- "Start a project for our online shop."
+- "Customers want to download their orders as CSV. Put it on the board and build it."
+- "Continue with the next card."
+- "Write what we did today in the journal."
 
-Without `--target` it installs the skill for Claude Code (`~/.claude/skills`) and for agents that read
-`~/.agents/skills` (Codex, Gemini CLI, Cursor, Antigravity desktop). Per agent:
+| Agent | Skill | Board summary at session start |
+| --- | --- | --- |
+| Claude Code | ✓ | ✓ |
+| Codex, Gemini CLI, Cursor, Antigravity CLI | ✓ | – |
 
-- **Claude Code:** the skill. Add `--target claude --hooks` to check wiki pages before Claude Code saves them and to
-  load the `cairn context` board summary (open cards, stale claims and board health) at session start. Use
-  `--hooks write` or `--hooks session` to select a single hook. [Hook details](docs/wiki.md)
-- **Codex, Gemini CLI and others:** the skill. `cairn agent print` prints a short fragment to paste into a project's
-  `AGENTS.md`, so agents working in that project know about the board.
-- **Antigravity CLI:** `cairn agent install --target antigravity-cli` the first time; later plain installs keep it
-  current.
+With the board summary, a new session already knows the open cards and stalled work. For the other agents, paste the
+short text printed by `cairn agent print` into your project's `AGENTS.md`, so the agent looks at the board itself.
+To choose agents and hooks one by one, see [CLI](docs/cli.md) and [hook details](docs/wiki.md).
 
-Every write is recorded with an actor name. Agents pass `--actor agent`; in your own terminal you are `owner` unless
-you say otherwise:
-
-```sh
-cairn card add --title "Next step"
-```
-
-The skill teaches the agent the workflow (it calls the CLI by its full path):
-
-```sh
-cairn card list --unassigned --column-role todo --compact --json
-cairn card claim <card> --actor agent --json
-cairn card check <card> 1 --actor agent --json
-cairn card done <card> --if-revision <revision> --actor agent --json
-cairn journal add --label acme --title "What I did" --item "…" --actor agent --json
-```
-
-Work for later goes into the to-do column in priority order; the agent places it next to an existing card:
-
-```sh
-cairn card add --title "Next step" --column backlog --after <card> --actor agent --json
-```
-
-Name a project in `.cairn/config.json` as `"agents": { "project": "<project-id>" }` and its cards move to their own
-agent board, so agent work stays apart from yours.
+Every change is recorded with who made it, you or an agent. To keep agent work off your own board, choose an
+[agents project](docs/settings.md#agents-project) in Settings; its cards move to a separate agent board:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/agents-dark.png">
