@@ -16,7 +16,7 @@ import { loginUrl, siteHost } from '../server/session.mjs';
 import { openContext } from '../core/context.mjs';
 import { APP_ALLOWLIST, filterAllowed } from '../scripts/lib/design-check/allowlist.mjs';
 import { resolveBrowser } from '../scripts/lib/design-check/config.mjs';
-import { cardAddHref, filterBoardCards } from '../src/scripts/board-filter.js';
+import { cardAddHref, filterBoardCards, summaryText } from '../src/scripts/board-filter.js';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
 import { liveCleanup, liveUnavailable, integrationUnavailable } from './support/live.mjs';
 // The pages below are asserted in Turkish. The interface falls back to English, so this file sets the language
@@ -231,6 +231,42 @@ test('/board smoke: 200, search, project choice, priority pills and counter in H
   assert.equal(agents.status, 200);
   assert.doesNotMatch(agents.body, /data-board-toolbar/u);
   assert.doesNotMatch(agents.body, /Ajan tarafında sürdürülüyor/u);
+});
+
+test('summaryText picks the single template for one card', () => {
+  const templates = { template: '{n} cards · 3 columns', templateSingle: '1 card · 3 columns' };
+  assert.equal(summaryText(templates, 0), '0 cards · 3 columns');
+  assert.equal(summaryText(templates, 1), '1 card · 3 columns');
+  assert.equal(summaryText(templates, 2), '2 cards · 3 columns');
+});
+
+test('one card and one column read as singular in English on the board and Home', async (t) => {
+  if (!existsSync(join(repo, 'dist/app/server/entry.mjs'))) {
+    integrationUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
+    return;
+  }
+  const { open, dataDir } = fixture(t);
+  const { handler } = await import('../dist/app/server/entry.mjs');
+  const pool = createRenderPool();
+  t.after(() => pool.close());
+  const app = createApp({ root: repo, guard, handler, locals: { cairn: createRead({ open, render: pool.render }) } });
+  process.env.CAIRN_LANGUAGE = 'en';
+  t.after(() => { process.env.CAIRN_LANGUAGE = 'tr'; });
+
+  const board = await inProcess(app, '/board');
+  assert.match(board.body, /data-template="\{n\} cards · 3 columns"/u);
+  assert.match(board.body, /data-template-single="1 card · 3 columns"/u);
+  assert.match(board.body, /data-board-summary[^>]*>\s*3 cards · 3 columns\s*</u);
+  const project = await inProcess(app, '/board?project=p-kuzey1');
+  assert.match(project.body, /data-board-summary[^>]*>\s*1 card · 3 columns\s*</u);
+
+  // Only Doing stays visible: one card, one column.
+  const configFile = join(dataDir, '.cairn/config.json');
+  const config = JSON.parse(readFileSync(configFile, 'utf8'));
+  for (const column of config.columns) if (column.key !== 'doing') column.hidden = true;
+  writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
+  assert.match((await inProcess(app, '/board')).body, /data-board-summary[^>]*>\s*1 card · 1 column\s*</u);
+  assert.match((await inProcess(app, '/')).body, /<p class="panel-subtitle">1 card<\/p>/u);
 });
 
 test('/board interactive browser smoke: search, project choice, pills, keyboard, empty state and axe', async (t) => {

@@ -12,7 +12,7 @@ const segments = columns.map((column) => {
 ---
 <section class="panel home-distribution" aria-labelledby="distribution-title">
   <h2 id="distribution-title"><a href="/board">{t('home.distribution')}</a></h2>
-  <p class="panel-subtitle">{t('home.totalCards', { count: total })}</p>
+  <p class="panel-subtitle">{t(total === 1 ? 'home.totalCardsSingle' : 'home.totalCards', { count: total })}</p>
   <svg class="home-distribution-bar" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
     {segments.map((segment, index) => <rect class={`tone-${index % 8 + 1}`}
       x={segment.x} width={segment.width} height="1" />)}
