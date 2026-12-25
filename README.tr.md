@@ -114,11 +114,12 @@ gibi konuşursunuz; komutları o çalıştırır, siz işi panodan izlersiniz. �
 
 | Ajan | Yetenek | Oturum başında pano özeti |
 | --- | --- | --- |
-| Claude Code | ✓ | ✓ |
-| Codex, Gemini CLI, Cursor, Antigravity CLI | ✓ | – |
+| Claude Code, Codex, Antigravity CLI | ✓ | ✓ |
+| Gemini CLI, Cursor | ✓ | – |
 
-Pano özeti sayesinde yeni oturum, açık kartları ve takılan işleri bilerek başlar. Öteki ajanlarda
-`cairn agent print` komutunun bastığı kısa metni projenizin `AGENTS.md` dosyasına yapıştırın; ajan panoya kendisi bakar.
+Pano özeti sayesinde yeni oturum, açık kartları ve takılan işleri bilerek başlar. Codex yeni kancayı bir kez
+onaylamanızı ister: kurulumdan sonra Codex'te `/hooks` ekranını açın. Öteki ajanlarda `cairn agent print` komutunun
+bastığı kısa metni projenizin `AGENTS.md` dosyasına yapıştırın; ajan panoya kendisi bakar.
 Ajanları ve kancaları tek tek seçmek için bkz. [CLI](docs/tr/cli.md) ve [kanca ayrıntıları](docs/tr/wiki.md).
 
 Her değişiklik kimin yaptığıyla birlikte kaydedilir: siz ya da bir ajan. Ajan işlerini kendi panonuzdan ayırmak için

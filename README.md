@@ -112,11 +112,12 @@ usual; it runs the commands itself and you follow the work on the board. For exa
 
 | Agent | Skill | Board summary at session start |
 | --- | --- | --- |
-| Claude Code | ✓ | ✓ |
-| Codex, Gemini CLI, Cursor, Antigravity CLI | ✓ | – |
+| Claude Code, Codex, Antigravity CLI | ✓ | ✓ |
+| Gemini CLI, Cursor | ✓ | – |
 
-With the board summary, a new session already knows the open cards and stalled work. For the other agents, paste the
-short text printed by `cairn agent print` into your project's `AGENTS.md`, so the agent looks at the board itself.
+With the board summary, a new session already knows the open cards and stalled work. Codex asks you to approve the new
+hook once: open `/hooks` in Codex after setup. For the other agents, paste the short text printed by `cairn agent print`
+into your project's `AGENTS.md`, so the agent looks at the board itself.
 To choose agents and hooks one by one, see [CLI](docs/cli.md) and [hook details](docs/wiki.md).
 
 Every change is recorded with who made it, you or an agent. To keep agent work off your own board, choose an
