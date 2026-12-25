@@ -34,7 +34,7 @@ import { docsCommands, searchDocItems } from './commands/docs.mjs';
 import { prepareSetup, runSetup } from './commands/setup.mjs';
 import { runStart, serverHome } from './commands/start.mjs';
 import { backupCommands } from './commands/backup.mjs';
-import { boolean, commonOptions, contextOptions, readOptions, string } from './options.mjs';
+import { boolean, commonOptions, contextOptions, isSessionHook, readOptions, string } from './options.mjs';
 
 /** @typedef {{ data: unknown, warnings?: string[], exit?: number, stdout?: string }} Result */
 /** @typedef {{ name: string, summary: string, args: string[], options: Record<string,
@@ -388,7 +388,7 @@ commands.at(-1).hidden = true;
 
 read('context', 'Print the session-start context pack.', [], contextOptions, (ctx, args, opts, io) => {
   if (opts.budget !== undefined && !/^\d+$/u.test(opts.budget)) throw new CairnError('validation', 'Invalid budget.');
-  const session = opts.hook === 'session-start';
+  const session = isSessionHook(opts.hook);
   const assemble = () => {
     const built = buildContext(ctx, { budget: opts.budget === undefined ? undefined : Number(opts.budget),
       project: opts.project, advanceCursor: !session && !opts['dry-run'], home: io.env.HOME ?? io.env.USERPROFILE,
@@ -422,15 +422,15 @@ read('context', 'Print the session-start context pack.', [], contextOptions, (ct
     // The hook owns stdout and must not write to stderr: warnings travel inside the context text.
     const all = [...new Set([...ctx.warnings, ...rest])];
     const warning = all.length ? `warning: ${all.map((item) => oneLine(item)).join(', ')}\n` : '';
-    const text = formatSessionContext(data, `${warning}${notice}`);
-    return { data: null, stdout: sessionHookOutput(text), exit: 0 };
+    const text = formatSessionContext(data, `${warning}${notice}`, opts.hook);
+    return { data: null, stdout: sessionHookOutput(text, opts.hook), exit: 0 };
   }
   if (notice) io.stderr.write(notice);
   return { data: formatContext(data), warnings: rest };
 });
 commands.at(-1).prepare = (args, opts) => {
-  if (opts.hook !== undefined && opts.hook !== 'session-start') {
-    throw new CairnError('usage', 'Unknown hook. Use --hook session-start.');
+  if (opts.hook !== undefined && !isSessionHook(opts.hook)) {
+    throw new CairnError('usage', 'Unknown hook. Use --hook session-start or --hook antigravity-session-start.');
   }
 };
 
@@ -602,7 +602,7 @@ commands.push({
 
 commands.push({
   name: 'setup', summary: 'Set up a data folder, agent skills and session summary.', args: [],
-  options: { 'no-hooks': boolean('Skip the Claude Code session summary.'),
+  options: { 'no-hooks': boolean('Skip all session hooks.'),
     language: string('First-run language: en or tr.') },
   mode: 'write', actor: false, agentVisible: false, needsData: false, dangerous: true,
   prepare: (args, opts, io) => prepareSetup(commands, opts, io), run: runSetup,

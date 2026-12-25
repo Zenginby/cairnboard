@@ -341,3 +341,124 @@ test('a combined install reports the current hook and adds the missing hook in o
   assert.equal(fs.readFileSync(settingsOf(home), 'utf8'), bytes);
   assert.equal(fs.readdirSync(join(home, '.claude')).filter((name) => name.endsWith('.bak')).length, 1);
 });
+
+test('session hooks follow skill targets and skip a missing Codex home', async (t) => {
+  const home = tempDir(t), codex = tempDir(t);
+  const args = ['agent', 'install', '--hooks', 'session', '--target', 'agents', '--target', 'antigravity-cli'];
+  const opts = { home, isTTY: true, stdin: 'yes\n', env: { CODEX_HOME: codex } };
+  const preview = await runCli([...args, '--dry-run', '--json'], { home });
+  assert.deepEqual(preview.json.data[2], { target: 'codex-session-hook', path: join(home, '.codex/hooks.json'),
+    status: 'skipped', reason: 'not_found' });
+  const dir = join(home, '.gemini/config');
+  fs.mkdirSync(dir, { recursive: true });
+  const path = join(dir, 'hooks.json');
+  const other = { Stop: [{ type: 'command', command: 'keep' }] };
+  const original = JSON.stringify({ other });
+  fs.writeFileSync(path, original);
+  const done = await runCli(args, opts);
+  assert.equal(done.code, 0, done.stderr);
+  assert.equal(done.stdout.split('`/hooks`').length - 1, 1);
+  assert.equal(fs.existsSync(settingsOf(home)), false);
+  const command = cliInvocation(resolve(repoRoot)) + ' context --hook ';
+  assert.deepEqual(JSON.parse(fs.readFileSync(path, 'utf8')), { other, cairnboard: {
+    SessionStart: [{ type: 'command', command: command + 'antigravity-session-start' }] } });
+  assert.ok(fs.readFileSync(path, 'utf8').includes(JSON.stringify(other)));
+  const backup = fs.readdirSync(dir).find((name) => /^hooks\.json\.cairnboard-\d+\.bak$/u.test(name));
+  assert.equal(fs.readFileSync(join(dir, backup), 'utf8'), original);
+  const file = join(codex, 'hooks.json');
+  assert.deepEqual(sessionEntries(JSON.parse(fs.readFileSync(file, 'utf8'))),
+    [['startup|clear|compact', command + 'session-start']]);
+  const again = await runCli([...args, '--json'], opts);
+  assert.deepEqual(again.json.data.slice(2).map((row) => row.status), ['unchanged', 'unchanged']);
+  const check = await runCli(['agent', 'check', '--json'], opts);
+  for (const target of ['codex-session-hook', 'antigravity-session-hook']) {
+    assert.equal(check.json.data.find((row) => row.target === target).current, true);
+  }
+  const invalid = await runCli([...args, '--json'], { home, env: { CODEX_HOME: 'relative' } });
+  assert.equal(invalid.json.error.code, 'validation');
+});
+
+test('doctor names stale session targets and installation keeps manual hooks', async (t) => {
+  const home = tempDir(t), data = tempDir(t);
+  initDataDir(data, { home, env: {}, clock });
+  const opts = { home, data, clock };
+  const command = 'node "/old/dist/cairn.mjs" context --hook ';
+  const codex = join(home, '.codex'), agy = join(home, '.gemini/config');
+  fs.mkdirSync(codex);
+  fs.mkdirSync(agy, { recursive: true });
+  const hook = { type: 'command', command: command + 'session-start', timeout: 8 };
+  fs.writeFileSync(join(codex, 'hooks.json'), JSON.stringify({ hooks: { SessionStart: [
+    { matcher: 'startup|clear|compact', hooks: [hook] }] } }));
+  const path = join(agy, 'hooks.json');
+  const direct = { type: 'command', command: command + 'antigravity-session-start' };
+  fs.writeFileSync(path, JSON.stringify({ cairnboard: { SessionStart: [direct] } }));
+  const doctor = await runCli(['doctor', '--json'], opts);
+  const check = doctor.json.data.checks.find(({ name }) => name === 'session_hook');
+  assert.equal(check.ok, false);
+  assert.match(check.hint, /Codex.*--target agents.*Antigravity CLI.*--target antigravity-cli/u);
+  const manual = JSON.stringify({ cairnboard: { SessionStart: [{ ...direct, command: direct.command + ' --raw' }] } });
+  fs.writeFileSync(path, manual);
+  const args = ['agent', 'install', '--hooks', 'session', '--target', 'agents', '--target', 'antigravity-cli'];
+  const done = await runCli([...args, '--json'], { ...opts, isTTY: true, stdin: 'yes\n' });
+  assert.deepEqual(done.json.data.slice(2).map(({ status }) => status), ['changed', 'manual']);
+  assert.equal(fs.readFileSync(path, 'utf8'), manual);
+  const updated = JSON.parse(fs.readFileSync(join(codex, 'hooks.json'), 'utf8'));
+  assert.equal(updated.hooks.SessionStart[0].hooks[0].timeout, 8);
+});
+
+function directHooks(t, text) {
+  const home = tempDir(t), dir = join(home, '.gemini/config');
+  fs.mkdirSync(dir, { recursive: true });
+  const path = join(dir, 'hooks.json');
+  fs.writeFileSync(path, text);
+  const run = () => runCli(['agent', 'install', '--target', 'antigravity-cli', '--hooks', 'session', '--json'],
+    { home, isTTY: true, stdin: 'yes\n' });
+  return { home, run, read: () => fs.readFileSync(path, 'utf8') };
+}
+
+test('duplicate Antigravity names are refused even with escaped keys and a non-object first value', async (t) => {
+  for (const first of ['{}', 'null']) {
+    const text = `{"cairnboard":${first},"cairn\\u0062oard":{}}`;
+    const f = directHooks(t, text);
+    assert.match((await f.run()).json.error.message, /unexpected hooks section/u);
+    assert.equal(f.read(), text);
+  }
+});
+
+test('replacing an Antigravity entry preserves surrounding bytes and foreign handlers', async (t) => {
+  const prefix = '{"a" : [ {"cairnboard":{}}, 9007199254740993 ],\n "cairnboard" : ';
+  const suffix = ',  "b": { "x" : "\\u0061}\\\"" } }';
+  const foreign = { type: 'prompt', prompt: 'keep' };
+  const old = { type: 'command', command: invocation + ' context --hook antigravity-session-start', timeout: 7,
+    custom: true };
+  const f = directHooks(t, prefix + JSON.stringify({ SessionStart: [foreign, old] }) + suffix);
+  const result = await f.run();
+  assert.equal(result.json.data.at(-1).status, 'changed');
+  assert.ok(f.read().startsWith(prefix) && f.read().endsWith(suffix));
+  const command = cliInvocation(resolve(repoRoot)) + ' context --hook antigravity-session-start';
+  assert.deepEqual(JSON.parse(f.read()).cairnboard.SessionStart, [foreign, { ...old, command }]);
+});
+
+test('an Antigravity session hook under another name is manual', async (t) => {
+  const command = cliInvocation(resolve(repoRoot)) + ' context --hook antigravity-session-start';
+  const text = JSON.stringify({ other: { SessionStart: [{ type: 'command', command }] } });
+  const f = directHooks(t, text);
+  assert.equal((await f.run()).json.data.at(-1).status, 'manual');
+  assert.equal(f.read(), text);
+  const check = await runCli(['agent', 'check', '--json'], { home: f.home });
+  assert.match(check.json.data.find((row) => row.target === 'antigravity-session-hook').hint, /manual/u);
+});
+
+test('explicit Codex install normalizes a custom matcher and keeps other handler types', async (t) => {
+  const home = tempDir(t), path = join(home, '.codex/hooks.json');
+  fs.mkdirSync(join(home, '.codex'));
+  const foreign = ['prompt', 'agent', 'mcp_tool'].map((type) => ({ type }));
+  const group = { matcher: 'resume', hooks: [...foreign, { type: 'command', command: session }] };
+  fs.writeFileSync(path, JSON.stringify({ hooks: { SessionStart: [group] } }));
+  const result = await runCli(['agent', 'install', '--target', 'agents', '--hooks', 'session', '--json'],
+    { home, isTTY: true, stdin: 'yes\n' });
+  assert.equal(result.json.data.at(-1).status, 'changed');
+  const groups = JSON.parse(fs.readFileSync(path, 'utf8')).hooks.SessionStart;
+  assert.equal(groups[0].matcher, 'startup|clear|compact');
+  assert.deepEqual(groups[1], { matcher: 'resume', hooks: foreign });
+});

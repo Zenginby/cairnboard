@@ -130,10 +130,18 @@ uyarıları ajanın bağlamına verir. Veri bulunamazsa, düzenleme belirsizse y
 gelirse izin verir; bu yüzden taslak denetimini de kullanın. Kapsam Claude Code Write/Edit'tir;
 kabukla yazma ve diğer ajanlar kapsam dışındadır. Ayrıntı: [Claude Code kanca protokolü](https://code.claude.com/docs/en/hooks).
 
-SessionStart kancası `startup`, `clear` ve `compact` olaylarında `cairn context --hook session-start` komutunu
-çalıştırır. Aynı veri keşfini kullanır ve uyarıları bağlam metnine ekler. Kanca salt okunur ve aktörsüz çalışır,
-imleçleri güncellemez. `my_cards` için `cairn context --actor <ad>` çalıştırın.
+Claude Code ve Codex, `startup`, `clear` ve `compact` olaylarında `cairn context --hook session-start` çalıştırır.
+Codex için `cairn agent install --target agents --hooks session` çalıştırın. Kurulum `~/.codex/hooks.json` dosyasını
+kullanır. `CODEX_HOME` için mutlak bir yol verdiyseniz `$CODEX_HOME/hooks.json` dosyasını kullanır. Codex klasörü
+yoksa kancayı atlar. Kurulumdan veya değişiklikten sonra Codex'te kancayı `/hooks` ile inceleyip onaylayın.
 
-Tek kanca kurmak için `--hooks write` veya `--hooks session` kullanın. Kurulum elle eklenen veya özelleştirilen
-oturum komutlarını korur. `agent check` (`claude-session-hook`) ve `doctor` (`session_hook`) bu komutları gözden
-geçirmenizi ister. Kanca eksikse bilgi verir.
+Antigravity CLI için `cairn agent install --target antigravity-cli --hooks session` çalıştırın. CLI ve uygulama
+`~/.gemini/config/hooks.json` dosyasını paylaşır. `cairnboard` kaydı SessionStart olayında
+`cairn context --hook antigravity-session-start` çalıştırır. Üç ajan da aynı bağlamı ve uyarıları alır.
+Oturum kancaları salt okunur ve aktörsüz çalışır, imleçleri güncellemez. `my_cards` için
+`cairn context --actor <ad>` çalıştırın.
+
+Yalnızca Claude Code wiki yazma kancası için `--hooks write` kullanın. Kurulum elle eklenen veya özelleştirilen
+oturum komutlarını korur. `agent check`, `claude-session-hook`, `codex-session-hook` ve `antigravity-session-hook`
+kancalarını listeler. `doctor` içindeki `session_hook` denetimi eski veya elle eklenmiş komutları bildirir.
+Oturum kancaları isteğe bağlıdır.

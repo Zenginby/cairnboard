@@ -5,7 +5,7 @@ import { CairnError, ERRORS } from '../core/errors.mjs';
 import { findDataDir, findProjectLink } from '../core/roots.mjs';
 import { oneLine } from '../core/text.mjs';
 import { confirm, defaultActor, shellWord } from './confirm.mjs';
-import { isSessionHookInvocation } from './options.mjs';
+import { isSessionHook, isSessionHookInvocation } from './options.mjs';
 import { actorPattern, clean, human, okEnvelope, errorEnvelope } from './output.mjs';
 
 export async function main(argv, io) {
@@ -29,8 +29,8 @@ export async function main(argv, io) {
     const { command, args } = parsed;
     opts = parsed.opts;
     json = opts.json === true;
-    const sessionHook = command.name === 'context' && opts.hook === 'session-start';
-    failOpen = sessionHook;
+    const sessionHook = command.name === 'context' && isSessionHook(opts.hook);
+    failOpen = sessionHook && opts.hook;
     let actor = sessionHook ? null : opts.actor ?? io.env.CAIRN_ACTOR;
     const mode = command.writeOption && opts[command.writeOption] !== undefined ? 'write' : command.mode;
     if ((mode === 'write' && command.actor !== false) || opts.assignee === 'me') {
@@ -70,7 +70,7 @@ export async function main(argv, io) {
       }
     }
     const result = await command.run(ctx, args, opts, io, prepared);
-    // The server and the Claude Code hook own their stdout.
+    // The server and hooks own their stdout.
     if (typeof result.stdout === 'string') {
       if (result.stdout) io.stdout.write(result.stdout);
       return result.exit ?? 0;
@@ -83,7 +83,10 @@ export async function main(argv, io) {
     io.stdout.write(output + (!json && typeof envelope.data === 'string' && output.endsWith('\n') ? '' : '\n'));
     return result.exit ?? 0;
   } catch (error) {
-    if (failOpen) return 0;
+    if (failOpen) {
+      if (failOpen === 'antigravity-session-start') io.stdout.write('{}\n');
+      return 0;
+    }
     const known = error instanceof CairnError;
     const hint = errorHint(error, opts);
     const envelope = errorEnvelope(error, ctx?.warnings ?? [], opts, hint);

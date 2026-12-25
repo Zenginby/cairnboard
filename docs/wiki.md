@@ -137,10 +137,16 @@ configured rules, blocks errors and passes warnings as context. Missing data, am
 unexpected input fail open, so explicit draft checks remain useful. It covers Claude Code Write/Edit;
 shell writes and other agents are outside its scope. See the [Claude Code hook protocol](https://code.claude.com/docs/en/hooks).
 
-The SessionStart hook runs `cairn context --hook session-start` on `startup`, `clear` and `compact`. It uses the
-same data discovery and includes warnings in the context text. The hook runs read-only without an actor and leaves
-cursors untouched. For `my_cards`, run `cairn context --actor <name>`.
+Claude Code and Codex run `cairn context --hook session-start` on `startup`, `clear` and `compact`.
+For Codex, run `cairn agent install --target agents --hooks session`. It uses `~/.codex/hooks.json` or
+`$CODEX_HOME/hooks.json` if you set an absolute `CODEX_HOME`. It skips a missing Codex folder.
+Review and trust the hook with `/hooks` in Codex after installation or a change.
 
-Use `--hooks write` or `--hooks session` to install a single hook. Installation keeps manual and customized session
-commands in place. `agent check` (`claude-session-hook`) and `doctor` (`session_hook`) ask you to review those commands
-and treat a missing session hook as optional.
+For Antigravity CLI, run `cairn agent install --target antigravity-cli --hooks session`. The CLI and app share
+`~/.gemini/config/hooks.json`. The `cairnboard` entry runs `cairn context --hook antigravity-session-start`
+on SessionStart. All three agents receive the same context and warnings. Session hooks run read-only without an
+actor and leave cursors untouched. For `my_cards`, run `cairn context --actor <name>`.
+
+Use `--hooks write` for the Claude Code wiki check alone. Installation keeps manual and customized session commands.
+`agent check` lists `claude-session-hook`, `codex-session-hook` and `antigravity-session-hook`. The `session_hook`
+check in `doctor` flags stale or manual commands. Missing hooks are optional.

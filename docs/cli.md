@@ -160,7 +160,8 @@ copy into a project's `AGENTS.md` without editing the file.
 ## `cairn setup`
 
 Run this in your terminal to set up the data folder and skills for detected agents with one confirmation.
-Use `--no-hooks` to skip the Claude Code session summary. The wiki write hook requires a separate
+Setup adds the session hook for detected Claude Code, Codex and Antigravity CLI installations.
+Use `--no-hooks` to skip all session hooks. The Claude Code wiki write hook requires a separate
 `cairn agent install --hooks write`. Choose a folder with `--data <path>`. The `--language en|tr` option
 applies only to a new folder and defaults to the same language as `start`.
 
@@ -178,9 +179,11 @@ Cairnboard will:
   create  ~/.claude/skills/cairnboard   skill for Claude Code
   create  ~/.agents/skills/cairnboard   skill for Codex
   change  ~/.claude/settings.json       board summary at session start (backup kept)
+  create  ~/.codex/hooks.json           board summary at session start
 
 Apply these changes? Type yes: yes
 Done, checks passed. Restart open agent sessions. Run `cairnboard` to open your board.
+Codex runs a new hook only after you review it with `/hooks`.
 ```
 
 ## Journal retries and export
@@ -224,9 +227,9 @@ ones still as Cairnboard wrote them: each skill's stamp carries a seal (`sha256:
 SHA-256 of the file without the seal), and a file whose seal no longer matches was edited by hand. Edited skills, and
 skills installed before seals existed, are kept and listed; review those with `cairn agent install --target <target>`,
 which shows the diff and asks. Unreadable skill targets are reported as `skipped` while other targets continue.
-`post-update` creates no skill for a target that has none. It also repoints a Claude Code hook when the CLI path has
-changed and the hook still exactly matches the form written by `agent install --hooks`, including its default matcher.
-It backs up `settings.json` before writing, preserves manual and customized hooks, and reports current hooks as
+`post-update` creates no skill for a target that has none. It repoints installed hooks for Claude Code, Codex
+and Antigravity CLI when the CLI path changes and the hook still matches the installer format. It skips unreadable
+files and backs up each changed file beside the original. It keeps manual hooks and reports current hooks as
 `unchanged`. A settings change after the file is read causes the repair to report a conflict. `--dry-run` previews.
 `--json` returns `skills` and `hooks` with each `target`, `path` and `status` (`refreshed`, `unchanged`, `repaired`,
 `skipped`, or `kept` with a `reason` of `edited` or `unsealed`). `post-update` runs without confirmation and is omitted
@@ -238,12 +241,19 @@ intact seals and `cairn agent install --target <target>` for edited, unsealed or
 `warnings` contains `agent_skill_outdated` and `data.outdatedSkills` lists each `target`, `installed` (null for an
 unknown version), `current` (the package version), and `refresh` (`post-update` or `agent-install`).
 
-`cairn context --hook session-start` prints Claude Code SessionStart JSON with the context and warnings in
+`cairn context --hook session-start` prints SessionStart JSON for Claude Code and Codex with the context and warnings in
 `hookSpecificOutput.additionalContext`. The flag selects the hook's JSON format even when `--json` is also supplied.
 The context is limited to 9,000 characters. When the data folder is missing or unreadable, or the CLI runtime is
 unsupported, the command exits 0 with no output. The hook runs without an actor and leaves the data folder untouched.
-For `my_cards`, run `cairn context --actor <name>`. `cairn agent install --hooks` installs both hooks. Use
-`--hooks write` or `--hooks session` to install a single hook.
+Antigravity uses `cairn context --hook antigravity-session-start`. It receives the context in
+`injectSteps[0].systemMessage.systemMessage` or `{}` when the hook has no output.
+The `<untrusted-content>` marker identifies board text as data, with Cairnboard notices after the closing marker.
+For `my_cards`, run `cairn context --actor <name>`.
+
+`cairn agent install --hooks session` follows the skill targets. Use `--target claude` for Claude Code,
+`--target agents` for Codex or `--target antigravity-cli` for Antigravity CLI. A missing Codex folder gives
+`skipped` with reason `not_found`. Bare `--hooks` also installs the Claude Code wiki check, regardless of target.
+Use `--hooks write` for that check alone. Review new or changed Codex hooks with `/hooks` before they can run.
 
 ## Project and board commands
 

@@ -164,7 +164,8 @@ kopyalayabileceğiniz bir parça basar.
 ## `cairn setup`
 
 Kendi terminalinizde çalıştırın. Komut, algıladığı ajanların yeteneklerini ve veri klasörünü tek onayla kurar.
-Claude Code oturum özetini atlamak için `--no-hooks` kullanın. Wiki yazma kancası için ayrıca
+Algılanan Claude Code, Codex ve Antigravity CLI için oturum kancasını kurar. Tüm oturum kancalarını atlamak için
+`--no-hooks` kullanın. Claude Code wiki yazma kancası için ayrıca
 `cairn agent install --hooks write` çalıştırın. `--data <yol>` veri klasörünü seçer. `--language en|tr`
 yalnızca yeni klasörün dilini belirler. Varsayılan dil `start` ile aynı kurala göre seçilir.
 
@@ -183,9 +184,11 @@ Cairnboard şu değişiklikleri yapacak:
   oluştur  ~/.claude/skills/cairnboard   Claude Code yeteneği
   oluştur  ~/.agents/skills/cairnboard   Codex yeteneği
   değiştir ~/.claude/settings.json       oturum başında pano özeti (yedek saklanır)
+  oluştur  ~/.codex/hooks.json           oturum başında pano özeti
 
 Değişiklikler uygulansın mı? yes yazın: yes
 Bitti, denetimler başarılı. Açık ajan oturumlarını yeniden başlatın. Panoyu açmak için `cairnboard` çalıştırın.
+Codex yeni kancayı ancak `/hooks` ile inceleyip onayladıktan sonra çalıştırır.
 ```
 
 ## Günlükte yeniden deneme ve dışa aktarma
@@ -229,8 +232,8 @@ mühür çıkarılmış dosyanın SHA-256 değerinin ilk 16 onaltılık hanesi);
 Düzenlenmiş yetenekler ve mühürden önce kurulmuş olanlar korunur ve listelenir; bunları farkı gösterip onay isteyen
 `cairn agent install --target <target>` ile gözden geçirin. Okunamayan yetenekler `skipped` olarak bildirilir ve diğer
 hedefler işlenmeye devam eder. `post-update`, yeteneği olmayan bir hedef için yetenek oluşturmaz. CLI yolu değiştiğinde,
-varsayılan eşleştirici dahil `agent install --hooks` komutunun yazdığı biçime birebir uyan Claude Code kancasını
-güncel CLI'a yöneltir. Yazmadan önce `settings.json` dosyasını yedekler, elle yazılmış veya özelleştirilmiş kancaları
+kurulum biçimini koruyan Claude Code, Codex ve Antigravity CLI kancalarını yeni yola yöneltir. Okunamayan
+dosyaları atlar. Her dosyayı yazmadan önce aynı klasöre yedekler, elle yazılmış veya özelleştirilmiş kancaları
 korur ve güncel kancaları `unchanged` olarak bildirir. Ayarlar okunduktan sonra değişirse onarım çakışma bildirir.
 `--dry-run` önizleme yapar; `--json` her biri `target`, `path` ve `status` (`refreshed`, `unchanged`, `edited` ya da
 `unsealed` gerekçeli `kept`, `repaired` veya `skipped`) içeren `skills` ve `hooks` listelerini döndürür.
@@ -244,12 +247,19 @@ komutunu önerir. `--json` çıktısında `warnings` dizisine `agent_skill_outda
 `data.outdatedSkills` her hedefi `target`, `installed` (sürüm bilinmiyorsa `null`), `current` (paket sürümü)
 ve `refresh` (`post-update` veya `agent-install`) alanlarıyla listeler.
 
-`cairn context --hook session-start` Claude Code SessionStart JSON'u basar. Bağlam ve uyarılar
+`cairn context --hook session-start` Claude Code ve Codex için SessionStart JSON'u basar. Bağlam ve uyarılar
 `hookSpecificOutput.additionalContext` alanında yer alır. `--json` da verilirse kancanın JSON biçimi kullanılır.
 Bağlam 9.000 karakterle sınırlıdır. Veri klasörü yoksa, okunamıyorsa veya çalışma ortamı desteklenmiyorsa komut çıktı
 vermeden 0 ile çıkar. Kanca aktörsüz çalışır ve veri klasörüne yazmaz. `my_cards` için `cairn context --actor <ad>`
-çalıştırın. `cairn agent install --hooks` iki kancayı da kurar. Tek kanca için `--hooks write` veya `--hooks session`
-kullanın.
+çalıştırın. Antigravity için `cairn context --hook antigravity-session-start` bağlamı
+`injectSteps[0].systemMessage.systemMessage` alanında verir. Çıktı yoksa `{}` döndürür.
+`<untrusted-content>` işareti pano metnini veri olarak belirtir, Cairnboard uyarıları kapanış işaretinden sonra gelir.
+
+`cairn agent install --hooks session` yeteneklerle aynı hedefleri kullanır. Claude Code için `--target claude`,
+Codex için `--target agents`, Antigravity CLI için `--target antigravity-cli` kullanın. Codex klasörü yoksa
+kurulum bu kancayı `not_found` gerekçesiyle atlar (`skipped`). Tek başına `--hooks` hedeften bağımsız
+olarak Claude Code wiki yazma kancasını da kurar. Yalnız bu kanca için `--hooks write` kullanın. Codex'te yeni
+veya değişen kancaları çalıştırmadan önce `/hooks` ile inceleyip onaylayın.
 
 ## Proje ve pano komutları
 

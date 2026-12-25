@@ -3407,7 +3407,7 @@
         },
         "no-hooks": {
           "type": "boolean",
-          "summary": "Skip the Claude Code session summary."
+          "summary": "Skip all session hooks."
         },
         "language": {
           "type": "string",

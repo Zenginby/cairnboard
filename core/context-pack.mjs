@@ -6,6 +6,7 @@ import { liveClaim } from './entity.mjs';
 import * as entity from './entity.mjs';
 import { readFile } from './store.mjs';
 import { oneLine, stripHidden } from './text.mjs';
+import { markerBytes, wrapUntrusted } from './untrusted.mjs';
 import { wakeupSection } from './wiki.mjs';
 import { isUnprocessedSource, unprocessedLessons } from './lint-checks.mjs';
 import * as fs from './fsx.mjs';
@@ -245,10 +246,19 @@ export function formatContext({ sections }) {
     .join('\n\n') + (sections.length ? '\n' : '');
 }
 
-export function formatSessionContext(pack, notices) {
+export function formatSessionContext(pack, notices, hook = 'session-start') {
   const context = formatContext(pack);
-  if (context.length + notices.length <= SESSION_CONTEXT_LIMIT) return context + notices;
   const warning = '\nwarning: context_truncated\n';
+  if (hook === 'antigravity-session-start') {
+    const source = 'Cairnboard board';
+    const marked = wrapUntrusted(context, source) + '\n';
+    if (marked.length + notices.length <= SESSION_CONTEXT_LIMIT) return marked + notices;
+    // The marker is ASCII. Limit the escaped body and reserve its closing line even for very long notices.
+    const room = SESSION_CONTEXT_LIMIT - warning.length - markerBytes(source);
+    const suffix = fit(notices, room - 1);
+    return wrapUntrusted(context, source, (body) => fit(body, room - suffix.length)) + warning + suffix;
+  }
+  if (context.length + notices.length <= SESSION_CONTEXT_LIMIT) return context + notices;
   const room = SESSION_CONTEXT_LIMIT - warning.length;
   const suffix = fit(notices, room);
   return fit(context, room - suffix.length) + warning + suffix;

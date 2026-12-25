@@ -260,7 +260,7 @@ test('cairn post-update previews with --dry-run, then refreshes and repoints wit
   const kept = await runCli(['post-update'], { home, clock });
   assert.match(kept.stdout, /^claude: kept, edited by hand; review with cairn agent install --target claude$/mu);
   const empty = await runCli(['post-update'], { home: tempDir(t), clock });
-  assert.match(empty.stdout, /No agent skills or Claude Code hooks to update\./u);
+  assert.match(empty.stdout, /No agent skills or hooks to update\./u);
 });
 
 test('cairn post-update skips an unreadable skill and updates the other skill and hook', async (t) => {
@@ -300,4 +300,44 @@ test('cairn post-update reports a current hook when no skills are installed', as
 test('post-update is hidden from agent skills', () => {
   const skill = renderSkill({ version: '1.2.3', invocation: 'node "/acme/dist/cairn.mjs"', actor: null, commands });
   assert.doesNotMatch(skill, /post-update/u);
+});
+
+test('repair isolates broken settings and preserves session timeouts', (t) => {
+  const { home } = fixture(t);
+  for (const dir of ['.claude', '.codex', '.gemini/config']) fs.mkdirSync(join(home, dir), { recursive: true });
+  fs.writeFileSync(settingsOf(home), '{');
+  const old = 'node "/old/dist/cairn.mjs" context --hook ';
+  const handler = (name) => ({ type: 'command', command: old + name, timeout: 9 });
+  const codex = join(home, '.codex/hooks.json'), agy = join(home, '.gemini/config/hooks.json');
+  fs.writeFileSync(codex, JSON.stringify({ hooks: { SessionStart: [
+    { matcher: 'startup|clear|compact', hooks: [handler('session-start')] }] } }));
+  fs.writeFileSync(agy, JSON.stringify({ cairnboard: { SessionStart: [handler('antigravity-session-start')] } }));
+  const invocation = cliInvocation(resolve(repoRoot));
+  const plan = prepareHookRepair({ home, invocation });
+  assert.deepEqual(plan.data.map(({ status }) => status), ['skipped', 'repaired', 'repaired']);
+  plan.apply();
+  for (const file of [codex, agy]) {
+    const text = fs.readFileSync(file, 'utf8');
+    assert.ok(text.includes(JSON.stringify(invocation).slice(1, -1)));
+    assert.match(text, /"timeout": 9/u);
+  }
+});
+
+test('hook repair continues after a write conflict and reports the first error', (t) => {
+  const { home } = fixture(t);
+  const old = 'node "/old/dist/cairn.mjs" context --hook ';
+  const group = { matcher: 'startup|clear|compact', hooks: [{ type: 'command', command: old + 'session-start' }] };
+  for (const dir of ['.claude', '.codex', '.gemini/config']) fs.mkdirSync(join(home, dir), { recursive: true });
+  const codex = join(home, '.codex/hooks.json'), agy = join(home, '.gemini/config/hooks.json');
+  for (const file of [settingsOf(home), codex]) {
+    fs.writeFileSync(file, JSON.stringify({ hooks: { SessionStart: [group] } }));
+  }
+  const hook = { type: 'command', command: old + 'antigravity-session-start' };
+  fs.writeFileSync(agy, JSON.stringify({ cairnboard: { SessionStart: [hook] } }));
+  const invocation = cliInvocation(resolve(repoRoot));
+  const plan = prepareHookRepair({ home, invocation });
+  for (const file of [settingsOf(home), codex]) fs.writeFileSync(file, '{}');
+  assert.throws(plan.apply, /Claude settings changed/u);
+  assert.equal(JSON.parse(fs.readFileSync(agy, 'utf8')).cairnboard.SessionStart[0].command,
+    invocation + ' context --hook antigravity-session-start');
 });
