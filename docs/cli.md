@@ -42,7 +42,8 @@ cairn init --detect "./vault" --language en --yes --actor owner
 ```
 
 Detection reports a table with confidence and reasons (`--json` returns structured data). Without
-`--dry-run`, review the config diff and confirm in a terminal, or use `--yes` for unattended writes.
+`--dry-run`, review the config diff and confirm in a terminal, or use `--yes` for unattended writes (not in a
+coding agent's shell when it would change saved settings).
 `--if-revision` protects an existing config. `--detect` cannot be combined with `--preset`, a positional
 path or `--set-default`. It changes only `.cairn` metadata and does not register a default;
 use `--data "./vault"` for subsequent commands. Vault Markdown files remain untouched.
@@ -405,9 +406,10 @@ need an actor). `undo` reverts only the caller's own latest operation. Another a
 `card release`, `move`, `check` and `done`.
 
 Confirmation is a speed bump, not a security boundary. `project rm`, `card claim --steal`, `link`,
-`init --set-default`, `setup`, `agent install` and `restore --replace` refuse to run in known coding-agent shells
-(`CLAUDECODE`, `CODEX_SANDBOX`, `GEMINI_CLI`, …) and otherwise ask for `yes` on a terminal; an agent that
-drives its own pseudo-terminal could still answer. Run these commands yourself. `init` records the default
+`init --set-default`, `mentions --link`, `setup`, `agent install` and `restore --replace` refuse to run in known
+coding-agent shells (`CLAUDECODE`, `CODEX_SANDBOX`, `ANTIGRAVITY_AGENT`, …) and otherwise ask for `yes` on a
+terminal; an agent that drives its own pseudo-terminal could still answer. Run these commands yourself; the rule
+behind them is in [Who may do what](settings.md#who-may-do-what). `init` records the default
 data folder only once; `--set-default` replaces it. Reads do not modify Markdown.
 External edits are checked immediately before rename; a very short race window remains between
 that check and rename.

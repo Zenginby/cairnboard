@@ -19,7 +19,8 @@ on another port.
 Every page, reads included, needs a sign-in cookie. `npm start` and `cairn open` open the browser with a
 one-time link that is valid for 60 seconds; the cookie then lasts 30 days and survives restarts. A browser
 without it sees a page that asks you to run `cairn open`. The key behind it is kept in your user state folder,
-never in the data folder.
+never in the data folder. Signing in is what makes you the owner here; the actor names that agents write are no
+proof of that (see [Who may do what](settings.md#who-may-do-what)).
 
 The cookie-protected read API serves `/api/home`, `/api/board`, `/api/notifications`, `/api/away?since=<ISO>`,
 `/api/cards/:id` and

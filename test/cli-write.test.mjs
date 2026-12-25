@@ -5,6 +5,8 @@ import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import * as fs from '../core/fsx.mjs';
 import { openContext } from '../core/context.mjs';
+import { TARGETS } from '../core/agent.mjs';
+import { AGENT_SHELLS } from '../cli/confirm.mjs';
 import { exportBoard } from '../core/export.mjs';
 import { lockName } from '../core/lock.mjs';
 import { parseFile } from '../core/frontmatter.mjs';
@@ -416,7 +418,7 @@ test('init records only the first default unless --set-default is confirmed', as
 test('dangerous commands refuse inside a coding agent even with a terminal and show their target', async (t) => {
   const f = fixture(t);
   const project = (await f.run(['project', 'add', '--title', 'Acme'])).json.data;
-  for (const marker of ['CLAUDECODE', 'CODEX_SANDBOX', 'GEMINI_CLI']) {
+  for (const marker of ['CLAUDECODE', 'CODEX_SANDBOX', 'GEMINI_CLI', 'ANTIGRAVITY_AGENT']) {
     const refused = await f.run(['project', 'rm', project.id], { isTTY: true, stdin: 'yes\n', env: { [marker]: '1' } });
     assert.equal(refused.code, 7);
     assert.match(refused.json.error.message, /coding agent/);
@@ -424,6 +426,11 @@ test('dangerous commands refuse inside a coding agent even with a terminal and s
   const confirmed = await f.run(['project', 'rm', project.id], { isTTY: true, stdin: 'yes\n' });
   assert.equal(confirmed.code, 0);
   assert.match(confirmed.stderr, new RegExp(`Confirm project rm ${project.id} \\(data: [^)]+\\)\\?`));
+});
+
+test('every skill target names the variables its shell sets', () => {
+  assert.deepEqual(Object.keys(AGENT_SHELLS).sort(), Object.keys(TARGETS).sort());
+  for (const [target, names] of Object.entries(AGENT_SHELLS)) assert.ok(names.length, target);
 });
 
 test('body input is capped at 1 MB and bad body paths are validation errors', async (t) => {

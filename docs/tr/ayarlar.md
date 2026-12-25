@@ -245,8 +245,24 @@ TTY olmayan akışlarda veya bilinen bir kodlama ajanı kabuğunda `owner_only` 
 adını (örneğin `language` ya da `lease-minutes`), `config clear-shadow` için `clear` yazın. `--actor` verilmezse `owner`
 (`cli:owner`) kullanılır. `cairn context`, ajanı etkileyen kapalı özellikleri `settings` bölümünde listeler.
 
-Ayarlar yalnız sahip içindir, ancak CLI sahipliği kriptografik bir sınır değildir: `--actor` serbest yazıdır, kendi
-sahte terminalini süren bir araç yanıt verebilir ve `.cairn/config.json` diskte doğrudan düzenlenebilir.
+## Kim neyi yapabilir
+
+Bazı işlemler yalnız size aittir: ayarları değiştirmek, proje silmek, başka bir aktörün süresi dolmamış
+sahiplenmesini devralmak (`--steal`), depo bağlamak, yetenek ve kanca kurmak, var olan verinin üzerine yedek yüklemek.
+
+- Bunlar oturum açtığınız web arayüzünde ya da kendi terminalinizde, onayı yazmanızdan sonra çalışır. Ajanlar için
+  olan komutlar bu işlemleri hiç yapmaz.
+- Claude Code, Codex, Gemini CLI, Cursor ve Antigravity CLI kabuklarında çalışmayı reddederler.
+- Ajan, henüz ayarı olmayan bir klasörü kurabilir (`init --detect --yes`), kayıtlı ayarları bu yolla değiştiremez.
+- Aktör adı (`--actor`, `CAIRN_ACTOR`) çağıranın yazdığı addır. Değişiklik izi onu kaydeder; kart sahiplenmesi ve
+  `undo` da insanlar ve ajanlar birbirinin işini yanlışlıkla bozmasın diye bu ada bakar. Yazanın kim olduğunu
+  kanıtlamaz: `--actor owner` yazan bir ajan sizin sahiplendiğiniz kartı bırakabilir ya da son komutunuzu geri
+  alabilir. Her ajana kendi adını verin.
+
+Bu koruma yanlışlıklara karşıdır, onu aşmaya çalışan bir programa karşı değildir. Ajan sizin kullanıcı hesabınızla
+çalışır: kendi terminalini sürebilir, bu değişkenleri silebilir ya da `.cairn/config.json` ile Markdown dosyalarını
+doğrudan düzenleyebilir. `cairn changes`, Cairnboard dışındaki düzenlemeler dahil kaydedilen değişiklikleri listeler.
+Güvenmediğiniz bir ajanın bilgisayarınızda komut çalıştırmasına izin vermeyin.
 
 ## Ayar olayları
 

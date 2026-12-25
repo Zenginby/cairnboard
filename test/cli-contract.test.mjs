@@ -631,7 +631,14 @@ test('init detection requires confirmation and exposes existing pages through no
     { isTTY: true, stdin: 'no\n' });
   assert.equal(declined.code, 7);
   assert.deepEqual(detectionTree(f.data), before);
-  const saved = await f.run(['init', '--actor', 'acme', '--detect', f.data, '--language', 'tr', '--yes', '--json']);
+  const agent = { env: { CLAUDECODE: '1' } };
+  const first = await f.run(['init', '--actor', 'acme', '--detect', f.data, '--yes', '--json'], agent);
+  assert.equal(first.code, 0, 'an agent may set up a folder that has no settings yet');
+  const change = ['init', '--actor', 'owner', '--detect', f.data, '--language', 'tr', '--yes', '--json'];
+  const changed = await f.run(change, agent);
+  assert.equal(changed.json.error.code, 'owner_only');
+  assert.equal(JSON.parse(fs.readFileSync(join(f.data, '.cairn/config.json'), 'utf8')).language, 'en');
+  const saved = await f.run(change);
   assert.equal(saved.code, 0, saved.stdout);
   assert.equal(saved.json.data.config.language, 'tr');
   assert.equal(saved.json.data.written, true);

@@ -19,7 +19,8 @@ bir ad, aynı makinedeki başka bir hesabın başka porttaki bir sayfayla çerez
 Okumalar dahil her sayfa oturum çerezi ister. `npm start` ve `cairn open` tarayıcıyı 60 saniye geçerli, tek
 kullanımlık bir bağlantıyla açar; çerez sonra 30 gün geçerlidir ve sunucu yeniden başlasa da kalır. Çerezi
 olmayan tarayıcı `cairn open` çalıştırmanızı isteyen bir sayfa görür. Anahtar veri klasöründe değil, kullanıcının
-durum klasöründe tutulur.
+durum klasöründe tutulur. Burada sahip olmanızı sağlayan bu oturumdur; ajanların yazdığı aktör adları bunu
+kanıtlamaz (bkz. [Kim neyi yapabilir](ayarlar.md#kim-neyi-yapabilir)).
 
 Oturum çereziyle korunan okuma API’si `/api/home`, `/api/board`, `/api/notifications`, `/api/away?since=<ISO>`,
 `/api/cards/:id` ve
