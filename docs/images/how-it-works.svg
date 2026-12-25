@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 440" role="img" aria-labelledby="t d" lang="en">
+  <title id="t">How Cairnboard works</title>
+  <desc id="d">You ask your agent for work and plan on the web page. Both work on one Markdown folder on your computer: you see every change live, and the agent reads the board and writes its progress with the cairn command.</desc>
+  <style>
+    .page { fill: #eaf1f9; } .box { fill: #fff; stroke: #c4d2e3; stroke-width: 2; }
+    text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: #14181f; text-anchor: middle; }
+    .name { font-size: 28px; font-weight: 700; } .detail { font-size: 21px; fill: #4a5565; }
+    .label { font-size: 21px; font-weight: 600; text-anchor: start; } .middle { text-anchor: middle; }
+    .line { fill: none; stroke-width: 3.5; } .you { stroke: #0060c0; } .agent { stroke: #1e7a46; }
+    .you-head { fill: #0060c0; } .agent-head { fill: #1e7a46; }
+    @media (prefers-color-scheme: dark) {
+      .page { fill: #161b24; } .box { fill: #222a36; stroke: #41506a; }
+      text { fill: #f1f4f9; } .detail { fill: #b4c0d0; }
+      .you { stroke: #7ab5ff; } .agent { stroke: #7fd6a4; }
+      .you-head { fill: #7ab5ff; } .agent-head { fill: #7fd6a4; }
+    }
+  </style>
+  <rect class="page" width="640" height="440" rx="20"/>
+  <rect class="box" x="24" y="24" width="244" height="108" rx="16"/>
+  <text class="name" x="146" y="72">You</text>
+  <text class="detail" x="146" y="106">web page</text>
+  <rect class="box" x="372" y="24" width="244" height="108" rx="16"/>
+  <text class="name" x="494" y="72">Your agent</text>
+  <text class="detail" x="494" y="106">cairn in its terminal</text>
+  <text class="label middle" x="320" y="66">asks</text>
+  <path class="line you" d="M276 82H352"/><path class="you-head" d="M366 82l-16-9v18z"/>
+  <path class="line you" d="M64 140V288"/><path class="you-head" d="M64 302l-9-16h18z"/>
+  <text class="label" x="78" y="226">plan</text>
+  <path class="line you" stroke-dasharray="9 7" d="M182 302V154"/><path class="you-head" d="M182 140l-9 16h18z"/>
+  <text class="label" x="196" y="226">see it live</text>
+  <path class="line agent" d="M412 140V288"/><path class="agent-head" d="M412 302l-9-16h18z"/>
+  <text class="label" x="426" y="226">writes</text>
+  <path class="line agent" d="M530 302V154"/><path class="agent-head" d="M530 140l-9 16h18z"/>
+  <text class="label" x="544" y="226">reads</text>
+  <rect class="box" x="24" y="310" width="592" height="106" rx="16"/>
+  <text class="name" x="320" y="357">One Markdown folder</text>
+  <text class="detail" x="320" y="391">projects · cards · notes · journal</text>
+</svg>
