@@ -322,3 +322,22 @@ test('repair isolates broken settings and preserves session timeouts', (t) => {
     assert.match(text, /"timeout": 9/u);
   }
 });
+
+test('hook repair continues after a write conflict and reports the first error', (t) => {
+  const { home } = fixture(t);
+  const old = 'node "/old/dist/cairn.mjs" context --hook ';
+  const group = { matcher: 'startup|clear|compact', hooks: [{ type: 'command', command: old + 'session-start' }] };
+  for (const dir of ['.claude', '.codex', '.gemini/config']) fs.mkdirSync(join(home, dir), { recursive: true });
+  const codex = join(home, '.codex/hooks.json'), agy = join(home, '.gemini/config/hooks.json');
+  for (const file of [settingsOf(home), codex]) {
+    fs.writeFileSync(file, JSON.stringify({ hooks: { SessionStart: [group] } }));
+  }
+  const hook = { type: 'command', command: old + 'antigravity-session-start' };
+  fs.writeFileSync(agy, JSON.stringify({ cairnboard: { SessionStart: [hook] } }));
+  const invocation = cliInvocation(resolve(repoRoot));
+  const plan = prepareHookRepair({ home, invocation });
+  for (const file of [settingsOf(home), codex]) fs.writeFileSync(file, '{}');
+  assert.throws(plan.apply, /Claude settings changed/u);
+  assert.equal(JSON.parse(fs.readFileSync(agy, 'utf8')).cairnboard.SessionStart[0].command,
+    invocation + ' context --hook antigravity-session-start');
+});

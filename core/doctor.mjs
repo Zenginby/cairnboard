@@ -130,8 +130,8 @@ function inspectData(options, board) {
         : 'npm run build:cli && cairn agent install --hooks write' };
   });
   if (!options.skipHooks) check('session_hook', () => {
-    const installed = [], issues = [];
-    for (const [target, { name }] of Object.entries(HOOK_FILES)) {
+    const installed = [], issues = [], skipped = [];
+    for (const [target, { name, label }] of Object.entries(HOOK_FILES)) {
       try {
         const status = hookStatus({ home: options.home ?? options.env?.HOME ?? options.env?.USERPROFILE,
           invocation: cliInvocation(resolve(repoRoot)), env: options.env ?? {}, kind: 'session', target });
@@ -142,10 +142,11 @@ function inspectData(options, board) {
             + `Run cairn agent install --hooks session --target ${target}.`));
         }
       } catch (error) {
-        issues.push(`${name}: ${detail(error)}`);
+        if (target === 'claude') issues.push(`${name}: ${detail(error)}`);
+        else skipped.push(`Could not check ${label}. ${detail(error)}`);
       }
     }
-    if (issues.length) return { ok: false, hint: issues.join(' ') };
+    if (issues.length || skipped.length) return { ok: !issues.length, hint: [...issues, ...skipped].join(' ') };
     return { ok: true, hint: installed.length
       ? installed.map((name) => `The ${name} session hook is installed and current.`).join(' ')
       : 'The Claude Code session hook is optional and not installed.' };

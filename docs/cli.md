@@ -244,9 +244,10 @@ unknown version), `current` (the package version), and `refresh` (`post-update` 
 `hookSpecificOutput.additionalContext`. The flag selects the hook's JSON format even when `--json` is also supplied.
 The context is limited to 9,000 characters. When the data folder is missing or unreadable, or the CLI runtime is
 unsupported, the command exits 0 with no output. The hook runs without an actor and leaves the data folder untouched.
-Antigravity uses `cairn context --hook antigravity-session-start`. It receives the same text in
-`injectSteps[0].systemMessage.systemMessage` or `{}` when the hook has no output. For `my_cards`, run
-`cairn context --actor <name>`.
+Antigravity uses `cairn context --hook antigravity-session-start`. It receives the context in
+`injectSteps[0].systemMessage.systemMessage` or `{}` when the hook has no output.
+The `<untrusted-content>` marker identifies board text as data, with Cairnboard notices after the closing marker.
+For `my_cards`, run `cairn context --actor <name>`.
 
 `cairn agent install --hooks session` follows the skill targets. Use `--target claude` for Claude Code,
 `--target agents` for Codex or `--target antigravity-cli` for Antigravity CLI. A missing Codex folder gives

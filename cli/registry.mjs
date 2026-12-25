@@ -422,7 +422,7 @@ read('context', 'Print the session-start context pack.', [], contextOptions, (ct
     // The hook owns stdout and must not write to stderr: warnings travel inside the context text.
     const all = [...new Set([...ctx.warnings, ...rest])];
     const warning = all.length ? `warning: ${all.map((item) => oneLine(item)).join(', ')}\n` : '';
-    const text = formatSessionContext(data, `${warning}${notice}`);
+    const text = formatSessionContext(data, `${warning}${notice}`, opts.hook);
     return { data: null, stdout: sessionHookOutput(text, opts.hook), exit: 0 };
   }
   if (notice) io.stderr.write(notice);

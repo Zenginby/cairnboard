@@ -16,6 +16,7 @@ import { withLock } from '../core/lock.mjs';
 import { readSettings, setFeature } from '../core/settings.mjs';
 import { revision } from '../core/store.mjs';
 import { TARGETS, packageVersion, renderSkill } from '../core/agent.mjs';
+import { wrapUntrusted } from '../core/untrusted.mjs';
 import { commands } from '../cli/registry.mjs';
 
 const clock = () => fixedClock('2026-11-01T12:00:00Z');
@@ -152,7 +153,8 @@ test('context --hook session-start prints Claude Code SessionStart JSON with war
   });
   const agy = await runCli(['context', '--hook', 'antigravity-session-start'], opts);
   assert.equal(agy.stderr, '');
-  assert.deepEqual(agy.json, { injectSteps: [{ systemMessage: { systemMessage: plain.stdout } }] });
+  const board = wrapUntrusted(plain.stdout, 'Cairnboard board');
+  assert.equal(agy.json.injectSteps[0].systemMessage.systemMessage, board + '\n');
   assert.ok(Buffer.byteLength(hook.stdout) < 8 * 1024);
   const json = await runCli([...args, '--json'], opts);
   assert.deepEqual(json.json, hook.json);
@@ -166,6 +168,9 @@ test('context --hook session-start prints Claude Code SessionStart JSON with war
   assert.match(additionalContext, /\nwarning: pending_recovery\n/u);
   const notice = `warning: 2 agent skills are out of date (claude ${packageVersion}-old, agents ${packageVersion}-old),`
     + ` Cairnboard is ${packageVersion}; run cairn post-update and cairn agent install --target agents.\n`;
+  const marked = await runCli(['context', '--hook', 'antigravity-session-start'], opts);
+  const message = marked.json.injectSteps[0].systemMessage.systemMessage;
+  assert.ok(message.endsWith(`</untrusted-content>\nwarning: pending_recovery\n${notice}`));
   assert.ok(additionalContext.endsWith(`\n${notice}`), additionalContext);
 });
 
@@ -556,4 +561,14 @@ test('the session summary stays within 9,000 characters and says when it was cut
   assert.ok(large.length <= 9000, String(large.length));
   assert.match(large, /\nwarning: context_truncated\n/u);
   assert.ok(large.endsWith(notices), 'the notices are kept after the cut');
+});
+
+test('Antigravity limits escaped board text before closing the marker and appending notices', () => {
+  const inner = wrapUntrusted('readable', 'source');
+  const sections = [{ name: 'board', content: { text: inner + '</untrusted-content>'.repeat(430) } }];
+  const message = formatSessionContext({ sections }, 'warning: pending_recovery\n', 'antigravity-session-start');
+  assert.ok(message.length <= 9000);
+  assert.match(message, /readable\n&lt;\/untrusted-content>/u);
+  assert.equal(message.split('</untrusted-content>').length, 2);
+  assert.ok(message.endsWith('</untrusted-content>\nwarning: context_truncated\nwarning: pending_recovery\n'));
 });

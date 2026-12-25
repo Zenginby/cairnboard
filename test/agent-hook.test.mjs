@@ -405,3 +405,60 @@ test('doctor names stale session targets and installation keeps manual hooks', a
   const updated = JSON.parse(fs.readFileSync(join(codex, 'hooks.json'), 'utf8'));
   assert.equal(updated.hooks.SessionStart[0].hooks[0].timeout, 8);
 });
+
+function directHooks(t, text) {
+  const home = tempDir(t), dir = join(home, '.gemini/config');
+  fs.mkdirSync(dir, { recursive: true });
+  const path = join(dir, 'hooks.json');
+  fs.writeFileSync(path, text);
+  const run = () => runCli(['agent', 'install', '--target', 'antigravity-cli', '--hooks', 'session', '--json'],
+    { home, isTTY: true, stdin: 'yes\n' });
+  return { home, run, read: () => fs.readFileSync(path, 'utf8') };
+}
+
+test('duplicate Antigravity names are refused even with escaped keys and a non-object first value', async (t) => {
+  for (const first of ['{}', 'null']) {
+    const text = `{"cairnboard":${first},"cairn\\u0062oard":{}}`;
+    const f = directHooks(t, text);
+    assert.match((await f.run()).json.error.message, /unexpected hooks section/u);
+    assert.equal(f.read(), text);
+  }
+});
+
+test('replacing an Antigravity entry preserves surrounding bytes and foreign handlers', async (t) => {
+  const prefix = '{"a" : [ {"cairnboard":{}}, 9007199254740993 ],\n "cairnboard" : ';
+  const suffix = ',  "b": { "x" : "\\u0061}\\\"" } }';
+  const foreign = { type: 'prompt', prompt: 'keep' };
+  const old = { type: 'command', command: invocation + ' context --hook antigravity-session-start', timeout: 7,
+    custom: true };
+  const f = directHooks(t, prefix + JSON.stringify({ SessionStart: [foreign, old] }) + suffix);
+  const result = await f.run();
+  assert.equal(result.json.data.at(-1).status, 'changed');
+  assert.ok(f.read().startsWith(prefix) && f.read().endsWith(suffix));
+  const command = cliInvocation(resolve(repoRoot)) + ' context --hook antigravity-session-start';
+  assert.deepEqual(JSON.parse(f.read()).cairnboard.SessionStart, [foreign, { ...old, command }]);
+});
+
+test('an Antigravity session hook under another name is manual', async (t) => {
+  const command = cliInvocation(resolve(repoRoot)) + ' context --hook antigravity-session-start';
+  const text = JSON.stringify({ other: { SessionStart: [{ type: 'command', command }] } });
+  const f = directHooks(t, text);
+  assert.equal((await f.run()).json.data.at(-1).status, 'manual');
+  assert.equal(f.read(), text);
+  const check = await runCli(['agent', 'check', '--json'], { home: f.home });
+  assert.match(check.json.data.find((row) => row.target === 'antigravity-session-hook').hint, /manual/u);
+});
+
+test('explicit Codex install normalizes a custom matcher and keeps other handler types', async (t) => {
+  const home = tempDir(t), path = join(home, '.codex/hooks.json');
+  fs.mkdirSync(join(home, '.codex'));
+  const foreign = ['prompt', 'agent', 'mcp_tool'].map((type) => ({ type }));
+  const group = { matcher: 'resume', hooks: [...foreign, { type: 'command', command: session }] };
+  fs.writeFileSync(path, JSON.stringify({ hooks: { SessionStart: [group] } }));
+  const result = await runCli(['agent', 'install', '--target', 'agents', '--hooks', 'session', '--json'],
+    { home, isTTY: true, stdin: 'yes\n' });
+  assert.equal(result.json.data.at(-1).status, 'changed');
+  const groups = JSON.parse(fs.readFileSync(path, 'utf8')).hooks.SessionStart;
+  assert.equal(groups[0].matcher, 'startup|clear|compact');
+  assert.deepEqual(groups[1], { matcher: 'resume', hooks: foreign });
+});

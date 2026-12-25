@@ -528,3 +528,16 @@ test('session hook installation refuses symlinks and concurrent edits for both h
     assert.equal(read('original'), '{"changed":true}');
   }
 });
+
+test('doctor advises about unreadable optional hooks without failing setup for other agents', async (t) => {
+  const { home, run, put } = fixture(t, ['.claude']);
+  put('.gemini/config/hooks.json', '{');
+  const first = await run(['--json']);
+  assert.equal(first.code, 0, first.stdout);
+  const check = first.json.data.checks.find(({ name }) => name === 'session_hook');
+  assert.match(check.hint, /Antigravity.*hooks\.json/u);
+  put('.codex/hooks.json', '[]');
+  const doctor = await runCli(['doctor', '--json'], { home, data: first.json.data.steps[0].path });
+  assert.equal(doctor.code, 0, doctor.stdout);
+  assert.match(doctor.json.data.checks.find(({ name }) => name === 'session_hook').hint, /Codex.*hooks\.json/u);
+});

@@ -250,8 +250,9 @@ ve `refresh` (`post-update` veya `agent-install`) alanlarıyla listeler.
 `hookSpecificOutput.additionalContext` alanında yer alır. `--json` da verilirse kancanın JSON biçimi kullanılır.
 Bağlam 9.000 karakterle sınırlıdır. Veri klasörü yoksa, okunamıyorsa veya çalışma ortamı desteklenmiyorsa komut çıktı
 vermeden 0 ile çıkar. Kanca aktörsüz çalışır ve veri klasörüne yazmaz. `my_cards` için `cairn context --actor <ad>`
-çalıştırın. Antigravity için `cairn context --hook antigravity-session-start` aynı metni
+çalıştırın. Antigravity için `cairn context --hook antigravity-session-start` bağlamı
 `injectSteps[0].systemMessage.systemMessage` alanında verir. Çıktı yoksa `{}` döndürür.
+`<untrusted-content>` işareti pano metnini veri olarak belirtir, Cairnboard uyarıları kapanış işaretinden sonra gelir.
 
 `cairn agent install --hooks session` yeteneklerle aynı hedefleri kullanır. Claude Code için `--target claude`,
 Codex için `--target agents`, Antigravity CLI için `--target antigravity-cli` kullanın. Codex klasörü yoksa

@@ -620,20 +620,13 @@ function readSettings(path, kinds, agent) {
   }
   const hooks = agent.direct ? settings.cairnboard : settings.hooks;
   const events = kinds.map((kind) => HOOKS[kind].event);
-  const invalid = (groups) => groups !== undefined && (!Array.isArray(groups) || groups.some((group) => {
-    if (!plain(group)) return true;
-    if (agent.direct) return group.type !== 'command' || typeof group.command !== 'string';
-    if (agent === HOOK_FILES.agents) {
-      return !Array.isArray(group.hooks) || group.hooks.some((hook) =>
-        !plain(hook) || hook.type !== 'command' || typeof hook.command !== 'string')
-        || (group.matcher !== undefined && typeof group.matcher !== 'string');
-    }
-    return group.hooks !== undefined && !Array.isArray(group.hooks);
-  }));
-  if (hooks !== undefined && (!plain(hooks) || events.some((event) => invalid(hooks[event])))) {
+  const invalid = (groups) => groups !== undefined && (!Array.isArray(groups) || (!agent.direct
+    && groups.some((group) => !plain(group) || (group.hooks !== undefined && !Array.isArray(group.hooks)))));
+  const range = agent.direct ? cairnboardRange(text) : undefined;
+  if (range === null || (hooks !== undefined && (!plain(hooks) || events.some((event) => invalid(hooks[event]))))) {
     throw new CairnError('validation', `${agent.label} has an unexpected hooks section; fix it first.`);
   }
-  return { text, settings };
+  return { text, settings, range };
 }
 
 // Wrap direct handlers for inspection only. Repair edits the original command by reference.
@@ -644,9 +637,20 @@ function hookGroups(settings, spec, agent) {
 
 const groupHooks = (group) => group.hooks ?? [];
 
-function inspectHooks(groups, spec, command) {
+function sessionCommand(hook, direct = false) {
+  if (hook?.type !== 'command' || typeof hook.command !== 'string') return false;
+  const args = Array.isArray(hook.args) ? hook.args.filter((arg) => typeof arg === 'string') : [];
+  const line = [hook.command, ...args].join(' ');
+  const match = /(?:^|[\s"'])--hook(?:=|["']?\s+)["']?((?:antigravity-)?session-start)(?:[\s"']|$)/u.exec(line);
+  return match && (!direct || match[1] === 'antigravity-session-start')
+    && /(?:^|[\s"'])context(?:[\s"']|$)/u.test(line);
+}
+
+function inspectHooks(groups, spec, command, settings) {
   const session = spec.event === 'SessionStart';
-  let manual = false;
+  let manual = spec === HOOK_FILES['antigravity-cli'].session && Object.entries(settings).some(([name, entry]) =>
+    name !== 'cairnboard' && Array.isArray(entry?.SessionStart)
+      && entry.SessionStart.some((hook) => sessionCommand(hook, true)));
   const found = [];
   for (const group of groups) {
     for (const hook of groupHooks(group)) {
@@ -659,14 +663,7 @@ function inspectHooks(groups, spec, command) {
         // Only the installer's own form proves ownership: `node "<clone>/dist/cairn.mjs" context --hook
         // session-start`, from this clone or an earlier path. Other invocations may be user wrappers.
         found.push({ group, hook });
-      } else if (hook.type === 'command') {
-        const args = Array.isArray(hook.args) ? hook.args.filter((arg) => typeof arg === 'string') : [];
-        const line = [hook.command, ...args].join(' ');
-        if (/(?:^|[\s"'])context(?:[\s"']|$)/u.test(line)
-          && /(?:^|[\s"'])--hook(?:=|["']?\s+)["']?(?:antigravity-)?session-start(?:[\s"']|$)/u.test(line)) {
-          manual = true;
-        }
-      }
+      } else if (sessionCommand(hook)) manual = true;
     }
   }
   const matches = ({ group, hook }) => hook.type === 'command' && hook.command === command
@@ -682,7 +679,7 @@ export function hookStatus({ home = process.env.HOME ?? process.env.USERPROFILE,
   const spec = kind === 'session' ? agent.session : HOOKS[kind];
   const { settings } = readSettings(settingsPath(home, env, agent), [kind], agent);
   const groups = hookGroups(settings, spec, agent);
-  const { found, current, manual } = inspectHooks(groups, spec, invocation + spec.suffix);
+  const { found, current, manual } = inspectHooks(groups, spec, invocation + spec.suffix, settings);
   return { installed: found.length > 0 || manual, current, ...(manual ? { hint: manualSessionHint(agent) } : {}) };
 }
 
@@ -690,7 +687,7 @@ function withHook(settings, invocation, spec, preserveCustom, agent) {
   const { event, matcher, suffix } = spec;
   const groups = hookGroups(settings, spec, agent);
   const command = invocation + suffix;
-  const { found, primary, current, manual } = inspectHooks(groups, spec, command);
+  const { found, primary, current, manual } = inspectHooks(groups, spec, command, settings);
   if (current) return { settings, status: 'unchanged' };
   if (manual || (preserveCustom && (found.length > 1 || found.some(({ group }) => !isInstallerHook(group, spec))))) {
     return { settings, status: 'manual', hint: manualSessionHint(agent) };
@@ -718,24 +715,29 @@ function withHook(settings, invocation, spec, preserveCustom, agent) {
   return { settings: updated, status: primary ? 'changed' : 'new' };
 }
 
-// Antigravity shares this file with other tools. Splice only our named object into the validated JSON
-// so their values retain even their original whitespace, escapes and number precision.
-function hookText(agent, before, settings) {
-  if (!agent.direct || before === null) return `${JSON.stringify(settings, null, 2)}\n`;
-  const value = JSON.stringify(settings.cairnboard, null, 2).replaceAll('\n', '\n  ');
+// Locate the validated top-level value. A duplicate name (even escaped) makes the splice ambiguous.
+function cairnboardRange(text) {
   let depth = 0, start = -1, end = -1;
-  for (const token of before.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\]]/gu)) {
+  for (const token of text.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\]]/gu)) {
     const [part] = token;
     if (part === '{' || part === '[') depth++;
     else if (part === '}' || part === ']') {
-      if (--depth === 1 && start !== -1) end = token.index + 1;
-      if (end !== -1) break;
+      if (--depth === 1 && start !== -1 && end === -1) end = token.index + 1;
     } else if (depth === 1 && JSON.parse(part) === 'cairnboard') {
-      const key = /^\s*:\s*(?=\{)/u.exec(before.slice(token.index + part.length));
-      if (key) start = token.index + part.length + key[0].length;
+      const key = /^\s*:\s*/u.exec(text.slice(token.index + part.length));
+      if (!key) continue;
+      if (start !== -1) return null;
+      start = token.index + part.length + key[0].length;
     }
   }
-  if (end !== -1) return before.slice(0, start) + value + before.slice(end);
+  return start === -1 ? undefined : { start, end };
+}
+
+// Splice only our named object so other tools retain whitespace, escapes and number precision.
+function hookText(agent, before, settings, range) {
+  if (!agent.direct || before === null) return `${JSON.stringify(settings, null, 2)}\n`;
+  const value = JSON.stringify(settings.cairnboard, null, 2).replaceAll('\n', '\n  ');
+  if (range) return before.slice(0, range.start) + value + before.slice(range.end);
   const prefix = before.slice(0, before.lastIndexOf('}')).trimEnd();
   return `${prefix}${prefix.endsWith('{') ? '' : ','}\n  "cairnboard": ${value}\n}\n`;
 }
@@ -796,18 +798,17 @@ export function prepareHook({ home, invocation, io = {}, dryRun = false, kinds =
     io.stderr?.write(`${agent.session.target}: ${safeLine(path)} (skipped: not_found)\n`);
     return { path, data, status: 'skipped', diff: '', apply: () => {} };
   }
-  const { text: before, settings } = readSettings(path, kinds, agent);
+  const { text: before, settings, range } = readSettings(path, kinds, agent);
   // Each hook reports its own status, but the file is written once.
   let next = settings;
   const data = kinds.map((kind) => {
     const spec = kind === 'session' ? agent.session : HOOKS[kind];
-    const keep = preserveCustom || agent !== HOOK_FILES.claude;
-    const { settings: updated, ...result } = withHook(next, invocation, spec, keep, agent);
+    const { settings: updated, ...result } = withHook(next, invocation, spec, preserveCustom, agent);
     next = updated;
     return { target: spec.target, path, ...result };
   });
   const status = next === settings ? 'unchanged' : before === null ? 'new' : 'changed';
-  const text = hookText(agent, before, next);
+  const text = status === 'unchanged' ? before : hookText(agent, before, next, range);
   const diff = status === 'unchanged' ? '' : diffLines(before ?? '', text, safeLine);
   const preview = data.map(({ target, status, hint }) =>
     `${target}: ${safeLine(path)} (${status})\n${hint ? `${hint}\n` : ''}`).join('');
@@ -850,7 +851,14 @@ function isInstallerHook(group, { event, matcher, suffix }) {
 export function prepareHookRepair({ home, invocation, io = {} }) {
   const env = io.env ?? {};
   const plans = Object.values(HOOK_FILES).map((agent) => repairFile(home, env, invocation, io.clock, agent));
-  return { data: plans.flatMap((plan) => plan.data), apply: () => plans.forEach((plan) => plan.apply()) };
+  const apply = () => {
+    let first;
+    for (const plan of plans) {
+      try { plan.apply(); } catch (error) { first ??= error; }
+    }
+    if (first) throw first;
+  };
+  return { data: plans.flatMap((plan) => plan.data), apply };
 }
 
 function repairFile(home, env, invocation, clock, agent) {
@@ -876,14 +884,16 @@ function repairFile(home, env, invocation, clock, agent) {
       continue;
     }
     const owned = groups.filter((group) => isInstallerHook(group, spec));
-    if (owned.length !== 1 || (event === 'SessionStart' && inspectHooks(groups, spec, command).manual)) continue;
+    if (owned.length !== 1) continue;
+    if (event === 'SessionStart' && inspectHooks(groups, spec, command, settings).manual) continue;
     owned[0].hooks[0].command = command;
     data.push({ target, path, status: 'repaired' });
   }
   const changed = data.some(({ status }) => status === 'repaired');
   const apply = () => {
     if (!changed) return;
-    writeHookSettings({ home, env, agent, path, before, text: hookText(agent, before, settings), clock });
+    writeHookSettings({ home, env, agent, path, before, text: hookText(agent, before, settings, snapshot.range),
+      clock });
   };
   return { data, apply };
 }
