@@ -335,13 +335,15 @@ test('the timer panel opens timer preferences and the header gear opens the gene
   const gear = page.locator('.app-shell [data-settings-open]');
   assert.equal(await gear.getAttribute('aria-label'), 'Settings');
   await gear.click();
-  assert.equal(await page.locator('[data-settings-dialog]').evaluate((node) => node.open), true);
+  // The dialogs open and close a moment after the key or click, so wait for the state instead of reading it at once.
+  await page.locator('[data-settings-dialog][open]').waitFor();
   assert.equal(await page.locator('[data-focus-settings]').evaluate((node) => node.open), false);
   await page.keyboard.press('Escape');
-  assert.equal(await gear.evaluate((node) => node === document.activeElement), true);
+  await page.waitForFunction(() => !document.querySelector('[data-settings-dialog]').open
+    && document.activeElement?.matches('.app-shell [data-settings-open]'));
   await opener.focus();
   await page.keyboard.press('Enter');
-  assert.equal(await page.locator('[data-focus-settings]').evaluate((node) => node.open), true);
+  await page.locator('[data-focus-settings][open]').waitFor();
   assert.equal(await page.locator('[data-focus-settings] a[href="/settings"]').textContent(), 'General settings');
   await page.locator('[data-focus-pref="hideTasks"]').check();
   await settled(page);
@@ -357,7 +359,7 @@ test('the timer panel opens timer preferences and the header gear opens the gene
   await page.waitForURL(origin + '/settings');
   await page.goto(origin + '/notes');
   await page.locator('[data-settings-open]').click();
-  assert.equal(await page.locator('[data-settings-dialog]').evaluate((node) => node.open), true);
+  await page.locator('[data-settings-dialog][open]').waitFor();
   assert.deepEqual(env.errors, []);
 });
 
