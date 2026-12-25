@@ -14,7 +14,7 @@ import {
 import { shadowStats } from '../../core/shadow.mjs';
 import { revision } from '../../core/store.mjs';
 import { oneLine, stripHidden } from '../../core/text.mjs';
-import { AGENT_MARKERS } from '../confirm.mjs';
+import { inAgentShell } from '../confirm.mjs';
 import { actorPattern } from '../output.mjs';
 
 const FEATURES = [
@@ -201,9 +201,8 @@ function writeActor(opts) {
 }
 
 function requireOwnerTerminal(io) {
-  const agent = AGENT_MARKERS.find((name) => io.env?.[name]);
   const tty = Boolean(io.isTTY) && io.stdin?.isTTY === true && io.stdout?.isTTY === true;
-  if (agent || !tty) throw new CairnError('owner_only', OWNER_ONLY);
+  if (inAgentShell(io) || !tty) throw new CairnError('owner_only', OWNER_ONLY);
 }
 
 async function confirmWord(io, message, expected) {

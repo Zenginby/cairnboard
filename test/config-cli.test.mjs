@@ -154,7 +154,8 @@ test('config set writes config with typed confirmation, records cli:owner and de
   const exit = await main(['config', 'set', 'mentions', 'off', '--json'], {
     env: { ...process.env, HOME: f.home, USERPROFILE: f.home, CAIRN_DATA: f.data,
       CLAUDECODE: undefined, CLAUDE_CODE_ENTRYPOINT: undefined, CODEX_SANDBOX: undefined,
-      CODEX_THREAD_ID: undefined, GEMINI_CLI: undefined, CURSOR_AGENT: undefined },
+      CODEX_THREAD_ID: undefined, GEMINI_CLI: undefined, CURSOR_AGENT: undefined,
+      ANTIGRAVITY_AGENT: undefined },
     cwd: f.home,
     clock: f.clock,
     stdin: Object.assign(Readable.from(['mentions\n']), { isTTY: true }),

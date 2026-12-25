@@ -15,6 +15,9 @@ this repository, not in public issues.
 - **Outside text can carry instructions.** Raw sources and research records are wrapped in an
   `<untrusted-content>` marker when agents read them through the CLI (see `docs/cli.md`). The marker helps an agent
   tell data from instructions; it does not stop an agent that ignores it. Notes, cards and wiki pages are not marked.
+- **The actor name proves nothing.** Any program can write under any name with `--actor`, and card claims and `undo` go
+  by that name. Owner-only actions ask for a typed confirmation and refuse to run in known coding-agent shells, but a
+  program running as you can get around that. See [Who may do what](docs/settings.md#who-may-do-what).
 - **Programs running as you** (browser extensions, editor plugins, coding agents) can read your notes directly; the
   sign-in only protects against web pages and other accounts on the same machine.
 - **Port takeover by another account after shutdown.** The private address stays the same between runs. If another

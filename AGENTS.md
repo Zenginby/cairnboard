@@ -7,6 +7,11 @@
 - Never read or copy files from other repositories on this machine; write everything here from the spec you were given.
 - Do not push, merge, rebase, reset or open pull requests unless the maintainer asks.
 - A UI screen is built from `DESIGN.md` plus its frozen prototype (`design/README.md` lists them and the stage each belongs to); do not copy prototype code and do not edit prototypes except to fix a `npm run design:check` finding.
+- An owner-only action runs in the web interface (a signed-in form) or behind a typed confirmation in a terminal
+  (`dangerous: true` or `requireOwnerTerminal`); no command an agent may run performs one. `--actor` is a name the
+  caller chooses: claims and `undo` compare it so that agents do not get in each other's way, but it never proves
+  ownership. A new skill target adds its shell variable to `AGENT_SHELLS` in `cli/confirm.mjs`. The rule and its
+  limits: "Who may do what" in `docs/settings.md`.
 - Before any UI work, read `DESIGN.md`; never hand-write colors, spacing, radii, durations or easings; run `npm run design:build` after editing `DESIGN.md` or `design/themes/`.
 - Every user-visible change adds its CHANGELOG line as a fragment file in `changelog.d/` in the same commit
   (`changelog.d/<issue>.<breaking|added|changed|fixed>.md`, see `changelog.d/README.md`); do not edit

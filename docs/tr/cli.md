@@ -43,7 +43,8 @@ cairn init --detect "./vault" --language tr --yes --actor owner
 ```
 
 Tespit, güven ve gerekçe içeren tablo gösterir (`--json` yapılandırılmış veri döndürür).
-`--dry-run` yoksa config farkını inceleyip terminalde onaylayın; etkileşimsiz yazma için `--yes` kullanın.
+`--dry-run` yoksa config farkını inceleyip terminalde onaylayın; etkileşimsiz yazma için `--yes` kullanın
+(kayıtlı ayarları değiştirecekse ajan kabuğunda çalışmaz).
 `--if-revision` mevcut config'i korur. `--detect`, `--preset`, konumsal yol veya `--set-default` ile
 birlikte kullanılamaz. Yalnız `.cairn` üst verisini değiştirir; varsayılan kasa kaydetmez.
 Sonraki komutlarda `--data "./vault"` kullanın. Kasanın Markdown dosyalarına dokunulmaz.
@@ -413,9 +414,10 @@ kullanın (yazmalarda aktör gerekir). `undo` yalnız çağıranın kendi son i�
 aktörün süresi dolmamış sahiplenmesi `card release`, `move`, `check` ve `done` komutlarını engeller.
 
 Onay bir güvenlik sınırı değil, yavaşlatıcıdır. `project rm`, `card claim --steal`, `link`,
-`init --set-default`, `setup`, `agent install` ve `restore --replace`, bilinen bir kodlama ajanı kabuğu algılanınca
-(`CLAUDECODE`, `CODEX_SANDBOX`, `GEMINI_CLI`, …) çalışmayı reddeder; aksi halde terminalde `yes` ister. Kendi sahte
-terminalini süren bir ajan yine de yanıt verebilir; bu komutları kendiniz çalıştırın. `init` varsayılan
+`init --set-default`, `mentions --link`, `setup`, `agent install` ve `restore --replace`, bilinen bir kodlama ajanı
+kabuğu algılanınca (`CLAUDECODE`, `CODEX_SANDBOX`, `ANTIGRAVITY_AGENT`, …) çalışmayı reddeder; aksi halde
+terminalde `yes` ister. Kendi sahte terminalini süren bir ajan yine de yanıt verebilir; bu komutları kendiniz
+çalıştırın. Kural: [Kim neyi yapabilir](ayarlar.md#kim-neyi-yapabilir). `init` varsayılan
 veri klasörünü yalnız bir kez kaydeder; `--set-default` onu değiştirir.
 Okumalar Markdown'ı değiştirmez. Dış düzenlemeler rename'den hemen önce yeniden denetlenir;
 bu denetim ile rename arasında çok kısa bir yarış penceresi kalır.
