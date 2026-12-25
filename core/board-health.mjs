@@ -129,11 +129,12 @@ function archiveFindings(ctx, cards, add) {
 
 /**
  * Read the board without applying fixes.
- * @param {*} ctx @param {{ project?: { id: string|null, path: string }|null }} [options]
+ * @param {*} ctx @param {{ project?: { id: string|null, path: string }|null, cards?: Array<*>,
+ *   includeMaintenance?: boolean }} [options]
  */
-export function boardHealth(ctx, { project } = {}) {
+export function boardHealth(ctx, { project, cards = list(ctx, 'card'), includeMaintenance = true } = {}) {
   const findings = new Map(), workingColumns = new Map();
-  const cards = list(ctx, 'card').map((card) => ({
+  const items = cards.map((card) => ({
     card, column: effectiveColumn(ctx.config, card),
     ref: quote(normalizeId(card.id) === card.id && card.id !== null && !card.warnings.includes('duplicate_id')
       ? card.id : `@${card.path}`),
@@ -163,7 +164,7 @@ export function boardHealth(ctx, { project } = {}) {
     if (!findings.has(kind)) findings.set(kind, []);
     findings.get(kind).push(result);
   };
-  for (const item of cards) {
+  for (const item of items) {
     const { card, column, ref } = item;
     if (column.role === 'doing') {
       const { assignee, live, ended, staleAge } = doingStatus(ctx, card.data, days);
@@ -181,12 +182,12 @@ export function boardHealth(ctx, { project } = {}) {
       add('state_mismatch', item, 'done card still has a live claim', `card release ${ref}`);
     }
 
-    if (column.role !== 'done' && !column.hidden) {
+    if (includeMaintenance && column.role !== 'done' && !column.hidden) {
       if (!workingColumns.has(column.key)) workingColumns.set(column.key, []);
       workingColumns.get(column.key).push(item);
     }
   }
-  archiveFindings(ctx, cards, add);
+  if (includeMaintenance) archiveFindings(ctx, items, add);
   const info = findings.get('doing_unclaimed') ?? [];
   findings.delete('doing_unclaimed');
   const positions = ctx.config.columns.flatMap(({ key }) =>

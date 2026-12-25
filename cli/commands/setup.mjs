@@ -1,7 +1,9 @@
 import { accessSync, constants, mkdirSync, statSync } from 'node:fs';
 import { delimiter, dirname, join, resolve, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { cliInvocation, prepareHook, prepareSetupSkills, repoRoot, stableAgentRoot } from '../../core/agent.mjs';
+import {
+  HOOK_FILES, cliInvocation, codexReview, prepareHook, prepareSetupSkills, repoRoot, stableAgentRoot,
+} from '../../core/agent.mjs';
 import { loadConfig } from '../../core/config.mjs';
 import { checkData } from '../../core/doctor.mjs';
 import { CairnError } from '../../core/errors.mjs';
@@ -105,14 +107,17 @@ function buildPlan(detected, answers, commands, io, root, opts) {
       : `skill for ${names.join(', ') || skill.target}`;
     steps.push({ ...skill, description });
   }
-  if (answers.hooks && targets.includes('claude')) {
+  for (const { name, target } of detected) {
+    const agent = HOOK_FILES[target];
+    if (!answers.hooks || agent.name !== name) continue;
     const invocation = cliInvocation(resolve(root));
     let hook;
     try {
-      hook = prepareHook({ home, invocation, io: { env, clock: io.clock }, kinds: ['session'], preserveCustom: true });
+      hook = prepareHook({ home, invocation, target, io: { env, clock: io.clock },
+        kinds: ['session'], preserveCustom: true, detected: true });
     } catch (error) {
       throw new CairnError(error instanceof CairnError ? error.code : 'validation', error.message,
-        { hint: `Fix Claude settings.json or run \`${setupCommand(opts)} --no-hooks\`.` });
+        { hint: `Fix ${agent.label} or run \`${setupCommand(opts)} --no-hooks\`.` });
     }
     const [entry] = hook.data;
     const status = entry.status === 'manual' ? 'kept'
@@ -122,7 +127,7 @@ function buildPlan(detected, answers, commands, io, root, opts) {
   }
   for (const { target, path, status } of steps) {
     if (target === 'data' || status === 'unchanged' || status === 'kept') continue;
-    const dir = target === 'claude-session-hook' ? dirname(path) : path;
+    const dir = target.endsWith('-session-hook') ? dirname(path) : path;
     try {
       checkWritableDirectory(dir);
     } catch {
@@ -182,10 +187,8 @@ export function runSetup(ctx, args, opts, io, { found, steps, prompt }) {
       `${error.message} Completed: ${completed.join(', ') || 'none'}.`,
       { hint: `Run \`${setupCommand(opts)}\` again to finish the remaining steps.` });
   }
-  // Without hooks, Claude's settings are none of this run's business; `cairn doctor` still checks them.
   const check = () => checkData({ dataDir: steps[0].path, home: serverHome(io.env),
-    env: io.env, cwd: io.cwd, clock: io.clock })
-    .filter(({ name }) => !opts['no-hooks'] || !['hook', 'session_hook'].includes(name));
+    env: io.env, cwd: io.cwd, clock: io.clock, skipHooks: opts['no-hooks'] });
   data.checks = check();
   let failed = data.checks.filter(({ ok }) => !ok);
   // The first check may itself have brought an externally edited board up to date.
@@ -198,5 +201,6 @@ export function runSetup(ctx, args, opts, io, { found, steps, prompt }) {
     ...failed.map(({ name, hint }) => `fail  ${name}: ${safe(hint)}`)].join('\n')
     : prompt ? 'Done, checks passed. Restart open agent sessions. Run `cairnboard` to open your board.'
       : kept ? 'Nothing was changed. Checks passed.' : 'Everything is up to date; nothing was changed. Checks passed.';
-  return { data, human, exit: failed.length ? 5 : 0 };
+  const review = completed.includes('codex-session-hook') ? '\n' + codexReview : '';
+  return { data, human: () => human() + review, exit: failed.length ? 5 : 0 };
 }

@@ -1,7 +1,7 @@
 import { DatabaseSync } from './sqlite.mjs';
 import { resolve } from 'node:path';
 import * as fs from './fsx.mjs';
-import { checkAgents, cliInvocation, hookStatus, repoRoot, skillRefreshCommands } from './agent.mjs';
+import { HOOK_FILES, checkAgents, cliInvocation, hookStatus, repoRoot, skillRefreshCommands } from './agent.mjs';
 import { openContext } from './context.mjs';
 import { defaultConfig } from './config.mjs';
 import { boardHealth } from './board-health.mjs';
@@ -121,7 +121,7 @@ function inspectData(options, board) {
     return { ok: !commands.length, hint: commands.length ? `Run ${commands.join(' and ')}.`
       : 'Agent skills are optional and installed skills are current.' };
   });
-  check('hook', () => {
+  if (!options.skipHooks) check('hook', () => {
     const status = hookStatus({ home: options.home ?? options.env?.HOME ?? options.env?.USERPROFILE,
       invocation: cliInvocation(resolve(repoRoot)), env: options.env ?? {} });
     const ok = !status.installed || status.current;
@@ -129,14 +129,27 @@ function inspectData(options, board) {
       : ok ? 'The Claude Code write hook is installed and current.'
         : 'npm run build:cli && cairn agent install --hooks write' };
   });
-  check('session_hook', () => {
-    const status = hookStatus({ home: options.home ?? options.env?.HOME ?? options.env?.USERPROFILE,
-      invocation: cliInvocation(resolve(repoRoot)), env: options.env ?? {}, kind: 'session' });
-    const ok = !status.installed || status.current;
-    if (status.hint) return { ok, hint: status.hint };
-    return { ok, hint: !status.installed ? 'The Claude Code session hook is optional and not installed.'
-      : ok ? 'The Claude Code session hook is installed and current.'
-        : 'The Claude Code session hook differs from this installation. Run cairn agent install --hooks session.' };
+  if (!options.skipHooks) check('session_hook', () => {
+    const installed = [], issues = [], skipped = [];
+    for (const [target, { name, label }] of Object.entries(HOOK_FILES)) {
+      try {
+        const status = hookStatus({ home: options.home ?? options.env?.HOME ?? options.env?.USERPROFILE,
+          invocation: cliInvocation(resolve(repoRoot)), env: options.env ?? {}, kind: 'session', target });
+        if (!status.installed) continue;
+        installed.push(name);
+        if (!status.current) {
+          issues.push(status.hint ?? (`The ${name} session hook differs from this installation. `
+            + `Run cairn agent install --hooks session --target ${target}.`));
+        }
+      } catch (error) {
+        if (target === 'claude') issues.push(`${name}: ${detail(error)}`);
+        else skipped.push(`Could not check ${label}. ${detail(error)}`);
+      }
+    }
+    if (issues.length || skipped.length) return { ok: !issues.length, hint: [...issues, ...skipped].join(' ') };
+    return { ok: true, hint: installed.length
+      ? installed.map((name) => `The ${name} session hook is installed and current.`).join(' ')
+      : 'The Claude Code session hook is optional and not installed.' };
   });
   if (board) {
     try { findings = boardHealth(ctx); }

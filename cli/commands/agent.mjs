@@ -2,22 +2,24 @@ import { platform } from 'node:os';
 import { resolve } from 'node:path';
 import { oneLine } from '../../core/text.mjs';
 import {
-  HOOKS, checkAgents, cliInvocation, hookStatus, prepareHook, prepareHookRepair, prepareInstall, prepareRefresh,
+  HOOKS, HOOK_FILES, codexReview,
+  checkAgents, cliInvocation, hookStatus, prepareHook, prepareHookRepair, prepareInstall, prepareRefresh,
   packageVersion, renderAgentsMd, repoRoot, requireStableAgentRoot,
 } from '../../core/agent.mjs';
 import { archiveAgentCards } from '../../core/agent-archive.mjs';
 import { CairnError } from '../../core/errors.mjs';
 import { ARCHIVE_DAYS_MAX, archiveDays, readSettings } from '../../core/settings.mjs';
+import { human } from '../output.mjs';
 import { readConfiguredFeatures } from './config.mjs';
 
 export function agentCommands(commands) {
   const home = (io) => io.env.HOME ?? io.env.USERPROFILE;
   // Each hook is optional: absent is fine, present but pointing elsewhere or unreadable is not.
-  const hookEntry = (io, kind) => {
+  const hookEntry = (io, kind, skill = 'claude') => {
     const invocation = cliInvocation(resolve(repoRoot));
-    const { target } = HOOKS[kind];
+    const { target } = kind === 'session' ? HOOK_FILES[skill].session : HOOKS[kind];
     try {
-      const status = hookStatus({ home: home(io), invocation, env: io.env, kind });
+      const status = hookStatus({ home: home(io), invocation, env: io.env, kind, target: skill });
       return { target, ...status, ok: !status.installed || status.current };
     } catch {
       return { target, installed: false, current: false, ok: false };
@@ -27,7 +29,7 @@ export function agentCommands(commands) {
     { name: 'agent install', summary: 'Install agent skills with confirmation.', args: [],
       options: { target: { type: 'string', multiple: true, summary: 'Select claude, agents or antigravity-cli; repeat as needed.' },
         hooks: { type: 'string', optionalValue: true,
-          summary: 'Add both Claude Code hooks. Use write for the wiki check or session for the board context.' } },
+          summary: 'Add hooks. Use write for the Claude Code wiki check or session for the board context.' } },
       mode: 'write', actor: false, needsData: false, dangerous: true,
       prepare: (args, opts, io) => {
         // A bare --hooks reads as an empty value and selects every hook.
@@ -40,18 +42,31 @@ export function agentCommands(commands) {
           features: readConfiguredFeatures(opts, io),
         });
         if (!kinds.length) return plan;
-        const hook = prepareHook({ home: home(io), invocation: cliInvocation(resolve(repoRoot)), io, kinds });
-        return { data: [...plan.data, ...hook.data], apply: () => { plan.apply(); hook.apply(); } };
+        const invocation = cliInvocation(resolve(repoRoot));
+        const hooks = Object.keys(HOOK_FILES).flatMap((target) => {
+          const selected = kinds.filter((kind) => kind === 'write' ? target === 'claude'
+            : plan.data.some((skill) => skill.target === target));
+          return selected.length ? [prepareHook({ home: home(io), invocation, io, target, kinds: selected })] : [];
+        });
+        return { data: [...plan.data, ...hooks.flatMap((hook) => hook.data)],
+          apply: () => { plan.apply(); hooks.forEach((hook) => hook.apply()); } };
       },
       run: (ctx, args, opts, io, plan) => {
-        if (!opts['dry-run']) plan.apply();
+        if (!opts['dry-run']) {
+          plan.apply();
+          const codex = plan.data.find(({ target }) => target === 'codex-session-hook');
+          if (codex && ['new', 'changed'].includes(codex.status)) {
+            return { data: plan.data, human: (data) => human(data) + '\n' + codexReview };
+          }
+        }
         return { data: plan.data };
       } },
     { name: 'agent check', summary: 'Check installed agent skill versions and CLI paths.', args: [], options: {},
       mode: 'read', needsData: false, dangerous: false,
       run: (ctx, args, opts, io) => {
         requireStableAgentRoot();
-        return { data: [...checkAgents({ home: home(io) }), hookEntry(io, 'write'), hookEntry(io, 'session')] };
+        const sessions = Object.keys(HOOK_FILES).map((target) => hookEntry(io, 'session', target));
+        return { data: [...checkAgents({ home: home(io) }), hookEntry(io, 'write'), ...sessions] };
       } },
     { name: 'agent print', summary: 'Print a short AGENTS.md fragment.', args: [], options: {},
       mode: 'read', needsData: false, dangerous: false,
@@ -91,7 +106,7 @@ export function agentCommands(commands) {
         return { data: lines.join('\n') };
       } },
     { name: 'post-update',
-      summary: 'After an update, refresh unedited agent skills and repoint installed Claude Code hooks.', args: [],
+      summary: 'After an update, refresh unedited agent skills and repoint installed hooks.', args: [],
       options: {}, mode: 'write', actor: false, agentVisible: false, needsData: false, dangerous: false,
       prepare: (args, opts, io) => {
         const skills = prepareRefresh({ home: home(io), commands, features: readConfiguredFeatures(opts, io) });
@@ -118,6 +133,6 @@ function postUpdateHuman({ version, skills, hooks }) {
     } else lines.push(`${target}: ${status}${reason ? ` (${reason})` : ''}`);
   }
   for (const { target, status, reason } of hooks) lines.push(`${target}: ${status}${reason ? ` (${reason})` : ''}`);
-  if (!skills.length && !hooks.length) lines.push('No agent skills or Claude Code hooks to update.');
+  if (!skills.length && !hooks.length) lines.push('No agent skills or hooks to update.');
   return lines.join('\n');
 }

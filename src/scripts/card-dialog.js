@@ -12,6 +12,8 @@ const dialog = document.querySelector('[data-card-dialog]');
 const CARD_ID = /^c-[0-9a-hjkmnp-tv-z]{6}$/u;
 // Carries "a card was added" over the reload of a page that has no live updates.
 const ADDED_KEY = 'cairn:card-added';
+// Wide view of the dialog (#157), remembered in this browser.
+const WIDE_KEY = 'cairn:card-dialog-wide';
 const CARD = /^\/cards\/(c-[0-9a-hjkmnp-tv-z]{6})(\/edit)?$/u;
 
 if (dialog) {
@@ -20,6 +22,20 @@ if (dialog) {
   const content = dialog.querySelector('[data-card-dialog-content]');
   const status = dialog.querySelector('[data-card-dialog-status]');
   const projectLink = dialog.querySelector('[data-card-dialog-project]');
+  const wide = dialog.querySelector('[data-card-dialog-wide]');
+  const setWide = (on) => {
+    dialog.toggleAttribute('data-wide', on);
+    wide?.setAttribute('aria-pressed', String(on));
+  };
+  try { setWide(localStorage.getItem(WIDE_KEY) === 'on'); } catch { /* Storage may be unavailable. */ }
+  wide?.addEventListener('click', () => {
+    const on = !dialog.hasAttribute('data-wide');
+    setWide(on);
+    try {
+      if (on) localStorage.setItem(WIDE_KEY, 'on');
+      else localStorage.removeItem(WIDE_KEY);
+    } catch { /* The choice then lasts for this page only. */ }
+  });
   let opener = null;
   let returnTo = null;
   let sequence = 0;

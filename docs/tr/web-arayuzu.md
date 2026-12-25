@@ -19,7 +19,8 @@ bir ad, aynı makinedeki başka bir hesabın başka porttaki bir sayfayla çerez
 Okumalar dahil her sayfa oturum çerezi ister. `npm start` ve `cairn open` tarayıcıyı 60 saniye geçerli, tek
 kullanımlık bir bağlantıyla açar; çerez sonra 30 gün geçerlidir ve sunucu yeniden başlasa da kalır. Çerezi
 olmayan tarayıcı `cairn open` çalıştırmanızı isteyen bir sayfa görür. Anahtar veri klasöründe değil, kullanıcının
-durum klasöründe tutulur.
+durum klasöründe tutulur. Burada sahip olmanızı sağlayan bu oturumdur; ajanların yazdığı aktör adları bunu
+kanıtlamaz (bkz. [Kim neyi yapabilir](ayarlar.md#kim-neyi-yapabilir)).
 
 Oturum çereziyle korunan okuma API’si `/api/home`, `/api/board`, `/api/notifications`, `/api/away?since=<ISO>`,
 `/api/cards/:id` ve
@@ -30,6 +31,11 @@ yalnız GET sunar (HEAD de desteklenir).
 yanında süren ilk beş kart, sonra son günün en yeni beş kaydı, araştırmalar ve son notlar gelir. Kısaltılan her liste
 kalanını açan bir bağlantıyla biter. Geniş ekranda sağdaki Sabitlenenler paneli açıkken ve aynı notları gösterirken
 Sabitlenenler kutusu gizlenir; paneli kapatınca kutu geri gelir.
+
+**Günlük.** Gün sayfası, gün penceresi ve ay önizlemesi işleri, projelerin ilk göründüğü sırayla gruplar.
+Her projede işler dosyadaki sırayla eskiden yeniye dizilir ve projesiz işler en sonda yer alır. Yeni işlerin
+yazıldığı saat 24 saat biçiminde gösterilir. Proje sayfasındaki iş listesi tam tarihi ve saati gösterir.
+Saatler sunucunun yerel saat dilimine göre gösterilir. Eski işlerde saat bilgisi boş kalır.
 
 **Sen yokken.** 30 dakika etkinlik olmayınca ana sayfa değişiklik izinden biten ve başarısız ajan işlerini,
 taşınan kartları ve yeni kararları özetler. Ana sayfadaki iki küçük kart kapalı başlar, geniş ekranda yan yana,
@@ -61,6 +67,10 @@ Süresi dolan bir kartta (sahiplenme kontrolündeki gibi 5 dakikalık saat payı
 "Süresi doldu" etiketi görünür; kart sayfası kartı artık herkesin alabileceğini söyler ve ajanın adını kaldıran
 bir Bırak düğmesi sunar (`POST /cards/<id>/release`).
 
+**Kart penceresi.** Pano bir kartı pencerede açar. Kapat'ın yanındaki Geniş görünüm, uzun Markdown için pencereyi
+içerik genişliğinin tamamına açar; bu tarayıcı seçimi hatırlar. Geniş bir tablo kendi içinde yana kayar. Dar ekranda iki
+genişlik aynı olduğundan düğme gizlenir.
+
 **Araçlar (isteğe bağlı).** Cairnboard makinenizi taramaz. Kendi tarayıcınız her makine için bir görüntüyü
 `.cairn/tools/<makine>.json` dosyasına yazabilir; en az biri varsa Araçlar sekmesi her aracı türü, hangi makinelerde
 olduğu, kullanım sayısı ve açıklamasıyla listeler. Biçim, sürüm 1:
@@ -76,10 +86,19 @@ sütunundaki ya da bir bitti sütununda işi biten ajan kartları, ayrıca bitti
 olarak görünür. Zildeki sayı bu tarayıcının henüz göstermediği öğeleri sayar; paneli açmak onları okundu sayar,
 listeden çıkıp geri dönen kart yeniden sayılır. Liste canlı güncelleme kanalını izler, sayfa açıkken değişir; sunucu
 bildirim durumu tutmaz. Ayarlar → Genel → Tarayıcı bildirimleri açıkken Cairnboard bir sekmede açık olduğu sürece
-her yeni öğe için sistem bildirimi gelir: gizli sekme dakikada bir sorar, kapalı sekmeye bildirim gelmez. Kartı
-`cairn card update <ref> --tag failed` ya da `--tag waiting` ile işaretleyin (`--tag` listenin tamamını yazar, kartın
-diğer etiketlerini de verin); ajanlara bunu ne zaman yapacaklarını projenin `AGENTS.md` dosyasında söyleyin.
-**Okunanları temizle** ile okunan öğeleri listeden çıkıp geri dönene kadar bu tarayıcıda gizleyebilirsin.
+yeni kart ve güncellemeler için sistem bildirimi gelir. Gizli sekme dakikada bir sorar, kapalı sekmeye bildirim
+gelmez. Kartı `cairn card update <ref> --tag failed` ya da `--tag waiting` ile işaretleyin. `--tag` listenin
+tamamını yazar, bu yüzden kartın diğer etiketlerini de verin. Ajanlara bunu ne zaman yapacaklarını projenin
+`AGENTS.md` dosyasında söyleyin.
+**Okunanları temizle** ile okunan öğeleri listeden çıkıp geri dönene kadar bu tarayıcıda gizleyebilirsiniz.
+
+**Uyarılar.** Panel, üstlenme süresi dolan kartlara, güncelleme bekleyen sürüyor kartlarına ve hâlâ üstlenilmiş
+bitmiş kartlara bağlantı verir. En fazla üç uyarı gösterir ve kalanları sayar. Uyarılar zilin sayısına eklenir,
+okunduktan sonra temizlenebilir ve yalnızca panelde görünür.
+
+**İpuçları.** En az beş kartı olan bir panoda uyarı yoksa, panelin altında kullanılmayan bir özellik için bir ipucu
+görünebilir. **Kapat**, o ipucunu bu tarayıcıda gizler. Başka bir ipucu sonraki bir gün görünebilir. İpuçları yalnızca
+panelde görünür ve zildeki sayıyı değiştirmez. Ayarlar → Genel → **İpuçlarını göster** seçeneğini kapatabilirsiniz.
 
 **Güncellemeler.** Zil yeni Cairnboard sürümlerini kartlardan ayrı gösterir. Sürümü seçerek
 [Ayarlar → Güncellemeler](ayarlar.md#güncellemeler) bölümünü açabilir, yeniden denetleyebilir, sürüm

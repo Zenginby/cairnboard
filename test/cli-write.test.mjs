@@ -5,6 +5,8 @@ import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import * as fs from '../core/fsx.mjs';
 import { openContext } from '../core/context.mjs';
+import { TARGETS } from '../core/agent.mjs';
+import { AGENT_SHELLS } from '../cli/confirm.mjs';
 import { exportBoard } from '../core/export.mjs';
 import { lockName } from '../core/lock.mjs';
 import { parseFile } from '../core/frontmatter.mjs';
@@ -416,7 +418,7 @@ test('init records only the first default unless --set-default is confirmed', as
 test('dangerous commands refuse inside a coding agent even with a terminal and show their target', async (t) => {
   const f = fixture(t);
   const project = (await f.run(['project', 'add', '--title', 'Acme'])).json.data;
-  for (const marker of ['CLAUDECODE', 'CODEX_SANDBOX', 'GEMINI_CLI']) {
+  for (const marker of ['CLAUDECODE', 'CODEX_SANDBOX', 'GEMINI_CLI', 'ANTIGRAVITY_AGENT']) {
     const refused = await f.run(['project', 'rm', project.id], { isTTY: true, stdin: 'yes\n', env: { [marker]: '1' } });
     assert.equal(refused.code, 7);
     assert.match(refused.json.error.message, /coding agent/);
@@ -424,6 +426,11 @@ test('dangerous commands refuse inside a coding agent even with a terminal and s
   const confirmed = await f.run(['project', 'rm', project.id], { isTTY: true, stdin: 'yes\n' });
   assert.equal(confirmed.code, 0);
   assert.match(confirmed.stderr, new RegExp(`Confirm project rm ${project.id} \\(data: [^)]+\\)\\?`));
+});
+
+test('every skill target names the variables its shell sets', () => {
+  assert.deepEqual(Object.keys(AGENT_SHELLS).sort(), Object.keys(TARGETS).sort());
+  for (const [target, names] of Object.entries(AGENT_SHELLS)) assert.ok(names.length, target);
 });
 
 test('body input is capped at 1 MB and bad body paths are validation errors', async (t) => {
@@ -604,16 +611,18 @@ test('journal jobs link to projects per section and the day keeps a one-line sum
   assert.equal((await add('--title', 'Loose', '--item', 'Three')).code, 0);
   assert.equal((await add('--title', 'Alpha: parser', '--label', 'desk', '--project', alpha, '--item', 'Four')).code, 0,
     'the same project may add to its own job');
-  assert.match(text(), /^## Alpha: parser · desk\n\n<!-- cairn:project p-[0-9a-z]+ -->\n\n- One\n/mu,
+  const time = '2026-11-01T12:00:00Z';
+  const timeMark = `<!-- cairn:time ${time} -->`;
+  assert.ok(text().includes(`## Alpha: parser · desk\n\n<!-- cairn:project ${alpha} -->\n${timeMark}\n\n- One\n`),
     'the heading line stays as it was; the link sits under it');
-  assert.match(text(), /^## Beta: docs\n\n<!-- cairn:project p-[0-9a-z]+ -->\n\n- Two\n/mu);
-  assert.match(text(), /^## Loose\n\n- Three\n/mu);
+  assert.ok(text().includes(`## Beta: docs\n\n<!-- cairn:project ${beta} -->\n${timeMark}\n\n- Two\n`));
+  assert.ok(text().includes(`## Loose\n\n${timeMark}\n\n- Three\n`));
 
   let shown = (await f.run(['journal', 'show', '2026-11-07'])).json.data;
   assert.deepEqual(shown.content.sections, [
-    { title: 'Alpha: parser', label: 'desk', project: alpha },
-    { title: 'Beta: docs', label: null, project: beta },
-    { title: 'Loose', label: null, project: null }]);
+    { title: 'Alpha: parser', label: 'desk', project: alpha, time },
+    { title: 'Beta: docs', label: null, project: beta, time },
+    { title: 'Loose', label: null, project: null, time }]);
   assert.equal(shown.content.summary, undefined);
 
   // An unknown project and another project's job are refused without writing.
@@ -626,8 +635,10 @@ test('journal jobs link to projects per section and the day keeps a one-line sum
 
   // Linking a job that had none puts the link under its heading and keeps its items.
   assert.equal((await add('--title', 'Loose', '--project', beta, '--item', 'Five')).code, 0);
-  assert.match(text(), /^## Loose\n\n<!-- cairn:project p-[0-9a-z]+ -->\n\n- Three\n/mu);
-  assert.equal((await f.run(['journal', 'show', '2026-11-07'])).json.data.content.sections[2].project, beta);
+  assert.ok(text().includes(`## Loose\n\n<!-- cairn:project ${beta} -->\n\n${timeMark}\n\n- Three\n`));
+  const linked = (await f.run(['journal', 'show', '2026-11-07'])).json.data.content.sections[2];
+  assert.equal(linked.project, beta);
+  assert.equal(linked.time, time);
 
   // The summary: written alone, replaced, removed by an empty value; one line only.
   assert.equal((await add('--summary', 'First summary')).code, 0);
@@ -662,7 +673,8 @@ test('journal days written before project links read and extend unchanged', asyn
     '--item', 'Linked'])).code, 0);
   const after = fs.readFileSync(join(f.data, 'journal/2026-10-20.md'), 'utf8');
   assert.ok(after.startsWith(old), 'the old bytes stay as they were');
-  assert.match(after.slice(old.length), /^\n?## New\n\n<!-- cairn:project p-[0-9a-z]+ -->\n\n- Linked\n$/u);
+  assert.equal(after.slice(old.length),
+    `\n## New\n\n<!-- cairn:project ${alpha} -->\n<!-- cairn:time 2026-11-01T12:00:00Z -->\n\n- Linked\n`);
 });
 
 test('journal links are read the way they are written: fences and a leading rule do not confuse them', async (t) => {

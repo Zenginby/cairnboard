@@ -285,6 +285,9 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
         <h2 id="card-dialog-title" data-card-dialog-title>{t('type.card')}</h2>
         <div class="card-dialog-tools">
           <a class="action-link" href="/projects" data-card-dialog-project hidden>{t('card.dialogProject')}</a>
+          {/* Long Markdown and tables read better wider (#157); card-dialog.js remembers the choice. */}
+          <button type="button" class="action-link card-dialog-wide" data-card-dialog-wide
+            aria-pressed="false">{t('card.dialogWide')}</button>
           <button type="button" class="action-link" data-card-dialog-close>{t('card.dialogClose')}</button>
         </div>
       </header>

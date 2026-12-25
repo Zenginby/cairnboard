@@ -77,6 +77,19 @@ const flags = (list) => list.map(([value, selected]) => [value, selected]);
 const options = (markup) => [...markup.matchAll(/<option value="([^"]*)"( selected)?>\s*([^]*?)\s*<\/option>/gu)]
   .map((match) => [match[1], Boolean(match[2]), match[3]]);
 
+test('General gives the page and dialog their own labeled tip choice, on by default, in both languages', { skip },
+  async (t) => {
+    const f = await fixture(t);
+    for (const [language, label] of [['en', 'Show tips'], ['tr', 'İpuçlarını göster']]) {
+      process.env.CAIRN_LANGUAGE = language;
+      const { status, body } = await f.page();
+      assert.equal(status, 200);
+      const chosen = [...body.matchAll(/<input type="radio" name="cairn-tips-([^"]+)" value="on" checked[^>]*>/gu)];
+      assert.equal(new Set(chosen.map(([, group]) => group)).size, 2);
+      for (const [, group] of chosen) assert.ok(body.includes(`<h3 id="tips-choice-label-${group}">${label}</h3>`));
+    }
+  });
+
 test('Updates shows the app and installed skill versions in both languages', { skip }, async (t) => {
   const f = await fixture(t);
   const versions = async () => {
@@ -158,7 +171,8 @@ test('Settings sections follow the documented order, with the section list outsi
     assert.deepEqual(radios.map((match) => match.slice(1, 3).join(':')),
       ['cairn-mode-page:system', 'cairn-mode-page:light', 'cairn-mode-page:dark', 'cairn-glass-page:system',
         'cairn-glass-page:on', 'cairn-glass-page:off', 'cairn-scene-motion-page:system', 'cairn-scene-motion-page:on',
-        'cairn-scene-motion-page:off', 'cairn-browser-notify-page:on', 'cairn-browser-notify-page:off']);
+        'cairn-scene-motion-page:off', 'cairn-browser-notify-page:on', 'cairn-browser-notify-page:off',
+        'cairn-tips-page:on', 'cairn-tips-page:off']);
     assert.ok(look.indexOf('cairn-mode-page') < look.indexOf('cairn-glass-page'));
     assert.doesNotMatch(body, /<style\b|\sstyle=/u, 'no inline styles: the CSP stays as it is');
     assert.doesNotMatch(body, /<script(?![^>]*src=)/u, 'no inline script: the CSP stays as it is');

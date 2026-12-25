@@ -37,6 +37,7 @@ function fixture(t) {
     `---\nid: ${ALPHA}\ntitle: Alpha project\ntone: 2\nstatus: active\n---\nBody.\n`);
   mkdirSync(join(dataDir, 'journal'), { recursive: true });
   const job = (title, project) => `## ${title} · desk\n\n${project ? `<!-- cairn:project ${project} -->\n\n` : ''}`
+    + (project ? '<!-- cairn:time 2026-11-03T12:00:00Z -->\n\n' : '')
     + Array.from({ length: 6 }, (_, i) => `- ${title} item ${i + 1}: ${paragraph}`).join('\n') + '\n';
   for (const date of ['2026-11-02', '2026-11-03', '2026-11-05']) {
     writeFileSync(join(dataDir, `journal/${date}.md`), `---\ndate: ${date}\n---\n`
@@ -120,6 +121,12 @@ test('journal month page: day dialog and add dialog, keyboard, focus, axe and th
   await day.click();
   const dialog = page.locator('[data-journal-day-dialog]');
   await dialog.locator('article#job-1').waitFor();
+  assert.deepEqual(await dialog.locator('article').evaluateAll((jobs) => jobs.map(({ id }) => id)),
+    ['job-2', 'job-3', 'job-1']);
+  const written = dialog.locator('time[datetime="2026-11-03T12:00:00Z"]').first();
+  const time = new Intl.DateTimeFormat('tr', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .format(new Date('2026-11-03T12:00:00Z'));
+  assert.equal(await written.textContent(), time);
   assert.equal(await dialog.evaluate((element) => element.open && element.matches(':modal')), true);
   assert.equal(await page.evaluate(() => window.scrollY), 0, 'the page did not jump');
   assert.equal(new URL(page.url()).pathname, '/journal');

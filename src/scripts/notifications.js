@@ -4,16 +4,19 @@
 // and on focus. While the tab is hidden the live stream is closed, so with browser notifications on the list is
 // asked for once a minute instead; a closed tab gets nothing.
 import { relativeTime } from '../components/relative-time.mjs';
+import { tipsOn } from './tip-choice.js';
 import valid from 'semver/functions/valid.js';
 
 const SEEN = 'cairn-notifications-seen';
 const CLEARED = 'cairn-notifications-cleared';
 const BROWSER = 'cairn-browser-notifications';
+const DISMISSED_TIPS = 'cairn-notification-tips-dismissed';
 const DISMISSED_UPDATES = 'cairn-updates-dismissed';
 const ANNOUNCED_UPDATES = 'cairn-updates-announced';
 const UPDATES_URL = '/settings#settings-updates';
 const HIDDEN_POLL_MS = 60_000;
 const BADGE_MAX = 9;
+const WARNINGS_SHOWN = 3;
 const LIVE_KINDS = ['card', 'board', 'project', 'update'];
 
 const root = document.querySelector('[data-notify]');
@@ -31,6 +34,13 @@ function writeKeys(storageKey, keys, storage = 'localStorage') {
   try { window[storage].setItem(storageKey, JSON.stringify([...keys])); } catch { /* Storage may be unavailable. */ }
 }
 
+function tipDismissals() {
+  try {
+    const value = JSON.parse(localStorage.getItem(DISMISSED_TIPS) ?? '{}');
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  } catch { return {}; }
+}
+
 const browserNotificationsOn = () => {
   if (!('Notification' in window) || Notification.permission !== 'granted') return false;
   try { return localStorage.getItem(BROWSER) === 'on'; } catch { return false; }
@@ -39,6 +49,8 @@ const browserNotificationsOn = () => {
 if (root && toggle && panel) {
   const texts = root.dataset;
   const kinds = JSON.parse(texts.kinds ?? '{}');
+  const warningTexts = JSON.parse(texts.warningTexts ?? '{}');
+  const tipTexts = JSON.parse(texts.tipTexts ?? '{}');
   const badge = root.querySelector('[data-notify-badge]');
   const status = root.querySelector('[data-notify-status]');
   const retry = root.querySelector('[data-notify-retry]');
@@ -58,6 +70,7 @@ if (root && toggle && panel) {
   const announced = readKeys(ANNOUNCED_UPDATES, 'sessionStorage');
   let version;
   let items = null, failed = false, loading, again = false, pollTimer, lastFocus = 0;
+  let tips = [], dismissedHere = {};
   // The keys of the last answer: a key missing from it is new since then and may become a browser notification.
   let known = null;
   // Items unread when the panel opened keep their "New" mark until it closes.
@@ -82,7 +95,31 @@ if (root && toggle && panel) {
 
   const itemTitle = (item) => item.kind === 'update' ? texts.update.replace('{version}', item.version)
     : item.kind === 'notes' ? texts.notes?.replace('{version}', item.version) ?? ''
-      : item.card?.title ?? '';
+      : item.kind === 'tip' ? tipTexts[item.tip].title : item.card?.title ?? '';
+
+  function currentTip() {
+    if (!tipsOn() || items.some((item) => item.kind === 'warning')) return null;
+    const dismissals = { ...tipDismissals(), ...dismissedHere };
+    if (Object.values(dismissals).includes(new Date().toDateString())) return null;
+    return tips.find((item) => !Object.hasOwn(dismissals, item.key)) ?? null;
+  }
+
+  function tipButton(item) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'action-link notify-dismiss-tip';
+    button.textContent = texts.dismissTip;
+    button.setAttribute('aria-label', texts.dismissTipLabel.replace('{title}', itemTitle(item)));
+    button.addEventListener('click', () => {
+      dismissedHere[item.key] = new Date().toDateString();
+      try {
+        localStorage.setItem(DISMISSED_TIPS, JSON.stringify({ ...tipDismissals(), ...dismissedHere }));
+      } catch { /* The tip stays dismissed on this page. */ }
+      close.focus({ preventScroll: true });
+      render();
+    });
+    return button;
+  }
 
   function renderUpdateCard() {
     if (!card) return;
@@ -122,6 +159,7 @@ if (root && toggle && panel) {
   function itemNode(item) {
     const li = document.createElement('li');
     li.className = 'notify-item';
+    li.dataset.notifyKey = item.key;
     const link = document.createElement(item.href ? 'a' : 'div');
     link.className = 'notify-link';
     if (item.href) link.href = item.href;
@@ -146,7 +184,7 @@ if (root && toggle && panel) {
     const parts = [item.card?.project, item.card?.column].filter(Boolean);
     meta.textContent = parts.join(' · ');
     const when = relativeTime(item.at, { locale: texts.lang });
-    if (when) {
+    if (when && item.kind !== 'warning') {
       const time = document.createElement('time');
       time.dateTime = when.iso;
       time.title = when.full;
@@ -154,7 +192,16 @@ if (root && toggle && panel) {
       if (parts.length) meta.append(' · ');
       meta.append(time);
     }
-    link.append(top, title);
+    if (item.kind !== 'tip') link.append(top);
+    link.append(title);
+    const detailText = item.kind === 'tip' ? tipTexts[item.tip].detail
+      : warningTexts[item.check]?.replace('{when}', when?.text ?? '');
+    if (detailText) {
+      const detail = document.createElement('span');
+      detail.className = 'notify-detail';
+      detail.textContent = detailText;
+      link.append(detail);
+    }
     const lines = item.notes?.[texts.lang] ?? item.notes?.en;
     if (lines?.length) {
       const list = document.createElement('ul');
@@ -172,7 +219,7 @@ if (root && toggle && panel) {
       link.setAttribute('aria-labelledby', `${top.id} ${title.id}`);
       link.setAttribute('aria-describedby', list.id);
     }
-    link.append(meta);
+    if (item.kind !== 'tip') link.append(meta);
     if (item.kind === 'notes' && texts.whatsNew) {
       const more = document.createElement('span');
       more.className = 'notify-whats-new';
@@ -180,7 +227,28 @@ if (root && toggle && panel) {
       link.append(more);
     }
     li.append(link);
+    if (item.kind === 'tip') li.append(tipButton(item));
     return li;
+  }
+
+  function renderGroup(group, entries, limit = entries.length) {
+    const list = group.querySelector('[data-notify-list]');
+    const active = document.activeElement;
+    const key = list.contains(active) ? active.closest('[data-notify-key]')?.dataset.notifyKey : null;
+    const nodes = entries.slice(0, limit).map(itemNode);
+    if (entries.length > limit) {
+      const more = document.createElement('li');
+      more.className = 'notify-overflow';
+      more.textContent = texts.warningMore.replace('{count}', String(entries.length - limit));
+      nodes.push(more);
+    }
+    list.replaceChildren(...nodes);
+    group.hidden = entries.length === 0;
+    if (key && isOpen()) {
+      const control = nodes.find((node) => node.dataset.notifyKey === key)
+        ?.querySelector(active.matches('button') ? 'button' : 'a');
+      (control ?? close).focus({ preventScroll: true });
+    }
   }
 
   function render() {
@@ -193,16 +261,21 @@ if (root && toggle && panel) {
     }
     const cleared = readKeys(CLEARED);
     const visible = items.filter((item) => !cleared.has(item.key));
+    const tip = currentTip();
     const clearFocused = document.activeElement === clear;
     clear.hidden = !isOpen() || !visible.some((item) => !fresh.has(item.key));
     if (clear.hidden && clearFocused) close.focus();
-    status.textContent = visible.length ? '' : items.length ? texts.emptyCleared : texts.empty;
+    status.textContent = visible.length || tip ? '' : items.length ? texts.emptyCleared : texts.empty;
     for (const group of groups) {
       const source = group.dataset.notifySource;
+      if (source === 'tips') {
+        renderGroup(group, tip ? [tip] : []);
+        continue;
+      }
       const entries = visible.filter((item) =>
-        (item.kind === 'update' || item.kind === 'notes' ? 'updates' : 'cards') === source);
-      group.hidden = entries.length === 0;
-      group.querySelector('[data-notify-list]').replaceChildren(...entries.map(itemNode));
+        (item.kind === 'update' || item.kind === 'notes' ? 'updates'
+          : item.kind === 'warning' ? 'warnings' : 'cards') === source);
+      renderGroup(group, entries, source === 'warnings' ? WARNINGS_SHOWN : entries.length);
     }
   }
 
@@ -249,17 +322,19 @@ if (root && toggle && panel) {
           const response = await fetch('/api/notifications', { credentials: 'same-origin' });
           if (!response.ok) throw new Error(String(response.status));
           const body = await response.json();
-          const next = body?.data?.items;
-          if (!Array.isArray(next)) throw new Error('Notifications missing');
+          const listed = body?.data?.items;
+          if (!Array.isArray(listed)) throw new Error('Notifications missing');
+          const next = listed.concat(body.data.warnings ?? []);
+          tips = body.data.tips ?? [];
           const seen = readKeys(SEEN);
           const added = known ? next.filter((item) => !known.has(item.key) && !seen.has(item.key)) : [];
           known = new Set(next.map((item) => item.key));
-          // Forget keys that left a complete list, so a card that comes back is new again; a key past the cap stays.
-          if (body.data.total === next.length) {
-            for (const [storageKey, keys] of [[SEEN, seen], [CLEARED, readKeys(CLEARED)]]) {
-              const kept = new Set([...keys].filter((key) => known.has(key)));
-              if (kept.size !== keys.size) writeKeys(storageKey, kept);
-            }
+          // Warnings are complete even when the list of cards and updates is capped.
+          const complete = body.data.total === listed.length;
+          for (const [storageKey, keys] of [[SEEN, seen], [CLEARED, readKeys(CLEARED)]]) {
+            const kept = new Set([...keys].filter((key) =>
+              known.has(key) || (!complete && !key.startsWith('warning:'))));
+            if (kept.size !== keys.size) writeKeys(storageKey, kept);
           }
           const first = items === null;
           items = next;
@@ -270,7 +345,7 @@ if (root && toggle && panel) {
             for (const item of first ? next.filter((entry) => !seen.has(entry.key)) : added) fresh.add(item.key);
             markRead();
           }
-          notifyBrowser(added);
+          notifyBrowser(added.filter((item) => item.kind !== 'warning'));
         } catch {
           failed = true;
         }
@@ -326,8 +401,10 @@ if (root && toggle && panel) {
   }
   clear.addEventListener('click', () => {
     const cleared = readKeys(CLEARED);
+    // Warnings behind "and 2 more" were only counted; they take the place of the cleared ones.
+    const counted = items.filter((item) => item.kind === 'warning' && !cleared.has(item.key)).slice(WARNINGS_SHOWN);
     for (const item of items) {
-      if (!fresh.has(item.key)) cleared.add(item.key);
+      if (!fresh.has(item.key) && !counted.includes(item)) cleared.add(item.key);
     }
     writeKeys(CLEARED, cleared);
     render();
@@ -351,6 +428,7 @@ if (root && toggle && panel) {
     const changed = event.detail?.kinds;
     if (!Array.isArray(changed) || changed.some((kind) => LIVE_KINDS.includes(kind))) void load();
   });
+  document.addEventListener('notify:tips', render);
   function schedule() {
     clearInterval(pollTimer);
     pollTimer = undefined;
@@ -370,7 +448,7 @@ if (root && toggle && panel) {
   window.addEventListener('storage', (event) => {
     if (event.key === DISMISSED_UPDATES || event.key === null) renderUpdateCard();
     if (event.key === BROWSER || event.key === null) schedule();
-    if (event.key === CLEARED || event.key === null) render();
+    if (event.key === CLEARED || event.key === DISMISSED_TIPS || event.key === null) render();
     else if (event.key === SEEN) renderBadge();
   });
   schedule();

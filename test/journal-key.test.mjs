@@ -44,6 +44,7 @@ test('a keyed journal entry is written once and updated in place on a retry', (t
   assert.deepEqual(sections(parseFile(updated).body).map(({ title }) => title), ['Before', 'Deploy', 'After']);
 
   // An identical retry changes no byte.
+  ctx.clock.advance(60_000);
   assert.equal(add(ctx, { key: 'run-42', entries: [{ type: 'decision', text: 'Ship on Monday' },
     { type: 'pitfall', text: 'Two\nlines' }] }).keyed, 'unchanged');
   assert.equal(day(ctx), updated);
@@ -122,7 +123,8 @@ test('a keyed entry keeps CRLF, links a project and dry-run writes nothing', (t)
   addEntry(ctx, { date: '2026-11-04', title: 'Linked', key: 'k', project, entries: [{ type: null, text: 'A' }] });
   addEntry(ctx, { date: '2026-11-04', title: 'Linked', key: 'k', project, entries: [{ type: null, text: 'B' }] });
   const linked = readFile(ctx, 'journal/2026-11-04.md').text;
-  assert.ok(linked.includes(`## Linked\n\n<!-- cairn:project ${project} -->\n\n`
+  assert.ok(linked.includes(`## Linked\n\n<!-- cairn:project ${project} -->\n`
+    + '<!-- cairn:time 2026-11-01T12:00:00Z -->\n\n'
     + '<!-- cairn:key k -->\n- B\n<!-- /cairn:key k -->\n'));
   assert.deepEqual(sections(parseFile(linked).body).map((section) => section.project), [project]);
 });
@@ -196,13 +198,18 @@ test('a keyed journal item can begin with a balanced code fence', (t) => {
   assert.equal(add(ctx, { key: 'after-code', entries: [{ type: null, text: 'Done' }] }).keyed, 'added');
 });
 
-test('the journal page does not show key markers as items', (t) => {
+test('the journal preview hides key markers and malformed time markers', (t) => {
   const ctx = fixture(t);
   add(ctx, { key: 'k', entries: [{ type: null, text: 'Visible' }] });
+  fs.appendFileSync(join(ctx.root, 'journal/2026-11-01.md'),
+    '\n## Other\n\n<!-- cairn:time 2026-02-30T12:00:00Z -->\n- Also visible\n'
+    + '\n## Last\n\n<!-- cairn:time invalid -->\n');
   const { data } = journalMonthResult(ctx, { month: '2026-11', day: '2026-11-01' });
   const jobs = data.day?.jobs ?? data.selected?.jobs ?? data.jobs;
   assert.ok(Array.isArray(jobs), JSON.stringify(Object.keys(data)));
-  assert.deepEqual(jobs.flatMap((job) => job.items), ['Visible']);
+  assert.deepEqual(jobs.flatMap((job) => job.items), ['Visible', 'Also visible']);
+  assert.ok(jobs[0].time);
+  assert.deepEqual(jobs.slice(1).map(({ time }) => time), [undefined, undefined]);
 });
 
 test('the journal page preserves literal key markers in fences and shows the items after them', async (t) => {

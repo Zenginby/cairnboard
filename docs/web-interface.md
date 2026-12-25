@@ -19,7 +19,8 @@ on another port.
 Every page, reads included, needs a sign-in cookie. `npm start` and `cairn open` open the browser with a
 one-time link that is valid for 60 seconds; the cookie then lasts 30 days and survives restarts. A browser
 without it sees a page that asks you to run `cairn open`. The key behind it is kept in your user state folder,
-never in the data folder.
+never in the data folder. Signing in is what makes you the owner here; the actor names that agents write are no
+proof of that (see [Who may do what](settings.md#who-may-do-what)).
 
 The cookie-protected read API serves `/api/home`, `/api/board`, `/api/notifications`, `/api/away?since=<ISO>`,
 `/api/cards/:id` and
@@ -30,6 +31,11 @@ The cookie-protected read API serves `/api/home`, `/api/board`, `/api/notificati
 in progress beside the board breakdown and agent work, then the five newest entries of the latest day, research and
 recent notes. Each shortened list ends with a link to the rest. On wide screens the open Pinned panel at the right
 replaces the Pinned box when it lists the same notes; the box returns when you close the panel.
+
+**Journal.** The day page, day dialog and month preview list jobs by project in the order the projects first appear.
+Jobs within a project follow the file from oldest to newest, and jobs without a project come last. New jobs show
+when they were written in 24-hour time. The project page's job list includes the full date and time. The web
+interface formats times in the server's local time zone and leaves the time blank for older jobs.
 
 **While you were away.** After 30 minutes without activity, Home summarizes finished and failed agent jobs,
 card moves and new decisions from the change trail. The two compact cards on Home start collapsed, side by side
@@ -78,16 +84,28 @@ project's Add card link. Only the dialog's Close button (or Esc) closes it, an e
 field, and the card is announced in a toast (a page with live updates off reloads first). Without scripts the button is
 a link to `/cards/new`.
 
+**Card dialog.** The board opens a card in a dialog. Wide view, beside Close, widens it to the full content width for
+long Markdown; this browser remembers the choice. A wide table scrolls sideways inside itself. On a narrow screen both
+widths are the same, so the button is hidden.
+
 **Notifications.** The bell beside the agent board button lists what waits for you: agent cards in the `review`
 column or finished in a done column (with an agents project set), and any card tagged `failed` or `waiting` (on your
 answer) outside the done and hidden columns. A failed card that also waits is listed once, as failed. The number on
 the bell counts items this browser has not shown yet; opening the panel marks them read, and a card that leaves the
 list and comes back counts again. The list follows the live update channel, so it changes while the page is open;
 the server keeps no notification state. Turn on Settings → General → Browser notifications to get a system
-notification for each new item while Cairnboard is open in a tab: a hidden tab asks once a minute, a closed tab gets
-nothing. Tag a card with `cairn card update <ref> --tag failed` or `--tag waiting` (`--tag` sets the whole list,
-so repeat the card's other tags); tell agents in a project's `AGENTS.md` when to do so.
+notification for new cards and updates while Cairnboard is open in a tab. A hidden tab asks once a minute,
+and a closed tab gets nothing. Tag a card with `cairn card update <ref> --tag failed` or `--tag waiting`
+(`--tag` sets the whole list, so repeat the card's other tags). Tell agents in a project's `AGENTS.md` when to do so.
 Use **Clear read** to hide read items in this browser until they leave the list and return.
+
+**Warnings.** The panel links to cards with expired claims, in-progress cards that need an update, and done cards
+that still have a live claim. It shows up to three warnings and a count of the rest. Warnings count toward the bell
+badge and can be cleared after reading. They appear only in the panel.
+
+**Tips.** A board with at least five cards can show one tip for an unused feature at the bottom of the panel when
+there are no warnings. **Dismiss** hides that tip in this browser. Another tip can appear on a later day. Tips
+appear only in the panel and leave the badge count as it is. Turn them off in Settings → General → **Show tips**.
 
 **Updates.** The bell lists new Cairnboard versions separately from cards. Select a version to open
 [Settings → Updates](settings.md#updates), check again, read the release notes or install the update.

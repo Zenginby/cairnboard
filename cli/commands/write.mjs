@@ -18,7 +18,7 @@ import { exportBoard } from '../../core/export.mjs';
 import { CairnError } from '../../core/errors.mjs';
 import { clean, initHuman, toJson } from '../output.mjs';
 import { oneLine } from '../../core/text.mjs';
-import { confirm, defaultActor } from '../confirm.mjs';
+import { confirm, defaultActor, inAgentShell } from '../confirm.mjs';
 import { detectSchema, extendDetection } from '../../core/detect.mjs';
 import { destination, resolveSchema } from '../../core/schema.mjs';
 import { readBody, readFileBytes, readStdinBytes } from '../body.mjs';
@@ -202,6 +202,10 @@ async function initDetected(root, opts, io, settings, current) {
   if (!opts['dry-run']) {
     // The proposal and config diff must be visible before any confirmation or metadata write.
     io.stderr.write(opts.json ? JSON.stringify(clean({ ...detection, changes })) + '\n' : preview);
+    // --yes must not let an agent change settings that are already saved; a first setup is fine (#162).
+    if (current !== null && changes.length && inAgentShell(io)) {
+      throw new CairnError('owner_only', 'A coding agent cannot change saved settings; run it yourself in a terminal.');
+    }
     if (!opts.yes) {
       if (!io.isTTY) throw new CairnError('confirmation_required',
         'Detection writes require confirmation; use --yes in a non-interactive environment.',

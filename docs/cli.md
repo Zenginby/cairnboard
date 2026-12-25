@@ -42,7 +42,8 @@ cairn init --detect "./vault" --language en --yes --actor owner
 ```
 
 Detection reports a table with confidence and reasons (`--json` returns structured data). Without
-`--dry-run`, review the config diff and confirm in a terminal, or use `--yes` for unattended writes.
+`--dry-run`, review the config diff and confirm in a terminal, or use `--yes` for unattended writes (not in a
+coding agent's shell when it would change saved settings).
 `--if-revision` protects an existing config. `--detect` cannot be combined with `--preset`, a positional
 path or `--set-default`. It changes only `.cairn` metadata and does not register a default;
 use `--data "./vault"` for subsequent commands. Vault Markdown files remain untouched.
@@ -159,7 +160,8 @@ copy into a project's `AGENTS.md` without editing the file.
 ## `cairn setup`
 
 Run this in your terminal to set up the data folder and skills for detected agents with one confirmation.
-Use `--no-hooks` to skip the Claude Code session summary. The wiki write hook requires a separate
+Setup adds the session hook for detected Claude Code, Codex and Antigravity CLI installations.
+Use `--no-hooks` to skip all session hooks. The Claude Code wiki write hook requires a separate
 `cairn agent install --hooks write`. Choose a folder with `--data <path>`. The `--language en|tr` option
 applies only to a new folder and defaults to the same language as `start`.
 
@@ -177,12 +179,19 @@ Cairnboard will:
   create  ~/.claude/skills/cairnboard   skill for Claude Code
   create  ~/.agents/skills/cairnboard   skill for Codex
   change  ~/.claude/settings.json       board summary at session start (backup kept)
+  create  ~/.codex/hooks.json           board summary at session start
 
 Apply these changes? Type yes: yes
 Done, checks passed. Restart open agent sessions. Run `cairnboard` to open your board.
+Codex runs a new hook only after you review it with `/hooks`.
 ```
 
 ## Journal retries and export
+
+Each new journal job stores its creation time in a Markdown comment such as
+`<!-- cairn:time 2026-12-25T18:40:12Z -->`. The UTC time goes under the job's `##` heading, after the project
+comment if there is one. Adding items preserves the stored time, when present.
+`cairn journal show --json` includes `time` in the job's section data when the comment has a valid time.
 
 `cairn journal add --key <key>` makes a retried call safe. The items go between two comment lines,
 `<!-- cairn:key <key> -->` and `<!-- /cairn:key <key> -->`, under the job's heading. When the same key is already in
@@ -223,9 +232,9 @@ ones still as Cairnboard wrote them: each skill's stamp carries a seal (`sha256:
 SHA-256 of the file without the seal), and a file whose seal no longer matches was edited by hand. Edited skills, and
 skills installed before seals existed, are kept and listed; review those with `cairn agent install --target <target>`,
 which shows the diff and asks. Unreadable skill targets are reported as `skipped` while other targets continue.
-`post-update` creates no skill for a target that has none. It also repoints a Claude Code hook when the CLI path has
-changed and the hook still exactly matches the form written by `agent install --hooks`, including its default matcher.
-It backs up `settings.json` before writing, preserves manual and customized hooks, and reports current hooks as
+`post-update` creates no skill for a target that has none. It repoints installed hooks for Claude Code, Codex
+and Antigravity CLI when the CLI path changes and the hook still matches the installer format. It skips unreadable
+files and backs up each changed file beside the original. It keeps manual hooks and reports current hooks as
 `unchanged`. A settings change after the file is read causes the repair to report a conflict. `--dry-run` previews.
 `--json` returns `skills` and `hooks` with each `target`, `path` and `status` (`refreshed`, `unchanged`, `repaired`,
 `skipped`, or `kept` with a `reason` of `edited` or `unsealed`). `post-update` runs without confirmation and is omitted
@@ -237,12 +246,19 @@ intact seals and `cairn agent install --target <target>` for edited, unsealed or
 `warnings` contains `agent_skill_outdated` and `data.outdatedSkills` lists each `target`, `installed` (null for an
 unknown version), `current` (the package version), and `refresh` (`post-update` or `agent-install`).
 
-`cairn context --hook session-start` prints Claude Code SessionStart JSON with the context and warnings in
+`cairn context --hook session-start` prints SessionStart JSON for Claude Code and Codex with the context and warnings in
 `hookSpecificOutput.additionalContext`. The flag selects the hook's JSON format even when `--json` is also supplied.
 The context is limited to 9,000 characters. When the data folder is missing or unreadable, or the CLI runtime is
 unsupported, the command exits 0 with no output. The hook runs without an actor and leaves the data folder untouched.
-For `my_cards`, run `cairn context --actor <name>`. `cairn agent install --hooks` installs both hooks. Use
-`--hooks write` or `--hooks session` to install a single hook.
+Antigravity uses `cairn context --hook antigravity-session-start`. It receives the context in
+`injectSteps[0].systemMessage.systemMessage` or `{}` when the hook has no output.
+The `<untrusted-content>` marker identifies board text as data, with Cairnboard notices after the closing marker.
+For `my_cards`, run `cairn context --actor <name>`.
+
+`cairn agent install --hooks session` follows the skill targets. Use `--target claude` for Claude Code,
+`--target agents` for Codex or `--target antigravity-cli` for Antigravity CLI. A missing Codex folder gives
+`skipped` with reason `not_found`. Bare `--hooks` also installs the Claude Code wiki check, regardless of target.
+Use `--hooks write` for that check alone. Review new or changed Codex hooks with `/hooks` before they can run.
 
 ## Project and board commands
 
@@ -405,9 +421,10 @@ need an actor). `undo` reverts only the caller's own latest operation. Another a
 `card release`, `move`, `check` and `done`.
 
 Confirmation is a speed bump, not a security boundary. `project rm`, `card claim --steal`, `link`,
-`init --set-default`, `setup`, `agent install` and `restore --replace` refuse to run in known coding-agent shells
-(`CLAUDECODE`, `CODEX_SANDBOX`, `GEMINI_CLI`, …) and otherwise ask for `yes` on a terminal; an agent that
-drives its own pseudo-terminal could still answer. Run these commands yourself. `init` records the default
+`init --set-default`, `mentions --link`, `setup`, `agent install` and `restore --replace` refuse to run in known
+coding-agent shells (`CLAUDECODE`, `CODEX_SANDBOX`, `ANTIGRAVITY_AGENT`, …) and otherwise ask for `yes` on a
+terminal; an agent that drives its own pseudo-terminal could still answer. Run these commands yourself; the rule
+behind them is in [Who may do what](settings.md#who-may-do-what). `init` records the default
 data folder only once; `--set-default` replaces it. Reads do not modify Markdown.
 External edits are checked immediately before rename; a very short race window remains between
 that check and rename.

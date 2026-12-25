@@ -216,7 +216,8 @@ The first rows of General are per-browser choices that are never sent to the ser
 Dark), Glass effect, Background motion and Browser notifications (see [Notifications](web-interface.md); turning them
 on asks the browser for permission, and a refusal leaves them off with a note). Mode and the light/dark button in the
 top bar stay in step; choosing "Follow system" makes the page follow the operating system's light or dark preference
-again. The rows need JavaScript and stay hidden without it.
+again. **Show tips** is on by default. Turn it off to hide tips in the bell panel in this browser. The rows need
+JavaScript and stay hidden without it.
 
 ## Commands
 
@@ -237,8 +238,24 @@ Non-TTY streams or known coding-agent shells fail with `owner_only`. Type the se
 `language` or `lease-minutes`) for `config set` and `clear` for `config clear-shadow`. `--actor` defaults to
 `owner` (`cli:owner`). `cairn context` lists disabled agent-facing features in a `settings` section.
 
-Settings are owner-only, though CLI ownership is not a cryptographic boundary: `--actor` is free text, a tool driving
-its own pseudo-terminal could respond, and `.cairn/config.json` can be edited on disk.
+## Who may do what
+
+Some actions belong to you alone: changing settings, removing a project, taking over another actor's live claim
+(`--steal`), linking a repository, installing skills and hooks, and restoring a backup over existing data.
+
+- They run in the web interface, where you are signed in, or in your own terminal after you type a confirmation.
+  Commands meant for agents never perform them.
+- In the shells of Claude Code, Codex, Gemini CLI, Cursor and Antigravity CLI they refuse to run at all.
+- An agent may set up a folder that has no settings yet (`init --detect --yes`), but not change saved settings that way.
+- The actor name (`--actor`, `CAIRN_ACTOR`) is whatever the caller writes. The change trail records it, and card claims
+  and `undo` compare it so that people and agents do not undo each other's work by accident. It is not proof of who is
+  writing: an agent that writes `--actor owner` can release a card you claimed or undo your last command. Give each
+  agent its own name.
+
+This protects against mistakes, not against a program that sets out to get around it. An agent runs under your user
+account: it could drive its own terminal, clear those variables, or edit `.cairn/config.json` and the Markdown files
+directly. `cairn changes` lists the recorded changes, edits made outside Cairnboard included. If you do not trust an
+agent, do not let it run commands on your machine.
 
 ## Settings events
 

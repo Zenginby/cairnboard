@@ -472,6 +472,7 @@
   [data-theme="cam"][data-glass="on"] .project-go,
   [data-theme="cam"][data-glass="on"] .picker-save,
   [data-theme="cam"][data-glass="on"] .board-filter-pill[aria-pressed="true"],
+  [data-theme="cam"][data-glass="on"] .card-dialog-wide[aria-pressed="true"],
   [data-theme="cam"][data-glass="on"] .journal-chip[aria-pressed="true"],
   [data-theme="cam"][data-glass="on"] button.journal-day[aria-pressed="true"] {
     color: var(--color-on-accent);
@@ -490,6 +491,7 @@
   }
 
   [data-theme="cam"][data-glass="on"] .board-filter-pill[aria-pressed="true"],
+  [data-theme="cam"][data-glass="on"] .card-dialog-wide[aria-pressed="true"],
   [data-theme="cam"][data-glass="on"] .journal-chip[aria-pressed="true"] {
     border-color: transparent;
     box-shadow: var(--shadow-indicator);

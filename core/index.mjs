@@ -10,7 +10,7 @@ import { revision } from './store.mjs';
 import { CairnError } from './errors.mjs';
 import { extract } from './extract.mjs';
 import { entityRef, normalizeId } from './ids.mjs';
-import { linkTarget, parseLinks, parseJournal } from './links.mjs';
+import { linkTarget, parseLinks, parseJournal, journalSearchText } from './links.mjs';
 import { secretText } from './secret-text.mjs';
 
 const SCHEMA_VERSION = 12;
@@ -374,7 +374,8 @@ export function searchBody(ctx, path) {
   try {
     const source = readSource(ctx, { path });
     if (source.large || source.invalid) return null;
-    return extract(ctx.schema, path, source.text)?.body ?? null;
+    const row = extract(ctx.schema, path, source.text);
+    return row?.type === 'journal' ? journalSearchText(row.body) : row?.body ?? null;
   } catch {
     return null;
   }
@@ -392,6 +393,7 @@ function sourceData(ctx, item, source) {
     row.body = null;
     row.error = 'too-large';
   }
+  if (row?.type === 'journal' && row.body !== null) row.body = journalSearchText(row.body);
   return { row, secrets: row ? secretText(source.text) : [],
     summary: row?.type === 'note' && row.kind !== 'note' && !source.invalid && !source.large
       ? firstSentence(file.body) : '',
@@ -974,6 +976,11 @@ export function journalNoteTargets(ctx) {
     return groupBySource(data.links.filter((link) => journals.has(link.src_path) && titles.has(link.target_path))
       .map((link) => ({ ...link, title: titles.get(link.target_path) })));
   });
+}
+
+export function hasJournalEntries(ctx) {
+  return query(ctx, (db) => !!db.prepare('SELECT 1 FROM journal_entries LIMIT 1').get(),
+    (data) => data.entries.length > 0);
 }
 
 /** @param {*} ctx @param {{ type?: string, unprocessed?: boolean, since?: string }} [filters] */

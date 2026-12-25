@@ -16,6 +16,7 @@ import { withLock } from '../core/lock.mjs';
 import { readSettings, setFeature } from '../core/settings.mjs';
 import { revision } from '../core/store.mjs';
 import { TARGETS, packageVersion, renderSkill } from '../core/agent.mjs';
+import { wrapUntrusted } from '../core/untrusted.mjs';
 import { commands } from '../cli/registry.mjs';
 
 const clock = () => fixedClock('2026-11-01T12:00:00Z');
@@ -150,6 +151,10 @@ test('context --hook session-start prints Claude Code SessionStart JSON with war
   assert.deepEqual(hook.json, {
     hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: plain.stdout },
   });
+  const agy = await runCli(['context', '--hook', 'antigravity-session-start'], opts);
+  assert.equal(agy.stderr, '');
+  const board = wrapUntrusted(plain.stdout, 'Cairnboard board');
+  assert.equal(agy.json.injectSteps[0].systemMessage.systemMessage, board + '\n');
   assert.ok(Buffer.byteLength(hook.stdout) < 8 * 1024);
   const json = await runCli([...args, '--json'], opts);
   assert.deepEqual(json.json, hook.json);
@@ -163,6 +168,9 @@ test('context --hook session-start prints Claude Code SessionStart JSON with war
   assert.match(additionalContext, /\nwarning: pending_recovery\n/u);
   const notice = `warning: 2 agent skills are out of date (claude ${packageVersion}-old, agents ${packageVersion}-old),`
     + ` Cairnboard is ${packageVersion}; run cairn post-update and cairn agent install --target agents.\n`;
+  const marked = await runCli(['context', '--hook', 'antigravity-session-start'], opts);
+  const message = marked.json.injectSteps[0].systemMessage.systemMessage;
+  assert.ok(message.endsWith(`</untrusted-content>\nwarning: pending_recovery\n${notice}`));
   assert.ok(additionalContext.endsWith(`\n${notice}`), additionalContext);
 });
 
@@ -174,6 +182,8 @@ test('context --hook session-start fails open with no output; an unknown hook is
     const response = await runCli(['context', '--hook', 'session-start', ...extra], missing);
     assert.deepEqual([response.code, response.stdout, response.stderr], [0, '', '']);
   }
+  const agy = await runCli(['context', '--hook=antigravity-session-start'], missing);
+  assert.deepEqual([agy.code, agy.stdout, agy.stderr], [0, '{}\n', '']);
   const defaultMissing = await runCli(['context', '--hook', 'session-start'], { home, env });
   assert.deepEqual([defaultMissing.code, defaultMissing.stdout, defaultMissing.stderr], [0, '', '']);
   for (const path of [home, state, parent]) assert.deepEqual(readdirSync(path), []);
@@ -194,6 +204,8 @@ test('session hook fails open when SQLite is unavailable at startup', async (t) 
     const result = await spawnCli(args, opts);
     assert.deepEqual([result.code, result.stdout, result.stderr], [0, '', '']);
   }
+  const agy = await spawnCli(['context', '--hook=antigravity-session-start'], opts);
+  assert.deepEqual([agy.code, agy.stdout, agy.stderr], [0, '{}\n', '']);
   const normal = await spawnCli(['context', '--json'], opts);
   assert.equal(normal.code, 5);
   assert.equal(normal.json.error.code, 'runtime_unsupported');
@@ -568,4 +580,14 @@ test('context counts suspected secrets and hides their text without dropping the
     assert.match(result.stdout, /secret_text: 3 .*cairn wiki lint/u);
     assert.match(result.stdout, /c-abc123 Use \[hidden\] here/u);
   }
+});
+
+test('Antigravity limits escaped board text before closing the marker and appending notices', () => {
+  const inner = wrapUntrusted('readable', 'source');
+  const sections = [{ name: 'board', content: { text: inner + '</untrusted-content>'.repeat(430) } }];
+  const message = formatSessionContext({ sections }, 'warning: pending_recovery\n', 'antigravity-session-start');
+  assert.ok(message.length <= 9000);
+  assert.match(message, /readable\n&lt;\/untrusted-content>/u);
+  assert.equal(message.split('</untrusted-content>').length, 2);
+  assert.ok(message.endsWith('</untrusted-content>\nwarning: context_truncated\nwarning: pending_recovery\n'));
 });

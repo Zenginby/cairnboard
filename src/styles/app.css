@@ -698,6 +698,12 @@ a, button { -webkit-tap-highlight-color: transparent; }
 }
 .action-link.action-primary:disabled { opacity: 0.6; cursor: progress; }
 .card-dialog { width: min(calc(var(--space-content-max) * 0.62), calc(100vw - var(--space-md) * 2)); }
+/* Wide view (#157): the dialog and its text column take the full content width, for long Markdown and tables.
+   The narrow dialog is .settings-dialog's width (settings.css); below 39rem both widths match, so the toggle hides. */
+.card-dialog[data-wide] { width: min(var(--space-content-max), calc(100vw - var(--space-md) * 2)); }
+.card-dialog[data-wide] .document { max-width: none; }
+.card-dialog-wide[aria-pressed="true"] { background: var(--color-text); color: var(--color-surface); }
+@media (max-width: 39rem) { .card-dialog-wide { display: none; } }
 /* Inside the dialog the card reads as one column without its page box; moving is done by dragging on the board. */
 .card-dialog .document-layout, .card-dialog .document-layout.has-sidebar { grid-template-columns: minmax(0, 1fr); }
 .card-dialog .document-layout.has-sidebar .document { grid-column: auto; grid-row: auto; }
@@ -880,7 +886,10 @@ a, button { -webkit-tap-highlight-color: transparent; }
   width: max-content; border: var(--space-hairline) solid var(--color-line); border-radius: var(--radius-sm);
   border-collapse: separate; border-spacing: 0; font-size: var(--font-small-size);
 }
+/* A table set to `display: block` lays its rows out in the box's width, so many columns would squeeze into one
+   word each. A minimum cell width keeps cells readable; the table then scrolls sideways instead (#157). */
 .document-body :is(th, td) {
+  min-width: calc(var(--space-md) * 8);
   padding: var(--space-sm) var(--space-12); border-bottom: var(--space-hairline) solid var(--color-line);
   text-align: start; vertical-align: top;
 }
@@ -2563,10 +2572,12 @@ a.notify-link:hover { background: var(--color-surface-inset); }
 .notify-kind-review, .notify-kind-update { background: var(--color-doing-bg); color: var(--color-doing); }
 .notify-kind-finished, .notify-kind-notes { background: var(--color-done-bg); color: var(--color-done); }
 .notify-kind-failed { background: var(--color-danger-bg); color: var(--color-danger); }
-.notify-kind-waiting { background: var(--color-warning-bg); color: var(--color-warning); }
+.notify-kind-waiting, .notify-kind-warning { background: var(--color-warning-bg); color: var(--color-warning); }
 .notify-new { color: var(--color-link); font-size: var(--font-caption-size); font-weight: var(--font-label-weight); }
 .notify-title { font-size: var(--font-ui-size); font-weight: var(--font-ui-weight); overflow-wrap: anywhere; }
 .notify-meta { color: var(--color-text-3); font-size: var(--font-caption-size); }
+.notify-detail, .notify-overflow { color: var(--color-text-2); font-size: var(--font-small-size); }
+.notify-overflow, .notify-dismiss-tip { margin-inline: var(--space-12); }
 .notify-whats-new { color: var(--color-link); }
 .update-notes-lines {
   margin: 0;
