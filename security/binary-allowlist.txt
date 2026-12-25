@@ -80,3 +80,4 @@ src/styles/scene/cam-light-twinkle-a.png
 src/styles/scene/cam-light-twinkle-b.png
 src/styles/scene/cam-light.png
 docs/images/logo.png
+docs/images/demo.gif

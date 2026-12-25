@@ -49,6 +49,7 @@
     "check:types": "tsc -p tsconfig.json",
     "check:app": "node scripts/check-app.mjs",
     "screenshots": "node scripts/screenshots.mjs",
+    "demo:gif": "node scripts/demo-gif.mjs",
     "design:serve": "node scripts/design-serve.mjs",
     "build:app": "node scripts/build-app.mjs",
     "start": "node server/start.mjs --build",
