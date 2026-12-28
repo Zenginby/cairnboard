@@ -55,6 +55,10 @@ test('Home calendar, agent box and My projects archive: 200, axe clean, console 
   // The sample data, with "Haftalık plan" as the agents project so Home has an agent work box.
   const dataDir = join(tempDir(t), 'sample'), home = tempDir(t), clock = fixedClock('2026-11-06T12:00:00Z');
   cpSync(join(repo, 'sample-data'), dataDir, { recursive: true });
+  const day = join(dataDir, 'journal/2026-11-06.md');
+  writeFileSync(day, readFileSync(day, 'utf8')
+    + '\n## Kış menüsü için alışveriş listesi ve hazırlık takvimi · desk\n\n'
+    + '<!-- cairn:project p-mfk001 -->\n\n- Liste hazır.\n');
   const configFile = join(dataDir, '.cairn/config.json');
   const config = JSON.parse(readFileSync(configFile, 'utf8'));
   writeFileSync(configFile, `${JSON.stringify({ ...config, agents: { project: 'p-hft003' } }, null, 2)}\n`);
@@ -101,6 +105,16 @@ test('Home calendar, agent box and My projects archive: 200, axe clean, console 
 
   // Home marks the recorded journal days and the newest entry; agent work follows the projects.
   await visit('/');
+  const job = page.locator('.project-box[aria-label="Mutfak defteri"] .project-last-job a');
+  assert.equal(await job.getAttribute('href'), '/journal/2026-11-06');
+  assert.equal(await job.evaluate((link) => {
+    const title = link.querySelector('.project-job-title');
+    const style = getComputedStyle(title);
+    const rect = title.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    const description = link.closest('.project-box').querySelector('.project-box-description, .project-status');
+    return link.contains(hit) && style.color === getComputedStyle(description).color;
+  }), true);
   const calendar = page.locator('.calendar-box');
   assert.equal(await calendar.getByRole('heading', { name: 'Günlük' }).count(), 1);
   assert.equal(await calendar.locator('.month-day').count(), 30);

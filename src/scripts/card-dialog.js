@@ -81,6 +81,8 @@ if (dialog) {
   // The short message of a refusal page (PageState or the write error page), without the page chrome.
   const messageOf = (html) => {
     const page = new DOMParser().parseFromString(html, 'text/html');
+    const alert = page.querySelector('.waiting-error[role="alert"]');
+    if (alert) return alert.textContent.trim();
     const main = page.querySelector('main');
     const parts = [...(main?.querySelectorAll('h1, h2, p') ?? [])].map((node) => node.textContent.trim())
       .filter(Boolean).slice(0, 2);
@@ -274,6 +276,7 @@ if (dialog) {
     }
     // Edit, and links to other cards (related cards), stay in the dialog.
     const link = event.target.closest('a[href]');
+    if (link?.matches('.card-open-page')) return;
     const url = link && urlOf(link.href);
     if (url && url !== '/cards/new') {
       event.preventDefault();
@@ -285,6 +288,7 @@ if (dialog) {
     if (!(form instanceof HTMLFormElement)) return;
     event.preventDefault();
     if (writing) return;
+    if (form.hasAttribute('data-answer-form') && !form.reportValidity()) return;
     const another = again;
     again = false;
     const panelKind = kind();

@@ -1,6 +1,8 @@
 // Card forms use the same write checks as Settings; only card fields are validated here.
 import { extensions } from '../core/config.mjs';
-import { createHash, createHmac } from 'node:crypto';
+import { answerOptions, mark } from './card-marks.mjs';
+import { cardQuestion } from './away.mjs';
+import { createHmac } from 'node:crypto';
 import { addCard, listCards, moveCard, checkCard, commentCard, releaseCard, archiveColumn, evidenceRequired,
   hasEvidence, effectiveColumn } from '../core/card.mjs';
 import { endedClaim } from '../core/claim.mjs';
@@ -11,14 +13,14 @@ import { CairnError } from '../core/errors.mjs';
 import { stripHidden } from '../core/text.mjs';
 import { createWrites } from './writes.mjs';
 
+export { mark };
+
 const PRIORITIES = ['', 'urgent', 'important', 'low'];
 const POSITIONS = ['end', 'top'];
 const STATUS_LINES = ['now', 'next', 'needs'];
 const statusLine = (value) => value.replace(/[\r\n\u0085]+/gu, ' ').trim();
 /** A front matter value as a form field carries it; a missing one is the empty choice. */
 const stored = (value) => (value === undefined || value === null ? '' : String(value));
-/** Names an Acceptance item by its text, so a check request can say which item the owner clicked. */
-export const mark = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 const MAX_BODY = 5 * 1024 * 1024;
 const MAX_ACCEPTANCE_ITEMS = 50;
 // Browsers submit every line break as CRLF; the file keeps the line endings it already has.
@@ -285,19 +287,20 @@ export function createCards({ key, port, open, openWrite }) {
     }, plan(ctx, current, values) {
       return (write) => commentCard(write, current.id, lines(values.text).trim());
     } },
-    { suffix: '/answer', fields: ['text', 'mark'], bodyLimit: 4 * 4 * 2000 + 4096,
-      next: (id) => `/waiting?answered=${id}`,
+    { suffix: '/answer', bodyLimit: 4 * 4 * 2000 + 4096,
+      fields: (values) => values.returnTo === 'card' ? ['text', 'mark', 'returnTo'] : ['text', 'mark'],
+      next: (id, values) => values.returnTo === 'card' ? `/cards/${id}#comments` : `/waiting?answered=${id}`,
       back: { href: '/waiting', label: 'waiting.back' }, refuse: answerRefusal,
       validate(values) {
         const text = lines(values.text).trim();
         if (!text || text.length > 2000) return bad('waiting.invalidAnswer');
       }, plan(ctx, current, values) {
         const column = effectiveColumn(ctx.config, current);
-        const needs = typeof current.data.needs === 'string' ? current.data.needs : '';
-        if (column.role === 'done' || column.hidden === true || mark(needs) !== values.mark) {
+        if (column.role === 'done' || column.hidden === true || answerOptions(current.data).mark !== values.mark) {
           return CONFLICT;
         }
-        return (write) => commentCard(write, current.id, lines(values.text).trim(), { ifRevision: current.revision });
+        return (write) => commentCard(write, current.id, lines(values.text).trim(),
+          { ifRevision: current.revision, answer: true });
       } },
   ];
   for (const action of actions) routes.push({
@@ -340,7 +343,7 @@ export function createCards({ key, port, open, openWrite }) {
         if (scoped && (write.root !== ctx.root || !extensions(write.config).focusWorkspace)) return CONFLICT;
         plan(write);
       }
-      if (action.next) return action.next(id);
+      if (action.next) return action.next(id, values);
       return `/cards/${id}${action.suffix === '/comment' ? '#comments' : ''}`;
     },
   });
@@ -379,6 +382,7 @@ export function createCards({ key, port, open, openWrite }) {
     const done = ctx.config.columns.find(({ key }) => key === card?.data.column)?.role === 'done';
     const claimEnded = card && !done ? endedClaim(card.data, now) : null;
     return { state: 'ready', csrf, columns: ctx.config.columns, projects, card, items, claimEnded, now,
+      question: card ? cardQuestion(ctx, card) : null,
       project: chosen, priority: stored(card?.data.priority),
       status: Object.fromEntries(STATUS_LINES.map((name) => [name, stored(card?.data[name])])) };
   }

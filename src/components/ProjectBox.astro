@@ -18,19 +18,24 @@ const description = typeof project.content.description === 'string' ? project.co
 <section class:list={['panel', 'project-box', `tone-${tone}`,
   { 'project-featured': featured, 'project-archived': project.meta.status === 'archived' }, span]} aria-label={title}>
   {featured && <p class="eyebrow">{t('home.featured')}</p>}
-  <h2>{href ? <a class="project-cover-link" href={href}>{title}</a> : title}</h2>
-  {description && <p class="project-box-description">{description}</p>}
-  <div class="project-card-progress">
-    <svg class="progress-ring" viewBox="0 0 64 64" role="img"
-      aria-label={t('home.progressLabel', { done, total })}>
-      <circle class="ring-track" cx="32" cy="32" r="26" />
-      <circle class="ring-arc" cx="32" cy="32" r="26" pathLength="100" stroke-dasharray={`${dash} 100`} />
-    </svg>
-    <span>{t('home.cardCount', { done, total })}</span>
+  <div class="project-box-heading">
+    <h2>{href ? <a class="project-cover-link" href={href}>{title}</a> : title}</h2>
+    <div class="project-card-progress">
+      <svg class="progress-ring" viewBox="0 0 64 64" role="img"
+        aria-label={t('home.progressLabel', { done, total })}>
+        <circle class="ring-track" cx="32" cy="32" r="26" />
+        <circle class="ring-arc" cx="32" cy="32" r="26" pathLength="100" stroke-dasharray={`${dash} 100`} />
+      </svg>
+      <span>{t('home.cardCount', { done, total })}</span>
+    </div>
   </div>
+  {description && <p class="project-box-description">{description}</p>}
   {stats?.status?.text && <p class="project-status">{stats.status.text}</p>}
-  {stats?.lastJob && <p class="project-last-job">{t('home.latestJob')}{' '}
-    <a href={`/journal/${stats.lastJob.date}`}>{stats.lastJob.title} ·
-      <time datetime={stats.lastJob.date}>{jobDate}</time></a>
-  </p>}
+  {stats?.lastJob && <footer class="project-last-job">
+    <a href={`/journal/${stats.lastJob.date}`}>
+      <span>{t('home.latestJob')}</span>
+      <time datetime={stats.lastJob.date}>{jobDate}</time>
+      <span class="project-job-title">{stats.lastJob.title}</span>
+    </a>
+  </footer>}
 </section>

@@ -62,8 +62,10 @@ test('the card dialog widens on request, remembers it and scrolls a wide table i
     `| ${columns.map(() => '---').join(' | ')} |`,
     `| ${columns.map((_, n) => `a long cell value number ${n + 1}`).join(' | ')} |`,
   ].join('\n');
-  const id = addCard(openWrite(), { title: 'Weekly summary' },
+  const id = addCard(openWrite(), { title: 'Weekly summary', needs: 'Which rooms?',
+    choices: ['Kitchen', 'Hall', 'Office'], multiChoice: true },
     `Summary of the week.\n\n${table}\n`).entity.id;
+  const plain = addCard(openWrite(), { title: 'Morning round', needs: 'When can we start?' }).entity.id;
   const cards = createCards({ key, port, open, openWrite });
   const writes = createWrites({ key, port, routes: cards.routes, limit: 100 });
   const pool = createRenderPool();
@@ -134,5 +136,37 @@ test('the card dialog widens on request, remembers it and scrolls a wide table i
   // On a narrow screen both widths are the same, so the toggle is not offered.
   await page.setViewportSize({ width: 560, height: 800 });
   assert.equal(await toggle.isVisible(), false);
+  const form = dialog.locator('[data-answer-form]');
+  const boxes = form.getByRole('checkbox');
+  assert.equal(await boxes.count(), 3);
+  await boxes.first().focus();
+  await page.keyboard.press('Space');
+  await boxes.nth(1).check();
+  const answer = form.locator('textarea');
+  assert.equal(await answer.inputValue(), '• Kitchen\n• Hall');
+  await boxes.first().uncheck();
+  assert.equal(await answer.inputValue(), '• Hall');
+  await answer.fill('• Hall\nAfter lunch');
+  await boxes.last().check();
+  assert.equal(await answer.inputValue(), '• Hall\nAfter lunch\n• Office');
+  assert.equal((await overflow()).body, false);
+  await form.getByRole('button', { name: 'Cevabı gönder' }).click();
+  await dialog.locator('.document-body').getByText(/Hall.*After lunch.*Office/u).waitFor({ timeout: 5000 });
+  assert.equal(await form.count(), 0);
+  assert.equal(await dialog.isVisible(), true);
+  await dialog.getByText('Cevabın:', { exact: true }).waitFor();
+  await dialog.locator('[data-card-dialog-close]').click();
+  await page.locator(`[data-card-id="${plain}"] a.board-card`).click();
+  const openPage = dialog.locator('.card-open-page');
+  await openPage.waitFor({ timeout: 5000 });
+  assert.equal(await openPage.getAttribute('href'), `/cards/${plain}`);
+  assert.equal(await openPage.getAttribute('target'), '_blank');
+  await form.locator('textarea').fill('Tomorrow morning');
+  await form.getByRole('button', { name: 'Cevabı gönder' }).click();
+  const saved = dialog.locator('.card-answer .waiting-answer-text');
+  await saved.waitFor({ timeout: 5000 });
+  assert.match(await saved.innerText(), /Tomorrow morning/u);
+  assert.equal(await form.count(), 0);
+  assert.equal(page.url(), `${origin}/board`);
   assert.deepEqual(errors, []);
 });

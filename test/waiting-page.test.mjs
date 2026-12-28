@@ -118,6 +118,17 @@ test('waiting lists cards with native answer forms and escapes titles, questions
   assert.doesNotMatch(peek, /<form/u);
 });
 
+test('changed suggestions require confirmation again and preserve the draft', { skip }, async (t) => {
+  const f = await fixture(t);
+  const id = f.add({ needs: 'Pick a color', choices: ['Blue', 'Green'] });
+  const mark = await f.mark(id);
+  update(f.actor(), 'card', id, { choices: ['Green', 'Blue'] });
+  const result = await f.page(`/cards/${id}/answer`, { text: 'Blue', mark });
+  assert.equal(result.status, 409);
+  assert.match(result.body, />\s*Blue<\/textarea>/u);
+  assert.notEqual(await f.mark(id), mark);
+});
+
 test('empty, answered, and validated success states render without another answer form', { skip }, async (t) => {
   const f = await fixture(t);
   const empty = await f.page();
@@ -182,4 +193,46 @@ test('a refused answer preserves the draft with a linked alert, even if the card
     assert.match(missing.body, /id="waiting-unsent-error" role="alert"/u);
     assert.match(missing.body, /&lt;\/textarea&gt;&lt;script&gt;bad\(\)&lt;\/script&gt;/u);
     assert.equal(form(missing.body, id), undefined);
+});
+
+test('a card and the waiting page share a question, and a card answer returns to the card', { skip }, async (t) => {
+  const f = await fixture(t);
+  const id = f.add({ needs: 'Which rooms?', choices: ['Hall', 'Office'], multiChoice: true });
+  const path = `/cards/${id}`;
+  const card = form((await f.page(path)).body, id);
+  assert.ok(card);
+  assert.equal((card.match(/type="checkbox"/gu) ?? []).length, 2);
+  assert.match(card, /name="returnTo" value="card"/u);
+  const previous = await f.mark(id);
+  update(f.actor(), 'card', id, { choices: ['Hall', 'Office'] });
+  assert.notEqual(await f.mark(id), previous);
+  const changed = form((await f.page(path)).body, id);
+  assert.match(changed, /data-choice="Hall"/u);
+  assert.doesNotMatch(changed, /type="checkbox"/u);
+  const result = await f.page(`${path}/answer`, { text: 'Hall', mark: await f.mark(id), returnTo: 'card' });
+  assert.equal(result.status, 303);
+  assert.equal(result.headers.location, `${path}#comments`);
+  assert.equal(form((await f.page(path)).body, id), undefined);
+});
+
+test('card panel handles open questions, waiting tags and saved replies', { skip }, async (t) => {
+  const f = await fixture(t);
+  const id = f.add({ needs: 'Which day?' });
+  const path = `/cards/${id}`;
+  const panel = async () => (await f.page(path)).body;
+  assert.ok(form(await panel(), id));
+  const result = await f.page(`${path}/answer`, { text: 'Friday', mark: await f.mark(id), returnTo: 'card' });
+  assert.equal(result.status, 303);
+  const saved = await panel();
+  assert.equal(form(saved, id), undefined);
+  assert.match(saved, /class="waiting-answer-text">.*Friday/u);
+  f.clock.advance(1000);
+  update(f.actor(), 'card', id, { needs: 'Which time?' });
+  assert.ok(form(await panel(), id));
+  moveCard(f.actor(), id, { column: 'done' });
+  assert.equal(form(await panel(), id), undefined);
+  for (const [tags, expected] of [[['waiting'], true], [['failed', 'waiting'], false], [[], false]]) {
+    const tagged = f.add({ tags });
+    assert.equal(Boolean(form((await f.page(`/cards/${tagged}`)).body, tagged)), expected);
+  }
 });

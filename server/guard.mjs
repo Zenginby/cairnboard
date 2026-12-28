@@ -14,7 +14,7 @@ const SIGNED_OUT = `<!doctype html>
 // Leaves /auth for / without a script (CSP) and without a redirect; the token leaves the address bar with it.
 const SIGNED_IN = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/">
-<title>Cairnboard</title></head><body><main>
+<link rel="icon" href="data:,"><title>Cairnboard</title></head><body><main>
 <p><a href="/">Open Cairnboard</a></p>
 <p lang="tr"><a href="/">Cairnboard'u aç</a></p>
 </main></body></html>

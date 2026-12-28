@@ -22,6 +22,12 @@ export function columnFor(config, role) {
   return column;
 }
 
+export function cardAttentionTag(card) {
+  const tags = (Array.isArray(card.data.tags) ? card.data.tags : [card.data.tags])
+    .filter((tag) => typeof tag === 'string').map((tag) => tag.toLowerCase());
+  return tags.includes('failed') ? 'failed' : tags.includes('waiting') ? 'waiting' : null;
+}
+
 export function effectiveColumn(config, card) {
   const column = config.columns.find((column) => column.key === card.data.column);
   return { ...(column ?? config.columns[0]), warnings: column ? [] : ['unknown_column'] };
@@ -205,11 +211,18 @@ export function releaseCard(ctx, ref, opts = {}) {
   return mutate(ctx, ref, 'card.release', () => ({ patch: { assignee: undefined, claimed: undefined, lease: undefined } }), opts, false, true);
 }
 
-export function commentCard(ctx, ref, text, opts = {}) {
+export const timerComment = (text) => /^Pomodoro: \d+ (?:min focus|dk odak)$/u.test(text);
+
+/** @param {*} ctx @param {string} ref @param {string} text
+ * @param {import('./store.mjs').MutationOptions & { answer?: boolean }} [opts] */
+export function commentCard(ctx, ref, text, { answer = false, ...opts } = {}) {
   const name = actorName(ctx);
   if (typeof text !== 'string' || !text.trim()) throw invalid('Comment must be text.');
-  return mutate(ctx, ref, 'card.comment', (current) => ({
-    text: appendToSection(current, 'Comments', [`- ${ctx.clock.now().toISOString()} ${name}: ${oneLine(text)}`]),
+  const line = oneLine(text);
+  return mutate(ctx, ref, 'card.comment', (current, card) => ({
+    text: appendToSection(current, 'Comments', [`- ${ctx.clock.now().toISOString()} ${name}: ${line}`]),
+    ...(Object.hasOwn(card.data, 'choices') && ctx.actor === 'web:owner' && (answer || !timerComment(line))
+      ? { patch: { choices: undefined, multiChoice: undefined } } : {}),
   }), opts);
 }
 

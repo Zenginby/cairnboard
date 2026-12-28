@@ -91,6 +91,8 @@ function patchFields(ctx, type, opts) {
       const value = opts[field].trim();
       patch[field] = value === '' ? undefined : value;
     }
+    if (opts.choice !== undefined) patch.choices = opts.choice;
+    if (opts['multi-choice']) patch.multiChoice = true;
   }
   // A research category: one line chosen by the owner; an empty or blank value removes the field.
   if (type === 'research' && opts.category !== undefined) {
@@ -263,7 +265,9 @@ export function writeCommands({ string, boolean }) {
       ...(type === 'card' ? { column: string('Set the column key.'), priority: string('Set urgent, important or low.'),
         now: string('Set the one-line "now" status; an empty value removes it.'),
         next: string('Set the one-line "next" status; an empty value removes it.'),
-        needs: string('Set what the owner is needed for, one line; an empty value removes it.') } : {}),
+        needs: string('Set what the owner is needed for, one line; an empty value removes it.'),
+        choice: multiple('Suggest an answer; repeat 1 to 5 times, recommended first (requires a question).'),
+        'multi-choice': boolean('Allow selecting several answers from the supplied choices.') } : {}),
       ...(['note', 'research'].includes(type) ? { kind: string('Set the entity kind.'), source: string('Set the source.'),
         sources: multiple('Set sources; repeat for multiple sources.') } : {}),
       ...(type === 'note' ? { pin: boolean('Pin the note; cannot be combined with --unpin.'),
@@ -295,8 +299,9 @@ export function writeCommands({ string, boolean }) {
       const before = entity.resolve(ctx, type, ref);
       const changed = entity.update(ctx, type, ref, patch, { ...mutationOptions(opts), body });
       if (type === 'card' && patch.column !== undefined) archiveAfterDone(ctx, changed, opts);
+      const choices = type === 'card' && changed.dryRun ? entity.cardChoicePatch(before.data, patch) : {};
       return withWarnings(mutation(ctx, changed, opts, { ...before, title: patch.title ?? before.title,
-        data: { ...before.data, ...patch, updated: ctx.clock.now().toISOString() },
+        data: { ...before.data, ...patch, ...choices, updated: ctx.clock.now().toISOString() },
         ...(body === undefined ? {} : { body, acceptance: acceptanceCounts(body) }) }), warnings);
     });
     add(`${type} rm`, `Move a ${type} to trash.`, ['<ref>'], {}, (ctx, [ref], opts) => {

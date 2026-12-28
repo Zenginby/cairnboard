@@ -1,4 +1,5 @@
 ---
+import AnswerForm from '../components/AnswerForm.astro';
 import AppShell from '../layouts/AppShell.astro';
 import PageState from '../components/PageState.astro';
 import { relativeTime } from '../components/relative-time.mjs';
@@ -46,9 +47,7 @@ const when = (iso) => relativeTime(iso, { locale: uiLanguage() });
           const issue = failed?.id === item.id && matched ? failed : null;
           const updated = when(item.updated);
           const input = `answer-${item.id}`;
-          const errorId = `${input}-error`;
           const titleId = `${input}-title`;
-          const description = issue ? `${titleId} ${errorId}` : titleId;
           return <li class="waiting-row">
             <h2 id={item.id ? titleId : undefined}>{item.id
               ? <a href={`/cards/${encodeURIComponent(item.id)}`}>{item.title}</a> : item.title}</h2>
@@ -58,19 +57,8 @@ const when = (iso) => relativeTime(iso, { locale: uiLanguage() });
                 {t(`priority.${item.priority}`)}</span>}
             </p>
             <p class="waiting-needs"><strong>{t('waiting.needs')}</strong> {item.needs || t('waiting.noQuestion')}</p>
-            {item.id && csrf ? <form class="card-form" method="post" action={`/cards/${item.id}/answer`}
-              data-waiting-answer>
-              <input type="hidden" name="csrf" value={csrf} />
-              <input type="hidden" name="mark" value={item.mark} />
-              {issue && <p id={errorId} role="alert" class="waiting-error">{t(issue.message)}</p>}
-              <label class="card-field" for={input}>{t('waiting.answer')}
-                <textarea id={input} name="text" rows="2" required maxlength="2000" data-waiting-draft={item.id}
-                  autofocus={Boolean(issue)} aria-invalid={issue ? "true" : undefined}
-                  aria-describedby={description}>{`\n${issue?.text ?? ''}`}</textarea>
-              </label>
-              <button class="action-link action-primary" type="submit" aria-describedby={description}>
-                {t('waiting.send')}</button>
-            </form> : <p class="panel-subtitle">{t(item.id ? 'waiting.unavailable' : 'waiting.noId')}</p>}
+            {item.id && csrf ? <AnswerForm item={item} csrf={csrf} issue={issue} />
+              : <p class="panel-subtitle">{t(item.id ? 'waiting.unavailable' : 'waiting.noId')}</p>}
           </li>;
         })}</ul>}
       {data.answered.length > 0 && <>

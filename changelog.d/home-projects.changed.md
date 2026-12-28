@@ -1,0 +1,2 @@
+- Home groups project progress with the title and puts the latest journal entry in a quieter footer.
+- On your first visit, expand While away to see the last 24 hours without waiting for a break.

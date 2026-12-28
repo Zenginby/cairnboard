@@ -2,7 +2,7 @@ import { basename } from 'node:path';
 import * as entity from '../core/entity.mjs';
 import * as journal from '../core/journal.mjs';
 import * as index from '../core/index.mjs';
-import { listCards, effectiveColumn, archiveColumn } from '../core/card.mjs';
+import { listCards, effectiveColumn, archiveColumn, cardAttentionTag } from '../core/card.mjs';
 import { normalizeId } from '../core/ids.mjs';
 import { endedClaim } from '../core/claim.mjs';
 import { boardHealth } from '../core/board-health.mjs';
@@ -354,13 +354,10 @@ export function notificationsView(ctx, update = null, notes = null, { limit = NO
   for (const card of cards) {
     const column = effectiveColumn(ctx.config, card);
     if (column.hidden === true) continue;
-    const tags = (Array.isArray(card.data.tags) ? card.data.tags : [card.data.tags])
-      .filter((tag) => typeof tag === 'string').map((tag) => tag.toLowerCase());
     const agent = agents !== null && agents.refs.has(card.data.project);
-    const kind = column.role !== 'done' && tags.includes('failed') ? 'failed'
-      : column.role !== 'done' && tags.includes('waiting') ? 'waiting'
-        : agent && column.role === 'done' ? 'finished'
-          : agent && column.key === 'review' ? 'review' : null;
+    const tag = column.role !== 'done' && cardAttentionTag(card);
+    const kind = tag || (agent && column.role === 'done' ? 'finished'
+      : agent && column.key === 'review' ? 'review' : null);
     if (!kind) continue;
     const at = kind === 'finished' && !Number.isNaN(time(card.data.done)) ? card.data.done : card.data.updated;
     const ref = card.id ?? card.ref;

@@ -1,4 +1,5 @@
 ---
+import AnswerForm from '../../components/AnswerForm.astro';
 import AppShell from '../../layouts/AppShell.astro';
 import PageState from '../../components/PageState.astro';
 import ReadWarnings from '../../components/ReadWarnings.astro';
@@ -52,6 +53,11 @@ const endedAt = ended && relativeTime(ended.lease, { now: view.now, locale: uiLa
     <div class="card-panel card-read-panel" data-card-panel data-card-panel-kind="read"
       data-card-panel-title={t('type.card')} data-card-project-href={projectHref}>
     <ReadDocument item={result.data}>
+      {writable && view.question && <div slot="actions" class="card-answer">
+        {view.question.answer
+          ? <p class="waiting-answer-text"><strong>{t('waiting.answerLabel')}</strong> {view.question.answer.text}</p>
+          : <AnswerForm item={view.question} csrf={view.csrf} onCard />}
+      </div>}
       {ended && <div slot="actions" class="claim-ended-notice">
         <p>{t('card.claimEndedBody', { agent: ended.assignee })}
           {endedAt && <> <time datetime={endedAt.iso} title={endedAt.full}>{endedAt.text}</time></>}</p>
@@ -64,6 +70,9 @@ const endedAt = ended && relativeTime(ended.lease, { now: view.now, locale: uiLa
       {/* The board moves cards by dragging; this select is the keyboard and no-script way to move one. */}
       {writable && <div slot="actions" class="card-actions card-page-actions">
         <a class="action-link action-primary" href={`/cards/${id}/edit`} data-card-panel-edit>{t('card.edit')}</a>
+        <a class="action-link card-open-page" href={`/cards/${id}`} target="_blank" rel="noopener">
+          {t('card.openPage')}
+        </a>
         {columns.length > 0 && <form class="card-move" method="post" action={`/cards/${id}/move`}>
           <input type="hidden" name="csrf" value={view.csrf} />
           <label class="sr-only" for="card-column">{t('card.column')}</label>

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { openContext } from '../core/context.mjs';
 import { addCard, claimCard, commentCard, doneCard } from '../core/card.mjs';
 import { resolve, update } from '../core/entity.mjs';
+import { setFields } from '../core/frontmatter.mjs';
 import { reconcileExternal } from '../core/changes.mjs';
 import { CairnError } from '../core/errors.mjs';
 import { notificationsView } from '../cli/views.mjs';
@@ -96,19 +97,44 @@ test('waiting includes needs and notification-only cards, with priority order an
   assert.equal(waiting[0].mark, mark('<b>Decide</b>'));
   assert.equal(waiting[2].needs, '');
   assert.equal(waiting[2].mark, mark(''));
+  assert.ok(waiting.every((item) => Array.isArray(item.choices) && item.choices.length === 0));
   assert.deepEqual((await f.reader.waiting()).data, { waiting, answered });
   assert.deepEqual((await f.reader.home()).data.waiting, { total: 5, items: waiting.slice(0, 3) });
 });
 
+test('waiting exposes ordered suggestions and omits malformed hand-edited lists', (t) => {
+  const f = fixture(t);
+  const id = f.add('Question', { needs: 'Decide', choices: ['Blue', 'Green'] });
+  const choices = () => f.get().waiting.find((item) => item.id === id).choices;
+  assert.deepEqual(choices(), ['Blue', 'Green']);
+  const path = join(f.opts.dataDir, f.card(id).path);
+  const edit = (patch) => writeFileSync(path, setFields(readFileSync(path, 'utf8'), patch));
+  edit({ choices: [' Green ', 'Blue'] });
+  assert.deepEqual(choices(), ['Green', 'Blue']);
+  for (const value of ['Blue', { first: 'Blue' }, [], [false, 'Blue'], ['', 'Blue'], ['Blue', ' Blue '],
+    ['a\nb', 'Blue'], ['a\u200bb', 'Blue'], ['x'.repeat(201)], ['1', '2', '3', '4', '5', '6']]) {
+    edit({ choices: value });
+    assert.deepEqual(choices(), [], JSON.stringify(value));
+  }
+  update(f.actor(), 'card', id, { now: 'Still waiting' });
+  assert.deepEqual(choices(), []);
+  edit({ choices: ['Blue'], needs: undefined, tags: ['waiting'] });
+  assert.deepEqual(choices(), []);
+});
+
 test('owner answers survive claim and timer comments but agent updates reopen the question', (t) => {
   const f = fixture(t);
-  const card = f.add('Question', { needs: 'Decide' }), timer = f.add('Timer', { needs: 'Decide' });
-  const other = f.add('Other', { needs: 'Decide' });
+  const card = f.add('Question', { needs: 'Decide', choices: ['Yes'] });
+  const timer = f.add('Timer', { needs: 'Decide', choices: ['Yes'] });
+  const other = f.add('Other', { needs: 'Decide', choices: ['Yes'] });
   f.clock.advance(1000);
   commentCard(f.actor('web:owner'), timer, 'Pomodoro: 25 dk odak');
   commentCard(f.actor('web:owner'), card, 'Yes');
   commentCard(f.actor('cli:owner'), other, 'Agent named owner');
   assert.deepEqual(f.get().answered.map((item) => item.id), [card]);
+  assert.equal(f.card(card).data.choices, undefined);
+  assert.deepEqual(f.card(timer).data.choices, ['Yes']);
+  assert.deepEqual(f.card(other).data.choices, ['Yes']);
   f.clock.advance(1000);
   claimCard(f.actor(), card);
   commentCard(f.actor('web:owner'), card, 'Pomodoro: 25 min focus');
@@ -129,9 +155,9 @@ test('owner answers survive claim and timer comments but agent updates reopen th
 
 test('answer requires CSRF, preserves rejected drafts and accepts a comment on a claimed card', async (t) => {
   const f = fixture(t);
-  const id = f.add('Question', { needs: 'Decide' });
+  const id = f.add('Question', { needs: 'Decide', choices: ['Yes', 'No'] });
   claimCard(f.actor(), id);
-  const text = 'Yes, <b>continue</b>', values = { text, mark: mark('Decide') };
+  const text = 'Yes, <b>continue</b>', values = { text, mark: f.get().waiting[0].mark };
   assert.equal((await f.post(id, values, { csrf: false })).status, 403);
   const conflict = await f.post(id, { ...values, mark: mark('Old question') });
   assert.equal(conflict.status, 409);
@@ -146,11 +172,14 @@ test('answer requires CSRF, preserves rejected drafts and accepts a comment on a
   assert.equal(locked.view.message, 'waiting.busy');
   assert.equal(locked.view.text, text);
   assert.equal(locked.headers['retry-after'], '1');
+  assert.deepEqual(f.card(id).data.choices, ['Yes', 'No']);
   f.fail(undefined);
   const success = await f.post(id, values);
   assert.equal(success.status, 303);
   assert.equal(success.headers.location, `/waiting?answered=${id}`);
   assert.equal(f.card(id).data.needs, 'Decide');
+  assert.equal(f.card(id).data.choices, undefined);
+  assert.deepEqual(f.get().answered[0].choices, []);
   const shown = await runCli(['card', 'show', id, '--json'],
     { home: f.opts.home, data: f.opts.dataDir, clock: f.clock });
   assert.equal(shown.code, 0);
@@ -169,6 +198,17 @@ test('answer uses the revision read while planning, preserving text on a concurr
   assert.equal(response.status, 409);
   assert.equal(response.view.text, 'Yes');
   assert.equal(f.card(id).data.needs, 'Changed');
+  assert.doesNotMatch(f.card(id).body, /owner: Yes/u);
+});
+
+test('answer cannot clear suggestions replaced concurrently for the same question', async (t) => {
+  const f = fixture(t);
+  const id = f.add('Question', { needs: 'Decide', choices: ['Yes'] });
+  f.beforeWrite(() => update(f.actor(), 'card', id, { choices: ['No'] }));
+  const response = await f.post(id, { text: 'Yes', mark: f.get().waiting[0].mark });
+  assert.equal(response.status, 409);
+  assert.equal(response.view.text, 'Yes');
+  assert.deepEqual(f.card(id).data.choices, ['No']);
   assert.doesNotMatch(f.card(id).body, /owner: Yes/u);
 });
 

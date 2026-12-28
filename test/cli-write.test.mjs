@@ -597,6 +597,65 @@ test('card now, next and needs are one-line fields; updates keep the body and an
     for (const option of ['now', 'next', 'needs']) assert.equal(help.json.data.options[option].type, 'string', option);
   });
 
+test('card choices follow the question and support ordered replacement and dry-run', async (t) => {
+  const f = fixture(t);
+  const added = await f.run(['card', 'add', '--title', 'Question', '--needs', 'Pick a color',
+    '--choice', ' Blue ', '--choice', 'Green']);
+  assert.equal(added.code, 0, added.stdout);
+  const { ref, path, revision } = added.json.data;
+  const file = () => parseFile(fs.readFileSync(join(f.data, path), 'utf8'));
+  const update = (...args) => f.run(['card', 'update', ref, ...args]);
+  assert.deepEqual(added.json.data.content.choices, ['Blue', 'Green']);
+  assert.deepEqual(file().data.choices, ['Blue', 'Green']);
+  assert.equal((await update('--now', 'Waiting', '--needs', 'Pick a color')).code, 0);
+  assert.deepEqual(file().data.choices, ['Blue', 'Green']);
+  assert.equal((await update('--choice', 'Green', '--choice', 'Blue')).code, 0);
+  assert.deepEqual(file().data.choices, ['Green', 'Blue']);
+  assert.equal((await update('--multi-choice')).json.error.code, 'validation');
+  assert.equal((await update('--multi-choice', '--choice', 'Only')).json.error.code, 'validation');
+  assert.equal((await update('--multi-choice', '--choice', 'Green', '--choice', 'Blue')).code, 0);
+  assert.equal(file().data.multiChoice, true);
+  assert.equal((await update('--choice', 'Green', '--choice', 'Blue')).code, 0);
+  assert.equal(file().data.multiChoice, undefined);
+  const stale = await update('--needs', 'Pick a size', '--if-revision', revision);
+  assert.equal(stale.json.error.code, 'conflict');
+  assert.deepEqual(file().data.choices, ['Green', 'Blue']);
+
+  const preview = await update('--needs', 'Pick a size', '--dry-run');
+  assert.equal(preview.code, 0, preview.stdout);
+  assert.equal(preview.json.data.content.choices, undefined);
+  assert.deepEqual(file().data.choices, ['Green', 'Blue']);
+  assert.equal((await update('--needs', 'Pick a size')).code, 0);
+  assert.equal(Object.hasOwn(file().data, 'choices'), false);
+  assert.equal((await update('--needs', 'Pick a shape', '--choice', 'Round')).code, 0);
+  assert.deepEqual((await f.run(['card', 'show', ref])).json.data.content.choices, ['Round']);
+  assert.equal((await update('--needs', '')).code, 0);
+  assert.equal(Object.hasOwn(file().data, 'choices'), false);
+  assert.equal((await update('--choice', 'Round')).json.error.code, 'validation');
+});
+
+test('card add and update reject invalid choice lists without writing', async (t) => {
+  const f = fixture(t);
+  const added = await f.run(['card', 'add', '--title', 'Question', '--needs', 'Decide', '--choice', 'Yes']);
+  assert.equal(added.code, 0, added.stdout);
+  const { ref, path } = added.json.data;
+  const before = fs.readFileSync(join(f.data, path), 'utf8');
+  for (const values of [[''], ['   '], ['Yes', ' Yes '], ['a\nb'], ['a\u2028b'], ['a\tb'], ['a\u200bb'],
+    ['x'.repeat(201)], ['1', '2', '3', '4', '5', '6']]) {
+    const options = values.flatMap((value) => ['--choice', value]);
+    for (const command of [['card', 'add', '--title', 'Invalid'], ['card', 'update', ref]]) {
+      const result = await f.run([...command, '--needs', 'Decide', ...options]);
+      assert.equal(result.json.error.code, 'validation', result.stdout);
+    }
+  }
+  assert.equal((await f.run(['card', 'add', '--title', 'No question', '--choice', 'Yes'])).json.error.code,
+    'validation');
+  assert.equal((await f.run(['card', 'update', ref, '--needs', '', '--choice', 'Yes'])).json.error.code,
+    'validation');
+  assert.equal(fs.readFileSync(join(f.data, path), 'utf8'), before);
+  assert.deepEqual(fs.readdirSync(join(f.data, 'cards')), [path.split('/').at(-1)]);
+});
+
 test('journal jobs link to projects per section and the day keeps a one-line summary', async (t) => {
   const f = fixture(t);
   const alpha = (await f.run(['project', 'add', '--title', 'Alpha'])).json.data.id;
