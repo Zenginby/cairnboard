@@ -16,6 +16,7 @@ import { loginUrl, siteHost } from '../server/session.mjs';
 import { initDataDir } from '../core/roots.mjs';
 import { openContext } from '../core/context.mjs';
 import { addCard } from '../core/card.mjs';
+import { update } from '../core/entity.mjs';
 import { resolveBrowser } from '../scripts/lib/design-check/config.mjs';
 import { fixedClock, tempDir } from './support/env.mjs';
 import { liveCleanup, liveUnavailable, integrationUnavailable } from './support/live.mjs';
@@ -66,6 +67,12 @@ test('the card dialog widens on request, remembers it and scrolls a wide table i
     choices: ['Kitchen', 'Hall', 'Office'], multiChoice: true },
     `Summary of the week.\n\n${table}\n`).entity.id;
   const plain = addCard(openWrite(), { title: 'Morning round', needs: 'When can we start?' }).entity.id;
+  const lamp = addCard(openWrite(), { title: 'Choose a lamp', needs: 'Which lamp?', choices: ['Tall', 'Short'] },
+    '## Acceptance\n\n- [ ] Measure the desk\n').entity.id;
+  const shade = addCard(openWrite(), { title: 'Choose a shade', needs: 'Which shade?' }).entity.id;
+  const rooms = addCard(openWrite(), { title: 'Paint the rooms', needs: 'Which ones?', choices: ['Kitchen', 'Hall'],
+    multiChoice: true }).entity.id;
+  const cord = addCard(openWrite(), { title: 'Choose a cord', needs: 'Which cord?' }).entity.id;
   const cards = createCards({ key, port, open, openWrite });
   const writes = createWrites({ key, port, routes: cards.routes, limit: 100 });
   const pool = createRenderPool();
@@ -168,5 +175,62 @@ test('the card dialog widens on request, remembers it and scrolls a wide table i
   assert.match(await saved.innerText(), /Tomorrow morning/u);
   assert.equal(await form.count(), 0);
   assert.equal(page.url(), `${origin}/board`);
+
+  // The question changes while the owner writes: the refusal shows the new one and keeps the text, ready to send.
+  await dialog.locator('[data-card-dialog-close]').click();
+  await page.locator(`[data-card-id="${lamp}"] a.board-card`).click();
+  await answer.fill('The tall one');
+  update(openWrite(), 'card', lamp, { needs: 'Which lamp for the hall?', choices: ['Round', 'Square'] });
+  const send = form.getByRole('button', { name: 'Cevabı gönder' });
+  await send.click();
+  await form.getByRole('button', { name: 'Round' }).waitFor({ timeout: 5000 });
+  assert.equal(await answer.inputValue(), 'The tall one');
+  assert.equal(await dialog.locator('[data-card-dialog-status]').isVisible(), true);
+
+  // Sending one form of the card keeps what was typed in the others.
+  const comment = dialog.locator('textarea[id$="card-comment"]');
+  await comment.fill('Ask about the price');
+  await dialog.getByRole('checkbox', { name: /Measure the desk/u }).click();
+  await dialog.getByRole('checkbox', { name: /Measure the desk/u, checked: true }).waitFor({ timeout: 5000 });
+  assert.equal(await answer.inputValue(), 'The tall one');
+  assert.equal(await comment.inputValue(), 'Ask about the price');
+  await send.click();
+  await saved.waitFor({ timeout: 5000 });
+  assert.match(await saved.innerText(), /The tall one/u);
+  assert.equal(await comment.inputValue(), 'Ask about the price');
+
+  // A comment also answers the question, so its box is gone: the unsent answer moves to the comment box.
+  page.once('dialog', (prompt) => prompt.accept());
+  await dialog.locator('[data-card-dialog-close]').click();
+  await dialog.waitFor({ state: 'hidden' });
+  await page.locator(`[data-card-id="${shade}"] a.board-card`).click();
+  await answer.fill('White');
+  await comment.fill('Seen it');
+  await dialog.getByRole('button', { name: 'Yorumu ekle' }).click();
+  await saved.waitFor({ timeout: 5000 });
+  assert.equal(await comment.inputValue(), 'White');
+
+  // On the card's own page a second click cannot send the answer again while the first is on its way.
+  await page.goto(`${origin}/cards/${cord}`);
+  // The write itself is held back here, so the page stays and its button can be read.
+  await page.evaluate(() => {
+    window.sent = 0;
+    window.addEventListener('submit', (event) => { window.sent += 1; event.preventDefault(); });
+  });
+  const own = page.locator('.card-answer [data-answer-form]');
+  await own.locator('textarea').fill('White', { timeout: 5000 });
+  await own.locator('button[type="submit"]').click();
+  assert.equal(await own.locator('button[type="submit"]').isDisabled(), true);
+  assert.equal(await page.evaluate(() => window.sent), 1);
+
+  // Without scripts a choice cannot fill the answer, so it is only shown as text to read.
+  const storageState = await context.storageState();
+  const plainContext = await browser.newContext({ javaScriptEnabled: false, storageState });
+  cleanup(() => plainContext.close());
+  const plainPage = await plainContext.newPage();
+  await plainPage.goto(`${origin}/cards/${rooms}`);
+  const choices = plainPage.locator('.card-answer .waiting-multiple');
+  assert.equal(await choices.getByText('Kitchen').isVisible(), true);
+  assert.equal(await choices.locator('input').first().isVisible(), false);
   assert.deepEqual(errors, []);
 });

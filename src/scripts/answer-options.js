@@ -62,5 +62,15 @@ document.addEventListener('input', (event) => {
 function restore() {
   for (const field of document.querySelectorAll('[data-answer-form] textarea')) sync(field);
 }
-window.addEventListener('pageshow', restore);
+// The card's own page sends its answer once; the card dialog and the waiting page have their own guard.
+document.addEventListener('submit', (event) => {
+  if (event.defaultPrevented || !event.target.matches('.card-answer [data-answer-form]')) return;
+  event.target.querySelector('button[type="submit"]').disabled = true;
+});
+window.addEventListener('pageshow', () => {
+  for (const button of document.querySelectorAll('.card-answer [data-answer-form] button[type="submit"]')) {
+    button.disabled = false;
+  }
+  restore();
+});
 document.addEventListener('live:updated', restore);

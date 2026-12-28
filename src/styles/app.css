@@ -2750,6 +2750,11 @@ details[open] > .home-peek-trigger::after {
   cursor: pointer;
 }
 .waiting-choice:hover { border-color: var(--color-focus); }
+/* A script copies a choice into the answer. Without one the choices are only text to read. */
+@media (scripting: none) {
+  .waiting-choice { pointer-events: none; }
+  .waiting-multiple input, .waiting-multiple legend, [data-custom-answer] { display: none; }
+}
 .waiting-choice:has(:checked), .waiting-choice[aria-pressed="true"] {
   background: var(--color-focus-bg);
   border-color: var(--color-focus);
