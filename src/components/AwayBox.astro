@@ -4,6 +4,7 @@ const groups = ['failed', 'finished', 'moved', 'decisions'];
 ---
 <section class="panel home-peek away-box" aria-labelledby="away-title" id="away-box" data-live-keep data-away hidden
   data-lang={uiLanguage()} data-last={t('away.last')} data-first={t('away.first')}
+  data-recent={t('away.recent')} data-recent-empty={t('away.recentEmpty')}
   data-empty={t('away.empty')} data-trail={t('away.trail')} data-error={t('away.error')}
   data-loading={t('away.loading')} data-more={t('away.more')} data-moved-from={t('away.movedFrom')}
   data-moved-to={t('away.movedTo')}
@@ -15,6 +16,7 @@ const groups = ['failed', 'finished', 'moved', 'decisions'];
     </summary>
     <p class="panel-subtitle" data-away-since></p>
     <p class="panel-subtitle" data-away-about>{t('away.about')}</p>
+    <button class="action-link" type="button" data-away-recent hidden>{t('away.showRecent')}</button>
     <div class="away-groups">
       {groups.map((kind) => <section data-away-group={kind} aria-labelledby={`away-${kind}`} hidden>
         <h3 id={`away-${kind}`}>{t(`away.group.${kind}`)}</h3>

@@ -1,0 +1,39 @@
+---
+import { t } from '../i18n/index.mjs';
+const { item, csrf, issue, onCard = false } = Astro.props;
+const input = `answer-${item.id}`;
+const errorId = `${input}-error`;
+const titleId = `${input}-title`;
+const description = onCard ? undefined : issue ? `${titleId} ${errorId}` : titleId;
+---
+<form class="card-form" method="post" action={`/cards/${item.id}/answer`}
+  data-waiting-answer={onCard ? undefined : true} data-answer-form>
+  <input type="hidden" name="csrf" value={csrf} />
+  {onCard && <input type="hidden" name="returnTo" value="card" />}
+  <input type="hidden" name="mark" value={item.mark} />
+  {issue && <p id={errorId} role="alert" class="waiting-error">{t(issue.message)}</p>}
+  {item.multiChoice ? <fieldset class="waiting-multiple" data-limit={t('waiting.invalidAnswer')}>
+    <legend>{t('waiting.multiple')}</legend>
+    {item.choices.map((choice, index) => <label class="waiting-choice">
+      <input type="checkbox" data-answer-option value={choice} aria-controls={input} />
+      <span>{choice}</span>
+      {index === 0 && <span class="waiting-recommended">{t('waiting.recommended')}</span>}
+    </label>)}
+  </fieldset> : item.choices?.length > 0 && <div class="waiting-choices" role="group" aria-label={t('waiting.choices')}>
+    {item.choices.map((choice, index) => <button type="button" class="waiting-choice"
+      data-choice={choice} aria-controls={input} aria-pressed="false">
+      {index === 0 && <span class="waiting-recommended">{t('waiting.recommended')}</span>}
+      <span>{choice}</span>
+    </button>)}
+    <button type="button" class="waiting-choice" data-custom-answer aria-controls={input}
+      aria-pressed="false">{t('waiting.custom')}</button>
+  </div>}
+  <label class="card-field" for={input}>{t('waiting.answer')}
+    <textarea id={input} name="text" rows={item.multiChoice ? 3 : 2} required maxlength="2000"
+      data-waiting-draft={onCard ? undefined : item.id}
+      autofocus={Boolean(issue)} aria-invalid={issue ? "true" : undefined}
+      aria-describedby={description}>{`\n${issue?.text ?? ''}`}</textarea>
+  </label>
+  <button class="action-link action-primary" type="submit" aria-describedby={description}>
+    {t('waiting.send')}</button>
+</form>

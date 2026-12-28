@@ -81,6 +81,8 @@ if (dialog) {
   // The short message of a refusal page (PageState or the write error page), without the page chrome.
   const messageOf = (html) => {
     const page = new DOMParser().parseFromString(html, 'text/html');
+    const alert = page.querySelector('.waiting-error[role="alert"]');
+    if (alert) return alert.textContent.trim();
     const main = page.querySelector('main');
     const parts = [...(main?.querySelectorAll('h1, h2, p') ?? [])].map((node) => node.textContent.trim())
       .filter(Boolean).slice(0, 2);
@@ -111,16 +113,26 @@ if (dialog) {
     field.style.height = `${field.scrollHeight}px`;
   };
 
-  const load = async (url) => {
+  // What the owner typed in the reading view's answer and comment boxes, by the form it belongs to.
+  const drafts = (except) => [...content.querySelectorAll('[data-card-panel-kind="read"] textarea[name="text"]')]
+    .filter((field) => field.form !== except && field.value)
+    .map((field) => ({ action: field.form.getAttribute('action'), text: field.value }));
+  const draftField = (panel, { action }) =>
+    [...panel.querySelectorAll('textarea[name="text"]')].find((field) => field.form?.getAttribute('action') === action);
+
+  // `keep` puts typed text back after the panel is drawn again. With `refused` (the message of a write that was not
+  // saved) the panel is only replaced when all of that text has a place in the new one.
+  const load = async (url, { keep = [], refused = '' } = {}) => {
     const id = ++sequence;
     current = url;
     body.setAttribute('aria-busy', 'true');
-    say(content.childElementCount ? '' : status.dataset.loading);
+    say(refused || (content.childElementCount ? '' : status.dataset.loading));
     try {
       const response = await fetchPage(url);
       const html = await response.text();
       if (id !== sequence || !dialog.open) return;
       const panel = new DOMParser().parseFromString(html, 'text/html').querySelector('[data-card-panel]');
+      if (refused && (!response.ok || !panel || !keep.every((draft) => draftField(panel, draft)))) return;
       if (!response.ok || !panel) {
         content.replaceChildren();
         say(messageOf(html) || status.dataset.error);
@@ -135,8 +147,15 @@ if (dialog) {
       if (project) projectLink.href = project;
       content.replaceChildren(imported);
       body.scrollTop = 0;
-      say('');
+      say(refused);
       dirty = false;
+      for (const draft of keep) {
+        // An answer box that is gone (a comment answers the question too) leaves its text to the comment box.
+        const field = draftField(imported, draft) ?? imported.querySelector('#dialog-comments textarea');
+        if (!field || field.value) continue;
+        field.value = draft.text;
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      }
       for (const field of imported.querySelectorAll('.card-status-input')) fit(field);
       // The shortcut only exists with this script, so its hint is shown here.
       for (const hint of imported.querySelectorAll('[data-card-again-hint]')) hint.hidden = false;
@@ -274,6 +293,7 @@ if (dialog) {
     }
     // Edit, and links to other cards (related cards), stay in the dialog.
     const link = event.target.closest('a[href]');
+    if (link?.matches('.card-open-page')) return;
     const url = link && urlOf(link.href);
     if (url && url !== '/cards/new') {
       event.preventDefault();
@@ -285,6 +305,7 @@ if (dialog) {
     if (!(form instanceof HTMLFormElement)) return;
     event.preventDefault();
     if (writing) return;
+    if (form.hasAttribute('data-answer-form') && !form.reportValidity()) return;
     const another = again;
     again = false;
     const panelKind = kind();
@@ -299,6 +320,7 @@ if (dialog) {
     body.setAttribute('aria-busy', 'true');
     say('');
     let done = false;
+    let refused = '';
     try {
       if (panelKind === 'new') {
         const data = new URLSearchParams(new FormData(form));
@@ -324,7 +346,9 @@ if (dialog) {
           changed = true;
           dirty = false;
         } else {
-          say(messageOf(await response.text()) || status.dataset.saveError);
+          const message = messageOf(await response.text()) || status.dataset.saveError;
+          say(message);
+          if (response.status === 409 && form.hasAttribute('data-answer-form')) refused = message;
         }
       }
     } catch {
@@ -334,6 +358,8 @@ if (dialog) {
       body.setAttribute('aria-busy', 'false');
       for (const button of buttons) button.disabled = false;
     }
+    // The question changed meanwhile: show it as it is now, with the unsent answer still in its box.
+    if (refused) { void load(readUrl(), { keep: drafts(), refused }); return; }
     if (!done) return;
     if (another && panelKind === 'new') {
       // Column, position, project and priority stay; the title and the details start empty again.
@@ -358,7 +384,7 @@ if (dialog) {
     }
     // A new card closes the dialog; an edit, a checked item or a comment shows the card as it is now.
     const back = panelKind === 'new' ? null : readUrl();
-    if (back) { void load(back); return; }
+    if (back) { void load(back, { keep: drafts(form) }); return; }
     addedTitle = title;
     shut();
   });

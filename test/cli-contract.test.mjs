@@ -105,12 +105,15 @@ test('schema needs no data and matches the public snapshot', async (t) => {
     summary: 'After an update, refresh unedited agent skills and repoint installed hooks.', args: [],
     options: common, mode: 'write', needsData: false, dangerous: false, actor: false, agentVisible: false });
   // Additive: a card's one-line status fields (now, next, needs) and their add and update options.
-  expected.fields.card.push('now', 'next', 'needs');
+  expected.fields.card.push('now', 'next', 'needs', 'choices', 'multiChoice');
   for (const name of ['card add', 'card update']) {
     Object.assign(expected.commands.find((item) => item.name === name).options, {
       now: { type: 'string', summary: 'Set the one-line "now" status; an empty value removes it.' },
       next: { type: 'string', summary: 'Set the one-line "next" status; an empty value removes it.' },
       needs: { type: 'string', summary: 'Set what the owner is needed for, one line; an empty value removes it.' },
+      choice: { type: 'string', multiple: true,
+        summary: 'Suggest an answer; repeat 1 to 5 times, recommended first (requires a question).' },
+      'multi-choice': { type: 'boolean', summary: 'Allow selecting several answers from the supplied choices.' },
     });
   }
   // Additive: a research record's one-line category and its add and update options.

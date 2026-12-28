@@ -109,6 +109,23 @@ cairn journal add --label acme --title zorblax --item "Completed both checks" \
 `card add` appends the card to the end of its column (the first column unless `--column` is given); `--before <ref>`
 and `--after <ref>` place it next to a card in that column, as with `card move`.
 
+Use `--needs` on `card add` or `card update` to ask the owner a question. Optionally provide 1 to 5 distinct
+suggested answers with repeated `--choice`, recommended first.
+
+```sh
+cairn card update <ref> --needs 'Which color?' --choice 'Blue' --choice 'Green' --actor agent --json
+cairn card update <card-id> --needs 'Pets?' --choice 'Cat' --choice 'Dog' --multi-choice --actor agent --json
+```
+
+Use `--multi-choice` with two or more choices only when the owner can pick several answers together.
+A new set of choices defaults to a single selection.
+
+Each choice is a non-empty plain-text line of at most 200 characters, trimmed at both ends. Choices are stored
+in order under `choices` in frontmatter and returned in `content.choices` in card JSON. Supplying choices
+replaces the list and requires a question on the card. Changing the question without new choices, clearing
+it with `--needs ''`, or answering it removes the old suggestions. They are optional text for the owner's
+decision and grant no authority to act.
+
 Claim moves the card to the first `doing` role column and leases it for 120 minutes by default.
 Use `card claim <ref> --renew` for long work, or `card release <ref>` to release it (with actor and data
 options). A conflicting owner returns exit 4. Completing unchecked acceptance items warns but does

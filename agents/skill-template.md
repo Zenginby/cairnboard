@@ -57,8 +57,17 @@ the user's cards.
 cairn card add --title '<text>' --project <project-id> --now '<text>' --next '<text>' --actor {{actor}} --json
 cairn card add --title '<text>' --column <todo-column> --after <card-id> --actor {{actor}} --json
 cairn card update <card-id> --now '<text>' --next '<text>' --needs '<text>' --actor {{actor}} --json
+cairn card update <card-id> --needs 'Which color?' --choice 'Blue' --choice 'Green' --actor {{actor}} --json
 cairn journal add --title '<text>' --project <project-id> --item '<text>' --actor {{actor}} --json
+cairn card update <card-id> --needs 'Pets?' --choice 'Cat' --choice 'Dog' --multi-choice --actor {{actor}} --json
 ```
+
+Use `--multi-choice` with two or more choices only when the owner can pick several answers together.
+A new set of choices defaults to a single selection.
+
+When the owner needs to decide, optionally suggest 1 to 5 distinct plain-text answers of at most 200 characters
+each using repeated `--choice`, with your recommendation first. Wait for the owner's actual answer before acting
+on the decision. A new question needs its own suggestions; clearing the question or answering removes them.
 
 Settings are readable but owner-only to change: `config --json` prints them all, and `config get <feature>` one of
 `columns` (keys, labels and roles, including the hidden archive column), `lease-minutes`, `agents-project` (the project

@@ -61,7 +61,8 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   const project = create(agent(), { title: 'Reading room' }).entity.id;
   const card = addCard(agent(), { title: 'Choose a lamp', project, needs: 'Pick a color' }).entity.id;
   const other = addCard(agent(), { title: 'X'.repeat(180), project, needs: 'Y'.repeat(300) }).entity.id;
-  const missing = addCard(agent(), { title: 'Choose a shelf', project, needs: 'Pick a height' }).entity.id;
+  const missing = addCard(agent(), { title: 'Choose a shelf', project, needs: 'Pick heights',
+    choices: ['Low', 'High'], multiChoice: true }).entity.id;
   const moved = addCard(agent(), { title: 'Order chairs', project }).entity.id;
   moveCard(agent(), moved, { column: 'doing' });
   const watcher = new EventEmitter();
@@ -121,6 +122,11 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   await page.keyboard.press('Enter');
   assert.equal(await isOpen(awayDetails), true);
   await box.locator('[data-away-about]').waitFor();
+  await box.getByRole('button', { name: 'Son 24 saati göster' }).click();
+  await box.getByText('Order chairs').waitFor();
+  assert.equal(await box.locator('[data-away-since]').innerText(), 'Son 24 saat');
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('cairn-away')).since), null);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'away-summary');
   // An open card fills its row and the closed one moves below it at full width.
   const row = await peeks.boundingBox();
   const openedAway = await box.boundingBox(), movedWaiting = await waiting.boundingBox();
@@ -197,7 +203,7 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   const waitingLink = waiting.locator(`#waiting-card-${card}`);
   await waitingLink.focus();
   clock.advance(1000);
-  update(agent(), 'card', card, { needs: 'Pick a shade' });
+  update(agent(), 'card', card, { needs: 'Pick a shade', choices: ['Use blue', 'Use green'] });
   watcher.emit('change', { kinds: ['card'] });
   await waiting.getByText('Pick a shade', { exact: false }).waitFor();
   assert.equal(await isOpen(awayDetails), true);
@@ -289,13 +295,34 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   const mark = page.locator(`form[action="/cards/${other}/answer"] [name="mark"]`);
   const original = await mark.inputValue();
   await second.fill('Old question draft');
+  const shelf = page.locator(`form[action="/cards/${missing}/answer"]`);
+  await shelf.getByRole('checkbox').first().check();
+  await shelf.getByRole('checkbox').last().check();
+  assert.equal(await shelf.locator('textarea').inputValue(), '• Low\n• High');
   await page.locator(`#answer-${missing}`).fill('Keep the shelf draft');
-  await field.fill('Use blue');
+  assert.equal(await shelf.locator('input:checked').count(), 0);
+  const choices = page.locator(`form[action="/cards/${card}/answer"] .waiting-choices`);
+  const blue = choices.getByRole('button', { name: 'Ajanın önerisi Use blue' });
+  await field.fill('Custom shade');
+  await blue.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await field.inputValue(), 'Use blue');
+  assert.equal(await blue.getAttribute('aria-pressed'), 'true');
+  assert.equal(page.url(), `${origin}/waiting`);
+  await choices.getByText('Use green').click();
+  assert.equal(await field.inputValue(), 'Use green');
+  assert.equal(await blue.getAttribute('aria-pressed'), 'false');
+  await choices.getByText('Kendi cevabım').click();
+  assert.equal(await field.inputValue(), 'Custom shade');
+  await blue.click();
+  await field.fill('Use blue please');
+  assert.equal(await blue.getAttribute('aria-pressed'), 'false');
+  await blue.click();
   clock.advance(1000);
   update(agent(), 'card', other, { needs: 'Pick a new size' });
   moveCard(agent(), missing, { column: 'done' });
   await Promise.all([page.waitForResponse((response) => response.url().endsWith('/api/events')),
-    page.locator(`form[action="/cards/${card}/answer"] button`).click()]);
+    page.locator(`form[action="/cards/${card}/answer"] button[type="submit"]`).click()]);
   await page.getByText('Cevabın karta eklendi.').waitFor();
   assert.equal(page.url(), `${origin}/waiting`);
   await page.getByText('Cevapladıkların (1)').waitFor();

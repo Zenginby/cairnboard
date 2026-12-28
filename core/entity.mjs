@@ -7,7 +7,7 @@ import { checkedPath, safeRelative } from './paths.mjs';
 import { parseFile, setFields, replaceBody } from './frontmatter.mjs';
 import { classify, readCanonical, physicalPatch, destination, isRawPath } from './schema.mjs';
 import { extract } from './extract.mjs';
-import { foldTr, oneLine } from './text.mjs';
+import { foldTr, oneLine, stripHidden } from './text.mjs';
 import { dayOf, localDate, validateDate } from './dates.mjs';
 import { claimLive } from './claim.mjs';
 
@@ -48,6 +48,40 @@ export function validatePriority(priority) {
   if (!['urgent', 'important', 'low'].includes(priority)) {
     throw invalid('Invalid card priority.', 'Use urgent, important or low.');
   }
+}
+
+// An invalid list is omitted as a whole: dropping its first item would change the recommendation.
+export function waitingChoices(needs, value) {
+  if (typeof needs !== 'string' || !stripHidden(needs).text.trim()
+    || !Array.isArray(value) || value.length < 1 || value.length > 5) return [];
+  const choices = [];
+  for (const line of value) {
+    if (typeof line !== 'string' || oneLine(line) !== line || stripHidden(line).removed
+      || !line.trim() || line.trim().length > 200 || choices.includes(line.trim())) return [];
+    choices.push(line.trim());
+  }
+  return choices;
+}
+
+// Validate only a new list, so a malformed hand-edited field cannot block unrelated card writes.
+export function cardChoicePatch(current, patch) {
+  if (patch.multiChoice && (!Array.isArray(patch.choices) || patch.choices.length < 2)) {
+    throw invalid('Multiple selection requires at least two new choices.');
+  }
+  if (patch.choices !== undefined) {
+    const needs = Object.hasOwn(patch, 'needs') ? patch.needs : current.needs;
+    const choices = waitingChoices(needs, patch.choices);
+    if (!choices.length) {
+      throw invalid('Card choices require a question and 1 to 5 unique plain lines of at most 200 characters.');
+    }
+    return { choices, ...(patch.multiChoice ? { multiChoice: true }
+      : Object.hasOwn(current, 'multiChoice') ? { multiChoice: undefined } : {}) };
+  }
+  if (Object.hasOwn(current, 'choices') && Object.hasOwn(patch, 'needs')
+    && (patch.needs === undefined || patch.needs !== current.needs)) {
+    return { choices: undefined, multiChoice: undefined };
+  }
+  return {};
 }
 
 // Only a patch is checked here: a page of another type may already carry its own `category` key.
@@ -218,7 +252,8 @@ export function draft(ctx, type, fields, body = '') {
     : type === 'note' ? { kind: 'note', pinned: false, tags: [] }
     : type === 'card' ? { column: ctx.config.columns[0].key, position: keyBetween(null, null), tags: [] }
     : { kind: 'source', date: localDate(ctx) };
-  const data = { ...defaults, ...fields, id: freshId(ctx, type), created: now, updated: now };
+  const data = { ...defaults, ...fields, ...(type === 'card' ? cardChoicePatch({}, fields) : {}),
+    id: freshId(ctx, type), created: now, updated: now };
   validate(type, data);
   checkOverview(ctx, type, data.kind);
   const fixed = type === 'note' && /\.md$/iu.test(ctx.schema.kindFolders[data.kind] ?? '');
@@ -269,7 +304,8 @@ export function update(ctx, type, ref, patch, opts = {}) {
     if (type !== 'note' && current.id === null && Object.hasOwn(data, 'id')) {
       throw invalid('Invalid entity id; repair it before updating.');
     }
-    const changes = { ...patch, ...(type !== 'note' && current.id === null ? { id: freshId(ctx, type) } : {}),
+    const changes = { ...patch, ...(type === 'card' ? cardChoicePatch(data, patch) : {}),
+      ...(type !== 'note' && current.id === null ? { id: freshId(ctx, type) } : {}),
       updated: ctx.clock.now().toISOString() };
     const kind = current.kind ?? (type === 'research' ? 'source' : undefined);
     const merged = { ...data, title: current.title, ...(kind === undefined ? {} : { kind }), ...changes };

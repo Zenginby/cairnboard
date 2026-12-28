@@ -48,7 +48,7 @@ import { boolean, commonOptions, contextOptions, isSessionHook, readOptions, str
 const fields = {
   project: ['id', 'title', 'created', 'updated', 'status', 'tone', 'aliases', 'evidence'],
   card: ['id', 'title', 'created', 'updated', 'project', 'column', 'position', 'priority', 'tags', 'assignee',
-    'claimed', 'lease', 'done', 'now', 'next', 'needs'],
+    'claimed', 'lease', 'done', 'now', 'next', 'needs', 'choices', 'multiChoice'],
   note: ['id', 'title', 'created', 'updated', 'kind', 'project', 'tags', 'pinned', 'source', 'superseded_by', 'valid_from', 'valid_until', 'code'],
   research: ['id', 'title', 'created', 'updated', 'project', 'kind', 'date', 'tags', 'source', 'raw',
     'raw_sha256', 'input_sha256', 'sourceDate', 'processed', 'superseded_by', 'valid_from', 'valid_until', 'category'],

@@ -82,7 +82,8 @@ test('Home renders stored board, project and newest journal data through the ser
   assert.match(calendar, /is-latest[^>]*href="\/journal\/2026-11-08"/u);
   assert.match(calendar, /aria-label="8 Kasım 2026, kayıt var, Son kayıt"/u);
   assert.match(calendar, /href="\/journal\/2026-11-03"/u);
-  assert.match(body, /class="project-last-job">Son iş\s*<a href="\/journal\/2026-11-08">River survey/u);
+  assert.match(body, /class="project-last-job">\s*<a href="\/journal\/2026-11-08">\s*<span>Son iş<\/span>/u);
+  assert.match(body, /class="project-job-title">River survey<\/span>/u);
   assert.match(body, /stroke-dasharray="25 100"/u);
   assert.match(body, /class="project-cover-link" href="\/projects\/p-000001"/u);
   const progress = body.match(/<section class="panel ongoing"[\s\S]*?<\/section>/u)[0];

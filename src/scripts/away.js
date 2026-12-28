@@ -27,7 +27,10 @@ function flag(name) {
 }
 
 const format = (text, values) => text.replace(/\{(\w+)\}/gu, (_, key) => String(values[key]));
-const summary = () => cached && cached.key === state?.since ? cached.data : null;
+// A first-visit lookback belongs to this page only. Never change the real visit boundary.
+let lookback = null;
+const boundary = () => state?.since ?? lookback;
+const summary = () => cached && cached.key === boundary() ? cached.data : null;
 
 function itemNode(kind, item, texts) {
   const li = document.createElement('li');
@@ -74,7 +77,9 @@ function render() {
   // "Seen" acknowledges a visit only once its result is on screen, not while it is still loading.
   if (state?.since == null || data || failed) renderedSince = state?.since ?? null;
   const since = root.querySelector('[data-away-since]');
-  since.textContent = state?.since == null ? '' : format(texts.last, {
+  const recent = state?.since == null && lookback !== null;
+  root.querySelector('[data-away-recent]').hidden = boundary() != null;
+  since.textContent = recent ? texts.recent : state?.since == null ? '' : format(texts.last, {
     date: new Intl.DateTimeFormat(texts.lang, { dateStyle: 'medium', timeStyle: 'short' })
       .format(new Date(data?.since ?? state.since)),
   });
@@ -98,9 +103,9 @@ function render() {
     group.querySelector('[data-away-more]').textContent = remaining > 0
       ? format(texts.more, { count: number.format(remaining) }) : '';
   }
-  root.querySelector('[data-away-status]').textContent = state?.since == null ? texts.first
+  root.querySelector('[data-away-status]').textContent = boundary() == null ? texts.first
     : failed ? texts.error : !data ? texts.loading : !data.trail ? texts.trail
-      : parts.join(' · ') || texts.empty;
+      : parts.join(' · ') || (recent ? texts.recentEmpty : texts.empty);
   root.querySelector('[data-away-about]').hidden = parts.length > 0;
   root.querySelector('[data-away-settings]').hidden = data?.trail !== false;
   root.querySelector('[data-away-retry]').hidden = !failed;
@@ -109,12 +114,12 @@ function render() {
       .find((link) => link.getAttribute('href') === href);
     (same || root.querySelector('#away-summary')).focus();
   }
-  if (data && document.visibilityState === 'visible') flag('shown');
+  if (data && !recent && document.visibilityState === 'visible') flag('shown');
 }
 
 // One request at a time, with a trailing refresh for changes that arrived during it.
 function schedule() {
-  if (!root || state?.since == null || state.dismissed || document.visibilityState !== 'visible') return;
+  if (!root || !state || boundary() == null || state.dismissed || document.visibilityState !== 'visible') return;
   pending = true;
   if (!loading && !timer) timer = setTimeout(load, 200);
 }
@@ -122,17 +127,17 @@ function schedule() {
 async function load() {
   timer = undefined;
   pending = false;
-  if (!root || state?.since == null || state.dismissed || document.visibilityState !== 'visible') return;
-  const key = state.since;
+  if (!root || !state || boundary() == null || state.dismissed || document.visibilityState !== 'visible') return;
+  const key = boundary();
   loading = true;
   try {
     const response = await fetch(`/api/away?since=${encodeURIComponent(new Date(key).toISOString())}`,
       { credentials: 'same-origin' });
     const body = await response.json();
     if (!response.ok || !body.ok || !body.data) throw new Error(String(response.status));
-    if (state?.since === key) { cached = { key, data: body.data }; failed = false; render(); }
+    if (boundary() === key) { cached = { key, data: body.data }; failed = false; render(); }
   } catch {
-    if (state?.since === key) { failed = true; render(); }
+    if (boundary() === key) { failed = true; render(); }
   } finally {
     loading = false;
     if (pending) schedule();
@@ -183,6 +188,11 @@ document.addEventListener('click', (event) => {
       state = current;
       refresh();
     }
+  }
+  if (event.target.closest('[data-away-recent]') && state && state.since === null) {
+    lookback = Date.now() - 24 * 60 * 60_000;
+    root.querySelector('summary').focus({ preventScroll: true });
+    refresh();
   }
   if (event.target.closest('[data-away-retry]')) { failed = false; render(); schedule(); }
 });

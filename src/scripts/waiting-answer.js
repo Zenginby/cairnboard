@@ -55,7 +55,9 @@ function checkDrafts() {
 }
 
 document.addEventListener('input', (event) => {
-  if (event.target.matches('[data-waiting-draft]')) checkDrafts();
+  if (event.target.matches('[data-waiting-draft]')) {
+    checkDrafts();
+  }
 });
 document.addEventListener('submit', (event) => {
   if (!event.target.matches('[data-waiting-answer]')) return;

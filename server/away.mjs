@@ -3,7 +3,7 @@ import { features } from '../core/config.mjs';
 import { readEvents } from '../core/events.mjs';
 import { changeSince, historyBefore } from '../core/changes.mjs';
 import { dayOf } from '../core/dates.mjs';
-import { listCards, effectiveColumn } from '../core/card.mjs';
+import { listCards, effectiveColumn, timerComment, cardAttentionTag } from '../core/card.mjs';
 import { list } from '../core/entity.mjs';
 import { normalizeId } from '../core/ids.mjs';
 import { filesystemPathKey } from '../core/paths.mjs';
@@ -13,7 +13,7 @@ import { parseFile, sectionRange } from '../core/frontmatter.mjs';
 import { readCanonical } from '../core/schema.mjs';
 import { readFile } from '../core/store.mjs';
 import { oneLine, stripHidden } from '../core/text.mjs';
-import { mark } from './cards.mjs';
+import { answerOptions } from './card-marks.mjs';
 
 const time = (value) => typeof value === 'string' ? Date.parse(value) : NaN;
 const plain = (value) => stripHidden(oneLine(value)).text.trim();
@@ -225,7 +225,7 @@ function comments(ctx, card) {
   for (const { content } of visibleLines(file.text.slice(...range))) {
     const match = /^- (\S+) (.+?): (.*)$/u.exec(content.trim());
     if (!match || !Number.isFinite(time(match[1]))) continue;
-    const timer = match[2] === 'owner' && /^Pomodoro: \d+ (?:min focus|dk odak)$/u.test(match[3]);
+    const timer = match[2] === 'owner' && timerComment(match[3]);
     items.push({ at: match[1], actor: match[2], text: plain(match[3]), timer });
   }
   return items;
@@ -251,6 +251,19 @@ function answerFor(ctx, card, eventsFor) {
   return { at: last.at, text: last.text };
 }
 
+// The board dialog imports the same card panel as the standalone page. Only read the event
+// log for cards with a prior owner comment, and share the event index on the waiting page.
+export function cardQuestion(ctx, card, column = effectiveColumn(ctx.config, card),
+  tagged = cardAttentionTag(card) === 'waiting',
+  eventsFor = (item) => cardEvents(ctx, eventsByTarget(ctx, readEvents(ctx)), item)) {
+  if (column.role === 'done' || column.hidden === true) return null;
+  const raw = typeof card.data.needs === 'string' ? card.data.needs : '';
+  if (!raw.trim() && !tagged) return null;
+  const answer = answerFor(ctx, card, eventsFor);
+  const options = answerOptions(card.data);
+  return { id: card.id, needs: plain(raw), ...options, choices: answer ? [] : options.choices, answer };
+}
+
 const priorityOrder = new Map(['urgent', 'important', 'normal', 'low'].map((value, index) => [value, index]));
 
 export function waitingCards(ctx, { attention }) {
@@ -266,15 +279,12 @@ export function waitingCards(ctx, { attention }) {
   const waiting = [], answered = [];
   for (const card of listCards(ctx, { includeDone: true })) {
     const column = effectiveColumn(ctx.config, card);
-    if (column.role === 'done' || column.hidden === true) continue;
-    const raw = typeof card.data.needs === 'string' ? card.data.needs : '';
-    if (!raw.trim() && !tagged.has(`waiting:${card.id ?? card.ref}`)) continue;
-    const answer = answerFor(ctx, card, eventsFor);
-    const item = { id: card.id, title: plain(card.title), project: projects.get(card.data.project) ?? null,
-      column: plain(column.label), needs: plain(raw),
-      priority: priorityOrder.has(card.data.priority) ? card.data.priority : 'normal',
-      updated: typeof card.data.updated === 'string' ? card.data.updated : null, mark: mark(raw), answer };
-    (answer ? answered : waiting).push(item);
+    const question = cardQuestion(ctx, card, column, tagged.has(`waiting:${card.id ?? card.ref}`), eventsFor);
+    if (!question) continue;
+    const item = { ...question, title: plain(card.title), project: projects.get(card.data.project) ?? null,
+      column: plain(column.label), priority: priorityOrder.has(card.data.priority) ? card.data.priority : 'normal',
+      updated: typeof card.data.updated === 'string' ? card.data.updated : null };
+    (question.answer ? answered : waiting).push(item);
   }
   waiting.sort((a, b) => priorityOrder.get(a.priority) - priorityOrder.get(b.priority)
     || (time(b.updated) || 0) - (time(a.updated) || 0));

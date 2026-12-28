@@ -1,0 +1,16 @@
+{
+  "en": [
+    "Home shows what changed while you were away and which cards need your answer.",
+    "Reply on the board. Pick one or more suggestions when offered and edit your answer before sending.",
+    "Widen a card to read long tables. Project cards show the latest journal entry at the bottom.",
+    "The bell shows warnings and tips. Wiki checks flag possible passwords and keys without revealing them.",
+    "Run cairn setup to configure your folder and turn on session summaries for Codex or Antigravity CLI."
+  ],
+  "tr": [
+    "Ana sayfada sen yokken nelerin değiştiğini ve hangi kartların cevabını beklediğini görebilirsin.",
+    "Panodan ayrılmadan cevap ver. Bir veya birkaç öneri seçip göndermeden önce cevabını düzenleyebilirsin.",
+    "Uzun tablolar için kart penceresini genişletebilirsin. Proje kartlarının altında son günlük kaydı yer alır.",
+    "Bildirimlerde uyarılar ve ipuçları var. Wiki denetimi olası parola ve anahtarları gizleyerek bildirir.",
+    "cairn setup ile veri klasörünü ayarlayabilir, Codex veya Antigravity CLI için oturum özetini açabilirsin."
+  ]
+}
