@@ -2,6 +2,47 @@
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-28
+
+### Added
+
+- Home has two compact, expandable cards for activity while you were away and cards waiting for your answer.
+  Reply from `/waiting` and review answered cards with their questions (#45).
+- The bell shows board warnings and offers tips for features you can try. You can dismiss tips or turn them off (#152).
+- The card dialog has a Wide view button that widens it for long Markdown and tables, remembered in this
+  browser (#157).
+- Wiki lint warns about likely passwords and keys in board files without showing the suspected values (#163).
+- `cairn setup` previews and sets up a data folder, detected agent skills and the Claude Code session summary
+  with one confirmation (#239).
+- Codex and Antigravity CLI can now load your board summary at session start. Run `cairn setup` and review
+  the new Codex hook with `/hooks`.
+- Show a Settings dot and a dismissible card for available updates. Check for updates at startup when the last check
+  is at least an hour old or missing.
+  Keep the last known version when a check fails and refresh the notice when a check finds a different version.
+- Agents can suggest answers with `--choice`. Pick a suggestion or write your own on the waiting page
+  or in the card. Check several answers when the agent uses `--multi-choice`, then review and send.
+- Answer pending questions directly in the board dialog even without suggested options. The dialog shows
+  your saved answer and can open the full card in a new tab.
+
+### Changed
+
+- The journal day groups jobs in contents order and shows when each new job was written (#153).
+- Markdown tables keep a readable cell width and scroll sideways instead of squeezing each column to one
+  word (#157).
+- Home is much shorter: a compact greeting and calendar, five rows per list with a link to the rest, the newest journal
+  entries first, and no Pinned box while the open Pinned panel already shows the same notes.
+- An opened summary card on Home fills its row, and the pressed heading stays in place.
+- Home groups project progress with the title and puts the latest journal entry in a quieter footer.
+- On your first visit, expand While away to see the last 24 hours without waiting for a break.
+
+### Fixed
+
+- Commands that belong to you, such as `project rm` and `config set`, now also refuse to run in the shell of
+  Antigravity CLI, and `init --detect --yes` no longer lets an agent change saved settings. "Who may do what" in the
+  settings docs explains the rule and its limits (#162).
+- The board and Home say "1 card" instead of "1 cards" when there is one card, and "1 column" for one column.
+- Settings reopened right after closing no longer stays on its loading rows.
+
 ## [0.13.0] - 2026-12-24
 
 ### Added
