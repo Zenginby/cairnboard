@@ -210,6 +210,8 @@ const copyKeys = ['finishAt', 'start', 'startBreak', 'resume', 'taskCount',
             <option value={'tone-' + n}>{t('projectForm.toneLabel', { n })}</option>)}</select></label>)}
         <label class="focus-check"><input type="checkbox" data-focus-pref="hideTasks" />
           {t('focus.hideTasks')}</label>
+        <label class="focus-check"><input type="checkbox" data-focus-pref="onlyTimer" />
+          {t('focus.onlyTimer')}</label>
         <label>{t('focus.motion')}<select data-focus-pref="motion">
           {['system', 'less', 'full'].map((mode) => <option value={mode}>{t('focus.motion.' + mode)}</option>)}
         </select></label><p class="panel-subtitle">{t('focus.motionHint')}</p>

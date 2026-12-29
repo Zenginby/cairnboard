@@ -120,6 +120,7 @@ spacing:
   nav-height: 48px
   search-width: 240px
   focus-dial: 360px
+  focus-dial-small: 200px
   focus-column: 380px
   focus-table: 420px
   focus-dial-stroke: 6px
@@ -367,6 +368,11 @@ Opening a page fades the new page in over the old one with `duration-quick` and 
 (a cross-document view transition: opacity only, the app bar is the one named element and only while it runs, so it
 stays still); with reduced motion or "Motion: less" content swaps instantly. Besides that, only the tab pill slides
 and a home box may grow into its page title. Never give long content a view-transition name.
+The scene view hides the page and leaves only the scene, or on the Pomodoro page the scene and a small timer
+(a view transition: the page fades out with `duration-slow` and back in with `duration-medium`, both `ease-out`, over a
+scene that never dims). The timer box, dial and time are the named elements and only while it runs; they change size
+as pictures with `duration-very-slow` and `ease-settle`, and return with `duration-slow` and `ease-out`. With reduced
+motion, "Motion: less" or the timer's own "Less motion" it switches at once.
 Theme changes reveal the new palette as a circle growing from the control that changed it (a view transition on
 the root, `clip-path` from radius 0 to the farthest corner, `duration-theme-reveal` with `ease-out-quart`). During it nothing else transitions, and without view
 transition support, with reduced motion or with "Motion: less" the theme changes instantly.

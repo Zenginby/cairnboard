@@ -105,7 +105,7 @@ a, button { -webkit-tap-highlight-color: transparent; }
   color: var(--color-text);
   box-shadow: var(--shadow-indicator);
 }
-[data-mode="dark"] .theme-toggle .moon { visibility: visible; }
+[data-mode="dark"] .theme-toggle .moon { visibility: inherit; }
 .page-frame { max-width: calc(var(--space-content-max) + var(--space-md) * 2); margin-inline: auto; padding: var(--space-lg) var(--space-md) calc(var(--space-xl) * 2); }
 .page-frame:has(> .board) { max-width: none; }
 .page-frame:has(> .board) > :not(.board) { max-width: var(--space-content-max); margin-inline: auto; }
@@ -1387,10 +1387,64 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
 :root[data-page-nav]:not([data-motion="less"])::view-transition-new(app-bar) { animation: none; }
 :root[data-page-nav]:not([data-motion="less"])::view-transition-old(app-bar) { display: none; }
 @keyframes page-fade-in { from { opacity: 0; } }
+/* Scene view (scene-view.js): only the scene, or on the Pomodoro page the scene and the timer. `visibility` also takes
+   the page out of the tab order and the accessibility tree. The page fades over a scene that stays opaque below it. */
+:root[data-scene-view] { overflow: hidden; }
+:root[data-scene-view] body > :not(.scene, .scene-view-back, .bottom-notices, dialog),
+:root[data-scene-view] .update-card { visibility: hidden; }
+:root[data-scene-view] dialog { visibility: visible; }
+:root[data-scene-swap$="-open"]::view-transition-new(root) { z-index: 0; }
+:root[data-scene-swap$="-open"]::view-transition-old(root) {
+  z-index: 1;
+  animation: page-fade-out var(--motion-duration-slow) var(--motion-ease-out) both;
+}
+:root[data-scene-swap$="-close"]::view-transition-new(root) {
+  animation: page-fade-in var(--motion-duration-medium) var(--motion-ease-out) both;
+}
+@keyframes page-fade-out { to { opacity: 0; } }
+.scene-view-back {
+  position: fixed;
+  top: calc(var(--space-md) + env(safe-area-inset-top, 0px));
+  right: calc(var(--space-md) + env(safe-area-inset-right, 0px));
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: calc(var(--space-xl) + var(--space-xs));
+  padding: var(--space-sm) var(--space-md);
+  border: var(--space-hairline) solid var(--color-line-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-material);
+  box-shadow: var(--shadow-box);
+  color: var(--color-text);
+  font-size: var(--font-ui-size);
+  font-weight: var(--font-ui-weight);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-out);
+}
+.scene-view-back[hidden] { display: none; }
+.scene-view-back:is([data-awake], :focus-visible) { opacity: 1; pointer-events: auto; }
+.scene-view-back svg {
+  width: var(--space-18);
+  height: var(--space-18);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 @media (min-width: 80rem) {
   :root { --shell-height: calc(var(--space-header-height-wide) + var(--space-hairline)); }
   .shell-top-row { height: var(--space-header-height-wide); }
-  .app-navigation { position: absolute; inset: 0 auto auto 50%; min-height: var(--space-header-height-wide); transform: translateX(-50%); }
+  /* Left of the middle: the buttons on the right take more room than the brand on the left. */
+  .app-navigation {
+    position: absolute;
+    inset: 0 auto auto calc(50% - (var(--space-xl) + var(--space-lg) + var(--space-12)));
+    min-height: var(--space-header-height-wide);
+    transform: translateX(-50%);
+  }
 }
 @media (max-width: 64rem) {
   .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -2639,6 +2693,10 @@ a.notify-link:hover { background: var(--color-surface-inset); }
   .theme-toggle, .shell-icon { width: var(--space-xl); height: var(--space-xl); padding: var(--space-sm); }
   .shell-search { min-width: var(--space-xl); min-height: var(--space-xl); }
   .shell-top-row { gap: var(--space-xs); }
+}
+/* A sixth does not fit on a phone held upright, so the scene view has no button there. */
+@media (max-width: 30rem) {
+  [data-scene-view-open] { display: none; }
 }
 
 /* Return summary and waiting answers. */

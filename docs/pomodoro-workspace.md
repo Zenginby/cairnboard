@@ -23,6 +23,11 @@ grouped by board column, cards in progress first, and shows five tasks per colum
 **Add to today** puts a task in the plan immediately. Both side panels hide while any phase is running and return
 on pause, reset/cancellation or completion, respecting the saved manual panel visibility preference. Small screens
 stack the dial, plan and library. The plan has no visible date heading or refresh control.
+Starting or resuming a phase also hides the rest of the page: only the background and a small box with the dial, the
+time left and **Pause** stay (on a break also **Skip break**). Pause, or a phase that ends without the next one
+starting, brings the page back. Esc or **Back** returns to the page while the timer keeps running, and the mountain
+button in the header shows only the timer again. **Show only the timer while it runs** in the timer settings turns the
+automatic opening off.
 **Timer settings** below the dial opens timer preferences, including the option to hide the task panels; the header's
 settings icon opens the app settings. Search stays visible; sorting, the project, status and priority filters and
 project visibility open with the **Filter** button. Active filters show as chips that can be removed one by one.

@@ -1,4 +1,5 @@
 // Global quick-note dialog (`N` key). The `/notes/new` page stays the script-free fallback.
+import { closeSceneView } from './scene-view.js';
 import { typing } from './typing.js';
 import { toast } from './toast.js';
 
@@ -29,6 +30,7 @@ if (dialog) {
     const inlinePanel = [...document.querySelectorAll('[data-note-panel]')]
       .find((panel) => !dialog.contains(panel));
     if (inlinePanel) {
+      closeSceneView(undefined, true);
       inlinePanel.querySelector('input[name="title"]')?.focus();
       return;
     }

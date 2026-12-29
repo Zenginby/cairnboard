@@ -91,6 +91,16 @@ const panelsSettled = (page) => page.evaluate(async () => {
     await Promise.allSettled(animations.map((animation) => animation.finished));
   }
 });
+// Starting the timer leaves only the timer on the screen; tests of the page around it turn that off.
+const keepPage = async (page) => {
+  await click(page, '[data-focus-settings-open]');
+  await page.locator('[data-focus-pref="onlyTimer"]').uncheck();
+  await settled(page);
+  await click(page, '[data-focus-settings-close]');
+};
+const swapped = (page) => page.waitForFunction(() => !document.documentElement.dataset.sceneSwap);
+const sceneView = (page) => page.evaluate(() => document.documentElement.dataset.sceneView ?? null);
+const focusedOn = (page, selector) => page.evaluate((s) => document.activeElement?.matches(s) ?? false, selector);
 const stored = (page) => page.evaluate(() => {
   const key = Object.keys(localStorage).find((name) => /^cairn:focus:v1:[0-9a-f]{64}$/u.test(name));
   return key ? JSON.parse(localStorage.getItem(key)) : null;
@@ -370,6 +380,7 @@ test('selected tasks sit left of the dial and both panels follow run, pause, res
   await page.clock.install({ time: new Date('2026-12-15T10:00:00Z') });
   await page.clock.pauseAt(new Date('2026-12-15T10:00:01Z'));
   await page.goto(origin + '/pomodoro');
+  await keepPage(page);
   const plan = page.locator('[data-focus-plan]');
   const library = page.locator('[data-focus-tasks]');
   const timer = page.locator('.focus-timer');
@@ -434,6 +445,7 @@ test('panels slide under the timer, stay inert while closing and reverse without
   await page.goto(origin + '/pomodoro');
   await page.locator('[data-focus-add-today="' + card.id + '"]').click();
   await settled(page);
+  await keepPage(page);
   const before = await page.locator('.focus-timer').boundingBox();
   await page.locator('[data-focus-start]').evaluate((node) => node.click());
   await settled(page);
@@ -494,6 +506,7 @@ test('side panels fade without movement for system, app and Pomodoro reduced-mot
   if (!env) return;
   const { page, origin } = env;
   await page.goto(origin + '/pomodoro');
+  await keepPage(page);
   for (const mode of ['system', 'app', 'pomodoro']) {
     await page.emulateMedia({ reducedMotion: mode === 'system' ? 'reduce' : 'no-preference' });
     await page.evaluate((mode) => {
@@ -514,6 +527,193 @@ test('side panels fade without movement for system, app and Pomodoro reduced-mot
     await panelsSettled(page);
     assert.equal(await page.locator('[data-focus-tasks]').isVisible(), true);
   }
+  assert.deepEqual(env.errors, []);
+});
+
+test('the scene view hides the page and brings it back as it was', async (t) => {
+  const env = await boot(t);
+  if (!env) return;
+  const { page, origin } = env;
+  await page.goto(origin + '/pomodoro');
+  const text = page.locator('[data-focus-search]');
+  await text.fill('Half a thought');
+  await page.setViewportSize({ width: 1280, height: 320 });
+  assert.equal(await page.evaluate(() => { scrollTo(0, 120); return scrollY; }), 120);
+  const opener = page.locator('[data-scene-view-open]');
+  const back = page.locator('[data-scene-view-close]');
+  const open = async () => {
+    // Not a Playwright click: that one scrolls the button into view first.
+    await opener.evaluate((node) => { node.focus({ preventScroll: true }); node.click(); });
+    await swapped(page);
+    assert.equal(await sceneView(page), 'scene');
+  };
+  const returned = async (how) => {
+    await swapped(page);
+    assert.equal(await sceneView(page), null, how + ' closes the view');
+    assert.equal(await text.inputValue(), 'Half a thought', how + ' keeps typed text');
+    assert.equal(await page.evaluate(() => scrollY), 120, how + ' keeps the scroll position');
+    assert.equal(await back.isVisible(), false);
+    assert.equal(await focusedOn(page, '[data-scene-view-open]'), true, how + ' returns focus to the button');
+  };
+  await open();
+  for (const selector of ['.app-shell', 'main', '.quick-fabs', '.theme-toggle .moon', '.theme-toggle .sun']) {
+    assert.equal(await page.locator(selector).first().isVisible(), false, selector + ' is hidden');
+  }
+  assert.equal(await page.getByRole('link').count(), 0, 'nothing hidden stays in the accessibility tree');
+  assert.equal(await page.locator('.scene').isVisible(), true);
+  assert.equal(await focusedOn(page, '[data-scene-view-close]'), true);
+  await page.keyboard.press('Escape');
+  await returned('Escape');
+  await open();
+  await back.click();
+  await returned('Back');
+  await open();
+  await page.mouse.click(300, 200);
+  await returned('A click on the scene');
+  // A dialog opened by shortcut takes Escape first.
+  await open();
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.locator('dialog[open]').waitFor();
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+  assert.equal(await sceneView(page), 'scene', 'closing the dialog keeps the view');
+  await page.keyboard.press('Escape');
+  await swapped(page);
+  assert.equal(await sceneView(page), null);
+  // A shortcut for the page's own search field brings the page back at once.
+  for (const [path, key, field] of [['/board', '/', '[data-slash-search]'],
+    ['/search', 'ControlOrMeta+k', '#search-query'], ['/search', '/', '#search-query']]) {
+    await page.goto(origin + path);
+    await open();
+    await page.keyboard.press(key);
+    assert.equal(await sceneView(page), null, key + ' on ' + path + ' closes the view');
+    assert.equal(await focusedOn(page, field), true, key + ' on ' + path + ' reaches the field');
+  }
+  await page.setViewportSize({ width: 390, height: 800 });
+  assert.equal(await opener.isVisible(), false, 'a phone has no room for the button');
+  assert.deepEqual(env.errors, []);
+});
+
+test('a running phase leaves only a small timer, which pausing, Escape or the setting undoes', async (t) => {
+  const env = await boot(t);
+  if (!env) return;
+  const { page, origin } = env;
+  await page.clock.install({ time: new Date('2026-12-15T10:00:00Z') });
+  await page.goto(origin + '/pomodoro');
+  const timer = page.locator('.focus-timer');
+  const wide = (await timer.boundingBox()).width;
+  const only = async (view, message) => {
+    await settled(page);
+    await swapped(page);
+    assert.equal(await sceneView(page), view, message);
+    assert.equal(await page.locator('.app-shell').isVisible(), view === null, message);
+  };
+  await click(page, '[data-focus-start]');
+  await only('timer', 'starting opens the timer view');
+  for (const selector of ['.focus-phases', '.focus-duration-control', '[data-focus-reset]',
+    '[data-focus-settings-open]', '[data-focus-plan]', '[data-focus-tasks]']) {
+    assert.equal(await page.locator(selector).isVisible(), false, selector + ' is hidden');
+  }
+  for (const selector of ['[data-focus-dial]', '[data-focus-clock]', '[data-focus-end]', '[data-focus-pause]']) {
+    assert.equal(await page.locator(selector).isVisible(), true, selector + ' stays');
+  }
+  const box = await timer.boundingBox();
+  assert.ok(box.width < wide * 0.75, 'the timer is smaller than on the page');
+  assert.ok(Math.abs(box.x + box.width / 2 - 640) < 2 && Math.abs(box.y + box.height / 2 - 450) < 2, 'and centered');
+  assert.equal(await focusedOn(page, '[data-focus-pause]'), true);
+  await page.mouse.click(40, 400);
+  await only('timer', 'a stray click does not end it');
+  await click(page, '[data-focus-pause]');
+  await only(null, 'pausing brings the page back');
+  assert.equal(await page.locator('[data-focus-plan]').isVisible(), true);
+  assert.equal(await focusedOn(page, '[data-focus-resume]'), true);
+  await click(page, '[data-focus-resume]');
+  await only('timer', 'resuming opens it again');
+  await page.keyboard.press('Escape');
+  await only(null, 'Escape shows the page');
+  assert.equal((await stored(page)).status, 'running', 'while the timer goes on');
+  await page.locator('[data-scene-view-open]').click();
+  await only('timer', 'the header button shows the timer again');
+  await page.reload();
+  await only(null, 'a page never opens in this view');
+  await page.locator('[data-scene-view-open]').click();
+  await only('timer', 'the header button works after a reload');
+  await page.clock.fastForward(25 * 60_000 + 1000);
+  await only(null, 'the end of the phase brings the page back');
+  assert.equal((await stored(page)).status, 'complete');
+  // A phone has no header button to return to, and a dialog keeps the page when another tab starts the timer.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await click(page, '[data-focus-start]');
+  await only('timer', 'a phone opens it too');
+  await page.locator('[data-scene-view-close]').focus();
+  await page.keyboard.press('Enter');
+  await only(null, 'Back works from the keyboard');
+  assert.equal(await focusedOn(page, 'main'), true, 'focus stays on the page');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await click(page, '[data-focus-reset]');
+  await click(page, '[data-focus-settings-open]');
+  const other = await env.context.newPage();
+  await other.goto(origin + '/pomodoro');
+  await click(other, '[data-focus-start]');
+  await page.waitForFunction(() => !document.querySelector('[data-focus-pause]').hidden);
+  await only(null, 'a page with an open dialog stays');
+  await click(other, '[data-focus-pause]');
+  await other.close();
+  await click(page, '[data-focus-settings-close]');
+  await click(page, '[data-focus-reset]');
+  await keepPage(page);
+  await click(page, '[data-focus-start]');
+  await only(null, 'the setting turns it off');
+  assert.deepEqual(env.errors, []);
+});
+
+test('the timer view stays through an automatic break and switches at once with less motion', async (t) => {
+  const env = await boot(t);
+  if (!env) return;
+  const { page, origin, card } = env;
+  await page.clock.install({ time: new Date('2026-12-15T10:00:00Z') });
+  await page.goto(origin + '/pomodoro');
+  await click(page, '[data-focus-add-today="' + card.id + '"]');
+  const swap = (selector) => page.locator(selector).evaluate((node) => {
+    node.click();
+    return new Promise((done) => { requestAnimationFrame(() => done(document.documentElement.dataset.sceneSwap)); });
+  });
+  await click(page, '[data-focus-settings-open]');
+  await page.locator('[data-focus-pref="autoBreak"]').check();
+  await settled(page);
+  await click(page, '[data-focus-settings-close]');
+  await click(page, '[data-focus-start]');
+  await swapped(page);
+  await page.clock.fastForward(25 * 60_000 + 1000);
+  await settled(page);
+  assert.equal((await stored(page)).phase, 'shortBreak');
+  assert.equal(await sceneView(page), 'timer');
+  assert.equal(await page.locator('[data-focus-skip-break]').isVisible(), true);
+  assert.equal(await swap('[data-scene-view-close]'), 'timer-close', 'a view transition carries the change');
+  await swapped(page);
+  for (const mode of ['system', 'app', 'pomodoro']) {
+    await page.emulateMedia({ reducedMotion: mode === 'system' ? 'reduce' : 'no-preference' });
+    await page.evaluate((mode) => {
+      document.documentElement.dataset.motion = mode === 'app' ? 'less' : 'full';
+      document.querySelector('[data-focus-workspace]').dataset.focusMotion = mode === 'pomodoro' ? 'less' : 'full';
+      document.querySelector('[data-scene-view-open]').click();
+    }, mode);
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.sceneSwap), undefined, mode);
+    assert.equal(await sceneView(page), 'timer', mode + ' opens without a transition');
+    await page.keyboard.press('Escape');
+    assert.equal(await sceneView(page), null, mode);
+  }
+  // Today's plan is filled, so skipping the break leaves Start disabled and focus needs another control.
+  await page.evaluate(() => { document.querySelector('[data-focus-workspace]').dataset.focusMotion = 'full'; });
+  await page.locator('[data-scene-view-open]').click();
+  await swapped(page);
+  await page.locator('[data-focus-skip-break]').focus();
+  await page.keyboard.press('Enter');
+  await settled(page);
+  await swapped(page);
+  assert.equal(await sceneView(page), null);
+  assert.equal(await page.locator('[data-focus-start]').isDisabled(), true);
+  assert.equal(await focusedOn(page, '[data-focus-phase="focus"]'), true);
   assert.deepEqual(env.errors, []);
 });
 
