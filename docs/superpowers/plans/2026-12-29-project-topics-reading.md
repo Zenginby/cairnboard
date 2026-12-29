@@ -81,11 +81,13 @@ plans.
  *   | { type: 'jobs', start: number | null, items: Array<Job | { type: 'item', html: string }> }} Block
  * @typedef {{ anchor: string, topic: string | null, heading: string | null, blocks: Block[] }} Section
  * @typedef {{ anchor: string, label: string, open: number, closed: number, moved: number }} Topic
- * @typedef {{ initial: string, topics: Topic[], sections: Section[] }} View */
+ * @typedef {{ open: number, closed: number, moved: number }} Counts
+ * @typedef {{ initial: string, general: Counts, topics: Topic[], sections: Section[] }} View */
 ```
 
   `line`, `rest`, `html` and `Section.heading` are sanitized HTML. `Section.topic` is null for General. `View.initial`
-is `intro` (General), a topic's anchor or `all`. `view` is null below the limits.
+is `intro` (General), a topic's anchor or `all`. `View.general` counts the jobs above the first heading. `view` is
+null below the limits.
 `start` is the first number of an ordered list and null for bullets.
 
 - [ ] **Step 1: Write the fixture.** `PLAN` is exactly this text; `bigPlan()` returns 20 `## Topic N` sections with 30
@@ -350,9 +352,9 @@ assert.equal(cut.json.data.outline.length, 20);
   rest stay plain text.
 - [ ] **Step 4: Topic list, `DocTopics.astro`.** Props `{ view }`. It reuses the `doc-toc` classes with the
   `doc-toc--container` layout and takes the place of `DocToc` on the page. Order: General, topics, "Finished", All.
-  General is left out when it has no content. **A topic is finished when it has no open and no moved job**; a topic
-  whose jobs are all on the board stays in the main list with "moved to cards" in its name. The first view's link has
-  `aria-current="true"`.
+  General is left out when it has no content; it shows a count when it has jobs, and All includes them. **A topic is
+  finished when it has no open and no moved job**; a topic whose jobs are all on the board stays in the main list with
+  "moved to cards" in its name. The first view's link has `aria-current="true"`.
 - [ ] **Step 5: Sections, `TopicView.astro`.** Props `{ view }`. HTML fields use `set:html`; everything else is
   escaped. The open count stands beside the topic's heading. A job without `rest` is a plain line. An open job shows
   no state word.
@@ -433,8 +435,9 @@ for (const [hash, [topic, job, showClosed]] of Object.entries(cases)) {
 - [ ] **Step 3: Run** both. Expected: FAIL.
 - [ ] **Step 4: Implement `src/scripts/doc-topics.js`.** The address is the only record of the selected topic: links
   stay plain anchors, `hashchange` applies `viewForHash` and scrolls to the target. "Show closed" lives in a module
-  variable; open jobs are kept by `data-live-open`. On `live:updated` bind again and apply without scrolling. Set
-  `data-ready` last.
+  variable; open jobs are kept by `data-live-open`. On `live:updated` bind again and apply without scrolling. Back,
+  Forward and Reload leave the reading position to the browser. `#intro` without a General link is an unknown address.
+  Set `data-ready` last.
 - [ ] **Step 5: Hiding.** Sections outside the topic and closed jobs get `hidden="until-found"`; a capturing
   `beforematch` listener selects what the browser is about to reveal. Browsers without support treat the value as
   plain `hidden`. An element hidden this way keeps its own margin and border, so spacing goes on its content or is
