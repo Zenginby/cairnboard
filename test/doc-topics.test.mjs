@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { titleOf } from '../core/project-docs.mjs';
 import { renderMarkdown } from '../core/render.mjs';
-import { viewForHash } from '../src/scripts/doc-topics.js';
+import { matchTopics, viewForHash } from '../src/scripts/doc-topics.js';
 import { PLAN } from './support/topics-fixture.mjs';
 
 const body = titleOf(PLAN, '').body;
@@ -195,4 +195,18 @@ test('topic addresses select sections and reveal closed jobs', () => {
   for (const [hash, [topic, job, showClosed]] of Object.entries(cases)) {
     assert.deepEqual(viewForHash(hash, index), { topic, job, showClosed });
   }
+});
+
+test('Find prefers an exact code, then a single matching job', () => {
+  const items = [{ key: 'a', job: true, code: 'POS-1', text: 'POS-1 · İzin formu' },
+    { key: 'b', job: true, code: 'POS-10', text: 'POS-10 · Card list' },
+    { key: 'c', job: false, code: null, text: 'Why we ask for a form' }];
+  const found = (query) => { const { keys, target } = matchTopics(items, query, 'tr'); return [[...keys], target]; };
+  assert.deepEqual(found('pos-1'), [['a', 'b'], 'a']);
+  assert.deepEqual(found('izin'), [['a'], 'a']);
+  assert.deepEqual(found('form'), [['a', 'c'], 'a']);
+  assert.deepEqual(found('why'), [['c'], null]);
+  assert.deepEqual(found('zzz'), [[], null]);
+  assert.deepEqual(found('pos'), [['a', 'b'], null]);
+  assert.deepEqual(found('  '), [[], null]);
 });

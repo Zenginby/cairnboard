@@ -151,3 +151,9 @@ on the right (h2 and h3 headings), Obsidian callouts, `[[wikilinks]]` resolved i
 as document pages, and a button to open the file in Obsidian or on GitHub. Document sources are read-only. If a source
 is missing on this machine or a linked file does not exist, the tree shows the item as unavailable with its original
 link.
+
+With at least two topics and eight jobs, including jobs moved to cards, the document opens one topic at a time.
+Choose a topic by its open-job count or select **All**. **Show closed** reveals closed and cancelled jobs.
+Press `/` to focus **Find a job** and search every topic by code, title or text, including closed jobs. Press Enter
+to open the only matching job or the one whose exact code you typed. For a coded job, copy the link from the
+address bar (for example, `#job-orb-3`).

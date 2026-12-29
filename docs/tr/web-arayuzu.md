@@ -147,3 +147,9 @@ tablosu (h2 ve h3 başlıkları), Obsidian çağrı kutuları (callouts), kasa i
 olarak açılan göreli bağlantılar ve dosyayı Obsidian'da ya da GitHub'da açabileceğin bir düğme bulunur. Belge
 kaynakları yalnız salt okunur açılır. Bir kaynak bu makinede yoksa ya da bağlı dosya bulunamıyorsa öğe ağaçta
 kullanılamıyor olarak görünür ve özgün bağlantısını korur.
+
+Belgede en az iki konu ve karta taşınanlar dahil en az sekiz iş varsa konular tek tek açılır. Açık iş sayılarına
+bakarak bir konu seçebilir ya da **Tümü** ile belgenin tamamını görebilirsin. **Kapalıları göster** ile kapalı ve
+iptal edilmiş işleri görebilirsin. `/` tuşuyla **İş bul** alanına geçip kapalı işler dahil tüm konularda kod, başlık
+ya da metin arayabilirsin. Enter tuşu, kodunu tam yazdığın işi ya da tek eşleşen işi açar. Kodlu bir işi açınca
+bağlantısını adres çubuğundan kopyalayabilirsin (örneğin `#job-orb-3`).

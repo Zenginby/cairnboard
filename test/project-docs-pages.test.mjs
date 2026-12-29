@@ -147,7 +147,10 @@ test('built project document pages show the tree, the document, its contents and
   assert.equal(content.match(/data-topic-section/gu).length, 7);
   assert.equal(content.match(/data-first/gu).length, 3);
   assert.equal(content.match(/data-job\b/gu).length, 10);
-  assert.equal(content.match(/ hidden\b/gu).length, 3);
+  const topics = body.split('data-doc-topics ')[1].split('</article>')[0];
+  assert.equal(topics.match(/ hidden\b/gu).length, 4);
+  assert.match(topics, /<div hidden>\s*<label for="topic-find">İş bul<\/label>/u);
+  assert.match(topics, /id="topic-find" data-topic-find data-slash-search\s+placeholder="Başlık ya da kod"/u);
   assert.equal(content.match(/data-topic-closed-note hidden/gu).length, 2);
   assert.match(content, /<label hidden>\s*<input [^>]*data-topic-closed[ >]/u);
   for (const text of ['Read this first.', 'Rules', 'Keep it short.', 'Launch', 'Why we launch.', 'Book the pad',

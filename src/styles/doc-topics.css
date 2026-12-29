@@ -12,6 +12,23 @@
   gap: var(--space-sm);
 }
 
+[data-topic-find] {
+  display: block;
+  width: 100%;
+  margin-block: var(--space-xs) var(--space-sm);
+  padding: var(--space-sm);
+  border: var(--space-hairline) solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+[data-topic-find]:focus-visible {
+  outline: var(--space-2xs) solid var(--color-focus);
+  outline-offset: var(--space-2xs);
+}
+
 [data-topic-link] {
   position: relative;
 }
@@ -48,7 +65,7 @@
   margin-top: 0;
 }
 
-[data-topic-section] > .topic-heading + * {
+[data-topic-section] > .topic-heading ~ :nth-child(2 of :not([hidden])) {
   margin-top: var(--space-sm);
 }
 
@@ -66,9 +83,6 @@ ul.topic-jobs > li:not([data-job]) {
 
 .topic-jobs > [data-job] {
   padding-block: var(--space-sm);
-}
-
-.topic-jobs > [data-job] + [data-job] {
   margin-top: 0;
   border-top: var(--space-hairline) solid var(--color-line);
 }

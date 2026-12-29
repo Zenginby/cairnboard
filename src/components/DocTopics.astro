@@ -23,6 +23,12 @@ const groups = [active, finished, [all]];
     <summary class="doc-toc-summary" data-topic-current>{t('docTopics.current', { topic: current.label })}</summary>
     <div class="doc-toc-body">
       <h2 class="doc-toc-title" aria-hidden="true">{title}</h2>
+      <div hidden>
+        <label for="topic-find">{t('docTopics.find')}</label>
+        <input type="search" id="topic-find" data-topic-find data-slash-search
+          placeholder={t('docTopics.findPlaceholder')} />
+        <div role="status" data-matches={t('docTopics.matches')} data-no-match={t('docTopics.noMatch')}></div>
+      </div>
       {groups.filter((group) => group.length).map((group) => {
         const list = (
           <ul class="doc-toc-list">

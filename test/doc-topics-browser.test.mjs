@@ -50,7 +50,7 @@ async function checkHiddenHeight(page) {
   const heights = await page.locator('#all').evaluate((view) => {
     const before = view.offsetHeight;
     const copy = view.cloneNode(true);
-    copy.querySelectorAll('[hidden="until-found"]').forEach((node) => node.remove());
+    copy.querySelectorAll('[hidden]').forEach((node) => node.remove());
     view.replaceWith(copy);
     const after = copy.offsetHeight;
     copy.replaceWith(view);
@@ -117,13 +117,28 @@ test('project document: topic navigation, job links, live updates and plain anch
   const closed = page.locator('#topic-closed');
   const job = page.locator('#job-orb-1 summary');
   const crew = page.locator('#job-orb-3');
-  const lists = '## First\n\n- [x] Done\n- [ ] Next\n\nMore\n\n- [x] Done\n- Plain item\n\n## Last\n\n'
+  const lists = '## First\n\n- [x] Done\n- [ ] Next\n\nMore\n\n- [x] Done\n- Plain item\n\n'
+    + 'Mixed\n\n- A remark\n- [x] Done\n- [ ] Next\n\n## Last\n\n'
     + '- [ ] Job\n'.repeat(5);
   writeFileSync(file, '# Title\n\n' + lists);
   await page.goto(url + '#intro');
   await current('sec-first');
-  assert.ok(await page.getByText('Next', { exact: true }).isVisible());
+  assert.equal(await page.getByText('Next', { exact: true }).filter({ visible: true }).count(), 2);
   await checkHiddenHeight(page);
+  const find = page.getByRole('searchbox', { name: 'Find a job' });
+  const status = page.locator('[data-doc-topics] [role="status"]');
+  const next = page.locator('[data-job]').filter({ hasText: 'Next' }).last();
+  assert.notEqual(await next.evaluate((row) => getComputedStyle(row).borderTopWidth), '0px');
+  await find.fill('next');
+  await checkHiddenHeight(page);
+  assert.equal(await next.evaluate((row) => getComputedStyle(row).borderTopWidth), '0px');
+  await page.goto(origin);
+  writeFileSync(file, '- [ ] Prepare equipment\n\n' + PLAN);
+  await page.goto(url + '#sec-launch');
+  await find.fill('equipment');
+  await find.press('Enter');
+  await current('intro');
+  assert.ok(await page.getByText('Prepare equipment').isVisible());
   await page.goto(origin);
   writeFileSync(file, PLAN);
   await page.goto(url);
@@ -133,7 +148,49 @@ test('project document: topic navigation, job links, live updates and plain anch
   assert.ok(await page.getByText('Why we launch.').isHidden());
   await accessible(page);
 
+  await page.keyboard.press('/');
+  assert.ok(await find.evaluate((input) => input === document.activeElement));
+  await find.fill('same');
+  assert.equal(await status.innerText(), 'Matches: 1');
+  assert.ok(await page.locator('#sec-launch').isVisible());
+  assert.equal(await page.locator('[data-job]:visible').count(), 1);
+  assert.ok(await page.locator('#job-orb-1-2').isVisible());
+  assert.ok(await page.getByText('A plain remark').isHidden());
+  assert.equal(await page.locator('[data-topic-link][aria-current]').count(), 0);
+  await accessible(page);
+  await find.fill('');
+  await current('intro');
+  await find.fill('old');
+  assert.equal(await page.locator('[data-topic="sec-archive"] [data-job]:visible').count(), 2);
+  assert.equal(await page.locator('[data-job]:visible').getByText('Closed', { exact: true }).count(), 2);
+  assert.ok(!await closed.isChecked());
+  await find.press('Enter');
+  assert.equal(await find.inputValue(), 'old');
+  assert.equal(page.url(), url);
+  await find.fill('zzz');
+  assert.equal(await status.innerText(), 'No match in this document.');
+  await find.press('Escape');
+  await current('intro');
+  await find.fill('orb-3');
+  await find.press('Enter');
+  await page.waitForURL(url + '#job-orb-3');
+  await current('sec-launch');
+  assert.equal(await find.inputValue(), '');
+  assert.ok(await closed.isChecked());
+  await closed.uncheck();
+  await find.fill('radio');
+  await find.press('Enter');
+  await current('sec-ground-team');
+  assert.ok(await page.getByText('Check the radio').evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return rect.top >= 0 && rect.bottom <= innerHeight;
+  }));
+  await page.goto(origin);
+  await page.goto(url);
+  await current('intro');
+  await find.fill('same');
   await link('sec-launch').click();
+  assert.equal(await find.inputValue(), '');
   await current('sec-launch');
   assert.equal(page.url(), url + '#sec-launch');
   assert.equal(await page.locator('[data-topic-section]:not([hidden])').count(), 1);
@@ -220,6 +277,18 @@ test('project document: topic navigation, job links, live updates and plain anch
   assert.equal(await page.evaluate(() => scrollY), top);
   await accessible(page);
 
+  await find.fill('same');
+  await find.evaluate((input) => input.setSelectionRange(2, 2));
+  writeFileSync(file, PLAN + '\nAnother line.\n');
+  stream.write('event: change\ndata: {"kinds":["project"]}\n\n');
+  await page.getByText('Another line.').waitFor({ state: 'attached' });
+  assert.deepEqual(await find.evaluate((el) => [el.value, el.selectionStart, el.selectionEnd,
+    el === document.activeElement]), ['same', 2, 2, true]);
+  assert.equal(await status.innerText(), 'Matches: 1');
+  assert.ok(await page.locator('#job-orb-1-2').isVisible());
+  await find.press('Escape');
+  assert.ok(await page.locator('#job-orb-1 details[open]').isVisible());
+  assert.ok(await closed.isChecked());
   await closed.uncheck();
   await page.locator('[data-topic="sec-archive"]').dispatchEvent('beforematch');
   await current('sec-archive');
@@ -234,7 +303,12 @@ test('project document: topic navigation, job links, live updates and plain anch
   await page.locator('[data-doc-topics-details]:not([open])').waitFor();
   assert.equal(await summary.innerText(), 'Topic: Launch');
   await accessible(page);
-  await summary.click();
+  await summary.press('/');
+  assert.ok(await find.evaluate((input) => input === document.activeElement));
+  await find.fill('same');
+  const result = await page.locator('#job-orb-1-2').boundingBox();
+  const panel = await page.locator('[data-doc-topics-details]').boundingBox();
+  assert.ok(result.y >= panel.y + panel.height);
   await link('intro').click();
   await current('intro');
   assert.ok(await link('intro').isHidden());
@@ -253,6 +327,7 @@ test('project document: topic navigation, job links, live updates and plain anch
   assert.equal(await plain.locator('[data-topic-section]:visible').count(), 7);
   assert.equal(await plain.locator('.job-line:visible').count(), 10);
   await plain.locator('[data-topic-current]').click();
+  assert.ok(await plain.locator('#topic-find').isHidden());
   await plain.locator('#topic-finished summary').click();
   assert.ok(await plain.locator('[data-topic-link="sec-archive"]').isVisible());
   await plain.locator('[data-topic-link="sec-launch"]').click();

@@ -1,4 +1,25 @@
 import { bindDisclosure } from './doc-toc.js';
+import { normalizeSearch } from './search-text.js';
+import { typing } from './typing.js';
+
+export function matchTopics(items, query, locale) {
+  const term = normalizeSearch(query, locale);
+  const keys = new Set();
+  const jobs = [];
+  let exact = null;
+  if (term) {
+    for (const item of items) {
+      const code = normalizeSearch(item.code, locale);
+      if (!code.includes(term) && !normalizeSearch(item.text, locale).includes(term)) continue;
+      keys.add(item.key);
+      if (item.job) {
+        jobs.push(item.key);
+        if (code === term) exact ??= item.key;
+      }
+    }
+  }
+  return { keys, target: exact ?? (jobs.length === 1 ? jobs[0] : null) };
+}
 
 function hashId(hash) {
   try { return decodeURIComponent(hash.slice(1)); } catch { return ''; }
@@ -49,12 +70,20 @@ function bind(view) {
   const details = panel.querySelector('[data-doc-topics-details]');
   const summary = panel.querySelector('[data-topic-current]');
   const links = panel.querySelectorAll('[data-topic-link]');
+  const find = panel.querySelector('[data-topic-find]');
+  const status = panel.querySelector('[role="status"]');
   const checkbox = view.querySelector('[data-topic-closed]');
   const sections = view.querySelectorAll('[data-topic-section]');
-  if (!details || !summary || !links.length || !checkbox || !sections.length) return;
+  if (!details || !summary || !links.length || !checkbox || !find || !status || !sections.length) return;
 
   const templates = panel.parentElement.dataset;
   const index = buildIndex(view, sections);
+  const blocks = [...view.querySelectorAll('[data-topic-text], .topic-jobs > li')];
+  const items = blocks.map((block, i) => ({
+    key: String(i), job: block.hasAttribute('data-job'), code: block.dataset.code ?? null, text: block.textContent,
+  }));
+  const lists = view.querySelectorAll('.topic-jobs');
+  let targetKey = null;
   const closedJobs = [...view.querySelectorAll('[data-job]')].filter(isClosed);
   const notes = view.querySelectorAll('[data-topic-closed-note]');
   const disclosure = bindDisclosure(panel, details);
@@ -66,6 +95,12 @@ function bind(view) {
   };
 
   function render(topic) {
+    if (status.textContent) {
+      status.textContent = '';
+      targetKey = null;
+      for (const block of blocks) block.hidden = false;
+      for (const list of lists) list.hidden = false;
+    }
     for (const section of sections) hide(section, topic !== 'all' && section.dataset.topic !== topic);
     for (const job of closedJobs) hide(job, !showClosed);
     for (const note of notes) note.hidden = showClosed;
@@ -94,9 +129,66 @@ function bind(view) {
     return target && view.contains(target) && !target.hidden ? target : null;
   }
 
-  window.addEventListener('hashchange', () => apply()?.scrollIntoView(), { signal });
+  function search() {
+    if (!find.value.trim()) {
+      render(viewForHash(location.hash, index).topic);
+      return;
+    }
+    const { keys, target } = matchTopics(items, find.value, document.documentElement.lang);
+    targetKey = target;
+    const matches = new Set();
+    for (const { key } of items) {
+      const block = blocks[key];
+      block.hidden = !keys.has(key);
+      if (!block.hidden) matches.add(block.closest('[data-topic-section]'));
+    }
+    for (const list of lists) list.hidden = !list.querySelector(':scope > li:not([hidden])');
+    for (const section of sections) section.hidden = !matches.has(section);
+    for (const note of notes) note.hidden = true;
+    checkbox.parentElement.hidden = true;
+    for (const link of links) link.removeAttribute('aria-current');
+    status.textContent = keys.size ? status.dataset.matches.replace('{n}', keys.size) : status.dataset.noMatch;
+  }
+
+  find.parentElement.hidden = false;
+  find.addEventListener('input', search, { signal });
+  find.addEventListener('keydown', (event) => {
+    if (event.isComposing) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      find.value = '';
+      search();
+    } else if (event.key === 'Enter' && targetKey !== null) {
+      event.preventDefault();
+      const job = blocks[targetKey];
+      const topic = job.closest('[data-topic-section]').dataset.topic;
+      find.value = '';
+      if (!disclosure.isWide()) details.open = false;
+      if (isClosed(job)) showClosed = true;
+      const hash = job.id || topic;
+      if (hashId(location.hash) !== hash) history.pushState(history.state, '', '#' + encodeURIComponent(hash));
+      render(topic);
+      const row = job.querySelector('details');
+      if (row) row.open = true;
+      job.scrollIntoView();
+    }
+  }, { signal });
+  // Expose the field before the shared slash shortcut checks its visibility.
+  document.addEventListener('keydown', (event) => {
+    if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !typing(event.target)
+      && !document.querySelector('dialog[open]')) details.open = true;
+  }, { capture: true, signal });
+  window.addEventListener('hashchange', () => {
+    find.value = '';
+    apply()?.scrollIntoView();
+  }, { signal });
   panel.addEventListener('click', (event) => {
-    if (event.target.closest('[data-topic-link]') && !disclosure.isWide()) details.open = false;
+    if (!event.target.closest('[data-topic-link]')) return;
+    if (find.value) {
+      find.value = '';
+      search();
+    }
+    if (!disclosure.isWide()) details.open = false;
   }, { signal });
   checkbox.addEventListener('change', () => {
     showClosed = checkbox.checked;
@@ -112,6 +204,7 @@ function bind(view) {
     if (!job || open.has(target) === target.open) return;
     if (target.open) open.add(target);
     else open.delete(target);
+    if (find.value.trim()) return;
     const selected = viewForHash(location.hash, index);
     if (selected.topic !== job.closest('[data-topic-section]').dataset.topic) return;
     if (target.open) replaceHash(job.id);
@@ -128,7 +221,13 @@ function bind(view) {
     if (topic !== next) replaceHash(next);
     render(next);
   }, { capture: true, signal });
-  return apply();
+  const target = apply();
+  if (find.value.trim()) {
+    details.open = true;
+    search();
+    return null;
+  }
+  return target;
 }
 
 function init(scroll) {
