@@ -78,7 +78,7 @@ plans.
  *   state: 'open' | 'started' | 'closed' | 'cancelled' | 'moved', line: string, rest: string | null,
  *   steps: { done: number, total: number } | null }} Job
  * @typedef {{ type: 'text', html: string }
- *   | { type: 'jobs', items: Array<Job | { type: 'item', html: string }> }} Block
+ *   | { type: 'jobs', start: number | null, items: Array<Job | { type: 'item', html: string }> }} Block
  * @typedef {{ anchor: string, topic: string | null, heading: string | null, blocks: Block[] }} Section
  * @typedef {{ anchor: string, label: string, open: number, closed: number, moved: number }} Topic
  * @typedef {{ initial: string, topics: Topic[], sections: Section[] }} View */
@@ -86,6 +86,7 @@ plans.
 
   `line`, `rest`, `html` and `Section.heading` are sanitized HTML. `Section.topic` is null for General. `View.initial`
 is `intro` (General), a topic's anchor or `all`. `view` is null below the limits.
+`start` is the first number of an ordered list and null for bullets.
 
 - [ ] **Step 1: Write the fixture.** `PLAN` is exactly this text; `bigPlan()` returns 20 `## Topic N` sections with 30
   open jobs each (`- [ ] T<N>-<M>` is not a code, so use `- [ ] TOP-<number> · …`), padded to at least 200 KB.
@@ -185,6 +186,9 @@ assert.equal(html, renderMarkdown(body, { headings: true, docLinks: { base: '', 
     different `start` lines.
   - `'## [[#Rules]]\n'` has the anchor `sec-rules` when `resolveLink` answers `{ type: 'href', href: '#' }`.
   - Windows line endings give the same counts as `PLAN`.
+  - An ordered list `3. [ ] …`, `4. a remark` gives `start: 3`; a bullet list gives `start: null`. `[/]` is started. A
+    loose job and a hard line break give the expected `line` and `rest`.
+  - A document whose intro is only a thematic break does not open on General.
 - [ ] **Step 3: Run** `node --import ./test/support/test-mode.mjs --test test/doc-topics.test.mjs`. Expected: FAIL,
   `outline` is undefined.
 - [ ] **Step 4: Line numbers.** In `core/project-links.mjs` export `obsidianComments(markdown: string): Array<[start:
@@ -199,8 +203,10 @@ assert.equal(html, renderMarkdown(body, { headings: true, docLinks: { base: '', 
   - Marker, from the item's source line: `/^\s*(?:[-*+]|\d{1,9}[.)])\s+\[([^\p{L}\p{N}]|[xX])\]\s+\S/u`. `x`, `X`
     closed; `-` cancelled; `~` and `/` started; anything else open. `open` counts open and started, `closed` counts
     closed and cancelled.
-  - Moved job: the same list start followed by a card id (`c-` only, accepted by `normalizeId`), then a space or the
-    end of the line. The id and the separators after it (`·`, `:`, dashes) are taken out of `line`.
+  - Moved job: the same list start followed by a card id exactly as the CLI prints it (`c-` only,
+    `normalizeId(id) === id`), then a space or the end of the line; `- c-string handling` is not one, because
+    `normalizeId` would rewrite it. The id and the separators after it (`·`, `:`, dashes) are taken out of `line`.
+  - A heading that opens an item (`- [ ] Title` underlined with `---`) counts as its first paragraph.
   - The first paragraph of a loose item is its `<p>`; of a tight item, the inline nodes directly in the `li` up to the
     first block element. The checkbox `<input>`, the space after it and a marker left as text (`[~] `) are removed.
   - `line` is that paragraph up to its first line break outside a nested element; if a nested element holds the break
@@ -314,6 +320,7 @@ assert.equal(cut.json.data.outline.length, 20);
 | Section | `<section data-topic-section data-topic="<anchor or intro>">`, `data-first` when in the first view |
 | Intro section | also `id="intro"`; always present, even when empty |
 | Text block | `data-topic-text` |
+| Job list | `<ul>`, or `<ol start>` with `value` on every `li`, so hidden jobs do not renumber the rest |
 | Job | `<li id="<Job.id>" data-job data-state="<state>">`, `data-code` when it has a code |
 | Openable job | `<details id="row-<key>" data-live-open>` in the `li`, only when `rest` is not null |
 | "Closed jobs hidden" line | `data-topic-closed-note`, `hidden`, in topics that have only closed jobs |
@@ -424,10 +431,9 @@ for (const [hash, [topic, job, showClosed]] of Object.entries(cases)) {
   variable; open jobs are kept by `data-live-open`. On `live:updated` bind again and apply without scrolling. Set
   `data-ready` last.
 - [ ] **Step 5: Hiding.** Sections outside the topic and closed jobs get `hidden="until-found"`; a capturing
-      `beforematch`
-  listener selects what the browser is about to reveal. Browsers without support treat the value as plain `hidden`.
-  An element hidden this way keeps its own margin and border, so spacing goes on its content or is reset with
-  `[hidden]`; and no rule may set `display` on it.
+  `beforematch` listener selects what the browser is about to reveal. Browsers without support treat the value as
+  plain `hidden`. An element hidden this way keeps its own margin and border, so spacing goes on its content or is
+  reset with `[hidden]`; and no rule may set `display` on it.
 - [ ] **Step 6: Run** both files and `test/doc-toc-browser.test.mjs`. Expected: PASS.
 - [ ] **Step 7: Commit** `Open one topic at a time`.
 
