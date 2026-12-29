@@ -182,9 +182,9 @@
   --motion-duration-pulse: 2400ms;
   --motion-duration-scene-water: 2000ms;
   --motion-duration-scene-stars: 6000ms;
-  --motion-duration-scene-birds: 120000ms;
-  --motion-duration-scene-drift-near: 300000ms;
-  --motion-duration-scene-drift: 720000ms;
+  --motion-duration-scene-birds: 200000ms;
+  --motion-duration-scene-drift-near: 600000ms;
+  --motion-duration-scene-drift: 1200000ms;
   --motion-stagger-max-items: 5;
   --motion-ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
   --motion-ease-out: ease-out;
@@ -195,10 +195,11 @@
   --motion-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
   --motion-ease-spring-bouncy: cubic-bezier(0.22, 1, 0.36, 1);
   --motion-ease-spring-fallback: cubic-bezier(0.22, 1, 0.36, 1);
-  --motion-ease-scene-drift: steps(720);
-  --motion-ease-scene-drift-near: steps(3600);
-  --motion-ease-scene-drift-far: steps(4320);
-  --motion-ease-scene-mist: steps(2880);
+  --motion-ease-scene-drift: steps(1280);
+  --motion-ease-scene-drift-near: steps(7200);
+  --motion-ease-scene-drift-far: steps(7200);
+  --motion-ease-scene-mist: steps(4800);
+  --motion-ease-scene-birds: steps(1200);
   --motion-ease-scene-frames: steps(8, jump-none);
   --motion-distance-lift-card: 2px;
   --motion-distance-lift: 3px;

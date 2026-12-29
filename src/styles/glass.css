@@ -9,9 +9,13 @@
   --scene-water: url("./scene/cam-light-water.png");
   --scene-stars: none;
   --scene-birds: url("./scene/cam-light-birds.png");
-  --scene-min-width: 1520px;
+  --scene-min-width: 2560px;
   /* The width at which the 4:3 picture is as tall as the window (4 / 3 of its height, rounded up). */
   --scene-cover-width: 133.34lvh;
+  /* The picture has 200 rows of extra sky (15.625% of its width). A window up to 900px tall starts below them; taller
+     ones show more of the sky and the meadow together, so the lake stays near the middle. */
+  --scene-top: min(0px, max(0px, (100lvh - 900px) * 0.4)
+    - max(100vw, var(--scene-min-width), var(--scene-cover-width)) * 0.15625);
   --glass-blur: 18px;
   --glass-saturate: 165%;
   --project-wash-strength: 14%;
@@ -65,11 +69,12 @@
   background-color: var(--color-canvas);
 }
 
-/* The 720x540 picture, at least 1520px wide and centred, so a scene pixel is never smaller than about two screen
-   pixels and a wide screen still shows the hills and the lake. Layers are placed in scene pixels (n / 540). */
+/* The 1280x960 picture, 2560px wide and centred: a scene pixel is exactly two screen pixels, and a larger window shows
+   more of the place instead of larger pixels. Only past 2560px wide or 1920px tall does the picture grow. Layers are
+   placed in picture pixels (n / 960). */
 [data-theme="cam"] .scene-stage {
   position: absolute;
-  top: 0;
+  top: var(--scene-top);
   left: calc((100% - max(100%, var(--scene-min-width), var(--scene-cover-width))) / 2);
   width: max(100%, var(--scene-min-width), var(--scene-cover-width));
   aspect-ratio: 4 / 3;
@@ -86,7 +91,7 @@
   image-rendering: pixelated;
 }
 
-/* A strip repeats its 720px image, so sliding the image one full width returns to the start. */
+/* A strip repeats its 1280px image, so sliding the image one full width returns to the start. */
 [data-theme="cam"] :is(.scene-clouds-far, .scene-clouds-near, .scene-mist) {
   width: 200%;
   background-repeat: repeat-x;
@@ -94,16 +99,16 @@
 }
 
 [data-theme="cam"] :is(.scene-clouds-far, .scene-clouds-near) {
-  top: calc(100% * 88 / 540);
-  height: calc(100% * 76 / 540);
+  top: calc(100% * 288 / 960);
+  height: calc(100% * 76 / 960);
 }
 
 [data-theme="cam"] .scene-clouds-far { background-image: var(--scene-clouds-far); }
 [data-theme="cam"] .scene-clouds-near { background-image: var(--scene-clouds-near); }
 
 [data-theme="cam"] .scene-mist {
-  top: calc(100% * 222 / 540);
-  height: calc(100% * 46 / 540);
+  top: calc(100% * 422 / 960);
+  height: calc(100% * 46 / 960);
   background-image: var(--scene-mist);
 }
 
@@ -114,32 +119,32 @@
 }
 
 [data-theme="cam"] .scene-water {
-  top: calc(100% * 242 / 540);
-  height: calc(100% * 94 / 540);
+  top: calc(100% * 442 / 960);
+  height: calc(100% * 94 / 960);
   background-image: var(--scene-water);
 }
 
 [data-theme="cam"] .scene-stars {
-  top: calc(100% * 30 / 540);
-  height: calc(100% * 58 / 540);
+  top: calc(100% * 230 / 960);
+  height: calc(100% * 58 / 960);
   background-image: var(--scene-stars);
 }
 
 /* A 56px wide flock that waits past the left edge and crosses the sky. In a background position a percentage counts
-   from the free width, 720 - 56 = 664. */
+   from the free width, 1280 - 56 = 1224. */
 [data-theme="cam"] .scene-birds {
-  top: calc(100% * 60 / 540);
-  height: calc(100% * 18 / 540);
+  top: calc(100% * 260 / 960);
+  height: calc(100% * 18 / 960);
   background-image: var(--scene-birds);
-  background-size: calc(100% * 56 / 720) 800%;
-  background-position-x: calc(-100% * 56 / 664);
+  background-size: calc(100% * 56 / 1280) 800%;
+  background-position-x: calc(-100% * 56 / 1224);
 }
 
 /* Background motion: on only with data-scene-motion="on" (theme-boot.js, from Settings or the system's reduced
-   motion). The strips slide their background rather than a transform: at a width that is not a multiple of 720px a
+   motion). The strips slide their background rather than a transform: at a width that is not a multiple of 1280px a
    transform lands between pixels and blurs the edges. Every layer starts from the clock, so a new page picks the
    scene up where the last one left it. By default (touch screens, where every large box blurs live) only the clouds
-   and the mist move, one whole scene pixel a second and all at the same moment. */
+   and the mist move, about one whole scene pixel a second and all at the same moment. */
 [data-theme="cam"][data-scene-motion="on"]:not([data-motion="less"]) :is(.scene-clouds-far, .scene-clouds-near) {
   animation: scene-drift var(--motion-duration-scene-drift) var(--motion-ease-scene-drift) infinite;
   animation-delay: var(--scene-clock, 0s);
@@ -180,7 +185,7 @@
   /* They cross in the first half of the turn and stay away for the second. */
   [data-theme="cam"][data-scene-motion="on"]:not([data-motion="less"]) .scene-birds {
     animation: scene-frames var(--motion-duration-scene-water) var(--motion-ease-scene-frames) infinite,
-      scene-birds var(--motion-duration-scene-birds) var(--motion-ease-scene-drift) infinite;
+      scene-birds var(--motion-duration-scene-birds) var(--motion-ease-scene-birds) infinite;
     animation-delay: var(--scene-clock, 0s);
   }
 }
@@ -189,8 +194,8 @@
 @keyframes scene-frames { from { background-position-y: 0%; } to { background-position-y: 100%; } }
 
 @keyframes scene-birds {
-  from { background-position-x: calc(-100% * 56 / 664); }
-  50%, to { background-position-x: calc(100% * 720 / 664); }
+  from { background-position-x: calc(-100% * 56 / 1224); }
+  50%, to { background-position-x: calc(100% * 1280 / 1224); }
 }
 
 @media print {
@@ -277,7 +282,7 @@
     --color-pill-indicator: var(--color-glass-pill-indicator);
     /* The frosted scene as a box background: the pre-blurred picture (npm run design:frost) placed exactly like
        .scene-stage but fixed to the viewport, so each box shows the part of the scene that sits behind it. */
-    --scene-frost-layer: var(--scene-frost) 50% 0
+    --scene-frost-layer: var(--scene-frost) 50% var(--scene-top)
       / max(100%, var(--scene-min-width), var(--scene-cover-width)) auto no-repeat fixed var(--color-canvas);
   }
 

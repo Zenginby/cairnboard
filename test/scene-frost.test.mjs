@@ -9,8 +9,8 @@ const css = readFileSync(new URL('../src/styles/glass.css', import.meta.url), 'u
 
 test('the frost settings come from glass.css', () => {
   const settings = frostSettings(css);
-  assert.deepEqual(settings.light, { blur: 18, saturate: 1.65, minWidth: 1520 });
-  assert.deepEqual(settings.dark, { blur: 20, saturate: 1.55, minWidth: 1520 });
+  assert.deepEqual(settings.light, { blur: 18, saturate: 1.65, minWidth: 2560 });
+  assert.deepEqual(settings.dark, { blur: 20, saturate: 1.55, minWidth: 2560 });
 });
 
 test('the committed frost images are what npm run design:frost writes (rerun it after editing glass.css)', () => {
@@ -26,7 +26,7 @@ test('a frost image is the base picture blurred: half its size, three channels, 
     const base = decodePng(readFileSync(new URL(`cam-${mode}.png`, sceneDir)));
     const frost = decodePng(readFileSync(new URL(`cam-${mode}-frost.png`, sceneDir)));
     assert.deepEqual([frost.width, frost.height, frost.channels], [base.width / 2, base.height / 2, 3]);
-    assert.deepEqual([base.width, base.height], [720, 540], 'the scene is drawn from 720x540');
+    assert.deepEqual([base.width, base.height], [1280, 960], 'the scene is drawn from 1280x960');
     const roughness = (image) => {
       let total = 0;
       for (let y = 0; y < image.height; y++) {

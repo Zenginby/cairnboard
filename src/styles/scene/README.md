@@ -1,6 +1,6 @@
 # Cam scene images
 
-`cam-<mode>.png` is the 720x540 base picture and the `-clouds-far`, `-clouds-near` and `-mist` strips drift over it;
+`cam-<mode>.png` is the 1280x960 base picture and the `-clouds-far`, `-clouds-near` and `-mist` strips drift over it;
 `-water` (the lake), `-stars` (dark mode) and `-birds` (light mode) hold eight frames under each other. `npm run
 design:scene` (`scripts/scene-build.mjs`) writes all of them, as PNGs with a color table.
 
