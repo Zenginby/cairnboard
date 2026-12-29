@@ -38,7 +38,9 @@ so the CLI and the web forms behave the same. Pages and commands only show or ca
 
 1. **Keys of digits only get a prefix:** "2026" becomes `topic-2026`. JavaScript moves number-like object keys to the
    front, which would break the display order, and YAML reads `topic: 2026` as a number.
-2. **Numbered keys** start at the number of topics plus one and take the next free number.
+2. **Numbered keys** start at the number of topics plus one and take the next number that no topic and no card of the
+   project has. So a finished card never moves to another topic; a removed topic without a Latin name gets a new key
+   when it is added again.
 3. **A topic that is not in the project** is listed while an open card has it. If only finished cards have it, no list
    shows it; the cards themselves still do.
 4. **A topic choice on the card form names its project** (`payments/p-3k9x2m`), so a form sent without JavaScript cannot
@@ -96,12 +98,15 @@ so the CLI and the web forms behave the same. Pages and commands only show or ca
   - `topicKey(text: string): string | null`: the `slugify` result; `topic-<digits>` when it is digits only; `null` when
     the text has no Latin letter or digit after `foldTr`
   - `readTopics(value: unknown): Topic[]` for a map, a list or anything else; never throws. An entry whose name has no
-    Latin letter or digit gets the numbered key it would get from `withTopic`.
+    Latin letter or digit gets a numbered key that no other entry has or gets from its own name.
   - `cardTopic(topics, value: unknown): { key: string, label: string, known: boolean } | null`
-  - `findTopic(topics, ref: string): Topic | null`: by key, then `topicKey(ref)`, then label (`foldTr` equality)
+  - `findTopic(topics, ref: string): Topic | null`: by key, then `topicKey(ref)`, then label. Labels are
+    compared with `foldTr`; a label without a Latin letter or digit is compared by its lower-case NFC text, since
+    `foldTr` drops marks that make another letter there ("ハン" and "パン").
   - `closestTopics(topics, ref: string, limit = 5): Topic[]`: labels or keys that contain the text first, then by
     `editDistance`
-  - `withTopic(topics, label): { topics: Topic[], topic: Topic }`, `withLabel(topics, key, label): Topic[]`,
+  - `withTopic(topics, label, usedKeys?: Iterable<string>): { topics: Topic[], topic: Topic }`,
+    `withLabel(topics, key, label): Topic[]`,
     `withoutTopic(topics, key): Topic[]`: new lists. They throw `validation` with `details.reason` `topic_label`,
     `topic_taken`, `topic_reserved` or `topics_full`; `topic_taken` names the other topic in its `hint`.
   - `checkLabel(topics, key: string | null, label): string`: the trimmed label, or the errors above. `key` is the topic
@@ -220,6 +225,8 @@ both.
       `removeTopic(ctx, projectRef, topicRef, opts)`: the `update` result plus `topic: Topic` and
       `cards: { open: number, done: number }`, the cards that carry the key. `opts` is `{ ifRevision, dryRun }`.
     - `openCardsOf(ctx, project, key): Array<{ id, ref, title }>`
+    - `usedKeys(ctx, project): Set<string>`: the `topic` values of all its cards, hidden columns included. Every caller
+      of `withTopic` that writes passes it.
 
 Rules of `cardTopicPatch`:
 
@@ -292,6 +299,8 @@ test('remove waits for open cards, keeps finished ones and adding again counts t
     gives `topics: {payments: Payments, site: Site, docs: Docs}` in the file.
   - `topics added at the same moment are all kept`: five parallel `cairn topic add` processes all exit 0 and all five
     labels are in the file. It needs the command, so write it in Task 3.
+  - `a numbered key is never given to another topic`: 支付 (`topic-2`) has a finished card and is removed; `addTopic`
+    of 配送 gives `topic-3`, and the finished card belongs to no listed topic.
   - `a dry run and a stale revision write nothing`: files are unchanged; the second throws `conflict`.
 
   In `test/card.test.mjs`: a card with `topic: POS` typed by hand accepts a `now` update and keeps `POS`. In
@@ -504,7 +513,7 @@ test('the done column is filtered before it is cut to 50', async () => {
 
 **Interfaces:**
 - Consumes: `entity.update` with `derive`, `cardTopicPatch`'s rules, `withTopic`, `withLabel`, `withoutTopic`,
-  `openCardsOf`, `readTopics`, `cardTopic`.
+  `openCardsOf`, `usedKeys`, `readTopics`, `cardTopic`.
 - Produces:
   - Card form field `topic`: `''`; `<key>/<project>`, split at the first `/`; or `?`, the topic the card has now when no
     other option stands for it (an unknown topic, or a project that is not in the list). The card's topic always has a
