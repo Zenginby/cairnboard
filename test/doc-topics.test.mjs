@@ -108,3 +108,56 @@ test('a comment inside a heading shifts only later headings', () => {
   const { outline } = renderMarkdown(markdown, vault);
   assert.deepEqual(outline.map(({ start, end }) => [start, end]), [[1, 4], [4, 5]]);
 });
+
+function firstBlock(list) {
+  const markdown = `## First\n\n${list}\n\n## Next\n\n${jobs(7)}`;
+  return renderMarkdown(markdown, options).view.sections[0].blocks[0];
+}
+
+test('ordered jobs preserve their first number and ordinary remarks', () => {
+  const block = firstBlock('3. [ ] Check\n4. a remark');
+  assert.equal(block.start, 3);
+  assert.deepEqual(block.items[1], { type: 'item', html: 'a remark' });
+  assert.equal(firstBlock('1. [ ] Check').start, 1);
+});
+
+test('bullet jobs have no starting number', () => {
+  assert.equal(firstBlock('- [ ] Check').start, null);
+});
+
+test('a slash marks a started job', () => {
+  const [job] = firstBlock('- [/] Check').items;
+  assert.deepEqual([job.state, job.line], ['started', 'Check']);
+});
+
+test('a loose job keeps the second paragraph in rest', () => {
+  const [job] = firstBlock('- [x] Order bolts\n\n  Loose paragraph.').items;
+  assert.deepEqual([job.line, job.rest], ['Order bolts', '<p>Loose paragraph.</p>']);
+});
+
+test('a hard line break starts a new paragraph in rest', () => {
+  const [job] = firstBlock('- [ ] Check  \n  Next step').items;
+  assert.deepEqual([job.line, job.rest], ['Check', '<p>Next step</p>']);
+});
+
+test('a moved job supplies the eighth job and second topic', () => {
+  const markdown = `## First\n\n${jobs(7)}\n## Moved\n\n- c-abc123 · Check`;
+  assert.equal(renderMarkdown(markdown, options).view.topics[1].moved, 1);
+});
+
+test('a word that would need card id normalization stays intact', () => {
+  const block = firstBlock('- [ ] Check\n- c-string handling');
+  assert.deepEqual(block.items[1], { type: 'item', html: 'c-string handling' });
+});
+
+test('a setext heading opening a job supplies its line and key', () => {
+  const [job] = firstBlock('- [ ] Finish checklist\n  ---').items;
+  assert.deepEqual([job.line, job.key, job.rest], ['Finish checklist', 'finish-checklist', null]);
+});
+
+test('a thematic break stays in General without opening it', () => {
+  const markdown = `---\n\n## First\n\n${jobs(4)}\n## Next\n\n${jobs(4)}`;
+  const { view } = renderMarkdown(markdown, options);
+  assert.equal(view.initial, 'sec-first');
+  assert.equal(view.sections[0].blocks[0].html, '<hr>');
+});

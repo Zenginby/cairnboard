@@ -9,6 +9,11 @@ function textOf(node) {
   return node.type === 'text' ? node.value : node.children.map(textOf).join('');
 }
 
+function hasVisibleContent(node) {
+  if (node.type === 'text') return Boolean(node.value.trim());
+  return node.tagName === 'img' || node.children.some(hasVisibleContent);
+}
+
 function stateOf(marker) {
   if (marker === 'x' || marker === 'X') return 'closed';
   if (marker === '-') return 'cancelled';
@@ -38,7 +43,11 @@ function stepsOf(item, lines) {
 // Split only between inline elements, never inside a link or formatting.
 function splitLine(nodes) {
   for (const [index, node] of nodes.entries()) {
-    if (node.tagName === 'br') return [nodes.slice(0, index), nodes.slice(index + 1)];
+    if (node.tagName === 'br') {
+      const rest = nodes.slice(index + 1);
+      if (rest[0]?.value === '\n') rest.shift();
+      return [nodes.slice(0, index), rest];
+    }
     const match = /\r?\n/u.exec(textOf(node));
     if (!match) continue;
     if (node.type !== 'text') break;
@@ -54,7 +63,9 @@ function splitLine(nodes) {
 function jobText(item, card, toHtml) {
   const children = item.children;
   const block = children.findIndex((node) => BLOCK.has(node.tagName));
-  const paragraph = children[block]?.tagName === 'p' ? children[block] : null;
+  const first = children[block];
+  const heading = /^h[1-6]$/u.test(first?.tagName) && first.position.start.line === item.position.start.line;
+  const paragraph = first?.tagName === 'p' || heading ? first : null;
   const inline = paragraph ? paragraph.children.slice() : children.slice(0, block < 0 ? children.length : block);
   const rest = block < 0 ? [] : children.slice(block + (paragraph ? 1 : 0));
   // Tight lists have a generated newline between the inline content and a nested block.
@@ -95,7 +106,8 @@ function sectionBlocks(nodes, counts, { lines, toHtml, keyOf, idOf }) {
   function readItem(item) {
     const source = lines[item.position.start.line - 1];
     const marker = MARKER.exec(source)?.[1];
-    const card = normalizeId(MOVED.exec(source)?.[1]);
+    const candidate = MOVED.exec(source)?.[1];
+    const card = normalizeId(candidate) === candidate ? candidate : null;
     if (!marker && !card) return { type: 'item', html: toHtml(item.children) };
     const state = card ? 'moved' : stateOf(marker);
     if (card) counts.moved++;
@@ -112,7 +124,8 @@ function sectionBlocks(nodes, counts, { lines, toHtml, keyOf, idOf }) {
       const items = node.children.filter((child) => child.tagName === 'li').map(readItem);
       if (items.some((item) => item.type === 'job')) {
         flush();
-        blocks.push({ type: 'jobs', items });
+        const start = node.tagName === 'ol' ? node.properties.start ?? 1 : null;
+        blocks.push({ type: 'jobs', start, items });
         continue;
       }
     }
@@ -139,6 +152,7 @@ export function splitTopics(tree, { lines, originalLine, markdown, toHtml }) {
   const labels = new Map();
   let parent = '';
   let total = 0;
+  let hasGeneral = false;
   for (const [index, { title, start, nodes }] of groups.entries()) {
     const counts = { open: 0, closed: 0, moved: 0 };
     const blocks = sectionBlocks(nodes, counts, context);
@@ -152,6 +166,7 @@ export function splitTopics(tree, { lines, originalLine, markdown, toHtml }) {
     const jobs = counts.open + counts.closed + counts.moved;
     total += jobs;
     const topic = title && jobs ? anchor : null;
+    if (!topic && ((title && hasVisibleContent(title)) || nodes.some(hasVisibleContent))) hasGeneral = true;
     sections.push({ anchor, topic, heading: title ? toHtml([title]) : null, blocks });
     if (level === 2) parent = heading;
     if (topic) {
@@ -160,8 +175,7 @@ export function splitTopics(tree, { lines, originalLine, markdown, toHtml }) {
     }
   }
   if (topics.length < 2 || total < 8) return { outline, view: null };
-  const initial = sections.some((section) => !section.topic) ? 'intro'
-    : topics.find((topic) => topic.open)?.anchor ?? 'all';
+  const initial = hasGeneral ? 'intro' : topics.find((topic) => topic.open)?.anchor ?? 'all';
   const named = topics.map(({ label, parent, ...topic }) => ({
     ...topic, label: parent && labels.get(label) > 1 ? `${parent} / ${label}` : label,
   }));
