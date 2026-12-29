@@ -12,6 +12,22 @@
   gap: var(--space-sm);
 }
 
+[data-doc-topics] .doc-toc-body > div:has([data-topic-find]) {
+  color: var(--color-text-2);
+}
+
+@container doc-main (min-width: 50rem) {
+  [data-doc-topics] .doc-toc-body > div:has([data-topic-find]) {
+    padding-inline: var(--space-sm);
+  }
+}
+
+@container doc-main (width < 50rem) {
+  [data-doc-topics] .doc-toc-body > div:has([role="status"]:not(:empty)) ~ :is(ul, details) {
+    display: none;
+  }
+}
+
 [data-topic-find] {
   display: block;
   width: 100%;
@@ -44,11 +60,12 @@
   color: var(--color-text-2);
 }
 
-[data-topic-section] > * + *,
+[data-topic-section] > :not([hidden]) ~ *,
 [data-topic-text] > * + * {
   margin-top: var(--space-md);
 }
 
+[data-topic-section] > :nth-child(1 of :not([hidden])),
 .document-body > [data-topic-section] {
   margin-top: 0;
 }

@@ -46,6 +46,22 @@ async function accessible(page) {
   assert.deepEqual(violations, []);
 }
 
+async function checkFindLayout(page) {
+  const layout = await page.locator('[data-doc-topics]').evaluate((panel) => {
+    const title = panel.querySelector('.doc-toc-title');
+    const heading = title.offsetWidth ? title : panel.querySelector('summary');
+    const x = heading.getBoundingClientRect().left + parseFloat(getComputedStyle(heading).paddingLeft);
+    const controls = panel.querySelectorAll('label, input, [role="status"]');
+    const aligned = [...controls].every((node) => node.getBoundingClientRect().left === x);
+    const size = getComputedStyle(panel).fontSize;
+    const secondary = getComputedStyle(panel.querySelector('summary')).color;
+    const styled = [...panel.querySelectorAll('label, [role="status"]')].every((node) =>
+      getComputedStyle(node).fontSize === size && getComputedStyle(node).color === secondary);
+    return { aligned, styled };
+  });
+  assert.deepEqual(layout, { aligned: true, styled: true });
+}
+
 async function checkHiddenHeight(page) {
   const heights = await page.locator('#all').evaluate((view) => {
     const before = view.offsetHeight;
@@ -133,9 +149,11 @@ test('project document: topic navigation, job links, live updates and plain anch
   await checkHiddenHeight(page);
   assert.equal(await next.evaluate((row) => getComputedStyle(row).borderTopWidth), '0px');
   await page.goto(origin);
-  writeFileSync(file, '- [ ] Prepare equipment\n\n' + PLAN);
+  writeFileSync(file, 'Read this first.\n\n- [ ] Prepare equipment\n\n' + PLAN);
   await page.goto(url + '#sec-launch');
   await find.fill('equipment');
+  assert.equal(await page.locator('#intro .topic-jobs').evaluate((list) => getComputedStyle(list).marginTop), '0px');
+  await checkHiddenHeight(page);
   await find.press('Enter');
   await current('intro');
   assert.ok(await page.getByText('Prepare equipment').isVisible());
@@ -151,6 +169,8 @@ test('project document: topic navigation, job links, live updates and plain anch
   await page.keyboard.press('/');
   assert.ok(await find.evaluate((input) => input === document.activeElement));
   await find.fill('same');
+  await checkFindLayout(page);
+  assert.ok(await link('intro').isVisible());
   assert.equal(await status.innerText(), 'Matches: 1');
   assert.ok(await page.locator('#sec-launch').isVisible());
   assert.equal(await page.locator('[data-job]:visible').count(), 1);
@@ -167,6 +187,16 @@ test('project document: topic navigation, job links, live updates and plain anch
   await find.press('Enter');
   assert.equal(await find.inputValue(), 'old');
   assert.equal(page.url(), url);
+  for (const query of ['closed', 'steps', '1/2']) {
+    await find.fill(query);
+    assert.equal(await status.innerText(), 'No match in this document.');
+  }
+  await find.fill('c-abc123');
+  assert.ok(await page.locator('#job-orb-7').isVisible());
+  await find.fill('bolts');
+  assert.ok(await page.locator('#sec-parts').isVisible());
+  assert.ok(await page.locator('#sec-ground-team-2').isVisible());
+  assert.ok(await page.locator('#sec-launch').isHidden());
   await find.fill('zzz');
   assert.equal(await status.innerText(), 'No match in this document.');
   await find.press('Escape');
@@ -176,9 +206,14 @@ test('project document: topic navigation, job links, live updates and plain anch
   await page.waitForURL(url + '#job-orb-3');
   await current('sec-launch');
   assert.equal(await find.inputValue(), '');
+  assert.ok(await crew.evaluate((row) => document.activeElement === row && row.getAttribute('tabindex') === '-1'));
   assert.ok(await closed.isChecked());
   await closed.uncheck();
   await find.fill('radio');
+  assert.ok(await page.locator('#sec-launch').isVisible());
+  assert.ok(await page.locator('#sec-ground-team').isVisible());
+  assert.ok(await page.getByText('Why we launch.').isHidden());
+  assert.ok(await page.locator('#job-orb-1').isHidden());
   await find.press('Enter');
   await current('sec-ground-team');
   assert.ok(await page.getByText('Check the radio').evaluate((el) => {
@@ -308,7 +343,18 @@ test('project document: topic navigation, job links, live updates and plain anch
   await find.fill('same');
   const result = await page.locator('#job-orb-1-2').boundingBox();
   const panel = await page.locator('[data-doc-topics-details]').boundingBox();
-  assert.ok(result.y >= panel.y + panel.height);
+  assert.ok(result.y >= panel.y + panel.height && result.y < panel.y + 844);
+  await checkFindLayout(page);
+  assert.ok(await link('intro').isHidden());
+  assert.ok(await page.locator('#topic-finished').isHidden());
+  await find.press('Escape');
+  assert.ok(await link('intro').isVisible());
+  assert.ok(await page.locator('#topic-finished').isVisible());
+  await find.fill('harbour office');
+  await find.press('Enter');
+  assert.ok(await job.evaluate((el) => el === document.activeElement));
+  assert.ok(await page.getByText('Ask the harbour office.').isVisible());
+  await summary.click();
   await link('intro').click();
   await current('intro');
   assert.ok(await link('intro').isHidden());

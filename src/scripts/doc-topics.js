@@ -3,14 +3,15 @@ import { normalizeSearch } from './search-text.js';
 import { typing } from './typing.js';
 
 export function matchTopics(items, query, locale) {
-  const term = normalizeSearch(query, locale);
+  const fold = (value) => normalizeSearch(value, locale).replace(/ı/gu, 'i').replace(/\s+/gu, ' ');
+  const term = fold(query);
   const keys = new Set();
   const jobs = [];
   let exact = null;
   if (term) {
     for (const item of items) {
-      const code = normalizeSearch(item.code, locale);
-      if (!code.includes(term) && !normalizeSearch(item.text, locale).includes(term)) continue;
+      const code = fold(item.code);
+      if (!code.includes(term) && !fold(item.text).includes(term)) continue;
       keys.add(item.key);
       if (item.job) {
         jobs.push(item.key);
@@ -36,6 +37,14 @@ export function viewForHash(hash, index) {
 
 function isClosed(job) {
   return ['closed', 'cancelled'].includes(job.dataset.state);
+}
+
+function searchText(block) {
+  if (!block.hasAttribute('data-job')) return block.textContent;
+  // The first span holds the title. Its siblings are translated state and step labels.
+  const parts = block.querySelectorAll(
+    ':scope > :is(a, span):not(.job-line), .job-line > span:first-child, :scope > details > summary ~ *');
+  return [...parts].map((part) => part.textContent).join(' ');
 }
 
 function buildIndex(view, sections) {
@@ -80,7 +89,7 @@ function bind(view) {
   const index = buildIndex(view, sections);
   const blocks = [...view.querySelectorAll('[data-topic-text], .topic-jobs > li')];
   const items = blocks.map((block, i) => ({
-    key: String(i), job: block.hasAttribute('data-job'), code: block.dataset.code ?? null, text: block.textContent,
+    key: String(i), job: block.hasAttribute('data-job'), code: block.dataset.code ?? null, text: searchText(block),
   }));
   const lists = view.querySelectorAll('.topic-jobs');
   let targetKey = null;
@@ -143,7 +152,12 @@ function bind(view) {
       if (!block.hidden) matches.add(block.closest('[data-topic-section]'));
     }
     for (const list of lists) list.hidden = !list.querySelector(':scope > li:not([hidden])');
-    for (const section of sections) section.hidden = !matches.has(section);
+    let parent = null;
+    for (const section of sections) {
+      section.hidden = !matches.has(section);
+      if (section.querySelector('.topic-heading > h2')) parent = section;
+      else if (parent && !section.hidden && section.querySelector('.topic-heading > h3')) parent.hidden = false;
+    }
     for (const note of notes) note.hidden = true;
     checkbox.parentElement.hidden = true;
     for (const link of links) link.removeAttribute('aria-current');
@@ -170,7 +184,10 @@ function bind(view) {
       render(topic);
       const row = job.querySelector('details');
       if (row) row.open = true;
+      const focus = row?.querySelector('summary') ?? job;
+      if (focus === job) job.tabIndex = -1;
       job.scrollIntoView();
+      focus.focus({ preventScroll: true });
     }
   }, { signal });
   // Expose the field before the shared slash shortcut checks its visibility.

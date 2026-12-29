@@ -210,3 +210,25 @@ test('Find prefers an exact code, then a single matching job', () => {
   assert.deepEqual(found('pos'), [['a', 'b'], null]);
   assert.deepEqual(found('  '), [[], null]);
 });
+
+test('Find folds whitespace in both the source and the query', () => {
+  for (const newline of ['\n', '\r\n']) {
+    const items = [{ key: 'a', job: true, code: null, text: `Ask the harbour${newline}office.` }];
+    assert.equal(matchTopics(items, 'harbour office', 'en').target, 'a');
+    assert.equal(matchTopics(items, 'harbour  \toffice', 'en').target, 'a');
+  }
+});
+
+test('Find treats dotted and dotless i alike in Turkish titles and exact codes', () => {
+  const items = [
+    { key: 'a', job: true, code: 'API-1', text: 'DIS' },
+    { key: 'b', job: true, code: 'API-10', text: 'İzin' },
+    { key: 'c', job: true, code: null, text: 'ISI' },
+  ];
+  const target = (query) => matchTopics(items, query, 'tr').target;
+  assert.equal(target('api-1'), 'a');
+  assert.equal(target('dis'), 'a');
+  assert.equal(target('izin'), 'b');
+  assert.equal(target('ısı'), 'c');
+  assert.equal(target('isi'), 'c');
+});
