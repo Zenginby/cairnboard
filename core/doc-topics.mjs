@@ -1,5 +1,5 @@
 import { normalizeId } from './ids.mjs';
-import { oneLine, slugify } from './text.mjs';
+import { slugify } from './text.mjs';
 
 const MARKER = /^\s*(?:[-*+]|\d{1,9}[.)])\s+\[([^\p{L}\p{N}]|[xX])\]\s+\S/u;
 const MOVED = /^\s*(?:[-*+]|\d{1,9}[.)])\s+(c-\S+)(?:\s|$)/u;
@@ -11,7 +11,23 @@ function textOf(node) {
 
 function hasVisibleContent(node) {
   if (node.type === 'text') return Boolean(node.value.trim());
-  return node.tagName === 'img' || node.children.some(hasVisibleContent);
+  return node.children.some(hasVisibleContent);
+}
+
+export function topicSource(tree, lines) {
+  let patched;
+  for (const list of tree.children) {
+    if (list.tagName !== 'ul' && list.tagName !== 'ol') continue;
+    for (const item of list.children) {
+      if (item.tagName !== 'li') continue;
+      const index = item.position.start.line - 1;
+      const marker = MARKER.exec(lines[index])?.[1];
+      if (!['~', '*', '_'].includes(marker)) continue;
+      patched ??= lines.slice();
+      patched[index] = lines[index].replace(`[${marker}]`, '[ ]');
+    }
+  }
+  return patched?.join('\n');
 }
 
 function stateOf(marker) {
@@ -89,7 +105,7 @@ function jobText(item, card, toHtml) {
     inline[0] = { ...inline[0], value: inline[0].value.replace(prefix, '') };
   }
   const [line, continuation] = splitLine(inline);
-  if (continuation.length) {
+  if (continuation.some(hasVisibleContent)) {
     rest.unshift({ type: 'element', tagName: 'p', properties: {}, children: continuation });
   }
   const text = line.map(textOf).join('');
@@ -121,12 +137,16 @@ function sectionBlocks(nodes, counts, { lines, toHtml, keyOf, idOf }) {
     if (html) blocks.push({ type: 'text', html });
     pending = [];
   }
+  let visible = false;
   function readItem(item) {
     const source = lines[item.position.start.line - 1];
     const marker = MARKER.exec(source)?.[1];
     const candidate = MOVED.exec(source)?.[1];
     const card = normalizeId(candidate) === candidate ? candidate : null;
-    if (!marker && !card) return { type: 'item', html: toHtml(item.children) };
+    if (!marker && !card) {
+      visible ||= hasVisibleContent(item);
+      return { type: 'item', html: toHtml(item.children) };
+    }
     const state = card ? 'moved' : stateOf(marker);
     if (card) counts.moved++;
     else if (state === 'closed' || state === 'cancelled') counts.closed++;
@@ -147,13 +167,14 @@ function sectionBlocks(nodes, counts, { lines, toHtml, keyOf, idOf }) {
         continue;
       }
     }
+    if (!/^h[1-6]$/u.test(node.tagName)) visible ||= hasVisibleContent(node);
     pending.push(node);
   }
   flush();
-  return blocks;
+  return { blocks, visible: visible || counts.open > 0 || counts.moved > 0 };
 }
 
-export function splitTopics(tree, { lines, originalLine, markdown, toHtml }) {
+export function splitTopics(tree, { lines, originalLine, markdown, toHtml, headingText }) {
   const source = markdown.split('\n');
   const groups = [{ title: null, start: 1, nodes: [] }];
   for (const node of tree.children) {
@@ -170,33 +191,44 @@ export function splitTopics(tree, { lines, originalLine, markdown, toHtml }) {
   const topics = [];
   const labels = new Map();
   let parent = '';
+  let phase = '';
   let total = 0;
   let hasGeneral = false;
+  let visibleGeneral = false;
   for (const [index, { title, start, nodes }] of groups.entries()) {
     const counts = title ? { open: 0, closed: 0, moved: 0 } : general;
-    const blocks = sectionBlocks(nodes, counts, context);
+    const { blocks, visible } = sectionBlocks(nodes, counts, context);
     if (!title && !blocks.length) continue;
     const end = groups[index + 1]?.start ?? source.length + 1;
     const bytes = Buffer.byteLength(source.slice(start - 1, end - 1).join('\n'));
     const anchor = title?.properties.id ?? 'intro';
-    const heading = title ? oneLine(textOf(title)).trim() : '';
+    const heading = title ? headingText(title) : '';
     const level = title ? Number(title.tagName[1]) : 0;
     outline.push({ anchor, heading, level, start, end, bytes, ...counts });
     const jobs = counts.open + counts.closed + counts.moved;
     total += jobs;
     const topic = title && jobs ? anchor : null;
-    if (!topic && ((title && hasVisibleContent(title)) || nodes.some(hasVisibleContent))) hasGeneral = true;
+    if (!topic) {
+      hasGeneral ||= visible || counts.closed > 0;
+      visibleGeneral ||= visible;
+    }
     sections.push({ anchor, topic, heading: title ? toHtml([title]) : null, blocks });
     if (level === 2) parent = heading;
     if (topic) {
       labels.set(heading, (labels.get(heading) ?? 0) + 1);
-      topics.push({ anchor, label: heading, parent: level === 3 ? parent : '', ...counts });
+      topics.push({ anchor, label: heading, parent: level === 3 ? parent : phase, ...counts });
+    }
+    for (const node of nodes) {
+      if (node.tagName === 'h1') {
+        phase = headingText(node);
+        parent = '';
+      }
     }
   }
   if (topics.length < 2 || total < 8) return { outline, view: null };
-  const initial = hasGeneral ? 'intro' : topics.find((topic) => topic.open)?.anchor ?? 'all';
+  const initial = visibleGeneral ? 'intro' : topics.find((topic) => topic.open)?.anchor ?? 'all';
   const named = topics.map(({ label, parent, ...topic }) => ({
     ...topic, label: parent && labels.get(label) > 1 ? `${parent} / ${label}` : label,
   }));
-  return { outline, view: { initial, general, topics: named, sections } };
+  return { outline, view: { initial, general: hasGeneral ? general : null, topics: named, sections } };
 }

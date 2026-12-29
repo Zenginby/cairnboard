@@ -7,6 +7,7 @@ import { docSnippet } from '../../core/excerpt.mjs';
 import { extractProjectLinks } from '../../core/project-links.mjs';
 import { locateLink, projectDocTree, readDoc, sourceHref } from '../../core/project-docs.mjs';
 import { foldTr, oneLine, stripHidden } from '../../core/text.mjs';
+import { editDistance } from '../edit-distance.mjs';
 import { boolean, string } from '../options.mjs';
 import { bounded, clean } from '../output.mjs';
 
@@ -140,12 +141,19 @@ function findSection(outline, name) {
   const anchor = name.replace(/^#/u, '');
   const exact = outline.find((entry) => entry.anchor === anchor);
   if (exact) return exact;
-  const query = foldTr(name);
+  const query = foldTr(anchor);
   const matches = outline.filter((entry) => entry.heading && foldTr(entry.heading) === query);
   if (matches.length === 1) return matches[0];
-  const closest = matches.length ? matches : outline.filter((entry) =>
+  let closest = matches.length ? matches : outline.filter((entry) =>
     foldTr(entry.anchor).includes(query) || foldTr(entry.heading).includes(query));
-  const hint = (closest.length ? closest : outline).slice(0, 5).map((entry) => entry.anchor).join(', ');
+  if (!closest.length) {
+    const ranked = outline.map((entry) => {
+      const target = query.startsWith('sec-') || !entry.heading ? entry.anchor : entry.heading;
+      return { entry, distance: editDistance(query, foldTr(target)) };
+    });
+    closest = ranked.sort((a, b) => a.distance - b.distance).map(({ entry }) => entry);
+  }
+  const hint = closest.slice(0, 5).map((entry) => entry.anchor).join(', ');
   throw new CairnError('not_found', 'Section not found.', { hint });
 }
 
@@ -211,7 +219,7 @@ async function runDoc(ctx, [ref, target], opts) {
   if (opts.compact) return { data: { items: [['doc', path, oneLine(title)].join('\t')] }, warnings };
   const body = bounded(clean(doc.body, opts), opts['max-bytes'], warnings);
   const data = { kind: 'doc', ...meta, frontmatter: clean(plainData(doc.data ?? {}), opts), body };
-  if (opts.json && warnings.includes('truncated')) {
+  if (opts.json && warnings.includes('truncated') && Buffer.byteLength(doc.body) <= 1024 * 1024) {
     const outline = await docOutline(doc.body, obsidian, opts);
     if (outline) data.outline = outline.slice(0, 100).map(sectionSummary);
   }

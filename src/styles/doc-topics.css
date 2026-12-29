@@ -70,11 +70,13 @@
   margin-top: 0;
 }
 
-:where([data-topic-section]:not(:empty, [hidden])) ~ [data-topic-section]:has(> .topic-heading > h2) {
+:where([data-topic-section]:not([hidden]):has(> :not([hidden], .topic-jobs), > .topic-jobs > li:not([hidden])))
+  ~ [data-topic-section]:has(> .topic-heading > h2) {
   margin-top: var(--space-xl);
 }
 
-:where([data-topic-section]:not(:empty, [hidden])) ~ [data-topic-section]:has(> .topic-heading > h3) {
+:where([data-topic-section]:not([hidden]):has(> :not([hidden], .topic-jobs), > .topic-jobs > li:not([hidden])))
+  ~ [data-topic-section]:has(> .topic-heading > h3) {
   margin-top: var(--space-lg);
 }
 

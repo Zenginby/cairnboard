@@ -3,7 +3,8 @@ import { normalizeSearch } from './search-text.js';
 import { typing } from './typing.js';
 
 export function matchTopics(items, query, locale) {
-  const fold = (value) => normalizeSearch(value, locale).replace(/ı/gu, 'i').replace(/\s+/gu, ' ');
+  const fold = (value) => normalizeSearch(value, locale).normalize('NFD')
+    .replace(/\u0302/gu, '').replace(/ı/gu, 'i').normalize('NFC').replace(/\s+/gu, ' ');
   const term = fold(query);
   const keys = new Set();
   const jobs = [];
@@ -30,9 +31,8 @@ export function viewForHash(hash, index) {
   const id = hashId(hash);
   const job = index.jobs.get(id);
   if (job) return { topic: job.topic, job: id, showClosed: job.closed };
-  // The page always has an intro anchor, but General is a link only when it is the initial view.
   const topic = id === 'all' ? id : index.anchors.get(id) ?? index.initial;
-  return { topic: topic === 'intro' ? index.initial : topic, job: null, showClosed: false };
+  return { topic, job: null, showClosed: false };
 }
 
 function isClosed(job) {
@@ -42,20 +42,21 @@ function isClosed(job) {
 function searchText(block) {
   if (!block.hasAttribute('data-job')) return block.textContent;
   // The first span holds the title. Its siblings are translated state and step labels.
-  const parts = block.querySelectorAll(
-    ':scope > :is(a, span):not(.job-line), .job-line > span:first-child, :scope > details > summary ~ *');
-  return [...parts].map((part) => part.textContent).join(' ');
+  const parts = [...block.querySelectorAll(':scope > :is(a, span):not(.job-line), .job-line > span:first-child')];
+  for (const node of block.querySelector(':scope > details')?.childNodes ?? []) {
+    if (node.nodeName !== 'SUMMARY') parts.push(node);
+  }
+  return parts.map((part) => part.textContent).join(' ');
 }
 
-function buildIndex(view, sections) {
-  const anchors = new Map();
+function buildIndex(view, sections, links) {
+  const anchors = new Map([...links].map((link) => [link.dataset.topicLink, link.dataset.topicLink]));
   const jobs = new Map();
   for (const section of sections) {
-    const topic = section.dataset.topic;
-    if (section.id) anchors.set(section.id, topic);
-    for (const element of section.querySelectorAll('[id]')) {
-      anchors.set(element.id, topic);
-      if (element.hasAttribute('data-job')) jobs.set(element.id, { topic, closed: isClosed(element) });
+    const topic = anchors.get(section.dataset.topic) ?? 'all';
+    for (const heading of section.querySelectorAll('[id^="sec-"]')) anchors.set(heading.id, topic);
+    for (const job of section.querySelectorAll('[data-job][id]')) {
+      jobs.set(job.id, { topic, closed: isClosed(job) });
     }
   }
   return { initial: view.dataset.initial, anchors, jobs };
@@ -70,6 +71,7 @@ function replaceHash(id) {
   history.replaceState(history.state, '', '#' + encodeURIComponent(id));
 }
 
+let currentTopic;
 let showClosed = false;
 let cleanup;
 
@@ -86,7 +88,7 @@ function bind(view) {
   if (!details || !summary || !links.length || !checkbox || !find || !status || !sections.length) return;
 
   const templates = panel.parentElement.dataset;
-  const index = buildIndex(view, sections);
+  const index = buildIndex(view, sections, links);
   const blocks = [...view.querySelectorAll('[data-topic-text], .topic-jobs > li')];
   const items = blocks.map((block, i) => ({
     key: String(i), job: block.hasAttribute('data-job'), code: block.dataset.code ?? null, text: searchText(block),
@@ -103,7 +105,12 @@ function bind(view) {
     disclosure.cleanup();
   };
 
+  function known(id) {
+    return index.anchors.has(id) || index.jobs.has(id);
+  }
+
   function render(topic) {
+    currentTopic = topic;
     if (status.textContent) {
       status.textContent = '';
       targetKey = null;
@@ -112,7 +119,7 @@ function bind(view) {
     }
     for (const section of sections) hide(section, topic !== 'all' && section.dataset.topic !== topic);
     for (const job of closedJobs) hide(job, !showClosed);
-    for (const note of notes) note.hidden = showClosed;
+    for (const note of notes) note.hidden = showClosed || (topic === 'all' && note.parentElement.id === 'intro');
     checkbox.checked = showClosed;
     for (const link of links) {
       if (link.dataset.topicLink !== topic) {
@@ -129,10 +136,15 @@ function bind(view) {
   }
 
   function apply() {
+    const id = hashId(location.hash);
+    if (location.hash && !known(id)) {
+      render(index.anchors.get(currentTopic) ?? index.initial);
+      return null;
+    }
     const { topic, job, showClosed: reveal } = viewForHash(location.hash, index);
     if (reveal) showClosed = true;
     render(topic);
-    const target = document.getElementById(hashId(location.hash));
+    const target = document.getElementById(id);
     const row = job && target?.querySelector('details');
     if (row) row.open = true;
     return target && view.contains(target) && !target.hidden ? target : null;
@@ -140,7 +152,7 @@ function bind(view) {
 
   function search() {
     if (!find.value.trim()) {
-      render(viewForHash(location.hash, index).topic);
+      render(currentTopic);
       return;
     }
     const { keys, target } = matchTopics(items, find.value, document.documentElement.lang);
@@ -195,7 +207,15 @@ function bind(view) {
     if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !typing(event.target)
       && !document.querySelector('dialog[open]')) details.open = true;
   }, { capture: true, signal });
+  view.addEventListener('click', (event) => {
+    if (!find.value || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest('a[href]');
+    if (link?.href !== location.href || !known(hashId(location.hash))) return;
+    find.value = '';
+    apply()?.scrollIntoView();
+  }, { signal });
   window.addEventListener('hashchange', () => {
+    if (location.hash && !known(hashId(location.hash))) return;
     find.value = '';
     apply()?.scrollIntoView();
   }, { signal });
@@ -210,8 +230,8 @@ function bind(view) {
   checkbox.addEventListener('change', () => {
     showClosed = checkbox.checked;
     const selected = viewForHash(location.hash, index);
-    if (!showClosed && selected.showClosed) replaceHash(selected.topic);
-    render(selected.topic);
+    if (!showClosed && selected.showClosed) replaceHash(currentTopic);
+    render(currentTopic);
   }, { signal });
 
   // Restoring open details during a live swap also queues toggle events.
@@ -222,20 +242,18 @@ function bind(view) {
     if (target.open) open.add(target);
     else open.delete(target);
     if (find.value.trim()) return;
-    const selected = viewForHash(location.hash, index);
-    if (selected.topic !== job.closest('[data-topic-section]').dataset.topic) return;
+    if (currentTopic !== job.closest('[data-topic-section]').dataset.topic) return;
     if (target.open) replaceHash(job.id);
-    else if (selected.job === job.id) replaceHash(selected.topic);
+    else if (hashId(location.hash) === job.id) replaceHash(currentTopic);
   }, { capture: true, signal });
 
   view.addEventListener('beforematch', ({ target }) => {
     const section = target.closest('[data-topic-section]');
-    if (!section || (section.dataset.topic === 'intro' && index.initial !== 'intro')) return;
+    if (!section || (target.id === 'intro' && !known('intro'))) return;
     const job = target.closest('[data-job]');
     if (job && isClosed(job)) showClosed = true;
-    const { topic } = viewForHash(location.hash, index);
-    const next = topic === 'all' ? topic : section.dataset.topic;
-    if (topic !== next) replaceHash(next);
+    const next = currentTopic === 'all' ? 'all' : index.anchors.get(section.dataset.topic) ?? 'all';
+    if (currentTopic !== next) replaceHash(next);
     render(next);
   }, { capture: true, signal });
   const target = apply();

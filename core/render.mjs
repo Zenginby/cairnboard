@@ -7,7 +7,7 @@ import remarkRehype from 'remark-rehype';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import rehypeStringify from 'rehype-stringify';
 import { linkTarget } from './links.mjs';
-import { splitTopics } from './doc-topics.mjs';
+import { splitTopics, topicSource } from './doc-topics.mjs';
 import { obsidianComments, stripObsidianComments } from './project-links.mjs';
 import { normalizeId, isNoteKey } from './ids.mjs';
 import { docAnchor, oneLine, slugify, stripHidden } from './text.mjs';
@@ -196,6 +196,8 @@ function safeLinks() {
   };
 }
 
+const headingText = (node) => oneLine(textOf(node)).trim().slice(0, MAX_HEADING_TEXT).trimEnd();
+
 // Lists h2 and h3 when requested. Project documents also need destinations for links to every heading level.
 // Runs on the sanitized tree; the `sec-` prefix keeps headings clear of IDs used by the page shell.
 function headingAnchors() {
@@ -208,7 +210,7 @@ function headingAnchors() {
     function walk(node) {
       const list = toc && toc.length < MAX_HEADINGS && (node.tagName === 'h2' || node.tagName === 'h3');
       if (node.type === 'element' && (list || (links && /^h[1-6]$/u.test(node.tagName)))) {
-        const text = oneLine(textOf(node)).trim().slice(0, MAX_HEADING_TEXT).trimEnd();
+        const text = headingText(node);
         if (!text && !links) return;
         const base = slugify(text);
         let number = (counts.get(base) ?? 0) + 1;
@@ -379,10 +381,17 @@ function render(markdown, options = {}) {
     ...(headings ? { toc } : {}) };
   const sanitized = processor.runSync(tree, { data });
   const html = processor.stringify(sanitized);
-  const details = topics ? splitTopics(sanitized, {
-    lines: cleaned.split('\n'), originalLine: sourceLines(visible, ranges), markdown,
-    toHtml: (children) => processor.stringify({ type: 'root', children }),
-  }) : null;
+  let details = null;
+  if (topics) {
+    const lines = cleaned.split('\n');
+    // Inline Markdown can pair a job marker with punctuation in its title. Keep the original lines for state.
+    const patched = topicSource(sanitized, lines);
+    const topicTree = patched ? processor.runSync(processor.parse(patched), { data: { ...data, toc: [] } }) : sanitized;
+    details = splitTopics(topicTree, {
+      lines, originalLine: sourceLines(visible, ranges), markdown, headingText,
+      toHtml: (children) => processor.stringify({ type: 'root', children }),
+    });
+  }
   const bytes = Buffer.byteLength(html, 'utf8') + (details ? Buffer.byteLength(JSON.stringify(details)) : 0);
   if (bytes <= MAX_HTML) {
     cache.set(digest, { html, bytes, toc, details });

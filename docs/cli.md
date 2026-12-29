@@ -312,9 +312,10 @@ cairn project doc acme repo-orbit/README.md --section sec-setup --data "./cairn-
 ```
 
 Use `--outline` to list each section's anchor, heading, level, byte size and counts of open, closed and moved jobs.
-Pass an anchor or a unique heading to `--section` to read just that section as Markdown. The `--max-bytes` limit
-applies to the selected section. When the CLI cuts a whole document, its JSON includes the first 100 sections in
-`outline` if the document can be parsed.
+Pass `--section` an anchor from `--outline` or a unique heading to read that section as Markdown. A section ends
+at the next `##` or `###`. Read each subsection using its own anchor. The `--max-bytes` limit applies to the selected
+section. When the CLI cuts a whole document, its JSON includes the first 100 sections in `outline` if the Markdown
+is at most 1 MB and can be parsed.
 
 Each word of a `cairn search` query matches the start of a word (`cairnboar` finds `Cairnboard`); a single letter
 matches only a whole word.

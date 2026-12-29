@@ -301,9 +301,10 @@ cairn project doc acme repo-orbit/README.md --section sec-setup --data "./cairn-
 ```
 
 `--outline` her bölümün bağlantı kimliğini, başlığını, düzeyini, bayt cinsinden boyutunu ve açık, kapalı ve taşınmış
-iş sayılarını listeler. Yalnızca bir bölümü Markdown olarak okumak için `--section` ile bağlantı kimliğini ya da
-belgede bir kez geçen başlığı verin. `--max-bytes` sınırı seçilen bölüme uygulanır. Belgenin tamamını okurken
-sınır aşılırsa ve belge ayrıştırılabilirse JSON çıktısındaki `outline` alanı ilk 100 bölümü içerir.
+iş sayılarını listeler. Bir bölümü Markdown olarak okumak için `--section` ile `--outline` çıktısındaki bağlantı
+kimliğini ya da belgede bir kez geçen başlığı verin. Bölüm bir sonraki `##` veya `###` başlığında biter. Her alt
+bölümü kendi bağlantı kimliğiyle okuyun. `--max-bytes` sınırı seçilen bölüme uygulanır. Belgenin tamamını okurken
+sınır aşılırsa Markdown en fazla 1 MB ise ve ayrıştırılabilirse JSON çıktısındaki `outline` alanı ilk 100 bölümü içerir.
 
 `cairn search` sorgusundaki her kelime bir kelimenin başıyla eşleşir (`cairnboar` `Cairnboard`'u bulur); tek harf
 yalnız tam kelimeyle eşleşir.

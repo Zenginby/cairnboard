@@ -280,3 +280,36 @@ test('search folds Turkish letters in project documents', async (t) => {
   assert.deepEqual(result.json.data.items.map((item) => [item.path, item.content.snippet]),
     [['repo-orbit/docs/decisions/0002-gecis.md', 'Şubat ayında GÜNCELLEME yapılır.']]);
 });
+
+test('section hints accept a leading hash and rank misspellings by distance', async (t) => {
+  const { run, vault, write } = setup(t);
+  write(vault, 'plan.md', PLAN);
+  const section = (name) => run(['project', 'doc', 'Orbit', 'vault-atlas/plan.md', '--json', '--section', name]);
+  for (const name of ['#sec-archvie', 'Archvie', '#arch']) {
+    assert.equal((await section(name)).json.error.hint.split(', ')[0], 'sec-archive');
+  }
+  assert.equal((await section('#Archive')).json.data.section.anchor, 'sec-archive');
+});
+
+test('section boundaries use original lines after a multiline vault comment', async (t) => {
+  const { run, vault, write } = setup(t);
+  write(vault, 'plan.md', '%%\n## Hidden\n%%\n\n## Plan\nDetails\n### Next\nLater');
+  const result = await run(['project', 'doc', 'Orbit', 'vault-atlas/plan.md', '--section', 'sec-plan', '--json']);
+  assert.equal(result.json.data.body, '## Plan\nDetails');
+});
+
+test('a cut read includes only the first 100 sections and skips outlines above 1 MB', async (t) => {
+  const { run, vault, write } = setup(t);
+  const headings = Array.from({ length: 101 }, (_, i) => `## Part ${i}\n`).join('');
+  for (const size of [1024 * 1024, 1024 * 1024 + 1]) {
+    const path = `plan-${size}.md`;
+    write(vault, path, headings + 'ü'.repeat(500000) + 'a'.repeat(size - headings.length - 1000000));
+    const cut = await run(['project', 'doc', 'Orbit', 'vault-atlas/' + path, '--max-bytes', '5', '--json']);
+    assert.ok(cut.json.warnings.includes('truncated'));
+    if (size > 1024 * 1024) assert.ok(!('outline' in cut.json.data));
+    else {
+      assert.equal(cut.json.data.outline.length, 100);
+      assert.equal(cut.json.data.outline.at(-1).anchor, 'sec-part-99');
+    }
+  }
+});

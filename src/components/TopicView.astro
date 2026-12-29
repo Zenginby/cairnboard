@@ -4,7 +4,7 @@ import '../styles/doc-topics.css';
 
 const { view } = Astro.props;
 const topics = new Map<string, { open: number; closed: number; moved: number }>();
-let closed = view.initial === 'intro' || view.initial === 'all' ? view.general.closed : 0;
+let closed = view.initial === 'intro' || view.initial === 'all' ? view.general?.closed ?? 0 : 0;
 for (const topic of view.topics) {
   topics.set(topic.anchor, topic);
   if (view.initial === 'all' || view.initial === topic.anchor) closed += topic.closed;
@@ -16,6 +16,7 @@ const sections = view.sections[0].anchor === 'intro' ? view.sections
   {sections.map((section) => {
     const anchor = section.topic ?? 'intro';
     const topic = topics.get(anchor);
+    const counts = section.anchor === 'intro' ? view.general : topic;
     return (
       <section data-topic-section data-topic={anchor} id={section.anchor === 'intro' ? 'intro' : undefined}
         data-first={anchor === view.initial || view.initial === 'all' ? '' : undefined}>
@@ -57,8 +58,8 @@ const sections = view.sections[0].anchor === 'intro' ? view.sections
             </List>
           );
         })}
-        {topic && !topic.open && !topic.moved && (
-          <p data-topic-closed-note hidden>{t('docTopics.closedHidden', { n: topic.closed })}</p>
+        {counts?.closed > 0 && !counts.open && !counts.moved && (
+          <p data-topic-closed-note hidden>{t('docTopics.closedHidden', { n: counts.closed })}</p>
         )}
       </section>
     );

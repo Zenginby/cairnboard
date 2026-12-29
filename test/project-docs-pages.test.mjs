@@ -175,7 +175,8 @@ test('built project document pages show the tree, the document, its contents and
   assert.match(intro, /data-topic-link="intro"[^>]*data-open="0" data-closed="1"/u);
   assert.ok(intro.includes('<span class="sr-only">0 açık</span>'));
   assert.match(intro, /data-topic-link="all"[^>]*data-open="8" data-closed="1"/u);
-  assert.match(intro, /data-topic-closed>\s+<span>Kapalıları göster \(1\)<\/span>/u);
+  assert.match(intro, /data-initial="sec-a"/u);
+  assert.match(intro, /id="intro"[^>]*>.*?data-topic-closed-note hidden>Gizlenen kapalı iş: 1</su);
 
   const moved = '## Crew\n\n4. c-abc123 · ORB-7 · Hire a cook\n   - [ ] Call\n5. A remark\n6. c-abc123 · Ask\n'
     + '\n## Supplies\n\n- c-000001 · Duplicate\n- c-000002 · Project\n' + '- c-abc123 · Food\n'.repeat(4);

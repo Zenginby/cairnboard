@@ -77,8 +77,8 @@ test('without General, open the first active topic or all', () => {
   const markdown = `## Done\n\n- [x] Done\n\n## Next\n\n${jobs(7)}`;
   const { view } = renderMarkdown(markdown, options);
   assert.equal(view.initial, 'sec-next');
-  assert.deepEqual(view.general, { open: 0, closed: 0, moved: 0 });
-  const index = { initial: view.initial, anchors: new Map([['intro', 'intro']]), jobs: new Map() };
+  assert.equal(view.general, null);
+  const index = { initial: view.initial, anchors: new Map(), jobs: new Map() };
   assert.deepEqual(viewForHash('#intro', index), viewForHash('#unknown', index));
   assert.equal(renderMarkdown(markdown.replaceAll('[ ]', '[x]'), options).view.initial, 'all');
 });
@@ -231,4 +231,59 @@ test('Find treats dotted and dotless i alike in Turkish titles and exact codes',
   assert.equal(target('izin'), 'b');
   assert.equal(target('ısı'), 'c');
   assert.equal(target('isi'), 'c');
+});
+
+test('General needs a body and opens only for visible content', () => {
+  const phases = [1, 2].map((n) => `## Phase ${n}\n\n### Tasks\n\n${jobs(4)}`).join('\n');
+  const read = (intro) => renderMarkdown(intro + phases, options).view;
+  assert.equal(read('').general, null);
+  assert.equal(read('#### Heading only\n\n').general, null);
+  assert.equal(read('').initial, 'sec-tasks');
+  const closed = '- [x] Done\n';
+  const { initial, general } = read(closed);
+  assert.deepEqual(general, { open: 0, closed: 1, moved: 0 });
+  assert.equal(initial, 'sec-tasks');
+  const index = { initial, anchors: new Map([['intro', 'intro']]), jobs: new Map() };
+  assert.equal(viewForHash('#intro', index).topic, 'intro');
+  for (const extra of ['- Plain', '- [ ] Open', '- c-abc123 · Moved', '\nProse']) {
+    assert.equal(read(closed + extra + '\n\n').initial, 'intro');
+  }
+});
+
+test('marker punctuation cannot format the job title or alter ordinary HTML and code', () => {
+  for (const sign of ['~', '*', '_']) {
+    const line = `POS-10 · Wait 5${sign}10s`;
+    const item = `- [${sign}] ${line}`;
+    const markdown = `## First\n\n${item}\n\n    ~~~\n    ${item}\n    ~~~\n\n## Next\n\n${jobs(7)}`;
+    const { view, html } = renderMarkdown(markdown, options);
+    assert.equal(html, renderMarkdown(markdown, { headings: true }).html);
+    const job = view.sections[0].blocks[0].items[0];
+    assert.equal(job.id, 'job-pos-10');
+    assert.equal(job.line, line);
+    assert.equal(job.state, sign === '~' ? 'started' : 'open');
+    assert.ok(job.rest.includes(item));
+  }
+});
+
+test('duplicate level two topics use the preceding level one heading', () => {
+  const markdown = [1, 2].map((n) => `# Phase ${n}\n\n## Tasks\n\n${jobs(4)}`).join('\n');
+  const { view } = renderMarkdown(markdown, options);
+  assert.deepEqual(view.topics.map((t) => t.label), ['Phase 1 / Tasks', 'Phase 2 / Tasks']);
+});
+
+test('a stripped continuation leaves no disclosure', () => {
+  assert.equal(firstBlock('- [ ] ORB-1 · Book the pad\n  <br>').items[0].rest, null);
+});
+
+test('outline headings have the same limit as the table of contents', () => {
+  const { outline, toc } = renderMarkdown('## ' + 'x'.repeat(300), options);
+  assert.equal(outline[0].heading, toc[0].text);
+});
+
+test('Find folds circumflexes but preserves other Turkish letters', () => {
+  const find = (text, query) => matchTopics([{ key: 'a', job: true, text }], query, 'tr').target;
+  assert.equal(find('Zekât', 'zekat'), 'a');
+  assert.equal(find('zekat', 'Zekât'), 'a');
+  assert.equal(find('âîû', 'aiu'), 'a');
+  for (const [i, letter] of [...'şçğöü'].entries()) assert.equal(find(letter, 'scgou'[i]), null);
 });

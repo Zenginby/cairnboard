@@ -149,6 +149,26 @@ test('project document: topic navigation, job links, live updates and plain anch
   await checkHiddenHeight(page);
   assert.equal(await next.evaluate((row) => getComputedStyle(row).borderTopWidth), '0px');
   await page.goto(origin);
+  writeFileSync(file, '- [x] Done\n\n## Deploy\n\n- [ ] Deploy\n  ~~~\n  ok\n  ~~~\n  Then ask the harbour.\n'
+    + '- [ ] [Return](#deploy)\n\n## Last\n\n' + '- [ ] Job\n'.repeat(6));
+  await page.goto(url + '#unknown');
+  await current('sec-deploy');
+  await find.fill('harbour');
+  assert.equal(await status.innerText(), 'Matches: 1');
+  await link('sec-deploy').click();
+  await page.waitForURL(url + '#sec-deploy');
+  await current('sec-deploy');
+  await find.fill('Return');
+  await page.getByRole('link', { name: 'Return', exact: true }).click();
+  assert.equal(await find.inputValue(), '');
+  await current('sec-deploy');
+  await link('intro').click();
+  await current('intro');
+  assert.ok(await page.getByText('Closed jobs hidden: 1').isVisible());
+  await link('all').click();
+  await current('all');
+  assert.equal(await page.locator('[data-topic="sec-deploy"]').evaluate((el) => getComputedStyle(el).marginTop), '0px');
+  await page.goto(origin);
   writeFileSync(file, 'Read this first.\n\n- [ ] Prepare equipment\n\n' + PLAN);
   await page.goto(url + '#sec-launch');
   await find.fill('equipment');
@@ -262,6 +282,14 @@ test('project document: topic navigation, job links, live updates and plain anch
   await current('sec-launch');
   assert.equal(await page.evaluate(() => scrollY), reading);
 
+  await page.evaluate(() => new Promise((resolve) => {
+    window.addEventListener('hashchange', () => resolve(), { once: true });
+    location.hash = 'unrelated';
+  }));
+  assert.equal(await page.evaluate(() => scrollY), reading);
+  await current('sec-launch');
+  await job.click();
+  await page.waitForURL(url + '#job-orb-1');
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(origin);
   await page.goto(url + '#job-orb-3');
@@ -298,7 +326,15 @@ test('project document: topic navigation, job links, live updates and plain anch
   await current('sec-launch');
   await job.click();
   await page.waitForURL(url + '#job-orb-1');
+  await find.fill('pad');
+  await page.locator('.skip-link').press('Enter');
+  await page.waitForURL(url + '#main');
+  assert.ok(await page.evaluate(() => document.activeElement === document.querySelector('main')));
+  assert.equal(await find.inputValue(), 'pad');
+  await find.press('Escape');
+  await current('sec-launch');
   await closed.check();
+  await current('sec-launch');
   await page.setViewportSize({ width: 1440, height: 600 });
   await page.evaluate(() => scrollTo(0, 40));
   const top = await page.evaluate(() => scrollY);

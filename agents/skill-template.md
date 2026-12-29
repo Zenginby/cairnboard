@@ -152,7 +152,8 @@ cairn project doc <project-id> '<doc-path>' --outline --json
 cairn project doc <project-id> '<doc-path>' --section '<section>' --json
 ```
 
-A long document: list its sections with `--outline`, then read one with `--section`; do not read all of it.
+A long document: list its sections with `--outline`, then read one by its anchor; do not read all of it. A section ends
+at the next `##` or `###`, so read subsections by their own anchors.
 
 ## Rules
 
