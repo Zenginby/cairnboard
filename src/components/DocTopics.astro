@@ -11,6 +11,7 @@ const finished = [];
 for (const topic of view.topics) {
   all.open += topic.open;
   all.closed += topic.closed;
+  all.moved += topic.moved;
   if (topic.open || topic.moved) active.push(topic);
   else finished.push(topic);
 }

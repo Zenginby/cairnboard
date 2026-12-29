@@ -93,6 +93,7 @@
   "docTopics.current": "Topic: {topic}",
   "docTopics.open": "{n} open",
   "docTopics.moved": "moved to cards: {n}",
+  "docTopics.movedJob": "On a card",
   "docTopics.steps": "{done}/{total} steps",
   "docTopics.started": "Started",
   "docTopics.closed": "Closed",

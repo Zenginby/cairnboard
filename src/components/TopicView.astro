@@ -35,14 +35,16 @@ const sections = view.sections[0].anchor === 'intro' ? view.sections
                 if (job.type === 'item') return <li value={value} set:html={job.html} />;
                 const line = (
                   <span class="job-line">
-                    {job.card && (job.cardHref ? <a href={job.cardHref}>{job.card}</a> : job.card)}
                     <span set:html={job.line} />
-                    {job.state !== 'open' && <span>{t(`docTopics.${job.state}`, { n: 1 })}</span>}
+                    {job.state !== 'open' && (
+                      <span>{job.state === 'moved' ? t('docTopics.movedJob') : t(`docTopics.${job.state}`)}</span>
+                    )}
                     {job.steps && <span>{t('docTopics.steps', job.steps)}</span>}
                   </span>
                 );
                 return (
                   <li id={job.id} value={value} data-job data-state={job.state} data-code={job.code}>
+                    {job.card && (job.cardHref ? <a href={job.cardHref}>{job.card}</a> : <span>{job.card}</span>)}
                     {job.rest === null ? line : (
                       <details id={`row-${job.key}`} data-live-open>
                         <summary>{line}</summary>

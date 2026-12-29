@@ -810,6 +810,20 @@ export function findById(ctx, id) {
     (data) => data.rows.filter((row) => row.id === id).map((row) => row.path).sort());
 }
 
+// Count matches across all file types before accepting a unique id of the requested type.
+export function uniqueIdsOfType(ctx, ids, type) {
+  if (!ids.size) return new Set();
+  const marks = [...ids].map(() => '?').join(', ');
+  return query(ctx, (db) => {
+    const sql = `SELECT id FROM files WHERE id IN (${marks}) GROUP BY id HAVING count(*) = 1 AND min(type) = ?`;
+    return new Set(db.prepare(sql).all(...ids, type).map((row) => row.id));
+  }, (data) => {
+    const rows = data.rows.filter((row) => ids.has(row.id));
+    const duplicates = duplicatesOf(rows);
+    return new Set(rows.filter((row) => row.type === type && !duplicates.has(row.id)).map((row) => row.id));
+  });
+}
+
 /** @param {*} ctx @param {{ byteSafe?: boolean }} [options] */
 export function targetRevisions(ctx, { byteSafe = false } = {}) {
   // Raw Markdown is ignored as a page, but raw indexing already caches its byte hash.

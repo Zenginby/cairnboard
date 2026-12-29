@@ -120,12 +120,12 @@ export function createRenderPool({ timeoutMs = 5000, startTimeoutMs = 30_000, ma
       if (queue.length >= maxQueue) return Promise.resolve(FAILED);
       const key = createHash('sha256').update(markdown).update('\0').update(JSON.stringify(links))
         .update('\0').update(headings ? 'headings' : '').update('\0').update(obsidian ? 'obsidian' : '')
-        .update('\0').update(topics ? 'topics' : '')
+        .update('\0').update(topics === true ? 'topics' : '')
         .update('\0').update(JSON.stringify(docLinks)).update('\0').update(JSON.stringify(evidenceLinks)).digest('hex');
       if (slow.has(key)) return Promise.resolve(TIMED_OUT);
       return new Promise((resolve) => {
-        queue.push({ id: nextId++, key, markdown, links, headings: headings === true, topics, docLinks,
-          obsidian: obsidian === true, evidenceLinks, resolve });
+        queue.push({ id: nextId++, key, markdown, links, headings: headings === true, topics: topics === true,
+          docLinks, obsidian: obsidian === true, evidenceLinks, resolve });
         pump();
       });
     },

@@ -1,2 +1,1 @@
 - `cairn project doc --outline` lists a document's sections with their open jobs, and `--section` reads one of them.
-- Without JavaScript, long project plans show every topic, with links to sections and expandable job details.

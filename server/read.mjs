@@ -130,17 +130,20 @@ export function projectMap(ctx, { includeRef = false } = {}) {
 const COVER_NOTES = 8;
 
 function linkMovedJobs(ctx, view) {
+  const ids = new Set();
+  const moved = [];
   for (const section of view.sections) {
     for (const block of section.blocks) {
       if (block.type !== 'jobs') continue;
       for (const job of block.items) {
         if (!job.card) continue;
-        const paths = index.findById(ctx, job.card);
-        job.cardHref = paths.length === 1 && index.rowsByPath(ctx, paths)[0]?.type === 'card'
-          ? `/cards/${encodeURIComponent(job.card)}` : null;
+        if (ids.size < 500) ids.add(job.card);
+        moved.push(job);
       }
     }
   }
+  const cards = index.uniqueIdsOfType(ctx, ids, 'card');
+  for (const job of moved) job.cardHref = cards.has(job.card) ? `/cards/${encodeURIComponent(job.card)}` : null;
 }
 
 // The project's documents: links into a configured vault or repository become a tree, the rest stay links.

@@ -27,14 +27,40 @@
   margin-top: var(--space-md);
 }
 
+.document-body > #intro:empty + [data-topic-section] {
+  margin-top: 0;
+}
+
+.document-body > [data-topic-section] + [data-topic-section]:has(> .topic-heading > h2) {
+  margin-top: var(--space-xl);
+}
+
+.document-body > [data-topic-section] + [data-topic-section]:has(> .topic-heading > h3) {
+  margin-top: var(--space-lg);
+}
+
+.document-body .topic-heading > span {
+  margin-top: 0;
+}
+
+[data-topic-section] > .topic-heading + * {
+  margin-top: var(--space-sm);
+}
+
 .document-body ul.topic-jobs {
-  list-style: none;
   padding-inline-start: 0;
+}
+
+ul.topic-jobs > [data-job] {
+  list-style: none;
+}
+
+.topic-jobs > li:not([data-job]) {
+  margin-inline-start: var(--space-md);
 }
 
 .topic-jobs > [data-job] {
   padding-block: var(--space-sm);
-  scroll-margin-top: var(--shell-scroll-offset);
 }
 
 .topic-jobs > [data-job] + [data-job] {
@@ -42,9 +68,36 @@
   border-top: var(--space-hairline) solid var(--color-line);
 }
 
+/* Reserve the same marker column for titles with and without a disclosure. */
+[data-job] > .job-line {
+  padding-inline-start: var(--space-md);
+}
+
+[data-job] summary {
+  display: grid;
+  grid-template-columns: var(--space-md) minmax(0, 1fr);
+  align-items: baseline;
+}
+
+[data-job] summary::-webkit-details-marker {
+  display: none;
+}
+
+[data-job] summary::before {
+  content: '▸' / '';
+}
+
+[data-job] details[open] > summary::before {
+  content: '▾' / '';
+}
+
+[data-state='moved'] > :is(a, span):first-child {
+  float: inline-end;
+  margin-inline-start: var(--space-sm);
+}
+
 .job-line {
-  display: inline-flex;
-  max-width: 100%;
+  display: flex;
   flex-wrap: wrap;
   gap: var(--space-xs) var(--space-sm);
   align-items: baseline;

@@ -94,6 +94,7 @@
   "docTopics.current": "Konu: {topic}",
   "docTopics.open": "{n} açık",
   "docTopics.moved": "karta taşınan: {n}",
+  "docTopics.movedJob": "Kartta",
   "docTopics.steps": "{done}/{total} adım",
   "docTopics.started": "Başladı",
   "docTopics.closed": "Kapalı",

@@ -77,6 +77,7 @@ test('a page that timed out answers at once the next time instead of holding the
   assert.equal((await pool.render(slow)).timedOut, true);
   const started = Date.now();
   assert.equal((await pool.render(slow)).timedOut, true);
+  assert.equal((await pool.render(slow, [], { topics: 'true' })).timedOut, true);
   assert.ok(Date.now() - started < 100, 'a known slow page must not be rendered again');
   assert.equal((await pool.render('fine')).html, '<p>fine</p>');
 });

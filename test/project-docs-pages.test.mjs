@@ -161,6 +161,35 @@ test('built project document pages show the tree, the document, its contents and
   assert.match(job('orb-7'), /href="\/cards\/c-abc123">c-abc123<\/a>/u);
   const ids = [...body.matchAll(/ id="([^"]+)"/gu)].map(([, id]) => id);
   assert.equal(new Set(ids).size, ids.length);
+
+  const moved = '## Crew\n\n4. c-abc123 · ORB-7 · Hire a cook\n   - [ ] Call\n5. A remark\n6. c-abc123 · Ask\n'
+    + '\n## Supplies\n\n- c-000001 · Duplicate\n- c-000002 · Project\n' + '- c-abc123 · Food\n'.repeat(4);
+  write('guides/moved.md', moved);
+  for (const name of ['first', 'second']) {
+    writeFileSync(join(dataDir, `cards/${name}.md`), '---\nid: c-000001\ntitle: Duplicate\n---\n');
+  }
+  writeFileSync(join(dataDir, 'projects/other.md'), '---\nid: c-000002\ntitle: Other\n---\n');
+  const movedPath = '/projects/p-000001/docs/vault-atlas/guides/moved.md';
+  const movedPage = (await inProcess(app, movedPath)).body;
+  assert.ok(movedPage.includes('id="intro"'));
+  const ordered = movedPage.match(/<ol [^>]*start="4"[^>]*>.*?<\/ol>/su)[0];
+  assert.deepEqual([...ordered.matchAll(/<li [^>]*value="(\d+)"/gu)].map((match) => match[1]), ['4', '5', '6']);
+  assert.ok(movedPage.includes('c-000001') && movedPage.includes('c-000002'));
+  assert.doesNotMatch(movedPage, /href="\/cards\/c-00000[12]"/u);
+  assert.match(ordered, /<li [^>]*>\s*<a [^>]*href="\/cards\/c-abc123">c-abc123<\/a>\s*<details/u);
+  const summary = ordered.split('<summary>')[1].split('</summary>')[0];
+  assert.doesNotMatch(summary, /<a /u);
+  assert.match(summary, /Kartta/u);
+  assert.match(summary, /0\/1 adım/u);
+  assert.ok(movedPage.includes('aria-label="Tümü, karta taşınan: 8"'));
+
+  const many = Array.from({ length: 500 }, (_, i) => `- c-${String(i).padStart(6, '0')} · Job\n`);
+  write('guides/moved.md', '## First\n\n' + many[0] + many.join('') + '\n## Last\n\n- c-abc123 · Last\n');
+  writeFileSync(join(dataDir, 'cards/limit.md'), '---\nid: c-000499\ntitle: Limit\n---\n');
+  const limited = (await inProcess(app, movedPath)).body;
+  assert.ok(limited.includes('href="/cards/c-000499"'));
+  assert.ok(limited.includes('c-abc123') && !limited.includes('href="/cards/c-abc123"'));
+
   unlinkSync(card);
   const missingCard = await inProcess(app, planPath);
   assert.match(missingCard.body, /c-abc123/u);

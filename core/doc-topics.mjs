@@ -60,6 +60,18 @@ function splitLine(nodes) {
   return [nodes, []];
 }
 
+// Keep the label in the disclosure and move the interactive links into its content.
+function extractLinks(nodes, links) {
+  return nodes.flatMap((node) => {
+    if (node.tagName === 'a') {
+      if (links.length) links.push({ type: 'text', value: ' ' });
+      links.push(node);
+      return node.children;
+    }
+    return node.children ? { ...node, children: extractLinks(node.children, links) } : node;
+  });
+}
+
 function jobText(item, card, toHtml) {
   const children = item.children;
   const block = children.findIndex((node) => BLOCK.has(node.tagName));
@@ -80,7 +92,13 @@ function jobText(item, card, toHtml) {
   if (continuation.length) {
     rest.unshift({ type: 'element', tagName: 'p', properties: {}, children: continuation });
   }
-  return { line: toHtml(line), text: line.map(textOf).join(''), rest: toHtml(rest).trim() || null };
+  const text = line.map(textOf).join('');
+  const details = toHtml(rest).trim();
+  if (!details) return { line: toHtml(line), text, rest: null };
+  const links = [];
+  const summary = extractLinks(line, links);
+  const prefix = links.length ? toHtml([{ type: 'element', tagName: 'p', properties: {}, children: links }]) : '';
+  return { line: toHtml(summary), text, rest: prefix + details };
 }
 
 function uniqueNames() {

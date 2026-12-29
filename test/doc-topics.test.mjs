@@ -46,6 +46,17 @@ test('the view retains every word in order', () => {
 
 const jobs = (count) => '- [ ] Job\n'.repeat(count);
 
+test('only expandable jobs move title links into the first paragraph of their details', () => {
+  const markdown = '## Start\n\n- [ ] **[ORB-1](#one)** and [two](#two)\n  More.\n- [ ] [Stay](#stay)\n'
+    + `\n## Next\n\n${jobs(6)}`;
+  const { view } = renderMarkdown(markdown, options);
+  const [first, second] = view.sections[0].blocks[0].items;
+  assert.deepEqual([first.code, first.key, first.line], ['ORB-1', 'orb-1', '<strong>ORB-1</strong> and two']);
+  assert.equal(first.rest, '<p><a href="#one">ORB-1</a> <a href="#two">two</a></p><p>More.</p>');
+  assert.equal(second.line, '<a href="#stay">Stay</a>');
+  assert.equal(second.rest, null);
+});
+
 test('both thresholds apply independently of the outline', () => {
   for (const counts of [[9], [3, 4]]) {
     const markdown = counts.map((n, i) => `## Topic ${i}\n\n${jobs(n)}`).join('\n');
