@@ -4,7 +4,7 @@ import '../styles/doc-topics.css';
 
 const { view } = Astro.props;
 const topics = new Map<string, { open: number; closed: number; moved: number }>();
-let closed = 0;
+let closed = view.initial === 'intro' || view.initial === 'all' ? view.general.closed : 0;
 for (const topic of view.topics) {
   topics.set(topic.anchor, topic);
   if (view.initial === 'all' || view.initial === topic.anchor) closed += topic.closed;
@@ -64,7 +64,7 @@ const sections = view.sections[0].anchor === 'intro' ? view.sections
     );
   })}
   <label hidden>
-    <input type="checkbox" id="topic-closed" data-topic-closed />
-    {t('docTopics.showClosed', { n: closed })}
+    <input type="checkbox" id="topic-closed" data-topic-closed />{' '}
+    <span>{t('docTopics.showClosed', { n: closed })}</span>
   </label>
 </div>

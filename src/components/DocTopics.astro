@@ -4,8 +4,8 @@ import '../styles/doc-toc.css';
 
 const { view } = Astro.props;
 const title = t('docToc.title');
-const general = { anchor: 'intro', label: t('docTopics.general'), open: 0, closed: 0, moved: 0 };
-const all = { anchor: 'all', label: t('docTopics.all'), open: 0, closed: 0, moved: 0 };
+const general = { anchor: 'intro', label: t('docTopics.general'), ...view.general };
+const all = { anchor: 'all', label: t('docTopics.all'), ...view.general };
 const active = view.initial === 'intro' ? [general] : [];
 const finished = [];
 for (const topic of view.topics) {
@@ -33,7 +33,7 @@ const groups = [active, finished, [all]];
                   <a class="doc-toc-link" href={`#${anchor}`} data-topic-link={anchor} data-label={label}
                     data-open={open} data-closed={closed} aria-current={anchor === view.initial ? 'true' : undefined}>
                     <span>{label}</span>
-                    {anchor !== 'intro' && (
+                    {(anchor !== 'intro' || open + closed + moved > 0) && (
                       <>
                         <span aria-hidden="true">{moved && !open ? count : open}</span>
                         <span class="sr-only">{count}</span>

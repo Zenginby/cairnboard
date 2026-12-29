@@ -73,6 +73,11 @@ ul.topic-jobs > li:not([data-job]) {
   border-top: var(--space-hairline) solid var(--color-line);
 }
 
+.topic-jobs > li:nth-child(1 of :not([hidden])) {
+  margin-top: 0;
+  border-top: 0;
+}
+
 /* Reserve the same marker column for titles with and without a disclosure. */
 ol.topic-jobs > li:not([data-job]),
 [data-job] > .job-line {

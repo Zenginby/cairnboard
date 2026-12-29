@@ -8,8 +8,9 @@ export function viewForHash(hash, index) {
   const id = hashId(hash);
   const job = index.jobs.get(id);
   if (job) return { topic: job.topic, job: id, showClosed: job.closed };
+  // The page always has an intro anchor, but General is a link only when it is the initial view.
   const topic = id === 'all' ? id : index.anchors.get(id) ?? index.initial;
-  return { topic, job: null, showClosed: false };
+  return { topic: topic === 'intro' ? index.initial : topic, job: null, showClosed: false };
 }
 
 function isClosed(job) {
@@ -79,7 +80,7 @@ function bind(view) {
       if (finished) finished.open = true;
       summary.textContent = templates.current.replace('{topic}', () => link.dataset.label);
       checkbox.parentElement.hidden = !Number(link.dataset.closed);
-      checkbox.nextSibling.textContent = templates.showClosed.replace('{n}', link.dataset.closed);
+      checkbox.nextElementSibling.textContent = templates.showClosed.replace('{n}', link.dataset.closed);
     }
   }
 
@@ -90,7 +91,7 @@ function bind(view) {
     const target = document.getElementById(hashId(location.hash));
     const row = job && target?.querySelector('details');
     if (row) row.open = true;
-    return target && view.contains(target) ? target : null;
+    return target && view.contains(target) && !target.hidden ? target : null;
   }
 
   window.addEventListener('hashchange', () => apply()?.scrollIntoView(), { signal });
@@ -119,7 +120,7 @@ function bind(view) {
 
   view.addEventListener('beforematch', ({ target }) => {
     const section = target.closest('[data-topic-section]');
-    if (!section) return;
+    if (!section || (section.dataset.topic === 'intro' && index.initial !== 'intro')) return;
     const job = target.closest('[data-job]');
     if (job && isClosed(job)) showClosed = true;
     const { topic } = viewForHash(location.hash, index);
@@ -148,5 +149,6 @@ function init(scroll) {
 
 if (typeof document !== 'undefined') {
   document.addEventListener('live:updated', () => init(false));
-  init(true);
+  const navigation = performance.getEntriesByType('navigation')[0];
+  init(navigation?.type === 'navigate');
 }

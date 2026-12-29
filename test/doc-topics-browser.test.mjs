@@ -46,6 +46,19 @@ async function accessible(page) {
   assert.deepEqual(violations, []);
 }
 
+async function checkHiddenHeight(page) {
+  const heights = await page.locator('#all').evaluate((view) => {
+    const before = view.offsetHeight;
+    const copy = view.cloneNode(true);
+    copy.querySelectorAll('[hidden="until-found"]').forEach((node) => node.remove());
+    view.replaceWith(copy);
+    const after = copy.offsetHeight;
+    copy.replaceWith(view);
+    return [before, after];
+  });
+  assert.equal(heights[0], heights[1]);
+}
+
 test('project document: topic navigation, job links, live updates and plain anchors', async (t) => {
   const cleanup = liveCleanup(t);
   if (!existsSync(join(root, 'dist/app/server/entry.mjs'))) {
@@ -104,6 +117,15 @@ test('project document: topic navigation, job links, live updates and plain anch
   const closed = page.locator('#topic-closed');
   const job = page.locator('#job-orb-1 summary');
   const crew = page.locator('#job-orb-3');
+  const lists = '## First\n\n- [x] Done\n- [ ] Next\n\nMore\n\n- [x] Done\n- Plain item\n\n## Last\n\n'
+    + '- [ ] Job\n'.repeat(5);
+  writeFileSync(file, '# Title\n\n' + lists);
+  await page.goto(url + '#intro');
+  await current('sec-first');
+  assert.ok(await page.getByText('Next', { exact: true }).isVisible());
+  await checkHiddenHeight(page);
+  await page.goto(origin);
+  writeFileSync(file, PLAN);
   await page.goto(url);
   await current('intro');
   assert.ok(await page.getByText('Read this first.').isVisible());
@@ -124,16 +146,7 @@ test('project document: topic navigation, job links, live updates and plain anch
   assert.ok(await page.getByText('Paint the hull').isVisible());
   await accessible(page);
   await closed.uncheck();
-  const heights = await page.locator('#all').evaluate((view) => {
-    const before = view.offsetHeight;
-    const copy = view.cloneNode(true);
-    copy.querySelectorAll('[hidden="until-found"]').forEach((node) => node.remove());
-    view.replaceWith(copy);
-    const after = copy.offsetHeight;
-    copy.replaceWith(view);
-    return [before, after];
-  });
-  assert.equal(heights[0], heights[1]);
+  await checkHiddenHeight(page);
 
   const length = await page.evaluate(() => history.length);
   await job.click();
@@ -145,6 +158,19 @@ test('project document: topic navigation, job links, live updates and plain anch
   await page.goBack();
   await current('intro');
 
+  await page.goto(origin);
+  await page.setViewportSize({ width: 1440, height: 360 });
+  await page.goto(url + '#sec-launch');
+  const start = await page.evaluate(() => scrollY);
+  await page.evaluate(() => scrollBy(0, 160));
+  const reading = await page.evaluate(() => scrollY);
+  assert.ok(reading > start);
+  await page.goto(origin);
+  await page.goBack();
+  await current('sec-launch');
+  assert.equal(await page.evaluate(() => scrollY), reading);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(origin);
   await page.goto(url + '#job-orb-3');
   for (const reload of [false, true]) {
@@ -216,7 +242,7 @@ test('project document: topic navigation, job links, live updates and plain anch
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await accessible(page);
 
-  const noJs = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1440, height: 900 } });
+  const noJs = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1440, height: 320 } });
   cleanup(() => noJs.close());
   const plain = await noJs.newPage();
   plain.setDefaultTimeout(10_000);
@@ -231,7 +257,10 @@ test('project document: topic navigation, job links, live updates and plain anch
   assert.ok(await plain.locator('[data-topic-link="sec-archive"]').isVisible());
   await plain.locator('[data-topic-link="sec-launch"]').click();
   await plain.waitForURL(url + '#sec-launch');
-  assert.ok(await plain.locator('#sec-launch').evaluate((el) => el.getBoundingClientRect().top < innerHeight));
+  assert.ok(await plain.locator('#sec-launch').evaluate((el) => {
+    const top = el.getBoundingClientRect().top;
+    return top >= 0 && top < innerHeight;
+  }));
   await plain.locator('#job-orb-1 summary').click();
   assert.ok(await plain.getByText('Ask the harbour office.').isVisible());
   assert.deepEqual(errors, []);

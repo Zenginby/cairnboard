@@ -166,13 +166,14 @@ export function splitTopics(tree, { lines, originalLine, markdown, toHtml }) {
   const context = { lines, toHtml, keyOf: uniqueNames(), idOf: uniqueNames() };
   const outline = [];
   const sections = [];
+  const general = { open: 0, closed: 0, moved: 0 };
   const topics = [];
   const labels = new Map();
   let parent = '';
   let total = 0;
   let hasGeneral = false;
   for (const [index, { title, start, nodes }] of groups.entries()) {
-    const counts = { open: 0, closed: 0, moved: 0 };
+    const counts = title ? { open: 0, closed: 0, moved: 0 } : general;
     const blocks = sectionBlocks(nodes, counts, context);
     if (!title && !blocks.length) continue;
     const end = groups[index + 1]?.start ?? source.length + 1;
@@ -197,5 +198,5 @@ export function splitTopics(tree, { lines, originalLine, markdown, toHtml }) {
   const named = topics.map(({ label, parent, ...topic }) => ({
     ...topic, label: parent && labels.get(label) > 1 ? `${parent} / ${label}` : label,
   }));
-  return { outline, view: { initial, topics: named, sections } };
+  return { outline, view: { initial, general, topics: named, sections } };
 }

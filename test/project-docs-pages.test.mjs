@@ -133,7 +133,7 @@ test('built project document pages show the tree, the document, its contents and
     ['intro', 'sec-launch', 'sec-ground-team', 'sec-ground-team-2', 'sec-archive', 'all']);
   for (const [tag, anchor] of links) assert.ok(tag.includes(`href="#${anchor}"`));
   for (const [link] of links) assert.doesNotMatch(link, /aria-label=/u);
-  assert.ok(links[0][0].includes('<span>Genel</span>'));
+  assert.match(links[0][0], /<span>Genel<\/span>\s*<\/a>/u);
   assert.match(links[0][0], /aria-current="true"/u);
   assert.ok(links[1][0].includes('<span>Launch</span>'));
   assert.ok(links[1][0].includes('<span aria-hidden="true">3</span>'));
@@ -165,6 +165,14 @@ test('built project document pages show the tree, the document, its contents and
   assert.match(job('orb-7'), /href="\/cards\/c-abc123">c-abc123<\/a>/u);
   const ids = [...body.matchAll(/ id="([^"]+)"/gu)].map(([, id]) => id);
   assert.equal(new Set(ids).size, ids.length);
+
+  write('guides/intro.md', '# Title\n\n- [x] Set up the repo\n\n## A\n\n' + '- [ ] Job\n'.repeat(4)
+    + '\n## B\n\n' + '- [ ] Job\n'.repeat(4));
+  const intro = (await inProcess(app, '/projects/p-000001/docs/vault-atlas/guides/intro.md')).body;
+  assert.match(intro, /data-topic-link="intro"[^>]*data-open="0" data-closed="1"/u);
+  assert.ok(intro.includes('<span class="sr-only">0 açık</span>'));
+  assert.match(intro, /data-topic-link="all"[^>]*data-open="8" data-closed="1"/u);
+  assert.match(intro, /data-topic-closed>\s+<span>Kapalıları göster \(1\)<\/span>/u);
 
   const moved = '## Crew\n\n4. c-abc123 · ORB-7 · Hire a cook\n   - [ ] Call\n5. A remark\n6. c-abc123 · Ask\n'
     + '\n## Supplies\n\n- c-000001 · Duplicate\n- c-000002 · Project\n' + '- c-abc123 · Food\n'.repeat(4);

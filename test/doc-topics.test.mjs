@@ -67,9 +67,19 @@ test('both thresholds apply independently of the outline', () => {
   }
 });
 
+test('General counts jobs before the first heading', () => {
+  const markdown = '- [x] Set up the repo\n- [ ] Read\n- c-abc123 · Review\n\n## A\n\n'
+    + jobs(4) + '\n## B\n\n' + jobs(4);
+  assert.deepEqual(renderMarkdown(markdown, options).view.general, { open: 1, closed: 1, moved: 1 });
+});
+
 test('without General, open the first active topic or all', () => {
   const markdown = `## Done\n\n- [x] Done\n\n## Next\n\n${jobs(7)}`;
-  assert.equal(renderMarkdown(markdown, options).view.initial, 'sec-next');
+  const { view } = renderMarkdown(markdown, options);
+  assert.equal(view.initial, 'sec-next');
+  assert.deepEqual(view.general, { open: 0, closed: 0, moved: 0 });
+  const index = { initial: view.initial, anchors: new Map([['intro', 'intro']]), jobs: new Map() };
+  assert.deepEqual(viewForHash('#intro', index), viewForHash('#unknown', index));
   assert.equal(renderMarkdown(markdown.replaceAll('[ ]', '[x]'), options).view.initial, 'all');
 });
 
