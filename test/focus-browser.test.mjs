@@ -74,12 +74,17 @@ async function boot(t, { enabled = true, width = 1280 } = {}) {
   return { page, context, origin, card, project, errors, open, openWrite, settings, selection };
 }
 
-const settled = (page) => page.evaluate(async () => {
-  for (;;) {
-    const locks = await navigator.locks.query();
-    if (![...locks.held, ...locks.pending].some((lock) => lock.name.startsWith('cairn:focus:'))) return;
-  }
-});
+const swapped = (page) => page.waitForFunction(() => !document.documentElement.dataset.sceneSwap);
+// The timer's writes are done, and so is the change to or from the timer view that they started.
+const settled = async (page) => {
+  await page.evaluate(async () => {
+    for (;;) {
+      const locks = await navigator.locks.query();
+      if (![...locks.held, ...locks.pending].some((lock) => lock.name.startsWith('cairn:focus:'))) return;
+    }
+  });
+  await swapped(page);
+};
 const click = async (page, selector) => { await page.locator(selector).click(); await settled(page); };
 const openPlan = (page, id) => click(page, '[data-plan-id="' + id + '"] [data-plan-select]');
 const openFilters = (page) => page.locator('[data-focus-filter-toggle]').click();
@@ -98,7 +103,6 @@ const keepPage = async (page) => {
   await settled(page);
   await click(page, '[data-focus-settings-close]');
 };
-const swapped = (page) => page.waitForFunction(() => !document.documentElement.dataset.sceneSwap);
 const sceneView = (page) => page.evaluate(() => document.documentElement.dataset.sceneView ?? null);
 const focusedOn = (page, selector) => page.evaluate((s) => document.activeElement?.matches(s) ?? false, selector);
 const stored = (page) => page.evaluate(() => {
