@@ -49,11 +49,13 @@ test('every fenced skill command succeeds with real fixtures and dry-run', async
       ...(type === 'card' ? ['--body', '-'] : [])], { stdin: '## Acceptance\n- [ ] First\n- [ ] Second\n' });
     ids[`<${type}-id>`] = item.id;
   }
+  await run(['topic', 'add', 'Payments', '--project', ids['<project-id>'], '--actor', 'codex', '--json']);
   await run(['journal', 'add', '--title', 'acme', '--label', 'acme', '--date', '2026-11-01', '--item', 'x', '--actor', 'codex', '--json']);
   const note = await run(['note', 'add', '--title', 'zorblax', '--actor', 'codex', '--json']);
   await run(['note', 'rm', note.id, '--actor', 'codex', '--json']);
   const trash = await run(['trash', 'list', '--json']);
   const values = { ...ids, '<date>': '2026-11-01', '<text>': 'x', '<query>': 'x', '<column>': 'doing', '<n>': '1',
+    '<topic>': 'payments', '<label>': 'New site',
     '<todo-column>': 'backlog', '<section>': 'sec-setup',
     '<feature>': 'live-updates', '<path>': tempDir(t), '<doc-path>': 'repo-orbit/README.md',
     '<target-path>': 'wiki/concepts/draft.md', '<actor>': 'codex',

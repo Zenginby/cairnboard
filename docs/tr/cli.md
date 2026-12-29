@@ -399,6 +399,7 @@ kartları, arşiv zamanı gelen bitmiş ajan kartlarını ve hâlâ üstlenilmi�
 konumları yalnızca görünür çalışma sütunlarında denetler. Geçerli ya da süresi dolmuş bir üstlenmesi olmayan
 devam eden kartlar en sonda Info başlığı altında `doing_unclaimed` olarak görünür. Üstlenme kartı ilk devam eden
 sütununa taşıdığı için rapor bu komutu yalnızca o sütundaki kartlar için önerir.
+Açık bir kartın konusu projede yoksa raporda `topic_unknown` görünür.
 
 `--json` ile `data` alanında `checks`, `findings`, türe göre `counts` ve `total` bulunur. Her bulgu kartı ve
 `warning` ya da `info` değerini alan `severity` alanını içerir. Normal denetimler başarılıysa çıkış kodu 0 olur.
@@ -446,6 +447,35 @@ terminalde `yes` ister. Kendi sahte terminalini süren bir ajan yine de yanıt v
 veri klasörünü yalnız bir kez kaydeder; `--set-default` onu değiştirir.
 Okumalar Markdown'ı değiştirmez. Dış düzenlemeler rename'den hemen önce yeniden denetlenir;
 bu denetim ile rename arasında çok kısa bir yarış penceresi kalır.
+
+### Konular
+
+```sh
+cairn topic list --project <project> --json
+cairn topic add '<label>' --project <project> --actor <actor> --json
+cairn topic rename <topic> '<label>' --project <project> --actor <actor> --json
+cairn topic rm <topic> --project <project> --actor <actor> --json
+cairn card add --title '<text>' --project <project> --topic <topic> --actor <actor> --json
+cairn card list --project <project> --topic <topic|none> --compact --json
+```
+
+Projeyi `--project` ile seçin veya komutları projeye bağlı bir depoda çalıştırın. Her projede en fazla 50 konu
+olabilir. Konuya tek satırda en fazla 60 karakterlik bir ad verin. Cairnboard ilk addan bir anahtar üretir.
+Örneğin “New site” için anahtar `new-site` olur. Kartlar anahtarı saklar. Konunun adını değiştirdiğinizde
+kartlar değişmez.
+
+Anahtarı veya adı kullanın. Öncelik anahtardadır. Komut bilinmeyen bir konu için öneriler gösterir ve 5 koduyla
+çıkar. Bir kartta zaten bilinmeyen bir konu varsa süzmek için karttaki metni aynen yazın. Konusuz kartlar için
+`none`, bitmiş kartları da görmek için `--all` kullanın. `topic list` konusuz kartlar dahil tüm kartları sütunun
+rolüne göre sayar. Gizli sütunlar sayılmaz.
+
+Konu atamak için `card update <ref> --topic <topic> --actor <actor>` kullanın. Konuyu kaldırmak için `''` veya
+`none` verin. Kartı başka projeye taşırken aynı komutta bir konu seçmezseniz kartın konusu kaldırılır ve
+`topic_removed` uyarısı görünür.
+
+Açık bir kart konuyu kullanıyorsa `topic rm` konuyu kaldırmaz. Bitmiş kartlar anahtarı korur. Aynı anahtarı
+yeniden eklerseniz bu kartlar tekrar sayıma girer. Konuları değiştiren komutlar `--if-revision`, `--dry-run`
+ve tek adımlık geri almayı (`undo`) destekler.
 
 ## Yedekleme ve geri yükleme
 

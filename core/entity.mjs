@@ -25,7 +25,8 @@ import { assertRules, checkPage, ruleWarnings } from './check.mjs';
 const prefixes = { project: 'p', note: 'n', research: 'r', card: 'c' };
 export { dayOf, localDate, validateDate };
 const invalid = (message, hint) => new CairnError('validation', message, hint ? { hint } : {});
-const missing = (ref) => new CairnError('not_found', 'Entity was not found.',
+const missing = (ref, type = '') => new CairnError('not_found',
+  type === 'project' ? 'Project was not found. Enter a project id or name.' : 'Entity was not found.',
   typeof ref === 'string' && ref ? { ref } : {});
 
 // Only a valid, unexpired lease protects a claim (5 minutes of clock tolerance, see claim.mjs). A finished card or a
@@ -109,8 +110,8 @@ export function cardTopicPatch(ctx, current, patch) {
         throw new CairnError('validation', 'A topic requires a project.', { reason: 'topic_no_project' });
       }
       const project = cardProject(ctx, ref);
-      if (!project) throw missing(ref);
-      const topics = readTopics(project.data.topics);
+      if (!project) throw missing(ref, 'project');
+      const topics = readTopics(resolve(ctx, 'project', `@${project.path}`).data.topics);
       const topic = findTopic(topics, patch.topic);
       if (!topic) throw unknownTopic(topics, patch.topic);
       changes.topic = topic.key;
@@ -186,9 +187,7 @@ function fromText(ctx, type, path, text, ref) {
 }
 
 export function resolve(ctx, type, ref) {
-  const refDetails = typeof ref === 'string' && ref ? { ref } : {};
-  const notFound = () => type === 'project'
-    ? new CairnError('not_found', 'Project was not found. Enter a project id or name.', refDetails) : missing(ref);
+  const notFound = () => missing(ref, type);
   if (typeof ref !== 'string') throw notFound();
   ensureFresh(ctx);
   let path, file;
@@ -337,7 +336,7 @@ export function update(ctx, type, ref, patch, opts = {}) {
   writable(ctx, entity);
   const { body, derive, ...options } = opts;
   if (body !== undefined && typeof body !== 'string') throw invalid('Body must be text.');
-  let warnings = [];
+  let warnings = [], preview;
   const apply = (state) => (text) => {
     state.entered = true;
     if (text === null) throw missing(ref);
@@ -362,6 +361,8 @@ export function update(ctx, type, ref, patch, opts = {}) {
     let updated = setFields(text, physicalPatch(ctx.schema, file.data, changes));
     if (body !== undefined) updated = replaceBody(updated, body);
     warnings = enforce(ctx, type, entity.path, updated);
+    // A derived patch is only known inside apply, so keep the resulting text for dry-run summaries.
+    if (derive) preview = updated;
     if (topic) warnings.push(...topic.warnings);
     return updated;
   };
@@ -369,6 +370,7 @@ export function update(ctx, type, ref, patch, opts = {}) {
     ...options, path: entity.path, target: entity.ref, op: `${type}.update`, apply: apply(state),
   });
   const result = derive ? retryWhileLocked(attempt) : attempt({ entered: false });
+  if (derive && result.dryRun) result.entity = fromText(ctx, type, entity.path, preview, ref);
   return { ...result, warnings: [...result.warnings, ...warnings] };
 }
 

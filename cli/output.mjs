@@ -203,7 +203,8 @@ export function human(data) {
   }
   if (data?.content) {
     // A card's one-line status fields, each on its own labelled line, before the body.
-    const statusFields = data.type === 'card' ? ['now', 'next', 'needs'] : data.type === 'research' ? ['category'] : [];
+    const statusFields = data.type === 'card' ? ['now', 'next', 'needs', 'topic']
+      : data.type === 'research' ? ['category'] : [];
     const status = statusFields.filter((field) => typeof data.content[field] === 'string')
       .map((field) => `${field}: ${oneLine(data.content[field])}`);
     const meta = metaLine(data);

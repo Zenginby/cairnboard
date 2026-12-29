@@ -203,3 +203,20 @@ test('a hand-written numbered key reserves its slug too', (t) => {
   assert.ok(keys.has('topic-2'));
   assert.equal(addTopic(ctx, acme.id, '配送').topic.key, 'topic-3');
 });
+
+test('a card uses the latest topics even before the index refreshes', (t) => {
+  const { ctx, acme, add } = fixture(t);
+  const card = add('A', { project: acme.id });
+  const path = join(ctx.root, acme.path);
+  writeFileSync(path, readFileSync(path, 'utf8').replace('Payments', 'Billing'));
+  update(ctx, 'card', card.id, { topic: 'Billing' });
+  assert.equal(resolve(ctx, 'card', card.id).data.topic, 'payments');
+});
+
+test('setting a topic names the missing project', (t) => {
+  const { ctx, add } = fixture(t);
+  const card = add('A', { project: 'missing' });
+  assert.throws(() => update(ctx, 'card', card.id, { topic: 'payments' }), {
+    code: 'not_found', message: 'Project was not found. Enter a project id or name.', details: { ref: 'missing' },
+  });
+});

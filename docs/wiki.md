@@ -41,6 +41,9 @@ the derived index lives in the platform's state directory; no `.cairn` folder ap
 Writes require an initialized data folder. To create a new Turkish wiki, use
 `init "./new-wiki" --preset tr-wiki --language tr --actor owner` with the CLI invocation from [CLI](cli.md).
 
+In new folders, `tr-wiki` stores project topics as `konular` and a card's topic as `konu`. Existing Turkish
+folders use `topics` and `topic` until the owner runs `init --detect`.
+
 Capture first, compile later. In an initialized data folder, ingest a UTF-8 `.md` or `.txt` source:
 
 ```sh

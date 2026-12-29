@@ -39,9 +39,14 @@ async function entityBody(type, opts, io) {
   return { body: text, warnings: removed ? ['untrusted_marker_removed'] : [] };
 }
 
-const mutationOptions = (opts) => ({ ifRevision: opts['if-revision'], dryRun: opts['dry-run'] === true });
+export const mutationOptions = (opts) => ({ ifRevision: opts['if-revision'], dryRun: opts['dry-run'] === true });
 const environment = (io) => ({ home: io.env.HOME ?? io.env.USERPROFILE, env: io.env,
   platform: platform(), clock: io.clock });
+
+export function selectedProject(opts) {
+  if (opts.project === undefined && opts.linkedProjectError) throw opts.linkedProjectError;
+  return opts.project ?? opts.linkedProject;
+}
 
 function summary(ctx, item, opts, warnings) {
   return toJson(item, { raw: opts.raw, maxBytes: opts['max-bytes'], columns: ctx.config.columns, warnings });
@@ -60,7 +65,7 @@ function archiveAfterDone(ctx, changed, opts) {
 const withWarnings = (done, warnings) => (warnings.length
   ? { ...done, warnings: [...done.warnings, ...warnings] } : done);
 
-function mutation(ctx, changed, opts, preview) {
+export function mutation(ctx, changed, opts, preview) {
   const warnings = [...(changed.warnings ?? [])];
   let item = changed.entity ?? preview;
   if (!changed.entity && !changed.dryRun && changed.revision !== null) {
@@ -85,6 +90,7 @@ function patchFields(ctx, type, opts) {
   for (const [option, field] of Object.entries(names)) if (opts[option] !== undefined) patch[field] = opts[option];
   // A card's status lines: an empty or blank value removes the field (undefined deletes the frontmatter key).
   if (type === 'card') {
+    if (opts.topic !== undefined) patch.topic = opts.topic;
     for (const field of CARD_LINES) {
       if (opts[field] === undefined) continue;
       if (typeof opts[field] !== 'string') throw new CairnError('validation', `Invalid card ${field} line.`);
@@ -262,7 +268,8 @@ export function writeCommands({ string, boolean }) {
         alias: multiple('Add an alias; repeat for multiple aliases.'),
         evidence: string('Require evidence on checked acceptance items before card done: required or off.') }
         : { tag: multiple('Set tags; repeat for multiple tags.') }),
-      ...(type === 'card' ? { column: string('Set the column key.'), priority: string('Set urgent, important or low.'),
+      ...(type === 'card' ? { topic: string('Set a topic by key or label, or use none to clear it.'),
+        column: string('Set the column key.'), priority: string('Set urgent, important or low.'),
         now: string('Set the one-line "now" status; an empty value removes it.'),
         next: string('Set the one-line "next" status; an empty value removes it.'),
         needs: string('Set what the owner is needed for, one line; an empty value removes it.'),
@@ -284,11 +291,11 @@ export function writeCommands({ string, boolean }) {
     addOptions.title = { ...options.title, required: true };
     add(`${type} add`, `Create a ${type}.`, [], addOptions, async (ctx, args, opts, io) => {
       const { body, warnings } = await entityBody(type, opts, io);
-      if (opts.project === undefined && opts.linkedProjectError) throw opts.linkedProjectError;
+      const project = selectedProject(opts);
       if (type === 'research' && typeof opts.category === 'string' && !opts.category.trim()) {
         throw new CairnError('validation', 'Research category must be one line of at most 100 characters.');
       }
-      const fields = patchFields(ctx, type, { ...opts, project: opts.project ?? opts.linkedProject });
+      const fields = patchFields(ctx, type, { ...opts, project });
       const changed = type === 'card'
         ? card.addCard(ctx, fields, body ?? '', mutationOptions(opts), { before: opts.before, after: opts.after })
         : entity.create(ctx, type, fields, body ?? '', mutationOptions(opts));
@@ -299,9 +306,11 @@ export function writeCommands({ string, boolean }) {
       const before = entity.resolve(ctx, type, ref);
       const changed = entity.update(ctx, type, ref, patch, { ...mutationOptions(opts), body });
       if (type === 'card' && patch.column !== undefined) archiveAfterDone(ctx, changed, opts);
-      const choices = type === 'card' && changed.dryRun ? entity.cardChoicePatch(before.data, patch) : {};
+      const derived = type === 'card' && changed.dryRun ? {
+        ...entity.cardChoicePatch(before.data, patch), ...entity.cardTopicPatch(ctx, before.data, patch).changes,
+      } : {};
       return withWarnings(mutation(ctx, changed, opts, { ...before, title: patch.title ?? before.title,
-        data: { ...before.data, ...patch, ...choices, updated: ctx.clock.now().toISOString() },
+        data: { ...before.data, ...patch, ...derived, updated: ctx.clock.now().toISOString() },
         ...(body === undefined ? {} : { body, acceptance: acceptanceCounts(body) }) }), warnings);
     });
     add(`${type} rm`, `Move a ${type} to trash.`, ['<ref>'], {}, (ctx, [ref], opts) => {
