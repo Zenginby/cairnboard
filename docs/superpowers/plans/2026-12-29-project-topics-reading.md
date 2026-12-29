@@ -82,12 +82,13 @@ plans.
  * @typedef {{ anchor: string, topic: string | null, heading: string | null, blocks: Block[] }} Section
  * @typedef {{ anchor: string, label: string, open: number, closed: number, moved: number }} Topic
  * @typedef {{ open: number, closed: number, moved: number }} Counts
- * @typedef {{ initial: string, general: Counts, topics: Topic[], sections: Section[] }} View */
+ * @typedef {{ initial: string, general: Counts | null, topics: Topic[], sections: Section[] }} View */
 ```
 
   `line`, `rest`, `html` and `Section.heading` are sanitized HTML. `Section.topic` is null for General. `View.initial`
-is `intro` (General), a topic's anchor or `all`. `View.general` counts the jobs above the first heading. `view` is
-null below the limits.
+is `intro` (General), a topic's anchor or `all`. `View.general` counts the jobs above the first heading, and is
+null when General has nothing but headings. The page opens on General only when something in it is visible with closed
+jobs hidden. `view` is null below the limits.
 `start` is the first number of an ordered list and null for bullets.
 
 - [ ] **Step 1: Write the fixture.** `PLAN` is exactly this text; `bigPlan()` returns 20 `## Topic N` sections with 30
@@ -437,7 +438,7 @@ for (const [hash, [topic, job, showClosed]] of Object.entries(cases)) {
   stay plain anchors, `hashchange` applies `viewForHash` and scrolls to the target. "Show closed" lives in a module
   variable; open jobs are kept by `data-live-open`. On `live:updated` bind again and apply without scrolling. Back,
   Forward and Reload leave the reading position to the browser. `#intro` without a General link is an unknown address.
-  Set `data-ready` last.
+  A `hashchange` to an address outside the document's topics and jobs changes nothing. Set `data-ready` last.
 - [ ] **Step 5: Hiding.** Sections outside the topic and closed jobs get `hidden="until-found"`; a capturing
   `beforematch` listener selects what the browser is about to reveal. Browsers without support treat the value as
   plain `hidden`. An element hidden this way keeps its own margin and border, so spacing goes on its content or is
