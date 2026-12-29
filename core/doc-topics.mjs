@@ -1,0 +1,169 @@
+import { normalizeId } from './ids.mjs';
+import { oneLine, slugify } from './text.mjs';
+
+const MARKER = /^\s*(?:[-*+]|\d{1,9}[.)])\s+\[([^\p{L}\p{N}]|[xX])\]\s+\S/u;
+const MOVED = /^\s*(?:[-*+]|\d{1,9}[.)])\s+(c-\S+)(?:\s|$)/u;
+const BLOCK = new Set(['ul', 'ol', 'blockquote', 'pre', 'table', 'hr', 'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+
+function textOf(node) {
+  return node.type === 'text' ? node.value : node.children.map(textOf).join('');
+}
+
+function stateOf(marker) {
+  if (marker === 'x' || marker === 'X') return 'closed';
+  if (marker === '-') return 'cancelled';
+  if (marker === '~' || marker === '/') return 'started';
+  return 'open';
+}
+
+function stepsOf(item, lines) {
+  let done = 0;
+  let total = 0;
+  function walk(node) {
+    for (const child of node.children ?? []) {
+      if (child.tagName === 'li') {
+        const marker = MARKER.exec(lines[child.position.start.line - 1])?.[1];
+        if (marker) {
+          total++;
+          if (['closed', 'cancelled'].includes(stateOf(marker))) done++;
+        }
+      }
+      walk(child);
+    }
+  }
+  walk(item);
+  return total ? { done, total } : null;
+}
+
+// Split only between inline elements, never inside a link or formatting.
+function splitLine(nodes) {
+  for (const [index, node] of nodes.entries()) {
+    if (node.tagName === 'br') return [nodes.slice(0, index), nodes.slice(index + 1)];
+    const match = /\r?\n/u.exec(textOf(node));
+    if (!match) continue;
+    if (node.type !== 'text') break;
+    const line = nodes.slice(0, index);
+    line.push({ ...node, value: node.value.slice(0, match.index) });
+    const rest = nodes.slice(index + 1);
+    rest.unshift({ ...node, value: node.value.slice(match.index + match[0].length) });
+    return [line, rest];
+  }
+  return [nodes, []];
+}
+
+function jobText(item, card, toHtml) {
+  const children = item.children;
+  const block = children.findIndex((node) => BLOCK.has(node.tagName));
+  const paragraph = children[block]?.tagName === 'p' ? children[block] : null;
+  const inline = paragraph ? paragraph.children.slice() : children.slice(0, block < 0 ? children.length : block);
+  const rest = block < 0 ? [] : children.slice(block + (paragraph ? 1 : 0));
+  // Tight lists have a generated newline between the inline content and a nested block.
+  if (inline.at(-1)?.value === '\n') inline.pop();
+  const checkbox = inline[0]?.tagName === 'input';
+  if (checkbox) inline.shift();
+  if (inline[0]?.type === 'text') {
+    const prefix = card ? /^\S+[ \t·:\p{Pd}]*/u : checkbox ? /^\s+/u : /^\[.\]\s+/u;
+    inline[0] = { ...inline[0], value: inline[0].value.replace(prefix, '') };
+  }
+  const [line, continuation] = splitLine(inline);
+  if (continuation.length) {
+    rest.unshift({ type: 'element', tagName: 'p', properties: {}, children: continuation });
+  }
+  return { line: toHtml(line), text: line.map(textOf).join(''), rest: toHtml(rest).trim() || null };
+}
+
+function uniqueNames() {
+  const counts = new Map();
+  return (base) => {
+    let number = (counts.get(base) ?? 0) + 1;
+    let name = number === 1 ? base : `${base}-${number}`;
+    while (counts.has(name)) name = `${base}-${++number}`;
+    counts.set(base, number);
+    counts.set(name, 1);
+    return name;
+  };
+}
+
+function sectionBlocks(nodes, counts, { lines, toHtml, keyOf, idOf }) {
+  const blocks = [];
+  let pending = [];
+  function flush() {
+    const html = toHtml(pending).trim();
+    if (html) blocks.push({ type: 'text', html });
+    pending = [];
+  }
+  function readItem(item) {
+    const source = lines[item.position.start.line - 1];
+    const marker = MARKER.exec(source)?.[1];
+    const card = normalizeId(MOVED.exec(source)?.[1]);
+    if (!marker && !card) return { type: 'item', html: toHtml(item.children) };
+    const state = card ? 'moved' : stateOf(marker);
+    if (card) counts.moved++;
+    else if (state === 'closed' || state === 'cancelled') counts.closed++;
+    else counts.open++;
+    const { line, text, rest } = jobText(item, card, toHtml);
+    const code = /^(\p{Lu}{2,10}-\d+)(?![\p{L}\p{N}])/u.exec(text)?.[1] ?? null;
+    const key = keyOf(slugify(code ?? text));
+    const id = code ? idOf(`job-${slugify(code)}`) : null;
+    return { type: 'job', key, id, code, card, state, line, rest, steps: stepsOf(item, lines) };
+  }
+  for (const node of nodes) {
+    if (node.tagName === 'ul' || node.tagName === 'ol') {
+      const items = node.children.filter((child) => child.tagName === 'li').map(readItem);
+      if (items.some((item) => item.type === 'job')) {
+        flush();
+        blocks.push({ type: 'jobs', items });
+        continue;
+      }
+    }
+    pending.push(node);
+  }
+  flush();
+  return blocks;
+}
+
+export function splitTopics(tree, { lines, originalLine, markdown, toHtml }) {
+  const source = markdown.split('\n');
+  const groups = [{ title: null, start: 1, nodes: [] }];
+  for (const node of tree.children) {
+    if (node.tagName === 'h2' || node.tagName === 'h3') {
+      const { line, offset } = node.position.start;
+      groups.push({ title: node, start: originalLine(line, offset), nodes: [] });
+    } else groups.at(-1).nodes.push(node);
+  }
+
+  const context = { lines, toHtml, keyOf: uniqueNames(), idOf: uniqueNames() };
+  const outline = [];
+  const sections = [];
+  const topics = [];
+  const labels = new Map();
+  let parent = '';
+  let total = 0;
+  for (const [index, { title, start, nodes }] of groups.entries()) {
+    const counts = { open: 0, closed: 0, moved: 0 };
+    const blocks = sectionBlocks(nodes, counts, context);
+    if (!title && !blocks.length) continue;
+    const end = groups[index + 1]?.start ?? source.length + 1;
+    const bytes = Buffer.byteLength(source.slice(start - 1, end - 1).join('\n'));
+    const anchor = title?.properties.id ?? 'intro';
+    const heading = title ? oneLine(textOf(title)).trim() : '';
+    const level = title ? Number(title.tagName[1]) : 0;
+    outline.push({ anchor, heading, level, start, end, bytes, ...counts });
+    const jobs = counts.open + counts.closed + counts.moved;
+    total += jobs;
+    const topic = title && jobs ? anchor : null;
+    sections.push({ anchor, topic, heading: title ? toHtml([title]) : null, blocks });
+    if (level === 2) parent = heading;
+    if (topic) {
+      labels.set(heading, (labels.get(heading) ?? 0) + 1);
+      topics.push({ anchor, label: heading, parent: level === 3 ? parent : '', ...counts });
+    }
+  }
+  if (topics.length < 2 || total < 8) return { outline, view: null };
+  const initial = sections.some((section) => !section.topic) ? 'intro'
+    : topics.find((topic) => topic.open)?.anchor ?? 'all';
+  const named = topics.map(({ label, parent, ...topic }) => ({
+    ...topic, label: parent && labels.get(label) > 1 ? `${parent} / ${label}` : label,
+  }));
+  return { outline, view: { initial, topics: named, sections } };
+}

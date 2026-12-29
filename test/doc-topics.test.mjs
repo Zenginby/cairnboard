@@ -1,0 +1,110 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { titleOf } from '../core/project-docs.mjs';
+import { renderMarkdown } from '../core/render.mjs';
+import { PLAN } from './support/topics-fixture.mjs';
+
+const body = titleOf(PLAN, '').body;
+const options = { headings: true, topics: true };
+
+test('sections preserve document order, formatted jobs and distinct anchors', () => {
+  const { html, outline, view } = renderMarkdown(body, { headings: true, topics: true });
+  assert.deepEqual(outline.map((s) => [s.anchor, s.level, s.open, s.closed, s.moved]), [
+    ['intro', 0, 0, 0, 0], ['sec-rules', 2, 0, 0, 0], ['sec-launch', 2, 3, 2, 0], ['sec-ground-team', 3, 1, 0, 1],
+    ['sec-parts', 2, 0, 0, 0], ['sec-ground-team-2', 3, 0, 1, 0], ['sec-archive', 2, 0, 2, 0]]);
+  assert.equal(outline[1].bytes, Buffer.byteLength('## Rules\n\nKeep it short.\n'));
+  assert.equal(body.split('\n')[outline[2].start - 1], '## Launch');
+  assert.equal(view.initial, 'intro');
+  assert.deepEqual(view.topics.map((t) => [t.anchor, t.label]), [['sec-launch', 'Launch'],
+    ['sec-ground-team', 'Launch / Ground team'], ['sec-ground-team-2', 'Parts / Ground team'],
+    ['sec-archive', 'Archive']]);
+  const launch = view.sections.find((s) => s.anchor === 'sec-launch');
+  assert.deepEqual(launch.blocks.map((b) => b.type), ['text', 'jobs', 'text', 'jobs', 'text']);
+  const [pad, fuel, crew, hull, remark, source] = launch.blocks[1].items;
+  assert.equal(pad.line, '<strong>ORB-1 · Book the pad</strong> — <em>3 May</em>');
+  assert.match(pad.rest, /^<p>Ask the harbour office\.<\/p>/u);
+  assert.deepEqual([pad.id, pad.code, pad.state, pad.steps], ['job-orb-1', 'ORB-1', 'open', { done: 1, total: 2 }]);
+  assert.deepEqual([fuel.state, fuel.line, fuel.rest], ['started', 'ORB-2 · Fuel order', null]);
+  assert.equal(crew.line, 'ORB-3 · Name the <strong>crew\nand</strong> backup');
+  assert.deepEqual([hull.state, hull.id, hull.key], ['cancelled', null, 'paint-the-hull']);
+  assert.deepEqual([remark, source], [{ type: 'item', html: 'A plain remark' },
+    { type: 'item', html: '[1] A numbered source' }]);
+  assert.equal(launch.blocks[3].items[0].id, 'job-orb-1-2');
+  const cook = view.sections.find((s) => s.anchor === 'sec-ground-team').blocks[0].items[0];
+  assert.deepEqual([cook.state, cook.card, cook.line], ['moved', 'c-abc123', 'ORB-7 · Hire a cook']);
+  assert.equal(html, renderMarkdown(body, { headings: true, docLinks: { base: '', key: '', dir: '' } }).html);
+});
+
+test('the view retains every word in order', () => {
+  const { view } = renderMarkdown(body, options);
+  const words = (text) => text.replace(/\[[ xX~?-]\]/gu, '').match(/[\p{L}\p{N}]+/gu);
+  const parts = view.sections.flatMap((section) => [section.heading, ...section.blocks.flatMap((block) =>
+    block.type === 'text' ? block.html : block.items.flatMap((item) =>
+      item.type === 'item' ? item.html : [item.card, item.line, item.rest]))]);
+  assert.deepEqual(words(parts.join(' ').replace(/<[^>]*>/gu, ' ')), words(body.replace('```text', '')));
+});
+
+const jobs = (count) => '- [ ] Job\n'.repeat(count);
+
+test('both thresholds apply independently of the outline', () => {
+  for (const counts of [[9], [3, 4]]) {
+    const markdown = counts.map((n, i) => `## Topic ${i}\n\n${jobs(n)}`).join('\n');
+    const { outline, view } = renderMarkdown(markdown, options);
+    assert.equal(view, null);
+    assert.deepEqual(outline.map((entry) => entry.open), counts);
+  }
+});
+
+test('without General, open the first active topic or all', () => {
+  const markdown = `## Done\n\n- [x] Done\n\n## Next\n\n${jobs(7)}`;
+  assert.equal(renderMarkdown(markdown, options).view.initial, 'sec-next');
+  assert.equal(renderMarkdown(markdown.replaceAll('[ ]', '[x]'), options).view.initial, 'all');
+});
+
+const vault = { ...options, obsidian: true };
+const commented = '%%\n## Hidden\n- [ ] no\n%%\n\n## Shown\n\n- [ ] yes\n';
+
+test('vault sections refer to the original lines', () => {
+  const { outline } = renderMarkdown(commented, vault);
+  assert.equal(outline.length, 1);
+  assert.equal(outline[0].anchor, 'sec-shown');
+  assert.equal(outline[0].open, 1);
+  assert.equal(commented.split('\n')[outline[0].start - 1], '## Shown');
+});
+
+test('cached offsets and bytes depend on the given Markdown', () => {
+  const first = renderMarkdown(commented, vault);
+  const second = renderMarkdown(commented.replace('Hidden', 'Hidden\n'), vault);
+  assert.equal(second.outline[0].start, first.outline[0].start + 1);
+  const original = '## Shown\n%%hidden\ntext%%\n';
+  assert.equal(renderMarkdown(original, vault).outline[0].bytes, Buffer.byteLength(original));
+});
+
+test('a resolved heading link supplies the section anchor', () => {
+  const resolveLink = () => ({ type: 'href', href: '#' });
+  assert.equal(renderMarkdown('## [[#Rules]]\n', { ...options, resolveLink }).outline[0].anchor, 'sec-rules');
+});
+
+test('Windows line endings preserve counts', () => {
+  const counts = (text) => renderMarkdown(text, options).outline
+    .map(({ open, closed, moved }) => [open, closed, moved]);
+  assert.deepEqual(counts(body.replaceAll('\n', '\r\n')), counts(body));
+});
+
+test('topic data is opt-in, isolated from callers and absent on failure', () => {
+  const result = renderMarkdown(body, options);
+  const expected = structuredClone(result);
+  result.outline.pop();
+  result.view.sections[0].blocks.pop();
+  assert.deepEqual(renderMarkdown(body, options), expected);
+  assert.deepEqual(Object.keys(renderMarkdown(body, { headings: true })), ['html', 'toc']);
+  assert.deepEqual(renderMarkdown('a'.repeat(5 * 1024 * 1024 + 1), options), { html: null, tooLarge: true });
+  const resolveLink = () => { throw new RangeError(); };
+  assert.deepEqual(renderMarkdown('[[link]]', { ...options, resolveLink }), { html: null, failed: true });
+});
+
+test('a comment inside a heading shifts only later headings', () => {
+  const markdown = '## First %%a\nb%%\n\n## Second';
+  const { outline } = renderMarkdown(markdown, vault);
+  assert.deepEqual(outline.map(({ start, end }) => [start, end]), [[1, 4], [4, 5]]);
+});

@@ -7,12 +7,13 @@ import remarkRehype from 'remark-rehype';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import rehypeStringify from 'rehype-stringify';
 import { linkTarget } from './links.mjs';
-import { stripObsidianComments } from './project-links.mjs';
+import { splitTopics } from './doc-topics.mjs';
+import { obsidianComments, stripObsidianComments } from './project-links.mjs';
 import { normalizeId, isNoteKey } from './ids.mjs';
 import { docAnchor, oneLine, slugify, stripHidden } from './text.mjs';
 import { acceptanceItems } from './frontmatter.mjs';
 
-export const RENDER_POLICY = '4';
+export const RENDER_POLICY = '5';
 const MAX_INPUT = 5 * 1024 * 1024;
 const MAX_ENTRIES = 200;
 const MAX_HTML = 20 * 1024 * 1024;
@@ -199,7 +200,8 @@ function safeLinks() {
 // Runs on the sanitized tree; the `sec-` prefix keeps headings clear of IDs used by the page shell.
 function headingAnchors() {
   return (tree, file) => {
-    const { toc, docLinks: links } = file.data;
+    const { toc } = file.data;
+    const links = file.data.docLinks || file.data.topics;
     if (!toc && !links) return;
     const counts = new Map();
     const used = new Set();
@@ -304,6 +306,21 @@ const processor = unified().use(remarkParse).use(remarkGfm).use(wikiLinks).use(a
   .use(headingAnchors)
   .use(rehypeStringify).freeze();
 
+// Headings arrive in file order. Only comments before the heading can shift its source line.
+function sourceLines(visible, ranges) {
+  let next = 0;
+  let skipped = 0;
+  let removed = 0;
+  return (line, offset) => {
+    while (next < ranges.length && ranges[next][0] <= offset + skipped) {
+      const [start, end] = ranges[next++];
+      removed += visible.slice(start, end).split('\n').length - 1;
+      skipped += end - start;
+    }
+    return line + removed;
+  };
+}
+
 // Very deep nesting overflows the parser's stack; such a page is shown without its rendered body.
 export function renderMarkdown(markdown, options = {}) {
   try {
@@ -317,16 +334,17 @@ export function renderMarkdown(markdown, options = {}) {
 /**
  * With `headings`, each h2 and h3 gets an id and the result carries `toc`, a list of `{ id, level, text }`.
  * @param {string} markdown
- * @param {{ resolveLink?: (target: *) => *, headings?: boolean, docLinks?: *, obsidian?: boolean,
+ * @param {{ resolveLink?: (target: *) => *, headings?: boolean, topics?: boolean, docLinks?: *, obsidian?: boolean,
  * evidenceLinks?: Array<[number, { href: string, label: string }]> }} [options]
  */
 function render(markdown, options = {}) {
   const { resolveLink = () => null, headings = false, docLinks: links = null, obsidian = false,
-    evidenceLinks = [] } = options;
+    topics = false, evidenceLinks = [] } = options;
   if (Buffer.byteLength(markdown, 'utf8') > MAX_INPUT) return { html: null, tooLarge: true };
   // Obsidian `%%comments%%` are hidden in Obsidian's reading view; hide them here too.
   const visible = stripHidden(markdown).text;
-  const cleaned = obsidian ? stripObsidianComments(visible) : visible;
+  const ranges = obsidian ? obsidianComments(visible) : [];
+  const cleaned = ranges.length ? stripObsidianComments(visible, ranges) : visible;
   const tree = processor.parse(cleaned);
   const resolutions = new Map();
   wikiText(tree, (node) => {
@@ -340,11 +358,16 @@ function render(markdown, options = {}) {
   // Hidden characters are stripped for display only; the core reads the stored text, so items are counted there.
   // Stripping never removes a line feed, so line numbers agree.
   const acceptance = new Map(acceptanceItems(markdown).map((item, index) => [item.line, index + 1]));
-  const digest = createHash('sha256').update(cleaned).update('\0').update(RENDER_POLICY)
+  const digest = createHash('sha256').update(topics ? markdown : cleaned).update('\0').update(RENDER_POLICY)
     .update('\0').update(JSON.stringify([...resolutions])).update('\0').update(JSON.stringify([...acceptance]))
     .update('\0').update(headings ? 'headings' : '').update('\0').update(obsidian ? 'obsidian' : '')
+    .update('\0').update(topics ? 'topics' : '')
     .update('\0').update(JSON.stringify(links)).update('\0').update(JSON.stringify(evidenceLinks)).digest('hex');
-  const answer = ({ html, toc }) => (headings ? { html, toc: toc.map((entry) => ({ ...entry })) } : { html });
+  const answer = ({ html, toc, details }) => ({
+    html,
+    ...(headings ? { toc: toc.map((entry) => ({ ...entry })) } : {}),
+    ...(topics ? structuredClone(details) : {}),
+  });
   const hit = cache.get(digest);
   if (hit) {
     cache.delete(digest);
@@ -352,12 +375,17 @@ function render(markdown, options = {}) {
     return answer(hit);
   }
   const toc = [];
-  const data = { resolutions, acceptance, obsidian, docLinks: links, evidenceLinks: new Map(evidenceLinks),
+  const data = { resolutions, acceptance, obsidian, topics, docLinks: links, evidenceLinks: new Map(evidenceLinks),
     ...(headings ? { toc } : {}) };
-  const html = processor.stringify(processor.runSync(tree, { data }));
-  const bytes = Buffer.byteLength(html, 'utf8');
+  const sanitized = processor.runSync(tree, { data });
+  const html = processor.stringify(sanitized);
+  const details = topics ? splitTopics(sanitized, {
+    lines: cleaned.split('\n'), originalLine: sourceLines(visible, ranges), markdown,
+    toHtml: (children) => processor.stringify({ type: 'root', children }),
+  }) : null;
+  const bytes = Buffer.byteLength(html, 'utf8') + (details ? Buffer.byteLength(JSON.stringify(details)) : 0);
   if (bytes <= MAX_HTML) {
-    cache.set(digest, { html, bytes, toc });
+    cache.set(digest, { html, bytes, toc, details });
     cachedBytes += bytes;
     while (cache.size > MAX_ENTRIES || cachedBytes > MAX_HTML) {
       const oldest = cache.keys().next().value;
@@ -365,5 +393,5 @@ function render(markdown, options = {}) {
       cache.delete(oldest);
     }
   }
-  return answer({ html, toc });
+  return answer({ html, toc, details });
 }
