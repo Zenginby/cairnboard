@@ -354,3 +354,20 @@ test('doctor retains its failure exit when there is a data problem', async (t) =
   assert.ok(json.json.data.checks.some(({ name, ok }) => name === 'unknown_column' && !ok));
   assert.equal(json.json.data.findings[0].kind, 'position_missing');
 });
+
+test('only an open card with an unknown project topic needs a fix', (t) => {
+  const f = fixture(t, null, [{ key: 'archive', label: 'Archive', role: 'done', hidden: true }]);
+  const project = 'p-000001';
+  f.put('projects/acme.md', { id: project, title: 'Acme', topics: ['Payments'] });
+  f.card('000001', { column: 'backlog', project, topic: 'POS' });
+  f.card('000002', { column: 'done', project, topic: 'POS' });
+  f.card('000003', { column: 'archive', project, topic: 'POS' });
+  f.card('000004', { column: 'backlog', topic: 'POS' });
+  f.card('000005', { column: 'backlog', project, topic: 'Payments' });
+  const issues = boardHealth(f.ctx()).filter(({ kind }) => kind === 'topic_unknown');
+  assert.deepEqual(issues, [{
+    kind: 'topic_unknown', severity: 'warning', detail: 'topic POS is not in its project',
+    card: { id: 'c-000001', title: 'Card 000001', column: 'backlog' },
+    fix: "cairn card update c-000001 --topic '<topic>'",
+  }]);
+});

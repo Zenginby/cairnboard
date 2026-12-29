@@ -1,5 +1,6 @@
 import { CairnError } from './errors.mjs';
 import * as entity from './entity.mjs';
+import { cardTopic, NO_TOPIC, readTopics } from './topic-names.mjs';
 import { retryWhileLocked } from './lock.mjs';
 import { parseFile, setFields, appendToSection, setAcceptance, acceptanceCounts, acceptanceItems }
   from './frontmatter.mjs';
@@ -53,13 +54,15 @@ function knownColumn(ctx, key) {
 
 /**
  * @param {*} ctx
- * @param {{ project?: string, column?: string, columnRole?: string, assignee?: string,
+ * @param {{ project?: string, topic?: string, column?: string, columnRole?: string, assignee?: string,
  *   unassigned?: boolean, priority?: string, tag?: string, includeDone?: boolean }} [filters]
  * @param {Array<*>} [items]
  */
-export function listCards(ctx, { project, column, columnRole, assignee, unassigned,
+export function listCards(ctx, { project, topic, column, columnRole, assignee, unassigned,
   priority, tag, includeDone = false } = {}, items) {
   const projectEntity = project === undefined ? null : entity.resolve(ctx, 'project', project);
+  if (topic !== undefined && !projectEntity) throw invalid('A topic filter requires a project.');
+  const topics = topic === undefined ? null : readTopics(projectEntity.data.topics);
   const projectRefs = projectEntity && [projectEntity.id, `@${projectEntity.path.slice(0, -3)}`, `@${projectEntity.path}`]
     .filter((ref) => ref !== null);
   return (items ?? entity.list(ctx, 'card')).map((card) => ({ ...card,
@@ -67,6 +70,7 @@ export function listCards(ctx, { project, column, columnRole, assignee, unassign
   })).filter((card) => {
     const effective = effectiveColumn(ctx.config, card);
     return (project === undefined || projectRefs.includes(card.data.project))
+      && (!topics || (!effective.hidden && (cardTopic(topics, card.data.topic)?.key ?? NO_TOPIC) === topic))
       && (column === undefined || effective.key === column)
       && (columnRole === undefined || effective.role === columnRole)
       && (includeDone || effective.role !== 'done')

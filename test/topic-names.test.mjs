@@ -148,3 +148,16 @@ test('the suggested topic argument quotes shell expansions and apostrophes', () 
   const error = unknownTopic([], "Sam's $HOME `pwd`");
   assert.equal(error.details.hint, "Add it with `cairn topic add` 'Sam'\\''s $HOME `pwd`'");
 });
+
+test('non-Latin names ignore invisible characters and width', () => {
+  const topics = readTopics(['ハン']);
+  for (const name of ['ハ\u200Dン', 'ﾊﾝ']) {
+    assert.throws(() => withTopic(topics, name), (error) => error.details.reason === 'topic_taken');
+    assert.equal(findTopic(topics, name), topics[0]);
+  }
+  assert.equal(findTopic([{ key: 'a', label: '\u200D' }], '\u200D'), null);
+});
+
+test('a leading variation selector cannot break the suggested argument', () => {
+  assert.equal(unknownTopic([], ' \uFE0FPOS').details.hint, "Add it with `cairn topic add` 'POS'");
+});

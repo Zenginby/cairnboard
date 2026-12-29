@@ -4,6 +4,7 @@ import { list, liveClaim, resolve } from './entity.mjs';
 import { normalizeId } from './ids.mjs';
 import { keyBetween } from './position.mjs';
 import { archiveDays, staleDays } from './settings.mjs';
+import { cardTopic, readTopics, TOPIC_LABEL_MAX } from './topic-names.mjs';
 import { quote } from './text.mjs';
 
 const DAY = 86_400_000;
@@ -127,6 +128,11 @@ function archiveFindings(ctx, cards, add) {
  *   includeMaintenance?: boolean }} [options]
  */
 export function boardHealth(ctx, { project, cards = list(ctx, 'card'), includeMaintenance = true } = {}) {
+  const topicsByProject = new Map();
+  for (const entry of list(ctx, 'project')) {
+    const topics = readTopics(entry.data.topics);
+    for (const ref of projectRefs(entry)) topicsByProject.set(ref, topics);
+  }
   const findings = new Map(), workingColumns = new Map();
   const items = cards.map((card) => ({
     card, column: effectiveColumn(ctx.config, card),
@@ -176,6 +182,14 @@ export function boardHealth(ctx, { project, cards = list(ctx, 'card'), includeMa
       add('state_mismatch', item, 'done card still has a live claim', `card release ${ref}`);
     }
 
+    const topics = topicsByProject.get(card.data.project);
+    if (topics && !column.hidden && ['todo', 'doing'].includes(column.role)) {
+      const topic = cardTopic(topics, card.data.topic);
+      if (topic && !topic.known) {
+        const name = [...topic.key].slice(0, TOPIC_LABEL_MAX).join('');
+        add('topic_unknown', item, `topic ${name} is not in its project`, `card update ${ref} --topic '<topic>'`);
+      }
+    }
     if (includeMaintenance && column.role !== 'done' && !column.hidden) {
       if (!workingColumns.has(column.key)) workingColumns.set(column.key, []);
       workingColumns.get(column.key).push(item);

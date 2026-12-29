@@ -14,7 +14,7 @@ function display(value) {
   } catch {
     return '';
   }
-  return stripHidden(oneLine(text)).text.trim();
+  return stripHidden(oneLine(text)).text.trim().replace(/^[\s\uFE00-\uFE0F\u{E0100}-\u{E01EF}]+/u, '');
 }
 
 export function topicKey(text) {
@@ -25,7 +25,8 @@ export function topicKey(text) {
 
 function labelText(text) {
   const folded = foldTr(text);
-  return /[a-z0-9]/.test(folded) ? folded : text.toLowerCase().normalize('NFC');
+  return /[a-z0-9]/.test(folded) ? folded
+    : text.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '').normalize('NFKC').toLowerCase().trim();
 }
 
 function numberedKey(count, used) {
@@ -74,6 +75,7 @@ export function findTopic(topics, ref) {
   const text = display(ref);
   if (!text) return null;
   const folded = labelText(text);
+  if (!folded) return null;
   return byKey(topics, text) ?? topics.find(({ label }) => labelText(label) === folded) ?? null;
 }
 
@@ -93,8 +95,9 @@ const describe = ({ key, label }) => `${key} (${label})`;
 export function unknownTopic(topics, ref) {
   const text = display(ref);
   const closest = closestTopics(topics, text).map(describe).join(', ');
-  const hint = (closest ? `Closest topics: ${closest}. ` : '')
-    + `Add it with \`cairn topic add\` ${quote(text, true)}`;
+  const argument = quote(text, true);
+  const hint = [closest && `Closest topics: ${closest}.`,
+    argument && `Add it with \`cairn topic add\` ${argument}`].filter(Boolean).join(' ');
   return new CairnError('validation', `Unknown topic: ${text}.`, { reason: 'topic_unknown', hint });
 }
 

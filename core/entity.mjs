@@ -9,6 +9,7 @@ import { classify, readCanonical, physicalPatch, destination, isRawPath } from '
 import { extract } from './extract.mjs';
 import { foldTr, oneLine, stripHidden } from './text.mjs';
 import { dayOf, localDate, validateDate } from './dates.mjs';
+import { cardTopic, findTopic, readTopics, unknownTopic } from './topic-names.mjs';
 import { claimLive } from './claim.mjs';
 
 import { ensureFresh, rows, rowsWithDuplicates, findById } from './index.mjs';
@@ -82,6 +83,38 @@ export function cardChoicePatch(current, patch) {
     return { choices: undefined, multiChoice: undefined };
   }
   return {};
+}
+
+function sameProject(ctx, before, after) {
+  if (!before || !after) return false;
+  try {
+    return resolve(ctx, 'project', before).path === resolve(ctx, 'project', after).path;
+  } catch (error) {
+    if (['not_found', 'validation'].includes(error.code)) return false;
+    throw error;
+  }
+}
+
+export function cardTopicPatch(ctx, current, patch) {
+  const changes = {}, warnings = [];
+  if (Object.hasOwn(patch, 'topic')) {
+    if (patch.topic == null || patch.topic === '') changes.topic = undefined;
+    else {
+      const ref = Object.hasOwn(patch, 'project') ? patch.project : current.project;
+      if (!ref) {
+        throw new CairnError('validation', 'A topic requires a project.', { reason: 'topic_no_project' });
+      }
+      const topics = readTopics(resolve(ctx, 'project', ref).data.topics);
+      const topic = findTopic(topics, patch.topic);
+      if (!topic) throw unknownTopic(topics, patch.topic);
+      changes.topic = topic.key;
+    }
+  } else if (Object.hasOwn(patch, 'project') && cardTopic([], current.topic)
+    && !sameProject(ctx, current.project, patch.project)) {
+    changes.topic = undefined;
+    warnings.push('topic_removed');
+  }
+  return { changes, warnings };
 }
 
 // Only a patch is checked here: a page of another type may already carry its own `category` key.
@@ -254,6 +287,7 @@ export function draft(ctx, type, fields, body = '') {
     : { kind: 'source', date: localDate(ctx) };
   const data = { ...defaults, ...fields, ...(type === 'card' ? cardChoicePatch({}, fields) : {}),
     id: freshId(ctx, type), created: now, updated: now };
+  if (type === 'card') Object.assign(data, cardTopicPatch(ctx, {}, fields).changes);
   validate(type, data);
   checkOverview(ctx, type, data.kind);
   const fixed = type === 'note' && /\.md$/iu.test(ctx.schema.kindFolders[data.kind] ?? '');
@@ -285,16 +319,21 @@ function checkRawRef(ctx, ref) {
   }
 }
 
-export function update(ctx, type, ref, patch, opts = {}) {
+function checkPatch(type, patch) {
   if (Object.hasOwn(patch, 'id') || Object.hasOwn(patch, 'created')) throw invalid('Id and creation time are fixed.');
   rejectForeignCategory(type, patch);
+}
+
+export function update(ctx, type, ref, patch, opts = {}) {
+  checkPatch(type, patch);
   checkRawRef(ctx, ref);
   const entity = resolve(ctx, type, ref);
   writable(ctx, entity);
-  const { body, ...options } = opts;
+  const { body, derive, ...options } = opts;
   if (body !== undefined && typeof body !== 'string') throw invalid('Body must be text.');
   let warnings = [];
-  const result = write(ctx, { ...options, path: entity.path, target: entity.ref, op: `${type}.update`, apply: (text) => {
+  const apply = (state) => (text) => {
+    state.entered = true;
     if (text === null) throw missing(ref);
     const current = fromText(ctx, type, entity.path, text, ref);
     writable(ctx, current);
@@ -304,7 +343,10 @@ export function update(ctx, type, ref, patch, opts = {}) {
     if (type !== 'note' && current.id === null && Object.hasOwn(data, 'id')) {
       throw invalid('Invalid entity id; repair it before updating.');
     }
-    const changes = { ...patch, ...(type === 'card' ? cardChoicePatch(data, patch) : {}),
+    const fields = derive ? { ...patch, ...derive(data) } : patch;
+    if (derive) checkPatch(type, fields);
+    const topic = type === 'card' ? cardTopicPatch(ctx, data, fields) : null;
+    const changes = { ...fields, ...(type === 'card' ? cardChoicePatch(data, fields) : {}), ...topic?.changes,
       ...(type !== 'note' && current.id === null ? { id: freshId(ctx, type) } : {}),
       updated: ctx.clock.now().toISOString() };
     const kind = current.kind ?? (type === 'research' ? 'source' : undefined);
@@ -314,8 +356,13 @@ export function update(ctx, type, ref, patch, opts = {}) {
     let updated = setFields(text, physicalPatch(ctx.schema, file.data, changes));
     if (body !== undefined) updated = replaceBody(updated, body);
     warnings = enforce(ctx, type, entity.path, updated);
+    if (topic) warnings.push(...topic.warnings);
     return updated;
-  } });
+  };
+  const attempt = (state) => write(ctx, {
+    ...options, path: entity.path, target: entity.ref, op: `${type}.update`, apply: apply(state),
+  });
+  const result = derive ? retryWhileLocked(attempt) : attempt({ entered: false });
   return { ...result, warnings: [...result.warnings, ...warnings] };
 }
 

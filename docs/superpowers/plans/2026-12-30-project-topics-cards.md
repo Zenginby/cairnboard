@@ -101,8 +101,8 @@ so the CLI and the web forms behave the same. Pages and commands only show or ca
     Latin letter or digit gets a numbered key that no other entry has or gets from its own name.
   - `cardTopic(topics, value: unknown): { key: string, label: string, known: boolean } | null`
   - `findTopic(topics, ref: string): Topic | null`: by key, then `topicKey(ref)`, then label. Labels are
-    compared with `foldTr`; a label without a Latin letter or digit is compared by its lower-case NFC text, since
-    `foldTr` drops marks that make another letter there ("ハン" and "パン").
+    compared with `foldTr`; a label without a Latin letter or digit is compared by its lower-case NFKC text
+    without invisible characters, since `foldTr` drops marks that make another letter there ("ハン" and "パン").
   - `closestTopics(topics, ref: string, limit = 5): Topic[]`: labels or keys that contain the text first, then by
     `editDistance`
   - `withTopic(topics, label, usedKeys?: Iterable<string>): { topics: Topic[], topic: Topic }`,
@@ -233,6 +233,7 @@ Rules of `cardTopicPatch`:
 | Write | Result |
 | --- | --- |
 | `patch.topic` is text | The key `findTopic` gives in the target project; `unknownTopic` if none |
+| `patch.topic` is there but empty (`undefined`, `null`, `''`) | Topic removed, no warning |
 | `patch.topic` is text and the card has no project | `validation`, reason `topic_no_project` |
 | The project changes (another one, or none) and the patch has no `topic` | Topic removed; warning `topic_removed` |
 | The project is written in another form but is the same file | The topic stays |
