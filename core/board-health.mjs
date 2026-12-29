@@ -4,18 +4,12 @@ import { list, liveClaim, resolve } from './entity.mjs';
 import { normalizeId } from './ids.mjs';
 import { keyBetween } from './position.mjs';
 import { archiveDays, staleDays } from './settings.mjs';
-import { stripHidden } from './text.mjs';
+import { quote } from './text.mjs';
 
 const DAY = 86_400_000;
 const timeOf = (value) => typeof value === 'string' ? Date.parse(value) : NaN;
 const duplicateId = (item) => item.card.warnings.includes('duplicate_id');
 const duplicateDetail = 'duplicate id must be fixed first';
-
-function quote(value, force = false) {
-  // The output envelope strips hidden characters. Reject selectors that would be changed there or span lines.
-  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value) || stripHidden(value).removed) return null;
-  return !force && /^[A-Za-z0-9@_./-]+$/u.test(value) ? value : "'" + value.replaceAll("'", "'\\''") + "'";
-}
 
 export function doingStatus(ctx, data, days = staleDays(ctx.config)) {
   const assignee = typeof data.assignee === 'string' && data.assignee.trim() ? data.assignee : null;

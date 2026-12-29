@@ -1,6 +1,6 @@
 import { editDistance } from './edit-distance.mjs';
 import { CairnError } from './errors.mjs';
-import { foldTr, oneLine, slugify, stripHidden } from './text.mjs';
+import { foldTr, oneLine, quote, slugify, stripHidden } from './text.mjs';
 
 export const NO_TOPIC = 'none';
 export const TOPIC_LABEL_MAX = 60;
@@ -23,9 +23,14 @@ export function topicKey(text) {
   return /^\d+$/.test(slug) ? `topic-${slug}` : slug;
 }
 
-function numberedKey(topics) {
-  let n = topics.length + 1;
-  while (topics.some(({ key }) => key === `topic-${n}`)) n++;
+function labelText(text) {
+  const folded = foldTr(text);
+  return /[a-z0-9]/.test(folded) ? folded : text.toLowerCase().normalize('NFC');
+}
+
+function numberedKey(count, used) {
+  let n = count + 1;
+  while (used.has(`topic-${n}`)) n++;
   return `topic-${n}`;
 }
 
@@ -33,36 +38,43 @@ export function readTopics(value) {
   if (!value || typeof value !== 'object') return [];
   const topics = [];
   const list = Array.isArray(value);
-  const seen = {};
+  const used = new Set();
   for (const [field, raw] of Object.entries(value)) {
-    if (list && typeof raw !== 'string' && typeof raw !== 'number') continue;
+    if (list && typeof raw !== 'string' && typeof raw !== 'number' && typeof raw !== 'boolean') continue;
     const name = display(list ? raw : field);
     if (!name) continue;
     // A stored numeric key can exceed slugify's limit by the length of the prefix.
-    const key = !list && /^topic-\d+$/.test(name) ? name : topicKey(name) ?? numberedKey(topics);
-    if (key === NO_TOPIC || Object.hasOwn(seen, key)) continue;
-    seen[key] = true;
+    const key = !list && /^topic-\d+$/.test(name) ? name : topicKey(name);
+    if (key === NO_TOPIC || used.has(key)) continue;
+    if (key) used.add(key);
     topics.push({ key, label: list ? name : display(raw) || name });
+  }
+  // Reserve all explicit keys before assigning numbers in display order.
+  for (const [index, topic] of topics.entries()) {
+    if (topic.key) continue;
+    topic.key = numberedKey(index, used);
+    used.add(topic.key);
   }
   return topics;
 }
 
-function byKey(topics, ref) {
-  const slug = topicKey(ref);
+function byKey(topics, ref, slug = topicKey(ref)) {
   return topics.find(({ key }) => key === ref) ?? topics.find(({ key }) => key === slug);
 }
 
 export function cardTopic(topics, value) {
   const ref = display(value);
-  if (!ref || ref === NO_TOPIC) return null;
-  const topic = byKey(topics, ref);
+  const slug = topicKey(ref);
+  if (!ref || slug === NO_TOPIC) return null;
+  const topic = byKey(topics, ref, slug);
   return topic ? { ...topic, known: true } : { key: ref, label: ref, known: false };
 }
 
 export function findTopic(topics, ref) {
   const text = display(ref);
-  const folded = foldTr(text);
-  return byKey(topics, text) ?? topics.find(({ label }) => foldTr(label) === folded) ?? null;
+  if (!text) return null;
+  const folded = labelText(text);
+  return byKey(topics, text) ?? topics.find(({ label }) => labelText(label) === folded) ?? null;
 }
 
 export function closestTopics(topics, ref, limit = 5) {
@@ -82,13 +94,14 @@ export function unknownTopic(topics, ref) {
   const text = display(ref);
   const closest = closestTopics(topics, text).map(describe).join(', ');
   const hint = (closest ? `Closest topics: ${closest}. ` : '')
-    + `Add it with \`cairn topic add\` ${JSON.stringify(text)}`;
+    + `Add it with \`cairn topic add\` ${quote(text, true)}`;
   return new CairnError('validation', `Unknown topic: ${text}.`, { reason: 'topic_unknown', hint });
 }
 
 export function checkLabel(topics, key, label) {
   const text = display(label);
-  if (!text || /[\r\n\u0085\u2028\u2029]/u.test(label) || [...text].length > TOPIC_LABEL_MAX) {
+  const visible = /[^\s\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(text);
+  if (!visible || /[\r\n\u0085\u2028\u2029]/u.test(label) || [...text].length > TOPIC_LABEL_MAX) {
     throw new CairnError('validation', `Use one line of 1 to ${TOPIC_LABEL_MAX} characters.`,
       { reason: 'topic_label' });
   }
@@ -96,10 +109,10 @@ export function checkLabel(topics, key, label) {
   if (slug === NO_TOPIC) {
     throw new CairnError('validation', `"${NO_TOPIC}" is reserved.`, { reason: 'topic_reserved' });
   }
-  const names = new Set([foldTr(text)]);
+  const names = new Set([labelText(text)]);
   if (slug) names.add(slug);
   const taken = topics.find((other) => other.key !== key &&
-    (names.has(other.key) || names.has(foldTr(other.label)) || names.has(topicKey(other.label))));
+    (names.has(other.key) || names.has(labelText(other.label)) || names.has(topicKey(other.label))));
   if (taken) {
     throw new CairnError('validation', 'Topic name already taken.', {
       reason: 'topic_taken', hint: `This name matches ${describe(taken)}.`,
@@ -111,9 +124,11 @@ export function checkLabel(topics, key, label) {
   return text;
 }
 
-export function withTopic(topics, label) {
+/** @param {Iterable<string>} usedKeys */
+export function withTopic(topics, label, usedKeys = []) {
   const text = checkLabel(topics, null, label);
-  const topic = { key: topicKey(text) ?? numberedKey(topics), label: text };
+  const key = topicKey(text) ?? numberedKey(topics.length, new Set([...usedKeys, ...topics.map((t) => t.key)]));
+  const topic = { key, label: text };
   return { topics: [...topics, topic], topic };
 }
 

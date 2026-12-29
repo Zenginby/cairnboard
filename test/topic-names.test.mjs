@@ -79,7 +79,7 @@ test('a renamed label reserves its slug too, but cards only match keys', () => {
   assert.equal(cardTopic(topics, 'Ödeme planı').known, false);
   const error = unknownTopic(two, 'Pay');
   assert.equal(error.details.reason, 'topic_unknown');
-  assert.match(error.details.hint, /payments \(Payments\).*Add it with `cairn topic add` "Pay"/s);
+  assert.match(error.details.hint, /payments \(Payments\).*Add it with `cairn topic add` 'Pay'/s);
 });
 
 test('numbered keys skip occupied names and removing the last topic clears the field', () => {
@@ -94,4 +94,57 @@ test('a maximum-length numeric label keeps its prefixed key after a rename and r
   const { topics, topic } = withTopic([], digits);
   const renamed = withLabel(topics, topic.key, 'Year');
   assert.deepEqual(readTopics(topicsField(renamed)), renamed);
+});
+
+test('numbered keys leave room for later map keys and list names', () => {
+  const map = readTopics({ a: 'A', '支付': '支付', 'topic-2': '配送' });
+  assert.deepEqual(map, [
+    { key: 'a', label: 'A' }, { key: 'topic-3', label: '支付' }, { key: 'topic-2', label: '配送' },
+  ]);
+  assert.deepEqual(readTopics(['Site', '支付', 'Topic 2']).map(({ key }) => key), ['site', 'topic-3', 'topic-2']);
+});
+
+test('non-Latin names keep distinctive marks and match canonical equivalents', () => {
+  for (const [first, second] of [['ハン', 'パン'], ['мои', 'мой']]) {
+    const initial = readTopics([first]);
+    assert.equal(findTopic(initial, second), null);
+    const { topics, topic } = withTopic(initial, second);
+    assert.equal(findTopic(topics, second.normalize('NFD')), topic);
+    assert.throws(() => withTopic(topics, second.toUpperCase()), (error) => error.details.reason === 'topic_taken');
+  }
+});
+
+test('Latin names still ignore accents, case and hidden characters', () => {
+  const topics = withLabel(two, 'payments', 'Ödeme');
+  assert.throws(() => withTopic(two, 'Pay\u200Dments'), (error) => error.details.reason === 'topic_taken');
+  for (const name of ['odeme', 'ÖDEME']) {
+    assert.equal(findTopic(topics, name), topics[0]);
+    assert.throws(() => withTopic(topics, name), (error) => error.details.reason === 'topic_taken');
+  }
+});
+
+test('keys carried by cards only block numbered keys', () => {
+  const used = new Set(['topic-1', 'topic-2', 'payments']);
+  assert.equal(withTopic([], '支付', used.values()).topic.key, 'topic-3');
+  assert.equal(withTopic([], 'Payments', used).topic.key, 'payments');
+});
+
+test('boolean list entries survive YAML parsing', () => {
+  assert.deepEqual(readTopics(['Payments', true]), [two[0], { key: 'true', label: 'true' }]);
+});
+
+test('the reserved card topic ignores case', () => {
+  assert.equal(cardTopic(two, 'None'), null);
+});
+
+test('invisible labels cannot be added or matched by empty input', () => {
+  for (const label of ['\u200D', '\u3164']) {
+    assert.throws(() => withTopic(two, label), { details: { reason: 'topic_label' } });
+    assert.equal(findTopic([{ key: 'a', label }], ''), null);
+  }
+});
+
+test('the suggested topic argument quotes shell expansions and apostrophes', () => {
+  const error = unknownTopic([], "Sam's $HOME `pwd`");
+  assert.equal(error.details.hint, "Add it with `cairn topic add` 'Sam'\\''s $HOME `pwd`'");
 });
