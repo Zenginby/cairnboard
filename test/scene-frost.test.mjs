@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildFrost, decodePng, frostSettings, MODES } from '../scripts/scene-frost.mjs';
+import { decodePng } from '../scripts/lib/scene-png.mjs';
+import { buildFrost, frostSettings, MODES } from '../scripts/scene-frost.mjs';
 
 const sceneDir = new URL('../src/styles/scene/', import.meta.url);
 const css = readFileSync(new URL('../src/styles/glass.css', import.meta.url), 'utf8');
@@ -20,11 +21,11 @@ test('the committed frost images are what npm run design:frost writes (rerun it 
   }
 });
 
-test('a frost image is the base picture blurred: same size, three channels, far smoother', () => {
+test('a frost image is the base picture blurred: half its size, three channels, far smoother', () => {
   for (const mode of MODES) {
     const base = decodePng(readFileSync(new URL(`cam-${mode}.png`, sceneDir)));
     const frost = decodePng(readFileSync(new URL(`cam-${mode}-frost.png`, sceneDir)));
-    assert.deepEqual([frost.width, frost.height, frost.channels], [base.width, base.height, 3]);
+    assert.deepEqual([frost.width, frost.height, frost.channels], [base.width / 2, base.height / 2, 3]);
     assert.deepEqual([base.width, base.height], [720, 540], 'the scene is drawn from 720x540');
     const roughness = (image) => {
       let total = 0;

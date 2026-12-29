@@ -179,10 +179,11 @@
   --motion-duration-highlight: 700ms;
   --motion-duration-theme-reveal: 800ms;
   --motion-duration-pulse: 2400ms;
-  --motion-duration-scene-twinkle: 6000ms;
-  --motion-duration-scene-drift-near: 720000ms;
-  --motion-duration-scene-mist: 1080000ms;
-  --motion-duration-scene-drift-far: 1440000ms;
+  --motion-duration-scene-water: 2000ms;
+  --motion-duration-scene-stars: 6000ms;
+  --motion-duration-scene-birds: 120000ms;
+  --motion-duration-scene-drift-near: 300000ms;
+  --motion-duration-scene-drift: 720000ms;
   --motion-stagger-max-items: 5;
   --motion-ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
   --motion-ease-out: ease-out;
@@ -194,7 +195,10 @@
   --motion-ease-spring-bouncy: cubic-bezier(0.22, 1, 0.36, 1);
   --motion-ease-spring-fallback: cubic-bezier(0.22, 1, 0.36, 1);
   --motion-ease-scene-drift: steps(720);
-  --motion-ease-scene-twinkle: step-end;
+  --motion-ease-scene-drift-near: steps(3600);
+  --motion-ease-scene-drift-far: steps(4320);
+  --motion-ease-scene-mist: steps(2880);
+  --motion-ease-scene-frames: steps(8, jump-none);
   --motion-distance-lift-card: 2px;
   --motion-distance-lift: 3px;
   --motion-distance-micro: 4px;

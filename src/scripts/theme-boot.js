@@ -18,6 +18,13 @@
   // (scene-motion-choice.js). Without this script the scene stands still.
   root.dataset.sceneMotion = sceneMotion === 'on' || sceneMotion === 'off' ? sceneMotion
     : matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'on';
+  // Every scene layer's turn divides one hour, so this one delay puts them all where the clock says and the clouds do
+  // not jump back when a page opens. It is set again when the motion starts later (switched on in Settings).
+  const setSceneClock = () => root.style.setProperty('--scene-clock', `${-(Date.now() % 3_600_000) || 0}ms`);
+  setSceneClock();
+  addEventListener('animationstart', (event) => {
+    if (event.target.classList?.contains('scene-clouds-far')) setSceneClock();
+  });
   root.dataset.pinnedRail = rail === 'closed' ? 'closed' : 'open';
   // Opening a page is a cross-document view transition (app.css). Both pages mark the root while it runs, so the app
   // bar is named only then; a page restored without one (back and forward cache) clears a mark left behind.
