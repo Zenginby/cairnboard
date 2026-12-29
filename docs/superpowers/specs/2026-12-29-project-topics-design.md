@@ -1,6 +1,7 @@
 # Project topics: read a long plan by topic, count work from cards, start a project with a summary
 
-Status: draft · 2026-12-29, waiting for the owner's approval
+Status: approved by the owner · 2026-12-29. Plan for step 1:
+`docs/superpowers/plans/2026-12-29-project-topics-reading.md`
 
 ## Why
 
@@ -51,14 +52,16 @@ For project documents (`/projects/<id>/docs/…`). The file is not changed.
 - **Section:** an `h2` or `h3` and everything up to the next `h2` or `h3`. The text before the first one is the intro.
   The page, `--outline` and `--section` all use this one definition.
 - **Job:** a list item at the top level of a section that starts with a checkbox. `[x]`, `[X]` and `[-]` (cancelled)
-  are closed. **Any other single character is open**, `[~]` and `[/]` included. The Markdown parser knows only `[ ]`
+  are closed. **Any other single sign is open**, `[~]` and `[/]` included; another letter or a digit is not a checkbox,
+  so a list of numbered sources (`- [1] Smith`) is not a list of jobs. The Markdown parser knows only `[ ]`
   and `[x]`; in the real plan it misses six started jobs, so the raw marker is read from the source line.
 - **Steps:** checkboxes nested in a job. They show as "3/8" on the job and are not counted as jobs.
 - **Job code:** optional, at the start of the text: 2–10 capital letters, a hyphen, digits (`POS-10`). A job without a
   code works the same way, only without a code to link to.
 - **Moved job:** a top-level list item that starts with a card id (`- c-xxxxxx · POS-10 · …`). It is neither open nor
   closed; the page links the id to the card. This keeps a topic in the list after its jobs have become cards.
-- **Topic:** a section with at least one job or moved job. Any other section belongs to **General**, with the intro.
+- **Topic:** a section with at least one job or moved job. When two topics have the same heading ("Tasks" under every
+  phase), the list puts the parent heading in front. Any other section belongs to **General**, with the intro.
 - Checkboxes inside code blocks and quotes are not jobs. **Text that is not recognised stays where it is**, as ordinary
   Markdown in its section. Nothing is dropped and nothing is guessed from words such as "done".
 - **The topic view is used** when a document has at least two topics and at least eight jobs, moved ones included.
@@ -82,18 +85,18 @@ Payments                          6 open         ▌ Payments            6
   wide page, a closed "Topic: Payments" disclosure at the top on a narrow one. There is no third navigation layer.
 - The page opens on General. If that has no visible text, it opens on the first topic with an open job, otherwise on
   All.
-- **One topic at a time**, or All. Topics keep the file's order. Topics without an open job are at the end of the list,
-  in a closed "Finished" group. They stay reachable because they may hold text other than jobs.
-- **A job is one line:** its first source line, with the code, the marker's state and the step count. It opens in place
-  with `<details>`. If the first line cannot be split from the rest (a line break inside bold text), the whole first
-  paragraph is the line.
+- **One topic at a time**, or All. Topics keep the file's order. Topics with neither an open nor a moved job are at the
+  end of the list, in a closed "Finished" group. They stay reachable because they may hold text other than jobs.
+- **A job is one line:** its first source line, with the code, a word for any state but open, and the step count. It
+  opens in place with `<details>`, unless there is nothing more to show. If the first line cannot be split from the
+  rest (a line break inside bold text), the whole first paragraph is the line.
 - **Closed jobs are hidden** until "Show closed" is on; other text in the topic is not. A topic with only closed jobs
   says how many are hidden. Steps inside an open job are always shown in full.
 - **Find** matches code, title and text in every topic and shows matches grouped by topic. It searches closed jobs too
   and marks them. Enter opens the only match, or the job whose code was typed exactly.
 - **Links:** `#sec-…` opens that topic (existing links keep working), `#job-pos-10` opens the job, its topic and, for a
   closed job, "Show closed". `#all` shows everything. A code used twice gets `-2`, `-3` in file order. Back returns to
-  the previous topic.
+  the previous topic. Opening a job with a code puts its link in the address bar, ready to copy.
 - **The browser's own search:** hidden parts use `hidden="until-found"`, so a browser that supports it opens the right
   topic on a match. In others, Find and All do that job.
 - **Without JavaScript** the page shows everything, the topic list is plain links and jobs still open and close.
@@ -112,8 +115,8 @@ cairn project doc <project> <path> --section 'sec-payments' --json
   text. Anchors are the page's own ids, made by the same code.
 - `--section` takes an anchor, or a heading if only one matches, and returns that section's Markdown. `--max-bytes`
   still applies. An unknown section is `not_found` with the closest headings as a hint.
-- When a document is cut, the JSON result also holds its outline, so the agent sees at once what it can ask for.
-  (Warnings are plain codes and cannot carry a hint.)
+- When a document is cut, the JSON result also holds its outline (the first 100 sections), so the agent sees at once
+  what it can ask for. (Warnings are plain codes and cannot carry a hint.)
 
 ## Step 2: topics on cards
 
