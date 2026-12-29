@@ -30,7 +30,7 @@ import { prepareChanges, runChanges } from './commands/changes.mjs';
 import { runLessonMatch, runLessons } from './commands/lessons.mjs';
 import { shadowContext } from '../core/lessons.mjs';
 import { configCommands, readConfiguredFeatures } from './commands/config.mjs';
-import { editDistance } from './edit-distance.mjs';
+import { editDistance } from '../core/edit-distance.mjs';
 import { docsCommands, searchDocItems } from './commands/docs.mjs';
 import { prepareSetup, runSetup } from './commands/setup.mjs';
 import { runStart, serverHome } from './commands/start.mjs';
@@ -47,9 +47,9 @@ import { boolean, commonOptions, contextOptions, isSessionHook, readOptions, str
  * }} Command */
 
 const fields = {
-  project: ['id', 'title', 'created', 'updated', 'status', 'tone', 'aliases', 'evidence'],
+  project: ['id', 'title', 'created', 'updated', 'status', 'tone', 'aliases', 'evidence', 'topics'],
   card: ['id', 'title', 'created', 'updated', 'project', 'column', 'position', 'priority', 'tags', 'assignee',
-    'claimed', 'lease', 'done', 'now', 'next', 'needs', 'choices', 'multiChoice'],
+    'claimed', 'lease', 'done', 'now', 'next', 'needs', 'choices', 'multiChoice', 'topic'],
   note: ['id', 'title', 'created', 'updated', 'kind', 'project', 'tags', 'pinned', 'source', 'superseded_by', 'valid_from', 'valid_until', 'code'],
   research: ['id', 'title', 'created', 'updated', 'project', 'kind', 'date', 'tags', 'source', 'raw',
     'raw_sha256', 'input_sha256', 'sourceDate', 'processed', 'superseded_by', 'valid_from', 'valid_until', 'category'],

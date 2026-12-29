@@ -77,6 +77,17 @@ test('project declarations and Turkish field majority map tr-wiki without relyin
   assert.ok(result.suggestions.every(({ confidence, reason }) => confidence >= 0.7 && reason));
 });
 
+test('detection adds topic fields to a saved Turkish schema', (t) => {
+  const f = vault(t);
+  f.put('Work/A.md', '---\ntur: proje\netiketler: [a]\nguncelleme: today\n---\n');
+  const existing = structuredClone(PRESETS['tr-wiki']);
+  delete existing.fields.topics;
+  delete existing.fields.topic;
+  const { schema } = extendDetection(f.detect(), existing);
+  assert.equal(schema.fields.topics, 'konular');
+  assert.equal(schema.fields.topic, 'konu');
+});
+
 test('canonical field ties keep fields and values empty; cards require an explicit cards folder', (t) => {
   const f = vault(t);
   f.put('Tasks/A.md', '---\ntags: [a]\netiketler: [b]\n---\n- [ ] Task');

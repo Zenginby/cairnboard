@@ -159,6 +159,8 @@ test('schema needs no data and matches the public snapshot', async (t) => {
   });
   // Additive: acceptance evidence (#142), a project field and options on project add/update and card check.
   expected.fields.project.push('evidence');
+  expected.fields.project.push('topics');
+  expected.fields.card.push('topic');
   for (const name of ['project add', 'project update']) {
     expected.commands.find((item) => item.name === name).options.evidence = { type: 'string',
       summary: 'Require evidence on checked acceptance items before card done: required or off.' };

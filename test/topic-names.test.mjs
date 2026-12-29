@@ -1,0 +1,97 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseFile, setFields } from '../core/frontmatter.mjs';
+import {
+  cardTopic, closestTopics, findTopic, readTopics, topicKey, topicsField, unknownTopic, withLabel, withoutTopic,
+  withTopic,
+} from '../core/topic-names.mjs';
+
+const two = [{ key: 'payments', label: 'Payments' }, { key: 'new-site', label: 'New site' }];
+
+test('reads a map and a hand-written list in display order', () => {
+  assert.deepEqual(readTopics({ payments: 'Payments', 'new-site': 'New site' }), two);
+  assert.deepEqual(readTopics(['Payments', 'New site']), two);
+  assert.deepEqual(readTopics({ 'New Site': 'New site' }), [two[1]]);
+  assert.deepEqual(readTopics(['Site', 'site', { a: 1 }, '']), [{ key: 'site', label: 'Site' }]);
+  assert.deepEqual(readTopics(['Site', '支付']).map(({ key }) => key), ['site', 'topic-2']);
+  assert.deepEqual(readTopics({ payments: null, none: 'None' }), [{ key: 'payments', label: 'payments' }]);
+  for (const value of [undefined, null, 'Payments', 3]) assert.deepEqual(readTopics(value), []);
+});
+
+test('keys survive YAML and object order', () => {
+  assert.equal(topicKey('2026'), 'topic-2026');
+  assert.equal(topicKey('支付'), null);
+  let topics = two;
+  for (const label of ['2026', 'True', '支付', '配送']) ({ topics } = withTopic(topics, label));
+  assert.deepEqual(topics.map(({ key }) => key),
+    ['payments', 'new-site', 'topic-2026', 'true', 'topic-5', 'topic-6']);
+  const text = setFields('---\ntitle: A\n---\n', { topics: topicsField(topics) });
+  assert.deepEqual(readTopics(parseFile(text).data.topics), topics);
+});
+
+test('a card value is a key, then a slug, else an unknown topic', () => {
+  assert.deepEqual(cardTopic(two, 'payments'), { ...two[0], known: true });
+  assert.deepEqual(cardTopic(two, 'Payments'), { ...two[0], known: true });
+  assert.deepEqual(cardTopic(two, 'POS'), { key: 'POS', label: 'POS', known: false });
+  assert.deepEqual(cardTopic([{ key: 'topic-2026', label: '2026' }], 2026),
+    { key: 'topic-2026', label: '2026', known: true });
+  assert.deepEqual(cardTopic(two, ['a']), { key: '["a"]', label: '["a"]', known: false });
+  for (const value of [undefined, null, '', ' ', 'none']) assert.equal(cardTopic(two, value), null);
+});
+
+test('names cannot become ambiguous', () => {
+  const renamed = withLabel(two, 'payments', 'Billing');
+  assert.deepEqual(renamed[0], { key: 'payments', label: 'Billing' });
+  const reason = (fn) => { try { fn(); } catch (error) { return error.details.reason; } return null; };
+  assert.equal(reason(() => withTopic(renamed, 'Payments')), 'topic_taken');
+  assert.equal(reason(() => withTopic(renamed, 'BILLING')), 'topic_taken');
+  assert.equal(reason(() => withLabel(renamed, 'new-site', 'Billing')), 'topic_taken');
+  assert.equal(reason(() => withLabel(renamed, 'payments', 'Payments')), null);
+  assert.equal(reason(() => withTopic(two, 'None')), 'topic_reserved');
+  for (const label of ['', ' ', 'a\nb', 'x'.repeat(61)]) {
+    assert.equal(reason(() => withTopic(two, label)), 'topic_label');
+  }
+  const full = Array.from({ length: 50 }, (_, i) => ({ key: `t${i}`, label: `T${i}` }));
+  assert.equal(reason(() => withTopic(full, 'One more')), 'topics_full');
+});
+
+test('one long label typed by hand does not block the others', () => {
+  const topics = readTopics({ long: 'x'.repeat(80), site: 'Site' });
+  assert.equal(topics[0].label.length, 80);
+  assert.equal(withTopic(topics, 'Payments').topics.length, 3);
+});
+
+test('finds by key, slug and label, and ranks the closest', () => {
+  const topics = withLabel(two, 'payments', 'Billing');
+  for (const ref of ['payments', 'Payments', 'billing']) assert.equal(findTopic(topics, ref).key, 'payments');
+  assert.equal(findTopic(topics, 'POS'), null);
+  assert.deepEqual(closestTopics(two, 'site').map(({ key }) => key), ['new-site', 'payments']);
+  assert.equal(closestTopics(two, 'Payment')[0].key, 'payments');
+});
+
+test('a renamed label reserves its slug too, but cards only match keys', () => {
+  const topics = withLabel(two, 'payments', 'Ödeme planı');
+  assert.throws(() => withTopic(topics, 'odeme-plani'), (error) => {
+    assert.equal(error.details.reason, 'topic_taken');
+    assert.match(error.details.hint, /payments/);
+    return true;
+  });
+  assert.equal(cardTopic(topics, 'Ödeme planı').known, false);
+  const error = unknownTopic(two, 'Pay');
+  assert.equal(error.details.reason, 'topic_unknown');
+  assert.match(error.details.hint, /payments \(Payments\).*Add it with `cairn topic add` "Pay"/s);
+});
+
+test('numbered keys skip occupied names and removing the last topic clears the field', () => {
+  const topics = readTopics({ constructor: 'Builder', 'topic-3': 'Third' });
+  assert.equal(withTopic(topics, '支付').topic.key, 'topic-4');
+  assert.equal(topicsField(withoutTopic(topics, 'topic-3')).constructor, 'Builder');
+  assert.equal(topicsField(withoutTopic([two[0]], 'payments')), undefined);
+});
+
+test('a maximum-length numeric label keeps its prefixed key after a rename and reload', () => {
+  const digits = '9'.repeat(60);
+  const { topics, topic } = withTopic([], digits);
+  const renamed = withLabel(topics, topic.key, 'Year');
+  assert.deepEqual(readTopics(topicsField(renamed)), renamed);
+});

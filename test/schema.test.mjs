@@ -29,6 +29,7 @@ test('presets contain the specified roots, defaults and journal entry labels', (
 
 test('canonical reads preserve unknown fields, prefer canonical names and map exact values', () => {
   const schema = wiki();
+  assert.deepEqual(readCanonical(schema, { konular: { a: 'A' }, konu: 'a' }), { topics: { a: 'A' }, topic: 'a' });
   assert.deepEqual(readCanonical(schema, { tur: 'kavram', etiketler: ['a'] }), { kind: 'concept', tags: ['a'] });
   assert.deepEqual(readCanonical(schema, {
     kind: 'tool', tur: 'sorgu', tags: null, etiketler: ['a'], title: 'A', 'x-extra': true,
