@@ -1,6 +1,6 @@
 import { archiveAgentCards } from './agent-archive.mjs';
 import { archiveColumn, effectiveColumn, listCards } from './card.mjs';
-import { list, liveClaim, resolve } from './entity.mjs';
+import { list, liveClaim, projectRefs, resolve } from './entity.mjs';
 import { normalizeId } from './ids.mjs';
 import { keyBetween } from './position.mjs';
 import { archiveDays, staleDays } from './settings.mjs';
@@ -87,9 +87,6 @@ function positionFindings(ctx, items, finding) {
   }
   return findings.filter(Boolean);
 }
-
-const projectRefs = (project) =>
-  new Set([project.id, `@${project.path.slice(0, -3)}`, `@${project.path}`].filter((ref) => ref !== null));
 
 function archiveFindings(ctx, cards, add) {
   const days = archiveDays(ctx.config), projectId = normalizeId(ctx.config.agents?.project);

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { addCard, claimCard, listCards } from '../core/card.mjs';
 import { openContext } from '../core/context.mjs';
 import { create, resolve, update } from '../core/entity.mjs';
@@ -19,6 +19,7 @@ function fixture(t) {
   config.columns.push({ key: 'archive', role: 'done', hidden: true, label: 'Archive' });
   writeFileSync(path, JSON.stringify(config));
   const ctx = openContext({ mode: 'write', dataDir: root, home, env: {}, actor: 'cli:acme' });
+  mkdirSync(join(root, 'cards'), { recursive: true });
   const project = (title) => create(ctx, 'project', { title, topics: { payments: 'Payments' } }).entity;
   const add = (title, fields) => addCard(ctx, { title, ...fields }).entity;
   const files = () => new Map([...snapshot(root)].filter(([path]) => path.endsWith('.md')));
@@ -144,4 +145,61 @@ test('explicit empty topics never warn, implicit removal warns only once', (t) =
     update(ctx, 'card', card.id, { topic: 'payments' });
     assert.deepEqual(update(ctx, 'card', card.id, { project: undefined }).warnings, ['topic_removed']);
   }
+});
+
+test('an external project id and both paths refer to the same project topics', (t) => {
+  const { ctx, acme, add, topicOf } = fixture(t);
+  writeFileSync(join(ctx.root, acme.path), '---\nid: external-42\ntitle: Acme\n---\n');
+  refresh(ctx);
+  const project = resolve(ctx, 'project', 'Acme');
+  addTopic(ctx, 'Acme', 'Payments');
+  const card = add('External', { project: project.id, topic: 'Payments' });
+  assert.equal(topicOf(card), 'payments');
+  assert.equal(topicCounts(ctx, project).topics[0].todo, 1);
+  for (const ref of [`@${project.path}`, `@${project.path.slice(0, -3)}`, project.id]) {
+    assert.deepEqual(update(ctx, 'card', card.id, { project: ref }).warnings, []);
+    assert.equal(topicOf(card), 'payments');
+  }
+  assert.throws(() => removeTopic(ctx, 'Acme', 'payments'), (error) => error.details.reason === 'topic_in_use');
+});
+
+test('adding a topic preserves a single hand-written project topic', (t) => {
+  const { ctx, acme } = fixture(t);
+  update(ctx, 'project', acme.id, { topics: 'Payments' });
+  addTopic(ctx, acme.id, 'Docs');
+  assert.deepEqual(resolve(ctx, 'project', acme.id).data.topics, { payments: 'Payments', docs: 'Docs' });
+});
+
+for (const project of ['missing', '@../outside']) {
+  test(`a card with project ${project} keeps its topic until the project changes`, (t) => {
+    const { ctx, acme, topicOf } = fixture(t);
+    const card = { id: 'c-000001' };
+    const text = `---\nid: ${card.id}\ntitle: Manual\nproject: "${project}"\ntopic: POS\n---\n`;
+    writeFileSync(join(ctx.root, 'cards/manual.md'), text);
+    refresh(ctx);
+    assert.deepEqual(update(ctx, 'card', card.id, { project, title: 'Edited' }).warnings, []);
+    assert.equal(topicOf(card), 'POS');
+    assert.deepEqual(update(ctx, 'card', card.id, { project: acme.id }).warnings, ['topic_removed']);
+    assert.equal(topicOf(card), undefined);
+  });
+}
+
+test('reserved topic spellings clear the topic silently', (t) => {
+  const { ctx, acme, add, topicOf } = fixture(t);
+  for (const topic of ['none', ' None ', 'NÖNE']) {
+    const card = add('Clear', { project: acme.id, topic: 'payments' });
+    assert.deepEqual(update(ctx, 'card', card.id, { topic }).warnings, []);
+    assert.equal(topicOf(card), undefined);
+  }
+});
+
+test('a hand-written numbered key reserves its slug too', (t) => {
+  const { ctx, acme } = fixture(t);
+  const text = `---\ntitle: Manual\nproject: ${acme.id}\ncolumn: done\ntopic: Topic-2\n---\n`;
+  writeFileSync(join(ctx.root, 'cards/manual.md'), text);
+  refresh(ctx);
+  const keys = usedKeys(ctx, acme);
+  assert.ok(keys.has('Topic-2'));
+  assert.ok(keys.has('topic-2'));
+  assert.equal(addTopic(ctx, acme.id, '配送').topic.key, 'topic-3');
 });

@@ -85,26 +85,32 @@ export function cardChoicePatch(current, patch) {
   return {};
 }
 
+export const projectRefs = (project) =>
+  new Set([project.id, `@${project.path.slice(0, -3)}`, `@${project.path}`].filter((ref) => ref !== null));
+
+function cardProject(ctx, ref) {
+  return list(ctx, 'project').find((project) => projectRefs(project).has(ref));
+}
+
 function sameProject(ctx, before, after) {
+  if (before === after) return true;
   if (!before || !after) return false;
-  try {
-    return resolve(ctx, 'project', before).path === resolve(ctx, 'project', after).path;
-  } catch (error) {
-    if (['not_found', 'validation'].includes(error.code)) return false;
-    throw error;
-  }
+  const project = cardProject(ctx, before);
+  return !!project && projectRefs(project).has(after);
 }
 
 export function cardTopicPatch(ctx, current, patch) {
   const changes = {}, warnings = [];
   if (Object.hasOwn(patch, 'topic')) {
-    if (patch.topic == null || patch.topic === '') changes.topic = undefined;
+    if (!cardTopic([], patch.topic)) changes.topic = undefined;
     else {
       const ref = Object.hasOwn(patch, 'project') ? patch.project : current.project;
       if (!ref) {
         throw new CairnError('validation', 'A topic requires a project.', { reason: 'topic_no_project' });
       }
-      const topics = readTopics(resolve(ctx, 'project', ref).data.topics);
+      const project = cardProject(ctx, ref);
+      if (!project) throw missing(ref);
+      const topics = readTopics(project.data.topics);
       const topic = findTopic(topics, patch.topic);
       if (!topic) throw unknownTopic(topics, patch.topic);
       changes.topic = topic.key;

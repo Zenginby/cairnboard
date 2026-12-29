@@ -63,13 +63,12 @@ export function listCards(ctx, { project, topic, column, columnRole, assignee, u
   const projectEntity = project === undefined ? null : entity.resolve(ctx, 'project', project);
   if (topic !== undefined && !projectEntity) throw invalid('A topic filter requires a project.');
   const topics = topic === undefined ? null : readTopics(projectEntity.data.topics);
-  const projectRefs = projectEntity && [projectEntity.id, `@${projectEntity.path.slice(0, -3)}`, `@${projectEntity.path}`]
-    .filter((ref) => ref !== null);
+  const projectRefs = projectEntity && entity.projectRefs(projectEntity);
   return (items ?? entity.list(ctx, 'card')).map((card) => ({ ...card,
     warnings: [...card.warnings, ...effectiveColumn(ctx.config, card).warnings],
   })).filter((card) => {
     const effective = effectiveColumn(ctx.config, card);
-    return (project === undefined || projectRefs.includes(card.data.project))
+    return (project === undefined || projectRefs.has(card.data.project))
       && (!topics || (!effective.hidden && (cardTopic(topics, card.data.topic)?.key ?? NO_TOPIC) === topic))
       && (column === undefined || effective.key === column)
       && (columnRole === undefined || effective.role === columnRole)

@@ -36,7 +36,8 @@ function numberedKey(count, used) {
 }
 
 export function readTopics(value) {
-  if (!value || typeof value !== 'object') return [];
+  if (value == null) return [];
+  if (typeof value !== 'object') value = [value];
   const topics = [];
   const list = Array.isArray(value);
   const used = new Set();
@@ -63,10 +64,12 @@ function byKey(topics, ref, slug = topicKey(ref)) {
   return topics.find(({ key }) => key === ref) ?? topics.find(({ key }) => key === slug);
 }
 
+const visible = (text) => /[^\s\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(text);
+
 export function cardTopic(topics, value) {
   const ref = display(value);
   const slug = topicKey(ref);
-  if (!ref || slug === NO_TOPIC) return null;
+  if (!visible(ref) || slug === NO_TOPIC) return null;
   const topic = byKey(topics, ref, slug);
   return topic ? { ...topic, known: true } : { key: ref, label: ref, known: false };
 }
@@ -103,8 +106,7 @@ export function unknownTopic(topics, ref) {
 
 export function checkLabel(topics, key, label) {
   const text = display(label);
-  const visible = /[^\s\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(text);
-  if (!visible || /[\r\n\u0085\u2028\u2029]/u.test(label) || [...text].length > TOPIC_LABEL_MAX) {
+  if (!visible(text) || /[\r\n\u0085\u2028\u2029]/u.test(label) || [...text].length > TOPIC_LABEL_MAX) {
     throw new CairnError('validation', `Use one line of 1 to ${TOPIC_LABEL_MAX} characters.`,
       { reason: 'topic_label' });
   }

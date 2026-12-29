@@ -97,7 +97,7 @@ so the CLI and the web forms behave the same. Pages and commands only show or ca
   - `NO_TOPIC = 'none'`, `TOPIC_LABEL_MAX = 60`, `TOPICS_MAX = 50`
   - `topicKey(text: string): string | null`: the `slugify` result; `topic-<digits>` when it is digits only; `null` when
     the text has no Latin letter or digit after `foldTr`
-  - `readTopics(value: unknown): Topic[]` for a map, a list or anything else; never throws. An entry whose name has no
+  - `readTopics(value: unknown): Topic[]` for a map, a list or a single value; never throws. An entry whose name has no
     Latin letter or digit gets a numbered key that no other entry has or gets from its own name.
   - `cardTopic(topics, value: unknown): { key: string, label: string, known: boolean } | null`
   - `findTopic(topics, ref: string): Topic | null`: by key, then `topicKey(ref)`, then label. Labels are
@@ -128,7 +128,8 @@ test('reads a map and a hand-written list in display order', () => {
   assert.deepEqual(readTopics(['Site', 'site', { a: 1 }, '']), [{ key: 'site', label: 'Site' }]);
   assert.deepEqual(readTopics(['Site', '支付']).map(({ key }) => key), ['site', 'topic-2']);
   assert.deepEqual(readTopics({ payments: null, none: 'None' }), [{ key: 'payments', label: 'payments' }]);
-  for (const value of [undefined, null, 'Payments', 3]) assert.deepEqual(readTopics(value), []);
+  assert.deepEqual(readTopics('Payments'), [two[0]]);
+  for (const value of [undefined, null, '']) assert.deepEqual(readTopics(value), []);
 });
 
 test('keys survive YAML and object order', () => {
@@ -217,7 +218,8 @@ both.
   - `listCards(ctx, { project, topic, … })`: `project` is a ref string, as today; `topic` is a key, an unknown topic's
     text, or `none`, and needs `project`.
   - In `core/topic.mjs`, where `projectRef` is a ref string and `project` is an entity from `resolve`. A function given
-    an entity reads the project again by `id ?? ref`, so an old object never gives old topics:
+    an entity reads the project again by its path, so an old object never gives old topics and a project whose id was
+    not made by Cairnboard works too:
     - `topicCounts(ctx, project, cards?): { topics: Array<Topic & { known: boolean, todo: number, doing: number,
       done: number }>, none: { todo: number, doing: number, done: number } }`: declared topics in order, then unknown
       ones with an open card, by text
@@ -233,10 +235,10 @@ Rules of `cardTopicPatch`:
 | Write | Result |
 | --- | --- |
 | `patch.topic` is text | The key `findTopic` gives in the target project; `unknownTopic` if none |
-| `patch.topic` is there but empty (`undefined`, `null`, `''`) | Topic removed, no warning |
+| `patch.topic` is there but empty (`undefined`, `null`, `''`) or `none` | Topic removed, no warning |
 | `patch.topic` is text and the card has no project | `validation`, reason `topic_no_project` |
 | The project changes (another one, or none) and the patch has no `topic` | Topic removed; warning `topic_removed` |
-| The project is written in another form but is the same file | The topic stays |
+| The project has the same text, or another form of the same file | The topic stays |
 | Anything else, such as a `now` update | No change; a value typed by hand is left as it is |
 
 The warning is given only when the card had a topic.

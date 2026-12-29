@@ -15,7 +15,8 @@ test('reads a map and a hand-written list in display order', () => {
   assert.deepEqual(readTopics(['Site', 'site', { a: 1 }, '']), [{ key: 'site', label: 'Site' }]);
   assert.deepEqual(readTopics(['Site', '支付']).map(({ key }) => key), ['site', 'topic-2']);
   assert.deepEqual(readTopics({ payments: null, none: 'None' }), [{ key: 'payments', label: 'payments' }]);
-  for (const value of [undefined, null, 'Payments', 3]) assert.deepEqual(readTopics(value), []);
+  for (const value of ['Payments', 3, 0, true, false]) assert.deepEqual(readTopics(value), readTopics([value]));
+  for (const value of [undefined, null, '']) assert.deepEqual(readTopics(value), []);
 });
 
 test('keys survive YAML and object order', () => {
@@ -141,6 +142,7 @@ test('invisible labels cannot be added or matched by empty input', () => {
   for (const label of ['\u200D', '\u3164']) {
     assert.throws(() => withTopic(two, label), { details: { reason: 'topic_label' } });
     assert.equal(findTopic([{ key: 'a', label }], ''), null);
+    assert.equal(cardTopic(two, label), null);
   }
 });
 

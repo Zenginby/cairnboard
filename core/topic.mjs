@@ -2,17 +2,17 @@ import { effectiveColumn, listCards } from './card.mjs';
 import { resolve, update } from './entity.mjs';
 import { CairnError } from './errors.mjs';
 import {
-  cardTopic, findTopic, readTopics, topicsField, unknownTopic, withLabel, withoutTopic, withTopic,
+  cardTopic, findTopic, readTopics, topicKey, topicsField, unknownTopic, withLabel, withoutTopic, withTopic,
 } from './topic-names.mjs';
 
 const emptyCounts = () => ({ todo: 0, doing: 0, done: 0 });
 
 function projectCards(ctx, project, cards) {
-  return listCards(ctx, { project: project.id ?? project.ref, includeDone: true }, cards);
+  return listCards(ctx, { project: `@${project.path}`, includeDone: true }, cards);
 }
 
 export function topicCounts(ctx, project, cards) {
-  const current = resolve(ctx, 'project', project.id ?? project.ref);
+  const current = resolve(ctx, 'project', `@${project.path}`);
   return countTopics(ctx, readTopics(current.data.topics), projectCards(ctx, current, cards));
 }
 
@@ -44,13 +44,16 @@ export function usedKeys(ctx, project) {
   const keys = new Set();
   for (const card of projectCards(ctx, project)) {
     const topic = cardTopic([], card.data.topic);
-    if (topic) keys.add(topic.key);
+    if (!topic) continue;
+    keys.add(topic.key);
+    const slug = topicKey(topic.key);
+    if (slug) keys.add(slug);
   }
   return keys;
 }
 
 export function openCardsOf(ctx, project, key) {
-  return listCards(ctx, { project: project.id ?? project.ref, topic: key })
+  return listCards(ctx, { project: `@${project.path}`, topic: key })
     .filter((card) => ['todo', 'doing'].includes(effectiveColumn(ctx.config, card).role))
     .map(({ id, ref, title }) => ({ id, ref, title }));
 }
