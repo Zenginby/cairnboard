@@ -28,8 +28,13 @@ const repo = fileURLToPath(new URL('../', import.meta.url));
 const key = Buffer.alloc(32, 10), instance = 'run-eeeeeeeeeeeeeeee';
 
 for (const width of [1280, 390]) test(`card and project topics at ${width}px`, async (t) => {
-  process.env.CAIRN_LANGUAGE = 'en';
   const cleanup = liveCleanup(t);
+  const previous = process.env.CAIRN_LANGUAGE;
+  cleanup(() => {
+    if (previous === undefined) delete process.env.CAIRN_LANGUAGE;
+    else process.env.CAIRN_LANGUAGE = previous;
+  });
+  process.env.CAIRN_LANGUAGE = 'en';
   if (!existsSync(join(repo, 'dist/app/server/entry.mjs'))) {
     return integrationUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
   }

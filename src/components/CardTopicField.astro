@@ -1,13 +1,16 @@
 ---
 import { t } from '../i18n/index.mjs';
 
-const { view, value } = Astro.props;
+const { view, value: requested } = Astro.props;
+const offered = view.topicGroups.some(({ project, topics }) =>
+  topics.some(({ key }) => requested === `${key}/${project}`));
+const value = requested === '' || offered ? requested : view.topic;
 ---
 {(view.topicGroups.length > 0 || view.topic) && <label class="card-field" for="card-topic">{t('card.topic')}
   <select id="card-topic" name="topic">
     <option value="" selected={!value}>{t('topic.none')}</option>
     {view.topic === '?' && <option value="?" data-project={view.project} selected={value === '?'}>
-      {view.card.data.topic} · {t('topic.unknown')}
+      {view.topicLabel} · {t('topic.unknown')}
     </option>}
     {view.topicGroups.map(({ project, title, topics }) =>
       <optgroup label={title} data-project={project}>

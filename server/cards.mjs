@@ -91,11 +91,6 @@ function newBody(details, items) {
   return acceptanceItems(out).length === acceptanceItems(body).length + items.length ? out : null;
 }
 
-function topicValue(topics, card) {
-  const topic = cardTopic(topics, card?.data.topic);
-  return topic?.known ? `${topic.key}/${card.data.project}` : topic ? '?' : '';
-}
-
 function topicRefusal(values, id) {
   const url = id ? `/cards/${id}/edit` : '/cards/new';
   return { ...bad('card.invalidTopic'), view: { url, values, message: 'card.invalidTopic' } };
@@ -109,21 +104,25 @@ function topicFailure(error, { values, params }) {
 // An unchanged choice belongs to the old project. Leave it out so the core handles a move.
 function applyTopic(ctx, values, patch, card) {
   const { topic } = values;
-  if (topic === undefined) return;
+  if (topic === undefined || (card && topic === '?')) return;
+  const original = cardTopic([], card?.data.topic);
   if (!topic) {
-    if (card?.data.topic != null) patch.topic = undefined;
+    if (original) patch.topic = undefined;
     return;
   }
   try {
-    if (card) {
-      const current = project.list(ctx).find((item) => entity.projectRefs(item).has(card.data.project));
-      if (topic === topicValue(readTopics(current?.data.topics), card)) return;
-    }
     const slash = topic.indexOf('/');
+    const key = topic.slice(0, slash);
+    const ref = topic.slice(slash + 1);
+    // The project's list may have changed since the form opened, without changing the card's revision.
+    if (slash > 0 && original && ref === card.data.project) {
+      if (key === original.key) return;
+      const current = project.list(ctx).find((item) => entity.projectRefs(item).has(ref));
+      if (key === cardTopic(readTopics(current?.data.topics), card.data.topic)?.key) return;
+    }
     if (slash > 0 && values.project) {
       const chosen = project.resolve(ctx, values.project);
-      const source = project.resolve(ctx, topic.slice(slash + 1));
-      const key = topic.slice(0, slash);
+      const source = project.resolve(ctx, ref);
       if (source.path === chosen.path && readTopics(chosen.data.topics).some((item) => item.key === key)) {
         patch.topic = key;
         return;
@@ -426,7 +425,9 @@ export function createCards({ key, port, open, openWrite }) {
       .map((item) => ({ ...item, value: entity.projectRefs(item).has(chosen) ? chosen : item.id ?? item.ref }));
     const topicGroups = projects.map(({ value, title, data }) =>
       ({ project: value, title, topics: readTopics(data.topics) })).filter((group) => group.topics.length);
-    const topic = topicValue(topicGroups.find((group) => group.project === chosen)?.topics ?? [], card);
+    const names = topicGroups.find((group) => group.project === chosen)?.topics ?? [];
+    const current = cardTopic(names, card?.data.topic);
+    const topic = current?.known ? `${current.key}/${chosen}` : current ? '?' : '';
     const accepted = card ? acceptanceItems(card.body) : [];
     // Evidence (#142): a checked item without it is marked when the project requires it or another item has some.
     const marking = accepted.some((item) => hasEvidence(item.evidence)) || (card ? evidenceRequired(ctx, card) : false);
@@ -439,7 +440,7 @@ export function createCards({ key, port, open, openWrite }) {
     const claimEnded = card && !done ? endedClaim(card.data, now) : null;
     return { state: 'ready', csrf, columns: ctx.config.columns, projects, card, items, claimEnded, now,
       question: card ? cardQuestion(ctx, card) : null,
-      topicGroups, topic, project: chosen, priority: stored(card?.data.priority),
+      topicGroups, topic, topicLabel: current?.label, project: chosen, priority: stored(card?.data.priority),
       status: Object.fromEntries(STATUS_LINES.map((name) => [name, stored(card?.data[name])])) };
   }
 

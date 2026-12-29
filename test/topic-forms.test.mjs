@@ -14,7 +14,8 @@ import { cookieName, csrfToken, mintCookie, siteHost } from '../server/session.m
 import { openContext } from '../core/context.mjs';
 import { resolve } from '../core/entity.mjs';
 import { undo } from '../core/history.mjs';
-import { addCard } from '../core/card.mjs';
+import { addTopic, removeTopic } from '../core/topic.mjs';
+import { addCard, doneCard } from '../core/card.mjs';
 import { readTopics } from '../core/topic-names.mjs';
 import { createRead } from '../server/read.mjs';
 import { appBuildSkip } from './support/live.mjs';
@@ -88,6 +89,57 @@ for (const [name, move, key, expected] of [
   const choice = key === null ? {} : { topic: key && `${key}/${acme.id}` };
   assert.equal((await edit({ title: 'Updated', project: move ? orbit.id : acme.id, ...choice })).status, 303);
   assert.equal(read().data.topic, expected);
+});
+
+function handTypedTopic(t, topic) {
+  const f = fixture(t);
+  writeFileSync(join(f.owner.root, f.card.path),
+    `---\nid: ${f.card.id}\ntitle: Invoice\nproject: ${f.acme.id}\ntopic: ${JSON.stringify(topic)}\n---\n`);
+  return f;
+}
+
+for (const move of [false, true]) {
+  test(`an unknown topic becomes known before saving ${move ? 'a move' : 'a title edit'}`, async (t) => {
+    const { owner, acme, orbit, card, cards, edit, read } = handTypedTopic(t, 'docs');
+    const { topic, card: opened } = cards.view('', card.id);
+    assert.equal(topic, '?');
+    addTopic(owner, acme.id, 'Docs');
+    const project = move ? orbit.id : acme.id;
+    const answer = await edit({ topic, title: 'Updated', revision: opened.revision, project });
+    assert.equal(answer.status, 303);
+    assert.equal(read().title, 'Updated');
+    assert.equal(read().data.topic, move ? undefined : 'docs');
+  });
+}
+
+test('a finished card keeps its topic when the project removes it during editing', async (t) => {
+  const { owner, acme, card, cards, edit, read } = fixture(t);
+  doneCard(owner, card.id);
+  const { topic, card: opened } = cards.view('', card.id);
+  assert.equal(topic, `payments/${acme.id}`);
+  removeTopic(owner, acme.id, 'Payments');
+  assert.equal((await edit({ topic, title: 'Updated', revision: opened.revision })).status, 303);
+  assert.equal(read().title, 'Updated');
+  assert.equal(read().data.topic, 'payments');
+});
+
+test('a refused choice missing from the options falls back to the current topic', { skip }, async (t) => {
+  const { edit, acme } = fixture(t);
+  const answer = await edit({ topic: `missing/${acme.id}` });
+  assert.equal(answer.status, 400);
+  assert.match(answer.body, new RegExp(`value="payments/${acme.id}" selected`, 'u'));
+});
+
+test('an empty choice leaves a hand-written none line alone', async (t) => {
+  const { read, edit } = handTypedTopic(t, 'none');
+  assert.equal((await edit({ title: 'Updated', topic: '', revision: read().revision })).status, 303);
+  assert.equal(read().data.topic, 'none');
+});
+
+test('an unknown topic displays a single line without hidden characters', { skip }, async (t) => {
+  const { card, get } = handTypedTopic(t, 'Doc\u200bs\nteam');
+  const answer = await get(`/cards/${card.id}/edit`);
+  assert.match(answer.body, /<option value="\?"[^>]*>\s*Docs team ·/u);
 });
 
 test('a topic of another project brings the form back with everything typed', { skip }, async (t) => {
@@ -165,11 +217,14 @@ test('two renamed topics can swap and a long hand-written label survives even an
     revision: project.resolve(owner, item.id).revision, ...fields });
   assert.equal((await save({})).status, 303);
   assert.equal((await save({ 'topic:payments': 'Web', 'topic:site': 'Billing', 'topic:extra': long })).status, 303);
-  assert.deepEqual(project.resolve(owner, item.id).data.topics, { payments: 'Web', site: 'Billing', extra: long });
+  assert.equal((await save({ 'topic:extra': long, topicNew: 'Docs' })).status, 303);
+  assert.deepEqual(project.resolve(owner, item.id).data.topics,
+    { payments: 'Web', site: 'Billing', extra: long, docs: 'Docs' });
 });
 
 test('closed Topics for a project without topics and none on a new project', { skip }, async (t) => {
-  const { get, make } = fixture(t);
+  const { get, make, acme } = fixture(t);
+  assert.match((await get(`/projects/${acme.id}/edit`)).body, /<details[^>]* open[^>]*>[^]*name="topicNew"/u);
   const item = make('Garden', {});
   assert.match((await get(`/projects/${item.id}/edit`)).body, /<details(?![^>]*open)[^>]*>[^]*name="topicNew"/u);
   const fresh = await get('/projects/new');
