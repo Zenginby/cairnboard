@@ -288,19 +288,21 @@ export function createRead({ open, render = createRenderPool().render }) {
      */
     async board({ scope, project, topic } = {}) {
       const ctx = await openRead();
-      const projects = projectMap(ctx, { includeRef: true });
-      // An unknown project ref is not an error for the reader: the whole board is shown.
-      const chosen = typeof project === 'string' ? projects.get(project) ?? null : null;
-      const refs = chosen ? new Set([...projects].filter(([, value]) => value === chosen).map(([ref]) => ref)) : null;
-      const selected = chosen ? entity.resolve(ctx, 'project', chosen.ref) : null;
-      const names = selected ? readTopics(selected.data.topics) : null;
-      const topics = selected && scope !== 'owner-archive' && scope !== 'archive' ? projectTopics(ctx, selected) : [];
-      const active = topics.some(({ key }) => key === topic) ? topic : null;
-      const matches = active ? (card) => (cardTopic(names, card.data.topic)?.key ?? NO_TOPIC) === active : undefined;
-      const view = boardView(ctx, {}, { scope, project: refs, topic: matches });
-      joinProjects(view, projects, names);
-      if (chosen) Object.assign(view.data, { project: chosen, topics, topic: active });
-      return okEnvelope(view.data, [...ctx.warnings, ...view.warnings]);
+      return index.withReadCache(ctx, () => {
+        const projects = projectMap(ctx, { includeRef: true });
+        // An unknown project ref is not an error for the reader: the whole board is shown.
+        const chosen = typeof project === 'string' ? projects.get(project) ?? null : null;
+        const refs = chosen ? new Set([...projects].filter(([, value]) => value === chosen).map(([ref]) => ref)) : null;
+        const selected = chosen ? entity.resolve(ctx, 'project', chosen.ref) : null;
+        const names = selected ? readTopics(selected.data.topics) : null;
+        const topics = selected && scope !== 'owner-archive' && scope !== 'archive' ? projectTopics(ctx, selected) : [];
+        const active = topics.some(({ key }) => key === topic) ? topic : null;
+        const matches = active ? (card) => (cardTopic(names, card.data.topic)?.key ?? NO_TOPIC) === active : undefined;
+        const view = boardView(ctx, {}, { scope, project: refs, topic: matches });
+        joinProjects(view, projects, names);
+        if (chosen) Object.assign(view.data, { project: chosen, topics, topic: active });
+        return okEnvelope(view.data, [...ctx.warnings, ...view.warnings]);
+      });
     },
     card(id) { return document('card', id); },
     /** @param {{ q: string, type?: string, limit?: number }} params */

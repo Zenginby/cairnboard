@@ -46,11 +46,12 @@ async function pages(read) {
   };
 }
 
-function fixture(t) {
+function fixture(t, agentsProject) {
   const dataDir = tempDir(t), home = tempDir(t);
   seedDataDir(dataDir, { home });
   const path = join(dataDir, '.cairn/config.json');
   const config = JSON.parse(readFileSync(path, 'utf8'));
+  if (agentsProject) config.agents = { project: agentsProject };
   config.columns.push({ key: 'archive', label: 'Archive', role: 'done', hidden: true });
   writeFileSync(path, JSON.stringify(config));
   for (const dir of ['cards', 'projects']) mkdirSync(join(dataDir, dir), { recursive: true });
@@ -61,6 +62,7 @@ function fixture(t) {
   const acme = { id: project, path: 'projects/acme.md' };
   put(acme.path, { id: project, title: 'Acme', topics: { payments: 'Payments', site: 'Site', empty: 'Empty' } });
   put('projects/plain.md', { id: 'p-000002', title: 'Plain' });
+  put('projects/new.md', { id: 'p-000003', title: 'New', topics: { site: 'Site' } });
   const card = (n, title, fields) => {
     const id = 'c-' + String(n).padStart(6, '0');
     put(`cards/${id}.md`, { id, title, project, column: 'doing', ...fields });
@@ -94,6 +96,19 @@ test('counts agree between topic list, the project page and the filtered board',
   assert.equal((await read.card('c-000071')).data.topic, null);
 });
 
+test('the agents project has no topic list even with declared topics and matching cards', async (t) => {
+  const { read } = fixture(t, project);
+  assert.deepEqual((await read.project(project)).data.topics, []);
+  assert.deepEqual((await read.board({ project })).data.topics, []);
+});
+
+test('a project with topics but no cards only shows the filter for a selected topic', pageOptions, async (t) => {
+  const get = await pages(fixture(t).read);
+  const path = '/board?project=p-000003';
+  assert.doesNotMatch(await get(path), /data-board-topics/u);
+  assert.match(await get(path + '&topic=site'), /value="site"[^>]*aria-pressed="true"/u);
+});
+
 test('the done column is filtered before it is cut to 50', async (t) => {
   const { read } = fixture(t);
   const { columns } = (await read.board({ scope: 'owner', project, topic: 'site' })).data;
@@ -106,7 +121,7 @@ test('a row opens the board of that topic', pageOptions, async (t) => {
   assert.ok(html.includes(`href="${board}&amp;topic=payments"`));
   assert.match(html, /data-project-topics/u);
   assert.match(html, /Konusuz/u);
-  assert.match(html, /2 açık.*1 sürüyor/su);
+  assert.match(html, /Payments\s*<\/a>\s*<\/div>\s*<span class="panel-count">\s*2 açık\s*· 1 sürüyor/u);
   const filtered = await get(board + '&topic=payments&columns=all');
   assert.match(filtered, /data-board-topics/u);
   assert.match(filtered, /value="payments"[^>]*aria-pressed="true"[^>]*>\s*Payments/u);

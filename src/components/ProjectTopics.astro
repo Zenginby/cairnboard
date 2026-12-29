@@ -9,12 +9,14 @@ const { project, topics } = Astro.props;
   </header>
   <ul class="summary-list">
     {topics.filter(({ label, open }) => label || open > 0).map(({ key, label, known, open, doing }) =>
-      <li class="summary-row">
-        <a class="row-title" href={`/board?${new URLSearchParams({ project, topic: key })}`}>
-          {label || t('topic.none')}{!known && ` · ${t('topic.unknown')}`}
-          <span class="row-detail">{t('topic.open', { n: open })}
-            {doing > 0 && ` · ${t('topic.doing', { n: doing })}`}</span>
-        </a>
-      </li>)}
+      <li><div class="summary-row">
+        <div class="row-copy">
+          <a class="row-title" href={`/board?${new URLSearchParams({ project, topic: key })}`}>
+            {label || t('topic.none')}{!known && ` · ${t('topic.unknown')}`}
+          </a>
+        </div>
+        <span class="panel-count">{t('topic.open', { n: open })}
+          {doing > 0 && ` · ${t('topic.doing', { n: doing })}`}</span>
+      </div></li>)}
   </ul>
 </section>

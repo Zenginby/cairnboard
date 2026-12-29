@@ -271,6 +271,26 @@ test('one card and one column read as singular in English on the board and Home'
   assert.match((await inProcess(app, '/')).body, /<p class="panel-subtitle">1 card<\/p>/u);
 });
 
+async function checkBoardAxe(page) {
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+  const axeSource = readFileSync(fileURLToPath(import.meta.resolve('axe-core/axe.min.js')), 'utf8');
+  await page.evaluate(axeSource);
+  const regions = [...new Set(APP_ALLOWLIST.map((item) => item.within))];
+  const found = await page.evaluate(async (withinRegions) => {
+    const result = await window.axe.run(document, { resultTypes: ['violations'] });
+    return result.violations.map(({ id, impact, nodes }) => ({
+      id,
+      impact,
+      nodes: nodes.map((node) => {
+        const element = document.querySelector(node.target[0]);
+        return { within: withinRegions.filter((region) => element?.closest(region)) };
+      }),
+    }));
+  }, regions);
+  assert.deepEqual(filterAllowed(found, APP_ALLOWLIST), [], `${page.url()}: no axe findings`);
+}
+
 test('/board interactive browser smoke: search, project choice, pills, keyboard, empty state and axe', async (t) => {
   const cleanup = liveCleanup(t);
   if (!existsSync(join(repo, 'dist/app/server/entry.mjs'))) {
@@ -332,23 +352,7 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   await page.waitForURL(`${origin}/`, { timeout: 10_000 });
   const response = await page.goto(`${origin}/board`);
   assert.equal(response?.status(), 200);
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
-
-  const axeSource = readFileSync(fileURLToPath(import.meta.resolve('axe-core/axe.min.js')), 'utf8');
-  await page.evaluate(axeSource);
-  const regions = [...new Set(APP_ALLOWLIST.map((item) => item.within))];
-  const found = await page.evaluate(async (withinRegions) => {
-    const result = await window.axe.run(document, { resultTypes: ['violations'] });
-    return result.violations.map(({ id, impact, nodes }) => ({
-      id,
-      impact,
-      nodes: nodes.map((node) => {
-        const element = document.querySelector(node.target[0]);
-        return { within: withinRegions.filter((region) => element?.closest(region)) };
-      }),
-    }));
-  }, regions);
-  assert.deepEqual(filterAllowed(found, APP_ALLOWLIST), [], '/board: no axe findings');
+  await checkBoardAxe(page);
 
   const summary = page.locator('[data-board-summary]');
   assert.equal((await summary.innerText()).trim(), '3 kart · 3 sütun');
@@ -457,6 +461,7 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   const connected = page.waitForResponse(`${origin}/api/events`);
   await page.goto(`${origin}/board?project=p-kuzey1&topic=maps`);
   await connected;
+  await checkBoardAxe(page);
   const selected = page.locator('[data-board-topics] button[value="maps"]');
   await selected.evaluate((button) => button.setAttribute('data-before-refresh', ''));
   stream.write('event: change\ndata: {"kinds":["card"]}\n\n');

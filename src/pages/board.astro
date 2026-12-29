@@ -51,8 +51,8 @@ if (csrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
 const PRIORITY_ORDER = ['urgent', 'important', 'low'];
 const boardProject = result?.data.project;
 const addProject = boardProject?.id ?? boardProject?.ref;
-const topics = result?.data.topics ?? [];
 const activeTopic = result?.data.topic ?? null;
+const topics = (result?.data.topics ?? []).filter(({ total, key }) => total > 0 || key === activeTopic);
 const addTopic = topics.find(({ key, known, label }) => known && label && key === activeTopic)?.key;
 const projectEntries = new Map();
 const presentPriorities = new Set();
@@ -131,7 +131,7 @@ const showFirstSteps = agentBoard?.data.agentProject === null;
         <div class="board-filter-group" role="group" aria-label={t('board.filterTopic')}>
           <button type="submit" class="board-filter-pill" name="topic" value=""
             aria-pressed={String(!activeTopic)}>{t('board.filterAll')}</button>
-          {topics.filter(({ total, key }) => total > 0 || key === activeTopic).map(({ key, label, known }) =>
+          {topics.map(({ key, label, known }) =>
             <button type="submit" class="board-filter-pill" name="topic" value={key}
               aria-pressed={String(activeTopic === key)}>{label || t('topic.none')}
               {!known && ` · ${t('topic.unknown')}`}</button>)}
