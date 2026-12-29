@@ -6,7 +6,9 @@ import { searchDocuments, searchTerms } from '../../core/doc-search.mjs';
 import { docSnippet } from '../../core/excerpt.mjs';
 import { extractProjectLinks } from '../../core/project-links.mjs';
 import { locateLink, projectDocTree, readDoc, sourceHref } from '../../core/project-docs.mjs';
-import { oneLine, stripHidden } from '../../core/text.mjs';
+import { foldTr, oneLine, stripHidden } from '../../core/text.mjs';
+import { editDistance } from '../edit-distance.mjs';
+import { boolean, string } from '../options.mjs';
 import { bounded, clean } from '../output.mjs';
 
 // Read-only access to a project's documents (the `documents` setting): the same tree and the same path checks as the
@@ -125,7 +127,41 @@ function locate(roots, target) {
   return { root, rel: parts.join('/') };
 }
 
-function runDoc(ctx, [ref, target], opts) {
+async function docOutline(body, obsidian, opts) {
+  const { renderMarkdown } = await import('../../core/render.mjs');
+  const resolveLink = ({ targetName }) => obsidian && !targetName ? { type: 'href', href: '#' } : null;
+  const { outline } = renderMarkdown(body, { headings: true, topics: true, obsidian, resolveLink });
+  return outline && clean(outline, opts);
+}
+
+const sectionSummary = ({ anchor, heading, level, bytes, open, closed, moved }) =>
+  ({ anchor, heading, level, bytes, open, closed, moved });
+
+function findSection(outline, name) {
+  const anchor = name.replace(/^#/u, '');
+  const exact = outline.find((entry) => entry.anchor === anchor);
+  if (exact) return exact;
+  const query = foldTr(anchor);
+  const matches = outline.filter((entry) => entry.heading && foldTr(entry.heading) === query);
+  if (matches.length === 1) return matches[0];
+  let closest = matches.length ? matches : outline.filter((entry) =>
+    foldTr(entry.anchor).includes(query) || foldTr(entry.heading).includes(query));
+  if (!closest.length) {
+    const ranked = outline.map((entry) => {
+      const target = query.startsWith('sec-') || !entry.heading ? entry.anchor : entry.heading;
+      return { entry, distance: editDistance(query, foldTr(target)) };
+    });
+    closest = ranked.sort((a, b) => a.distance - b.distance).map(({ entry }) => entry);
+  }
+  const hint = closest.slice(0, 5).map((entry) => entry.anchor).join(', ');
+  throw new CairnError('not_found', 'Section not found.', { hint });
+}
+
+async function runDoc(ctx, [ref, target], opts) {
+  if (opts.outline && opts.section !== undefined) {
+    throw new CairnError('usage', 'Use either --outline or --section.');
+  }
+  const readingSections = opts.outline || opts.section !== undefined;
   const { id } = project(ctx, ref);
   const roots = documentRoots(ctx);
   const { root, rel, folder } = locate(roots, target);
@@ -146,6 +182,7 @@ function runDoc(ctx, [ref, target], opts) {
   const warnings = [];
   hiddenPaths([{ path: address(root.key, doc.rel) }], opts, warnings);
   if (doc.kind === 'folder') {
+    if (readingSections) throw new CairnError('usage', '--outline and --section require a document.');
     if (doc.truncated) warnings.push('truncated');
     const raw = doc.items.map((item) => treeItem(item, roots));
     hiddenPaths(raw, opts, warnings);
@@ -157,13 +194,36 @@ function runDoc(ctx, [ref, target], opts) {
     return { data: opts.json ? data : [data.title, data.path, ...lines(items)].join('\n'), warnings };
   }
   const path = clean(address(root.key, doc.rel), opts);
-  if (opts.compact) return { data: { items: [['doc', path, oneLine(clean(doc.title, opts))].join('\t')] }, warnings };
-  const text = bounded(clean(doc.body, opts), opts['max-bytes'], warnings);
-  const data = { kind: 'doc', title: clean(doc.title, opts), path,
-    file: localFile(root, doc.rel), source, original: sourceHref(root, doc.rel), updated: doc.updated,
-    frontmatter: clean(plainData(doc.data ?? {}), opts), body: text };
-  if (opts.json) return { data, warnings };
-  return { data: [oneLine(data.title), `${data.path}\t${data.updated}`, '', text].join('\n'), warnings };
+  const title = clean(doc.title, opts);
+  const meta = { title, path, file: localFile(root, doc.rel), source, original: sourceHref(root, doc.rel),
+    updated: doc.updated };
+  const header = [oneLine(title), `${path}\t${doc.updated}`, ''];
+  const obsidian = root.kind === 'vault';
+  if (readingSections) {
+    const outline = await docOutline(doc.body, obsidian, opts);
+    if (!outline) throw new CairnError('validation', 'Cannot parse document sections.');
+    if (opts.outline) {
+      if (opts.json && !opts.compact) {
+        return { data: { kind: 'outline', ...meta, sections: outline.map(sectionSummary) }, warnings };
+      }
+      const items = outline.map(({ anchor, open, closed, moved, bytes, heading }) =>
+        [anchor, open, closed, moved, bytes, heading].join('\t'));
+      return { data: opts.compact ? { items } : [...header, ...items].join('\n'), warnings };
+    }
+    const { anchor, heading, level, start, end } = findSection(outline, opts.section);
+    const markdown = doc.body.split('\n').slice(start - 1, end - 1).join('\n');
+    const body = bounded(clean(markdown, opts), opts['max-bytes'], warnings);
+    const data = { kind: 'section', ...meta, section: { anchor, heading, level }, body };
+    return { data: opts.json ? data : [...header, body].join('\n'), warnings };
+  }
+  if (opts.compact) return { data: { items: [['doc', path, oneLine(title)].join('\t')] }, warnings };
+  const body = bounded(clean(doc.body, opts), opts['max-bytes'], warnings);
+  const data = { kind: 'doc', ...meta, frontmatter: clean(plainData(doc.data ?? {}), opts), body };
+  if (opts.json && warnings.includes('truncated') && Buffer.byteLength(doc.body) <= 1024 * 1024) {
+    const outline = await docOutline(doc.body, obsidian, opts);
+    if (outline) data.outline = outline.slice(0, 100).map(sectionSummary);
+  }
+  return { data: opts.json ? data : [...header, body].join('\n'), warnings };
 }
 
 /**
@@ -190,6 +250,9 @@ export function docsCommands() {
     { ...base, name: 'project docs', summary: "List a project's documents from configured vaults and repositories.",
       args: ['<ref>'], options: {}, run: runTree },
     { ...base, name: 'project doc', summary: "Read one of a project's documents or folders, read-only.",
-      args: ['<ref>', '<path|link>'], options: {}, run: runDoc },
+      args: ['<ref>', '<path|link>'], options: {
+        outline: boolean('List document sections and job counts.'),
+        section: string('Read a section by anchor or unique heading.'),
+      }, run: runDoc },
   ];
 }

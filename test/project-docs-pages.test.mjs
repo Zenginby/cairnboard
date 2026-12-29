@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
 import { dirname, join } from 'node:path';
@@ -15,6 +15,7 @@ import { createRead } from '../server/read.mjs';
 import { createRenderPool } from '../server/render-pool.mjs';
 import { tempDir, fixedClock } from './support/env.mjs';
 import { integrationUnavailable } from './support/live.mjs';
+import { PLAN } from './support/topics-fixture.mjs';
 // The pages below are asserted in Turkish. The interface falls back to English, so this file sets the language
 // explicitly, the way the server does at start.
 process.env.CAIRN_LANGUAGE = 'tr';
@@ -72,6 +73,7 @@ test('built project document pages show the tree, the document, its contents and
     + '## Risks\n\n> [!warning] Weather\n> Wind above limits.\n');
   write('plans/launch plan.md', '# Launch plan\n\nCountdown.\n');
   write('guides/README.md', '# Guides\n\nStart here.\n');
+  write('guides/plan.md', PLAN);
   write('guides/setup.md', '# Setup\n\nSteps.\n');
   write('guides/R&D.md', '# Research and development');
   write('guides/C#.md', '# Language notes');
@@ -114,6 +116,100 @@ test('built project document pages show the tree, the document, its contents and
   assert.match(page.body, /<h2 id="sec-risks">Risks<\/h2>/u);
   assert.match(page.body, /<blockquote class="callout callout-warning">/u);
   assert.match(page.body, /href="\/projects\/p-000001\/docs\/vault-atlas\/plans\/launch%20plan\.md"[^>]*>Launch plan/u);
+
+  assert.match(page.body, / data-doc-toc[ >]/u);
+  assert.doesNotMatch(page.body, /data-topic-view|data-doc-topics/u);
+
+  const card = join(dataDir, 'cards/cook.md');
+  mkdirSync(dirname(card), { recursive: true });
+  writeFileSync(card, '---\nid: c-abc123\ntitle: Hire a cook\ncolumn: todo\n---\n');
+  const planPath = '/projects/p-000001/docs/vault-atlas/guides/plan.md';
+  const { body } = await inProcess(app, planPath);
+  assert.ok(body.includes('data-topic-view'));
+  assert.ok(body.includes('data-doc-topics'));
+  assert.doesNotMatch(body, / data-doc-toc[ >]/u);
+  const links = [...body.matchAll(/<a [^>]*data-topic-link="([^"]+)"[^>]*>.*?<\/a>/gsu)];
+  assert.deepEqual(links.map(([, anchor]) => anchor),
+    ['intro', 'sec-launch', 'sec-ground-team', 'sec-ground-team-2', 'sec-archive', 'all']);
+  for (const [tag, anchor] of links) assert.ok(tag.includes(`href="#${anchor}"`));
+  for (const [link] of links) assert.doesNotMatch(link, /aria-label=/u);
+  assert.match(links[0][0], /<span>Genel<\/span>\s*<\/a>/u);
+  assert.match(links[0][0], /aria-current="true"/u);
+  assert.ok(links[1][0].includes('<span>Launch</span>'));
+  assert.ok(links[1][0].includes('<span aria-hidden="true">3</span>'));
+  assert.ok(links[1][0].includes('<span class="sr-only">3 açık</span>'));
+  assert.ok(links[5][0].includes('<span>Tümü</span>'));
+  assert.ok(links[5][0].includes('<span class="sr-only">4 açık</span>'));
+  const finished = body.split('id="topic-finished"')[1].split('</details>')[0];
+  assert.match(finished, /Bitenler \(2\)/u);
+  assert.ok(finished.includes(links[3][0]) && finished.includes(links[4][0]));
+  const content = body.split('data-topic-view')[1].split('</article>')[0];
+  assert.equal(content.match(/data-topic-section/gu).length, 7);
+  assert.equal(content.match(/data-first/gu).length, 3);
+  assert.equal(content.match(/data-job\b/gu).length, 10);
+  const topics = body.split('data-doc-topics ')[1].split('</article>')[0];
+  assert.equal(topics.match(/ hidden\b/gu).length, 4);
+  assert.match(topics, /<div hidden>\s*<label for="topic-find">İş bul<\/label>/u);
+  assert.match(topics, /id="topic-find" data-topic-find data-slash-search\s+placeholder="Başlık ya da kod"/u);
+  assert.equal(content.match(/data-topic-closed-note hidden/gu).length, 2);
+  assert.match(content, /<label hidden>\s*<input [^>]*data-topic-closed[ >]/u);
+  for (const text of ['Read this first.', 'Rules', 'Keep it short.', 'Launch', 'Why we launch.', 'Book the pad',
+    'Ask the harbour office.', 'Call', 'Pay', 'Fuel order', 'Name the', 'Paint the hull', 'A plain remark',
+    'A numbered source', 'Text between jobs.', 'Same code again', 'Quoted job', 'Job in code', 'Ground team',
+    'Hire a cook', 'Check the radio', 'Parts', 'Order bolts', 'Loose paragraph.', 'Archive', 'Old job', 'Older job']) {
+    assert.ok(content.includes(text), text);
+  }
+  const job = (id) => content.split(`id="job-${id}"`)[1].split('</li>')[0];
+  assert.match(job('orb-1'), /1\/2 adım/u);
+  assert.match(job('orb-2'), /Başladı/u);
+  assert.doesNotMatch(job('orb-2'), /<details/u);
+  assert.match(job('orb-3'), /Kapalı/u);
+  assert.match(content.split('data-state="cancelled"')[1].split('</li>')[0], /İptal/u);
+  assert.match(job('orb-7'), /href="\/cards\/c-abc123">c-abc123<\/a>/u);
+  const ids = [...body.matchAll(/ id="([^"]+)"/gu)].map(([, id]) => id);
+  assert.equal(new Set(ids).size, ids.length);
+
+  write('guides/intro.md', '# Title\n\n- [x] Set up the repo\n\n## A\n\n' + '- [ ] Job\n'.repeat(4)
+    + '\n## B\n\n' + '- [ ] Job\n'.repeat(4));
+  const intro = (await inProcess(app, '/projects/p-000001/docs/vault-atlas/guides/intro.md')).body;
+  assert.match(intro, /data-topic-link="intro"[^>]*data-open="0" data-closed="1"/u);
+  assert.ok(intro.includes('<span class="sr-only">0 açık</span>'));
+  assert.match(intro, /data-topic-link="all"[^>]*data-open="8" data-closed="1"/u);
+  assert.match(intro, /data-initial="sec-a"/u);
+  assert.match(intro, /id="intro"[^>]*>.*?data-topic-closed-note hidden>Gizlenen kapalı iş: 1</su);
+
+  const moved = '## Crew\n\n4. c-abc123 · ORB-7 · Hire a cook\n   - [ ] Call\n5. A remark\n6. c-abc123 · Ask\n'
+    + '\n## Supplies\n\n- c-000001 · Duplicate\n- c-000002 · Project\n' + '- c-abc123 · Food\n'.repeat(4);
+  write('guides/moved.md', moved);
+  for (const name of ['first', 'second']) {
+    writeFileSync(join(dataDir, `cards/${name}.md`), '---\nid: c-000001\ntitle: Duplicate\n---\n');
+  }
+  writeFileSync(join(dataDir, 'projects/other.md'), '---\nid: c-000002\ntitle: Other\n---\n');
+  const movedPath = '/projects/p-000001/docs/vault-atlas/guides/moved.md';
+  const movedPage = (await inProcess(app, movedPath)).body;
+  assert.ok(movedPage.includes('id="intro"'));
+  const ordered = movedPage.match(/<ol [^>]*start="4"[^>]*>.*?<\/ol>/su)[0];
+  assert.deepEqual([...ordered.matchAll(/<li [^>]*value="(\d+)"/gu)].map((match) => match[1]), ['4', '5', '6']);
+  assert.ok(movedPage.includes('c-000001') && movedPage.includes('c-000002'));
+  assert.doesNotMatch(movedPage, /href="\/cards\/c-00000[12]"/u);
+  assert.match(ordered, /<li [^>]*>\s*<a [^>]*href="\/cards\/c-abc123">c-abc123<\/a>\s*<details/u);
+  const summary = ordered.split('<summary>')[1].split('</summary>')[0];
+  assert.doesNotMatch(summary, /<a /u);
+  assert.match(summary, /Kartta/u);
+  assert.match(summary, /0\/1 adım/u);
+  assert.ok(movedPage.includes('<span class="sr-only">karta taşınan: 8</span>'));
+
+  const many = Array.from({ length: 500 }, (_, i) => `- c-${String(i).padStart(6, '0')} · Job\n`);
+  write('guides/moved.md', '## First\n\n' + many[0] + many.join('') + '\n## Last\n\n- c-abc123 · Last\n');
+  writeFileSync(join(dataDir, 'cards/limit.md'), '---\nid: c-000499\ntitle: Limit\n---\n');
+  const limited = (await inProcess(app, movedPath)).body;
+  assert.ok(limited.includes('href="/cards/c-000499"'));
+  assert.ok(limited.includes('c-abc123') && !limited.includes('href="/cards/c-abc123"'));
+
+  unlinkSync(card);
+  const missingCard = await inProcess(app, planPath);
+  assert.match(missingCard.body, /c-abc123/u);
+  assert.doesNotMatch(missingCard.body, /href="\/cards\/c-abc123"/u);
 
   const folder = await inProcess(app, '/projects/p-000001/docs/vault-atlas/guides');
   assert.equal(folder.status, 200);

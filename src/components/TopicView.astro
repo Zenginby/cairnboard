@@ -1,0 +1,71 @@
+---
+import { t } from '../i18n/index.mjs';
+import '../styles/doc-topics.css';
+
+const { view } = Astro.props;
+const topics = new Map<string, { open: number; closed: number; moved: number }>();
+let closed = view.initial === 'intro' || view.initial === 'all' ? view.general?.closed ?? 0 : 0;
+for (const topic of view.topics) {
+  topics.set(topic.anchor, topic);
+  if (view.initial === 'all' || view.initial === topic.anchor) closed += topic.closed;
+}
+const sections = view.sections[0].anchor === 'intro' ? view.sections
+  : [{ anchor: 'intro', topic: null, heading: null, blocks: [] }, ...view.sections];
+---
+<div class="document-body doc-body-content" id="all" data-topic-view data-initial={view.initial}>
+  {sections.map((section) => {
+    const anchor = section.topic ?? 'intro';
+    const topic = topics.get(anchor);
+    const counts = section.anchor === 'intro' ? view.general : topic;
+    return (
+      <section data-topic-section data-topic={anchor} id={section.anchor === 'intro' ? 'intro' : undefined}
+        data-first={anchor === view.initial || view.initial === 'all' ? '' : undefined}>
+        {section.heading && (
+          <div class="topic-heading">
+            <Fragment set:html={section.heading} />
+            {topic && <span>{t('docTopics.open', { n: topic.open })}</span>}
+          </div>
+        )}
+        {section.blocks.map((block) => {
+          if (block.type === 'text') return <div data-topic-text set:html={block.html} />;
+          const List = block.start === null ? 'ul' : 'ol';
+          return (
+            <List class="topic-jobs" start={block.start}>
+              {block.items.map((job, index) => {
+                const value = block.start === null ? undefined : block.start + index;
+                if (job.type === 'item') return <li value={value} set:html={job.html} />;
+                const line = (
+                  <span class="job-line">
+                    <span set:html={job.line} />
+                    {job.state !== 'open' && (
+                      <span>{job.state === 'moved' ? t('docTopics.movedJob') : t(`docTopics.${job.state}`)}</span>
+                    )}
+                    {job.steps && <span>{t('docTopics.steps', job.steps)}</span>}
+                  </span>
+                );
+                return (
+                  <li id={job.id} value={value} data-job data-state={job.state} data-code={job.code}>
+                    {job.card && (job.cardHref ? <a href={job.cardHref}>{job.card}</a> : <span>{job.card}</span>)}
+                    {job.rest === null ? line : (
+                      <details id={`row-${job.key}`} data-live-open>
+                        <summary>{line}</summary>
+                        <Fragment set:html={job.rest} />
+                      </details>
+                    )}
+                  </li>
+                );
+              })}
+            </List>
+          );
+        })}
+        {counts?.closed > 0 && !counts.open && !counts.moved && (
+          <p data-topic-closed-note hidden>{t('docTopics.closedHidden', { n: counts.closed })}</p>
+        )}
+      </section>
+    );
+  })}
+  <label hidden>
+    <input type="checkbox" id="topic-closed" data-topic-closed />{' '}
+    <span>{t('docTopics.showClosed', { n: closed })}</span>
+  </label>
+</div>

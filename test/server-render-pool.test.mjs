@@ -3,6 +3,18 @@ import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { createRenderPool } from '../server/render-pool.mjs';
 import { renderMarkdown } from '../core/render.mjs';
+import { PLAN, bigPlan } from './support/topics-fixture.mjs';
+
+test('the worker returns a topic view only on request, including for a large plan', async (t) => {
+  const pool = createRenderPool();
+  t.after(() => pool.close());
+  assert.equal('view' in await pool.render(PLAN, [], { headings: true }), false);
+  const options = { headings: true, topics: true };
+  assert.equal((await pool.render(PLAN, [], options)).view?.topics.length, 4);
+  const large = await pool.render(bigPlan(), [], options);
+  assert.equal(large.timedOut, false);
+  assert.equal(large.view?.topics.length, 20);
+});
 
 // Measured: 40 KB of nested emphasis takes the parser over 20 s; a few thousand nested quotes overflow its stack.
 const slow = `${'*'.repeat(20_000)}a${'*'.repeat(20_000)}`;
@@ -65,6 +77,7 @@ test('a page that timed out answers at once the next time instead of holding the
   assert.equal((await pool.render(slow)).timedOut, true);
   const started = Date.now();
   assert.equal((await pool.render(slow)).timedOut, true);
+  assert.equal((await pool.render(slow, [], { topics: 'true' })).timedOut, true);
   assert.ok(Date.now() - started < 100, 'a known slow page must not be rendered again');
   assert.equal((await pool.render('fine')).html, '<p>fine</p>');
 });

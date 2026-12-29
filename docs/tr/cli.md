@@ -295,6 +295,17 @@ cairn project doc acme "https://github.com/acme-labs/orbit/blob/main/README.md" 
 sınırlı) ya da klasörün `items` listesini döndürür. Kaynak dışına çıkan yol, gizli ya da sembolik bağlantılı bileşen ve
 Markdown olmayan dosya `not_found` (çıkış 3) verir.
 
+```sh
+cairn project doc acme repo-orbit/README.md --outline --data "./cairn-data" --json
+cairn project doc acme repo-orbit/README.md --section sec-setup --data "./cairn-data" --json
+```
+
+`--outline` her bölümün bağlantı kimliğini, başlığını, düzeyini, bayt cinsinden boyutunu ve açık, kapalı ve taşınmış
+iş sayılarını listeler. Bir bölümü Markdown olarak okumak için `--section` ile `--outline` çıktısındaki bağlantı
+kimliğini ya da belgede bir kez geçen başlığı verin. Bölüm bir sonraki `##` veya `###` başlığında biter. Her alt
+bölümü kendi bağlantı kimliğiyle okuyun. `--max-bytes` sınırı seçilen bölüme uygulanır. Belgenin tamamını okurken
+sınır aşılırsa Markdown en fazla 1 MB ise ve ayrıştırılabilirse JSON çıktısındaki `outline` alanı ilk 100 bölümü içerir.
+
 `cairn search` sorgusundaki her kelime bir kelimenin başıyla eşleşir (`cairnboar` `Cairnboard`'u bulur); tek harf
 yalnız tam kelimeyle eşleşir.
 

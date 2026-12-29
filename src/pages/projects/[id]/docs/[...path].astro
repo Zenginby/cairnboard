@@ -4,6 +4,8 @@ import PageState from '../../../../components/PageState.astro';
 import ReadWarnings from '../../../../components/ReadWarnings.astro';
 import DocTree from '../../../../components/DocTree.astro';
 import DocTreeItems from '../../../../components/DocTreeItems.astro';
+import DocTopics from '../../../../components/DocTopics.astro';
+import TopicView from '../../../../components/TopicView.astro';
 import DocToc from '../../../../components/DocToc.astro';
 import { uiLanguage, t } from '../../../../i18n/index.mjs';
 import '../../../../styles/doc-site.css';
@@ -32,6 +34,7 @@ const doc = data?.doc ?? null;
 const project = data?.project ?? null;
 const coverHref = project ? `/projects/${encodeURIComponent(project.id)}` : '/projects';
 const toc = Array.isArray(doc?.toc) && doc.toc.length >= 2 ? doc.toc : [];
+const hasToc = Boolean(doc?.view) || toc.length > 0;
 const updated = typeof doc?.updated === 'string' ? new Date(doc.updated) : null;
 const dateLabel = updated && !Number.isNaN(updated.getTime())
   ? new Intl.DateTimeFormat(uiLanguage(), { day: 'numeric', month: 'long', year: 'numeric' }).format(updated) : null;
@@ -56,7 +59,7 @@ const sourcePath = doc ? `${doc.source.name}${doc.rel ? ` / ${doc.rel}` : ''}` :
       <div class="doc-site">
         <DocTree project={project} items={data.tree} truncated={data.truncated} />
         <div class="doc-site-main">
-          <div class:list={['doc-page', toc.length > 0 && 'has-toc']}>
+          <div class:list={['doc-page', hasToc && 'has-toc']}>
             <article class="document doc-article">
               <nav class="doc-crumbs" aria-label={t('docs.breadcrumb')}>
                 <a href={coverHref}>{project.title || t('home.untitled')}</a>
@@ -68,12 +71,17 @@ const sourcePath = doc ? `${doc.source.name}${doc.rel ? ` / ${doc.rel}` : ''}` :
                   {dateLabel && <> · {t('docs.updated', { date: dateLabel })}</>}</p>
                 <a class="doc-open" href={doc.source.href} rel="noreferrer noopener">{openLabel}</a>
               </div>
-              {toc.length > 0 && <div class="doc-page-toc">
-                <DocToc toc={toc} title={t('docToc.title')} layout="container" />
+              {hasToc && <div class="doc-page-toc"
+                data-current={doc.view ? t('docTopics.current') : undefined}
+                data-show-closed={doc.view ? t('docTopics.showClosed') : undefined}>
+                {doc.view ? <DocTopics view={doc.view} />
+                  : <DocToc toc={toc} title={t('docToc.title')} layout="container" />}
               </div>}
               {doc.kind === 'folder' ? (
                 doc.items.length ? <div class="doc-folder"><DocTreeItems items={doc.items} /></div>
                   : <p class="empty-copy">{t('docs.folderEmpty')}</p>
+              ) : doc.view ? (
+                <TopicView view={doc.view} />
               ) : doc.html != null ? (
                 doc.html.trim() ? <div class="document-body doc-body-content" set:html={doc.html} />
                   : <p class="empty-copy">{t('document.empty')}</p>
@@ -88,4 +96,5 @@ const sourcePath = doc ? `${doc.source.name}${doc.rel ? ` / ${doc.rel}` : ''}` :
   )}
   <script src="../../../../scripts/doc-site.js"></script>
   <script src="../../../../scripts/doc-toc.js"></script>
+  <script src="../../../../scripts/doc-topics.js"></script>
 </AppShell>

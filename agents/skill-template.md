@@ -148,7 +148,12 @@ project and `path`; `--type doc` for only these): check them before calling a re
 ```sh
 cairn project docs <project-id> --compact --json
 cairn project doc <project-id> '<doc-path>' --json
+cairn project doc <project-id> '<doc-path>' --outline --json
+cairn project doc <project-id> '<doc-path>' --section '<section>' --json
 ```
+
+A long document: list its sections with `--outline`, then read one by its anchor; do not read all of it. A section ends
+at the next `##` or `###`, so read subsections by their own anchors.
 
 ## Rules
 

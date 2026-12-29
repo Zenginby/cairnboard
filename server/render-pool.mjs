@@ -59,7 +59,7 @@ export function createRenderPool({ timeoutMs = 5000, startTimeoutMs = 30_000, ma
       }
       if (!active || message.id !== active.id) return;
       finish({ html: message.html, toc: Array.isArray(message.toc) ? message.toc : [], tooLarge: message.tooLarge,
-        failed: message.failed, timedOut: false });
+        failed: message.failed, timedOut: false, ...('view' in message ? { view: message.view } : {}) });
     });
     const lost = () => {
       stop();
@@ -105,7 +105,7 @@ export function createRenderPool({ timeoutMs = 5000, startTimeoutMs = 30_000, ma
         // A page in progress keeps the process alive until its answer or its time limit, whichever comes first.
         worker.ref();
         worker.postMessage({ id: job.id, markdown: job.markdown, links: job.links, headings: job.headings,
-          docLinks: job.docLinks, obsidian: job.obsidian, evidenceLinks: job.evidenceLinks });
+          topics: job.topics, docLinks: job.docLinks, obsidian: job.obsidian, evidenceLinks: job.evidenceLinks });
       } catch {
         // A worker that cannot start must fail this page, never leave the queue waiting forever.
         stop();
@@ -115,15 +115,17 @@ export function createRenderPool({ timeoutMs = 5000, startTimeoutMs = 30_000, ma
   }
 
   return {
-    render(markdown, links = [], { headings = false, docLinks = null, obsidian = false, evidenceLinks = [] } = {}) {
+    render(markdown, links = [], { headings = false, topics = false, docLinks = null,
+      obsidian = false, evidenceLinks = [] } = {}) {
       if (queue.length >= maxQueue) return Promise.resolve(FAILED);
       const key = createHash('sha256').update(markdown).update('\0').update(JSON.stringify(links))
         .update('\0').update(headings ? 'headings' : '').update('\0').update(obsidian ? 'obsidian' : '')
+        .update('\0').update(topics === true ? 'topics' : '')
         .update('\0').update(JSON.stringify(docLinks)).update('\0').update(JSON.stringify(evidenceLinks)).digest('hex');
       if (slow.has(key)) return Promise.resolve(TIMED_OUT);
       return new Promise((resolve) => {
-        queue.push({ id: nextId++, key, markdown, links, headings: headings === true, docLinks,
-          obsidian: obsidian === true, evidenceLinks, resolve });
+        queue.push({ id: nextId++, key, markdown, links, headings: headings === true, topics: topics === true,
+          docLinks, obsidian: obsidian === true, evidenceLinks, resolve });
         pump();
       });
     },
