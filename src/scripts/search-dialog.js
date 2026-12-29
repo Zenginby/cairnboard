@@ -2,6 +2,7 @@
 // behaviour. Rows are built with textContent; `snippetHtml` is the only field ever set as HTML (the server
 // lets through nothing but <mark>).
 import { typing } from './typing.js';
+import { closeSceneView } from './scene-view.js';
 
 const dialog = document.querySelector('[data-search-dialog]');
 const opener = document.querySelector('[data-search-open]');
@@ -165,6 +166,7 @@ const rowHref = (row) => samePath(row.href)
 if (searchPage) {
   const focusField = () => {
     const field = pageField();
+    closeSceneView(undefined, true);
     field?.focus();
     field?.select();
   };
@@ -440,6 +442,7 @@ if (searchPage) {
       // A page with its own filter box (the board) takes `/`; ⌘K still opens the global search there.
       const local = document.querySelector('[data-slash-search]');
       if (local instanceof HTMLInputElement && local.getClientRects().length > 0) {
+        closeSceneView(undefined, true);
         local.focus();
         local.select();
       } else {

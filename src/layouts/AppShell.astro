@@ -84,11 +84,12 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
   <body class:list={{ 'surface-page': surface }} data-search-page={searchPage || undefined}>
     <div class="scene" aria-hidden="true">
       <div class="scene-stage">
+        <div class="scene-layer scene-stars"></div>
         <div class="scene-layer scene-clouds-far"></div>
         <div class="scene-layer scene-clouds-near"></div>
+        <div class="scene-layer scene-birds"></div>
+        <div class="scene-layer scene-water"></div>
         <div class="scene-layer scene-mist"></div>
-        <div class="scene-layer scene-twinkle-a"></div>
-        <div class="scene-layer scene-twinkle-b"></div>
       </div>
     </div>
     <a class="skip-link action-link" href="#main">{t('shell.skip')}</a>
@@ -154,6 +155,12 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
           </svg>
         </a>
         <Notifications />
+        <button type="button" class="shell-icon" data-scene-view-open aria-label={t('shell.sceneView')}
+          title={t('shell.sceneView')}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m2.5 19 6-9.5 4 6L15 12l6.5 7Z"/><circle cx="17" cy="6.5" r="2.2"/>
+          </svg>
+        </button>
         <button type="button" class="theme-toggle" data-theme-toggle data-dark-label={t('shell.dark')} data-light-label={t('shell.light')} aria-label={t('shell.dark')}>
           <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg>
           <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/></svg>
@@ -189,6 +196,11 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
         </a>
       </div>
     </Fabs>}
+    {/* The scene view (scene-view.js) hides the page; this button is the visible way back. */}
+    <button type="button" class="scene-view-back" data-scene-view-close aria-keyshortcuts="Escape" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg>
+      {t('shell.sceneViewBack')}
+    </button>
     <div class="bottom-notices">
       <p class="app-toast" role="status" aria-live="polite" data-app-toast></p>
       {current !== '/settings' && <>
@@ -360,6 +372,7 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
     <script src="../scripts/glass-choice.js"></script>
     <script src="../scripts/mode-choice.js"></script>
     <script src="../scripts/scene-motion-choice.js"></script>
+    <script src="../scripts/scene-view.js"></script>
     <script src="../scripts/notify-choice.js"></script>
     <script src="../scripts/notifications.js"></script>
     <script src="../scripts/away.js"></script>

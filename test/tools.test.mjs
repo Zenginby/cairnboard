@@ -254,12 +254,16 @@ test('/tools browser smoke: filters, axe and console clean, 375px without sidewa
       await page.setViewportSize({ width, height: 900 });
       const overlap = await page.evaluate(() => {
         const tabs = document.querySelector('.app-tabs').getBoundingClientRect();
-        const search = document.querySelector('.shell-search').getBoundingClientRect();
-        return tabs.right > search.left && tabs.left < search.right && tabs.bottom > search.top;
+        const over = (selector) => {
+          const box = document.querySelector(selector).getBoundingClientRect();
+          return tabs.right > box.left && tabs.left < box.right && tabs.bottom > box.top;
+        };
+        return over('.shell-search') || over('.brand');
       });
       const fonts = await page.evaluate(() => [...document.fonts].map((face) => `${face.family} ${face.status}`)
         .join(', '));
-      assert.equal(overlap, false, `${count} tabs do not run into the search field at ${width}px; fonts: ${fonts}`);
+      assert.equal(overlap, false,
+        `${count} tabs do not run into the brand or the search field at ${width}px; fonts: ${fonts}`);
     }
   }
   await page.setViewportSize({ width: 1280, height: 900 });

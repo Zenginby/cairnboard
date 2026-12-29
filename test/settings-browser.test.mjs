@@ -202,9 +202,9 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   const sceneMotion = () => page.evaluate(() => [document.documentElement.dataset.sceneMotion,
     localStorage.getItem('cairn-scene-motion'),
     getComputedStyle(document.querySelector('.scene-clouds-far')).animationName,
-    getComputedStyle(document.querySelector('.scene-twinkle-b')).animationName]);
+    getComputedStyle(document.querySelector('.scene-water')).animationName]);
   const motionGroup = dialog.getByRole('radiogroup', { name: 'Arka plan hareketi', exact: true });
-  assert.deepEqual(await sceneMotion(), ['on', null, 'scene-drift', 'scene-twinkle-b'], 'follows the system at first');
+  assert.deepEqual(await sceneMotion(), ['on', null, 'scene-drift', 'scene-frames'], 'follows the system at first');
   await motionGroup.getByRole('radio', { name: 'Kapalı', exact: true }).check();
   assert.deepEqual(await sceneMotion(), ['off', 'off', 'none', 'none']);
   assert.deepEqual(await glass(), [system, null], 'the glass choice is untouched');
@@ -213,10 +213,10 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   assert.deepEqual(await sceneMotion(), ['off', null, 'none', 'none'], 'Follow system reads reduced motion');
   assert.equal(await dialog.locator('[data-scene-motion-system-note]').isVisible(), true);
   await motionGroup.getByRole('radio', { name: 'Açık', exact: true }).check();
-  assert.deepEqual(await sceneMotion(), ['on', 'on', 'scene-drift', 'scene-twinkle-b']);
+  assert.deepEqual(await sceneMotion(), ['on', 'on', 'scene-drift', 'scene-frames']);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await motionGroup.getByRole('radio', { name: 'Sisteme uy', exact: true }).check();
-  assert.deepEqual(await sceneMotion(), ['on', null, 'scene-drift', 'scene-twinkle-b']);
+  assert.deepEqual(await sceneMotion(), ['on', null, 'scene-drift', 'scene-frames']);
 
   const writeRequest = page.waitForRequest((request) => request.method() === 'POST'
     && request.url() === `${origin}/settings/feature`);

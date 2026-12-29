@@ -1,512 +1,524 @@
-// Scene images for the Cam theme: a dithered pixel highland horizon with a cairn, dependency-free (node:zlib).
+// Scene images for the Cam theme: a dithered pixel lake under a mountain ridge, with a cairn on the near shore.
 // Writes src/styles/scene/cam-<mode>.png (the 720x540 base) and the layers glass.css moves over it:
-// cam-<mode>-clouds-far.png, -clouds-near.png and -mist.png (strips that tile sideways) and -twinkle-a.png,
-// -twinkle-b.png (stars and lake glints that take turns). Layer pixels are fully opaque or fully transparent.
-// Run with `npm run design:scene`; test/glass-contrast.test.mjs checks the glass tokens against every pixel color.
+// cam-<mode>-clouds-far.png, -clouds-near.png and -mist.png (strips that tile sideways), -water.png (the lake),
+// cam-dark-stars.png and cam-light-birds.png (eight frames under each other). Layer pixels are opaque or clear.
+// Both modes are one place at two times of day: they share the seed and every shape, so nothing jumps when the mode
+// changes. Only the colors differ, and what belongs to the hour: the sky's own lights, the birds and the tent.
+// Run with `npm run design:scene`; test/scene-build.test.mjs checks the shared layout and the committed files,
+// test/glass-contrast.test.mjs the glass tokens against every pixel color.
 import { mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { deflateSync } from 'node:zlib';
+import { encodeIndexed } from './lib/scene-png.mjs';
+import { bayer, clamp01, clouds, crest, mulberry32, noise, pick, pine, stone } from './lib/scene-shapes.mjs';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
 const WIDTH = 720;
 const HEIGHT = 540;
+const SEED = 20261114;
+export const MODES = ['light', 'dark'];
 
-const BAYER_4 = [
-  [0, 8, 2, 10],
-  [12, 4, 14, 6],
-  [3, 11, 1, 9],
-  [15, 7, 13, 5],
-];
+// Strips that glass.css positions over the base; keep these in step with the numbers there.
+const CLOUDS = { width: WIDTH, top: 88, height: 76 }; // Below the header and board toolbar, which sit on calm sky.
+const MIST = { width: WIDTH, top: 222, height: 46 };
+// Frame strips. The first and last row of a frame stay empty, so a frame never shows an edge of its neighbor.
+const FRAMES = 8;
+const WATER = { width: WIDTH, top: 242, height: 94 };
+const STARS = { width: WIDTH, top: 30, height: 58 }; // Below the app bar, whose live blur would follow moving stars.
+const BIRDS = { width: 56, top: 0, height: 18 };
 
-function mulberry32(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+// The darkest and lightest colors bound what glass text has to stay readable over (test/glass-contrast.test.mjs).
+const PALETTE = {
+  light: {
+    sky: ['#c6d5e6', '#d0ddeb', '#dae4ef', '#e4e8ec', '#edeae2', '#f2efe7'],
+    cirrus: '#e4e8ec',
+    disc: '#f7f3ea',
+    discShade: '#f5f0e4',
+    halo: ['#f2efe7', '#edeae2'],
+    cloud: ['#bfcddd', '#d0dae5', '#e2e6ea', '#f2efe7', '#f7f3ea'],
+    farRock: ['#a9bace', '#b4c4d5', '#c3cfdb', '#d6dbde'],
+    snow: ['#bccbdc', '#e4e8ec'],
+    farHaze: '#d9e1e8',
+    midRock: ['#94a8be', '#a0b2c6', '#aebdcd', '#c2cad0'],
+    midHaze: '#c3cfdb',
+    nearRock: ['#8197ae', '#8c9fb6', '#98aabd', '#aeb9c2'],
+    nearHaze: '#aabbcd',
+    midTree: ['#8da2b9', '#96a9bf', '#adbac6'],
+    nearTree: ['#7b8fa6', '#8398af', '#a0afbb'],
+    shoreTree: ['#7b8fa6', '#8296ad', '#a3b1bc'],
+    lake: ['#a7b8ca', '#b4c3d4', '#c2d1e2', '#cad7e5', '#bccbda'],
+    ripple: '#dae4ef',
+    glint: '#f2efe7',
+    mist: '#e1e7ec',
+    ground: ['#8a9eb5', '#98abc0', '#a5b6c9', '#b1c0d1', '#a8b8cb'],
+    rim: '#c6d0d8',
+    blade: ['#8499b0', '#b9c5d0'],
+    flower: '#f2efe7',
+    path: ['#a5b6c9', '#bac6d2', '#c9d1d7'],
+    stone: ['#7b8fa6', '#8c9db0', '#a5b1bd', '#c3c9cc', '#dcdcd6'],
+  },
+  dark: {
+    sky: ['#0a101b', '#0e1626', '#142035', '#1b2a44', '#233554', '#273a58'],
+    star: ['#273a58', '#334a6e', '#4d6282'],
+    disc: '#4d6282',
+    discShade: '#3f5374',
+    halo: ['#2c4163', '#233554'],
+    cloud: ['#1a2840', '#22334f', '#2c4163', '#3a5278', '#4a6085'],
+    farRock: ['#121c2e', '#17243a', '#1f2f49', '#2c4163'],
+    snow: ['#22334f', '#46597c'],
+    farHaze: '#1d2d48',
+    midRock: ['#0d1524', '#111b2d', '#17243a', '#22334f'],
+    midHaze: '#17243a',
+    nearRock: ['#080d16', '#0b121e', '#0f1828', '#1a2840'],
+    nearHaze: '#101a2b',
+    midTree: ['#0b121e', '#0e1727', '#1d2c44'],
+    nearTree: ['#070b13', '#0a101b', '#1a2840'],
+    shoreTree: ['#070b13', '#090e18', '#1f2f49'],
+    lake: ['#0f1827', '#142035', '#192841', '#1b2a44', '#142035'],
+    ripple: '#22334f',
+    glint: '#46597c',
+    mist: '#1b2a44',
+    ground: ['#080d16', '#0c1422', '#101a2b', '#131e32', '#0d1524'],
+    rim: '#1d2c44',
+    blade: ['#080d16', '#1b2a44'],
+    flower: '#22334f',
+    path: ['#131e32', '#1a2840', '#22334f'],
+    stone: ['#070b13', '#101a2b', '#1d2c44', '#2f4364', '#46597c'],
+    ember: ['#2a2430', '#4a3530', '#74492a', '#84542a'],
+    cloth: ['#131e32', '#1d2c44', '#2c4163'],
+  },
+};
 
-function hexToRgb(hex) {
-  const n = parseInt(hex.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
+const rgbOf = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+const paletteOf = (mode) => Object.fromEntries(Object.entries(PALETTE[mode])
+  .map(([name, value]) => [name, Array.isArray(value) ? value.map(rgbOf) : rgbOf(value)]));
 
-function clamp01(v) {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
+// What each base pixel belongs to, so a test can compare the two modes' layouts.
+export const PARTS = ['sky', 'far ridge', 'middle ridge', 'middle trees', 'near ridge', 'near trees', 'far cairn',
+  'lake', 'ground', 'plants', 'path', 'shore trees', 'cairn', 'tent'];
 
-function relLuminance([r, g, b]) {
-  const lin = [r, g, b].map((c) => {
-    const s = c / 255;
-    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-  });
-  return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
-}
-
-function ditherRamp(t, palette, x, y) {
-  const scaled = clamp01(t) * (palette.length - 1);
-  const idx = Math.floor(scaled);
-  if (idx >= palette.length - 1) return palette[palette.length - 1];
-  const frac = scaled - idx;
-  const threshold = (BAYER_4[y & 3][x & 3] + 0.5) / 16;
-  return frac > threshold ? palette[idx + 1] : palette[idx];
-}
-
-const CRC_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) {
-      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    }
-    table[n] = c >>> 0;
-  }
-  return table;
-})();
-
-function crc32(buf) {
-  let c = 0xffffffff;
-  for (let i = 0; i < buf.length; i++) {
-    c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
-  }
-  return (c ^ 0xffffffff) >>> 0;
-}
-
-function pngChunk(type, data) {
-  const len = Buffer.alloc(4);
-  len.writeUInt32BE(data.length, 0);
-  const typeBuf = Buffer.from(type, 'ascii');
-  const crcBuf = Buffer.alloc(4);
-  const combined = Buffer.concat([typeBuf, data]);
-  crcBuf.writeUInt32BE(crc32(combined), 0);
-  return Buffer.concat([len, combined, crcBuf]);
-}
-
-function encodePng(width, height, buffer, channels) {
-  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(width, 0);
-  ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8;
-  ihdr[9] = channels === 4 ? 6 : 2;
-  ihdr[10] = 0;
-  ihdr[11] = 0;
-  ihdr[12] = 0;
-
-  const stride = width * channels + 1;
-  const raw = Buffer.alloc(stride * height);
-  for (let y = 0; y < height; y++) {
-    raw[y * stride] = 1;
-    const rowOff = y * width * channels;
-    const outOff = y * stride + 1;
-    for (let x = 0; x < width * channels; x++) {
-      const left = x >= channels ? buffer[rowOff + x - channels] : 0;
-      raw[outOff + x] = (buffer[rowOff + x] - left) & 0xff;
-    }
-  }
-  const compressed = deflateSync(raw, { level: 9 });
-  return Buffer.concat([
-    signature,
-    pngChunk('IHDR', ihdr),
-    pngChunk('IDAT', compressed),
-    pngChunk('IEND', Buffer.alloc(0)),
-  ]);
-}
-
-// Strips that glass.css positions over the base; keep these in step with the --scene-* numbers there.
-const CLOUD_TOP = 88; // Clouds stay below the header and board toolbar, which sit on calm sky.
-const CLOUD_HEIGHT = 76;
-const MIST_TOP = 228;
-const MIST_HEIGHT = 40;
-
-const bayer = (x, y) => (BAYER_4[y & 3][x & 3] + 0.5) / 16;
-// Sideways distance on a strip that repeats every WIDTH pixels.
-const wrapDx = (dx) => dx - WIDTH * Math.round(dx / WIDTH);
-
-function buildCloudClusters(rand, anchors) {
-  const clusters = [];
-  for (const a of anchors) {
-    for (let i = 0; i < a.count; i++) {
-      const ox = (rand() - 0.5) * 44 * a.scale;
-      const oy = (rand() - 0.5) * 14 * a.scale + Math.abs(ox) * 0.14;
-      const rx = (15 + rand() * 14) * a.scale;
-      const ry = (5.5 + rand() * 5) * a.scale;
-      clusters.push({ x: a.cx + ox, y: a.cy + oy, rx, ry });
-    }
-  }
-  return clusters;
-}
-
-function cloudDensity(x, y, clusters) {
-  let maxD = 0;
-  for (const c of clusters) {
-    const dx = wrapDx(x - c.x) / c.rx;
-    const dy = (y - c.y) / c.ry;
-    const dyAdj = dy > 0 ? dy * 1.45 : dy;
-    const d = 1 - (dx * dx + dyAdj * dyAdj);
-    if (d > maxD) maxD = d;
-  }
-  return clamp01(maxD);
-}
-
-// A transparent RGBA layer; set() makes one pixel opaque.
-function makeLayer(top, height) {
-  const data = Buffer.alloc(WIDTH * height * 4);
-  return {
-    top,
-    height,
-    data,
-    set(x, y, [r, g, b]) {
-      const row = y - top;
-      if (x < 0 || x >= WIDTH || row < 0 || row >= height) return;
-      data.set([r, g, b, 255], (row * WIDTH + x) * 4);
+// The base picture: put() draws one pixel and notes the part it belongs to.
+function makeCanvas() {
+  const rgb = Buffer.alloc(WIDTH * HEIGHT * 3);
+  const parts = new Uint8Array(WIDTH * HEIGHT);
+  let part = 0;
+  const canvas = {
+    rgb,
+    parts,
+    begin(name) { part = PARTS.indexOf(name); },
+    put(x, y, color) {
+      if (x < 0 || x >= WIDTH || y < 0 || y >= HEIGHT) return;
+      rgb.set(color, (y * WIDTH + x) * 3);
+      parts[y * WIDTH + x] = part;
     },
   };
+  return canvas;
 }
 
-// Height of a treeline above its ridge at every x: pines are stepped triangles.
-function pineProfile(rand, groups) {
-  const profile = new Float64Array(WIDTH);
-  for (const { from, to, count, minH, maxH } of groups) {
-    for (let i = 0; i < count; i++) {
-      const cx = Math.round(from + rand() * (to - from));
-      const h = Math.round(minH + rand() * (maxH - minH));
-      const hw = Math.max(1, Math.round(h * 0.34));
-      for (let dx = -hw; dx <= hw; dx++) {
-        const x = cx + dx;
-        if (x < 0 || x >= WIDTH) continue;
-        const rise = h - Math.floor((Math.abs(dx) * h) / (hw + 1));
-        if (rise > profile[x]) profile[x] = rise;
-      }
-    }
-  }
-  return profile;
+// A clear RGBA layer; set() makes one pixel opaque.
+function makeLayer({ width, top, height }) {
+  const data = Buffer.alloc(width * height * 4);
+  const set = (x, y, color) => {
+    if (x < 0 || x >= width || y < top || y >= top + height) return;
+    data.set([...color, 255], ((y - top) * width + x) * 4);
+  };
+  return { width, height, data, set };
 }
 
-// Stacked stones, widest first, as a map of "x,y" to color.
-function cairnPixels(centerX, baseY, stones, dark, lit) {
-  const pixels = new Map();
-  let curY = baseY;
-  for (const { hw, h, xs } of stones) {
-    for (let dy = 0; dy < h; dy++) {
-      for (let dx = -hw; dx <= hw; dx++) {
-        if (dy === h - 1 && Math.abs(dx) === hw && hw >= 3) continue;
-        if (dy === 0 && Math.abs(dx) === hw && hw >= 5) continue;
-        const isTopRim = dy === h - 1 && dx <= Math.floor(hw * 0.3);
-        const isGlint = h >= 4 && dy === h - 2 && dx === -hw + 1;
-        pixels.set(`${centerX + xs + dx},${curY - dy}`, isTopRim || isGlint ? lit : dark);
-      }
-    }
-    curY -= h;
-  }
-  return pixels;
+// FRAMES pictures of one layer under each other. turn runs from 0 to one full circle, so sines close the loop.
+function frameStrip(box, draw) {
+  const frames = Array.from({ length: FRAMES }, (_, frame) => {
+    const layer = makeLayer(box);
+    draw(layer.set, (frame / FRAMES) * 2 * Math.PI, frame);
+    return layer.data;
+  });
+  return { width: box.width, height: box.height * FRAMES, data: Buffer.concat(frames) };
 }
 
-function generateScene(mode, seed) {
-  const isDark = mode === 'dark';
-  const rng = (n) => mulberry32(seed + n);
+const ageAt = (frame, born) => (frame - born + FRAMES) % FRAMES;
+const NEXT_TO = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const DISC = { x: 62, y: 112, r: 11 }; // The sun by day, the moon by night.
 
-  const skyRamp = (
-    isDark
-      ? ['#0a101b', '#0e1626', '#142035', '#1b2a44', '#233554']
-      : ['#c6d5e6', '#d0ddeb', '#dae4ef', '#e4e8ec', '#edeae2']
-  ).map(hexToRgb);
+// The lines the picture hangs on: where each ridge, the lake and the near ground begin at every x.
+function sceneLines(rng) {
+  const n = noise(rng(20));
+  const shore = (x) => 320 + Math.sin(x * 0.014 + 1.1) * 8 + Math.cos(x * 0.032) * 3 + n.one(x * 0.09 + 300) * 3;
+  return {
+    n,
+    far: crest(n, 200, 52, 74, 0.8),
+    mid: crest(n, 214, 34, 92, 0.35),
+    near: crest(noise(rng(21)), 236, 26, 110, 0.15),
+    lakeTop: (x) => 246 + Math.sin(x * 0.021 + 0.7) * 1.6,
+    shore,
+    swells: [
+      { line: shore, lift: 0 },
+      { line: (x) => 366 + Math.sin(x * 0.011 + 2.4) * 13 + n.one(x * 0.07 + 90) * 4, lift: 0.16 },
+      { line: (x) => 432 + Math.sin(x * 0.013 + 5.2) * 15 + n.one(x * 0.06 + 160) * 4, lift: 0.05 },
+    ],
+  };
+}
 
-  const cloudRamp = (
-    isDark
-      ? ['#1d2c44', '#273a58', '#334a6e', '#3f5980']
-      : ['#dfe5ec', '#e9ecea', '#f2efe7', '#f7f3ea']
-  ).map(hexToRgb);
-
-  const valleyRamp = (
-    isDark
-      ? ['#0a101c', '#0e1626', '#131e32', '#0d1524', '#0a101c']
-      : ['#93a6bb', '#9eb0c4', '#aabbd0', '#b7c6d9', '#a1b3c7']
-  ).map(hexToRgb);
-
-  // The lake mirrors the ridge at its far shore, then the sky.
-  const lakeRamp = (
-    isDark
-      ? ['#0f1827', '#152033', '#1b2a44', '#142035']
-      : ['#a7b8ca', '#b7c6d9', '#c6d5e6', '#bac9d8']
-  ).map(hexToRgb);
-
-  const ridgeFarColor = hexToRgb(isDark ? '#152033' : '#bac9d8');
-  const ridgeMidColor = hexToRgb(isDark ? '#0f1827' : '#a7b8ca');
-  const ridgeNearColor = hexToRgb(isDark ? '#0a101c' : '#93a6bb');
-  const cairnDark = hexToRgb(isDark ? '#070b13' : '#7b8fa6');
-  const cairnLit = hexToRgb(isDark ? '#2a3d5a' : '#bccad9');
-  const starColor = hexToRgb(isDark ? '#4d6282' : '#f7f3ea');
-  // Moon at night, a pale sun by day; both stay inside the luminance range of the rest of the scene.
-  const discColor = hexToRgb(isDark ? '#4d6282' : '#f7f3ea');
-  const discShade = hexToRgb(isDark ? '#3f5980' : '#f2efe7');
-  const haloColor = hexToRgb(isDark ? '#233554' : '#edeae2');
-  const glintColor = hexToRgb(isDark ? '#334a6e' : '#e4e8ec');
-  const mistColor = hexToRgb(isDark ? '#1b2a44' : '#dae4ef');
-  const tuftColor = hexToRgb(isDark ? '#131e32' : '#93a6bb');
-
-  const stars = new Set();
-  if (isDark) {
-    const rand = rng(1);
-    for (let i = 0; i < 128; i++) {
-      stars.add(`${Math.floor(rand() * WIDTH)},${6 + Math.floor(rand() * 82)}`);
-    }
-  }
-
-  // Horizon ridges positioned in mid-upper screen so visible between Hero/Project/Board columns
-  const ridgeFarY = (x) =>
-    178 + Math.sin(x * 0.019 + 0.4) * 9 + Math.cos(x * 0.043) * 4;
-  const ridgeMidY = (x) =>
-    196 + Math.sin(x * 0.015 + 2.1) * 10 + Math.sin(x * 0.052) * 3.5;
-  const ridgeNearY = (x) =>
-    216 + Math.sin(x * 0.017 + 4.0) * 8 + Math.cos(x * 0.038 + 1.2) * 4;
-  // Lake between the near ridge and the foreground shore
-  const lakeTopY = (x) => 246 + Math.sin(x * 0.021 + 0.7) * 2.5;
-  const shoreY = (x) =>
-    322 + Math.sin(x * 0.014 + 1.1) * 9 + Math.cos(x * 0.032) * 4;
-  // Lower valley mist ridges (subtle texture behind lower cards on Home & Board)
-  const valleyLowY = (x) =>
-    420 + Math.sin(x * 0.016 + 3.2) * 12 + Math.sin(x * 0.029) * 4;
-
-  const midPines = pineProfile(rng(2), [
-    { from: 20, to: 92, count: 14, minH: 4, maxH: 8 },
-    { from: 168, to: 232, count: 11, minH: 4, maxH: 7 },
-    { from: 352, to: 398, count: 8, minH: 4, maxH: 7 },
-    { from: 470, to: 556, count: 15, minH: 4, maxH: 8 },
-    { from: 640, to: 704, count: 11, minH: 4, maxH: 7 },
-  ]);
-  const nearPines = pineProfile(rng(3), [
-    { from: 0, to: 58, count: 9, minH: 7, maxH: 13 },
-    { from: 120, to: 196, count: 12, minH: 6, maxH: 12 },
-    { from: 286, to: 344, count: 9, minH: 7, maxH: 12 },
-    { from: 500, to: 586, count: 13, minH: 6, maxH: 13 },
-    { from: 668, to: 719, count: 8, minH: 7, maxH: 12 },
-  ]);
-  const shorePines = pineProfile(rng(4), [
-    { from: 0, to: 96, count: 11, minH: 10, maxH: 20 },
-    { from: 214, to: 300, count: 9, minH: 9, maxH: 17 },
-    { from: 452, to: 540, count: 9, minH: 9, maxH: 18 },
-    { from: 628, to: 719, count: 11, minH: 10, maxH: 20 },
-  ]);
-  // The sun or moon and the cairn stand toward the sides: the middle of a wide screen is covered by the page.
-  // Boulders beside the cairn
-  for (const [cx, h, hw] of [[628, 4, 4], [668, 3, 3], [675, 2, 2], [92, 3, 3], [398, 4, 4], [407, 2, 2]]) {
-    for (let dx = -hw; dx <= hw; dx++) {
-      const rise = Math.abs(dx) === hw ? h - 1 : h;
-      if (rise > nearPines[cx + dx]) nearPines[cx + dx] = rise;
-    }
-  }
-
-  // The cairn stands on the near ridge; a smaller one marks the path on the ridge behind.
-  const cairnX = 648;
-  const cairn = cairnPixels(cairnX, Math.floor(ridgeNearY(cairnX)) + 1, [
-    { hw: 11, h: 5, xs: 0 },
-    { hw: 9, h: 4, xs: -1 },
-    { hw: 7, h: 4, xs: 1 },
-    { hw: 6, h: 3, xs: 0 },
-    { hw: 4, h: 3, xs: -1 },
-    { hw: 3, h: 2, xs: 1 },
-    { hw: 2, h: 2, xs: 0 },
-  ], cairnDark, cairnLit);
-  const farCairnX = 590;
-  const farCairn = cairnPixels(farCairnX, Math.floor(ridgeMidY(farCairnX)), [
-    { hw: 4, h: 2, xs: 0 },
-    { hw: 3, h: 2, xs: -1 },
-    { hw: 2, h: 2, xs: 1 },
-    { hw: 1, h: 1, xs: 0 },
-  ], cairnDark, cairnLit);
-
-  const disc = { x: 62, y: 112, r: 9 };
-  const tufts = new Set();
-  {
-    const rand = rng(5);
-    for (let i = 0; i < 180; i++) {
-      const tx = 2 + Math.floor(rand() * (WIDTH - 4));
-      const ty = 350 + Math.floor(rand() * (HEIGHT - 356));
-      tufts.add(`${tx - 1},${ty}`).add(`${tx},${ty - 1}`).add(`${tx + 1},${ty}`);
-      if (rand() > 0.5) tufts.add(`${tx},${ty - 2}`);
-    }
-  }
-
-  const inLake = (x, y) => y >= lakeTopY(x) && y < shoreY(x) - shorePines[x];
-
-  const rgb = Buffer.alloc(WIDTH * HEIGHT * 3);
-  for (let y = 0; y < HEIGHT; y++) {
-    const skyT = y / 196;
-
+function drawSky({ dark, colors, rng, put, lines: { n } }) {
+  for (let y = 0; y < 260; y++) {
     for (let x = 0; x < WIDTH; x++) {
-      const thresh = bayer(x, y);
-      let color = ditherRamp(skyT, skyRamp, x, y);
-
-      if (stars.has(`${x},${y}`)) color = starColor;
-
-      const discD = Math.hypot(x - disc.x, y - disc.y);
-      if (discD <= disc.r) {
-        const crater = Math.hypot(x - disc.x - 3, y - disc.y + 2) < 2.4
-          || Math.hypot(x - disc.x + 3, y - disc.y - 3) < 1.8;
-        color = crater ? discShade : discColor;
-      } else if (discD <= disc.r + 5 && (disc.r + 5 - discD) / 5 > thresh) {
-        color = haloColor;
+      let color = pick(colors.sky, y / 190, x, y);
+      if (dark) { // The milky way, a faint band across the upper right.
+        const band = 1 - Math.abs((x - 470) * 0.34 + (y - 40)) / 26 + (n.two(x * 0.05, y * 0.08) - 0.5) * 1.1;
+        if (y < 120 && band * 0.5 * (1 - y / 130) > bayer(x, y)) color = colors.sky[2 + Math.floor(y / 70)];
+      } else if (y > 26 && y < 100) { // Thin high cirrus.
+        const streak = n.two(x * 0.012 + y * 0.03, y * 0.2) - 0.62;
+        if (streak * 2.2 > bayer(x, y)) color = colors.cirrus;
       }
-
-      const yFar = ridgeFarY(x);
-      if (y >= yFar && clamp01((y - yFar) / 12) > thresh * 0.55) color = ridgeFarColor;
-
-      const yMid = ridgeMidY(x);
-      if (y >= yMid - midPines[x] && (midPines[x] > 0 || clamp01((y - yMid) / 6) > thresh * 0.45)) {
-        color = ridgeMidColor;
-      }
-      color = farCairn.get(`${x},${y}`) ?? color;
-
-      const yNear = ridgeNearY(x);
-      if (y >= yNear - nearPines[x] && (nearPines[x] > 0 || clamp01((y - yNear) / 5) > thresh * 0.4)) {
-        color = ridgeNearColor;
-      }
-      color = cairn.get(`${x},${y}`) ?? color;
-
-      const yLake = lakeTopY(x);
-      const yShore = shoreY(x);
-      if (y >= yShore - shorePines[x]) {
-        // Foreground shore and valley: darkest at the waterline, then soft dither bands down to y=540
-        const vt = clamp01((y - 235) / (HEIGHT - 1 - 235));
-        const rim = -0.34 * clamp01(1 - (y - yShore) / 16);
-        const wave = y >= valleyLowY(x) && y < valleyLowY(x) + 38 ? -0.10 : 0;
-        color = y < yShore ? valleyRamp[0] : ditherRamp(clamp01(vt + rim + wave), valleyRamp, x, y);
-        if (y >= yShore + 6 && tufts.has(`${x},${y}`)) color = tuftColor;
-      } else if (y >= yLake) {
-        const lt = clamp01((y - yLake) / (yShore - yLake));
-        color = ditherRamp(lt * 1.25, lakeRamp, x, y);
-        // Ripples: broken lighter lines, longer toward the near shore
-        const row = Math.floor(y);
-        if (row % 5 === 2 && Math.sin(x * 0.11 + row * 1.7) > 0.55 - lt * 0.5) color = lakeRamp[2];
-        // The moon or sun leaves a broken column of light on the water
-        const reach = 2 + lt * 5;
-        if (Math.abs(x - disc.x) <= reach && row % 3 === 0 && ((x + row) & 3) !== 0 && lt > 0.08) color = glintColor;
-      }
-
-      rgb.set(color, (y * WIDTH + x) * 3);
+      const away = Math.hypot(x - DISC.x, y - DISC.y) - DISC.r;
+      const glow = 1 - away / (dark ? 17 : 26);
+      if (away > 0 && glow * 0.9 > bayer(x, y)) color = colors.halo[glow > 0.55 ? 0 : 1];
+      put(x, y, color);
     }
   }
-
-  // Cloud strips repeat every WIDTH pixels so they can drift sideways forever.
-  const cloudLayer = (rand, anchors) => {
-    const clusters = buildCloudClusters(rand, anchors);
-    const layer = makeLayer(CLOUD_TOP, CLOUD_HEIGHT);
-    for (let y = CLOUD_TOP; y < CLOUD_TOP + CLOUD_HEIGHT; y++) {
-      for (let x = 0; x < WIDTH; x++) {
-        const cd = cloudDensity(x, y, clusters);
-        if (cd <= 0.08) continue;
-        if (cd > 0.28 || (cd - 0.08) / 0.2 > bayer(x, y)) {
-          layer.set(x, y, ditherRamp(clamp01((cd - 0.12) * 1.35 - (y % 18) * 0.015), cloudRamp, x, y));
-        }
-      }
-    }
-    return layer;
-  };
-  const cloudsFar = cloudLayer(rng(6), [
-    { cx: 132, cy: 110, count: 5, scale: 0.8 },
-    { cx: 262, cy: 104, count: 4, scale: 0.72 },
-    { cx: 418, cy: 106, count: 5, scale: 0.8 },
-    { cx: 548, cy: 110, count: 6, scale: 0.85 },
-    { cx: 664, cy: 103, count: 4, scale: 0.72 },
-  ]);
-  const cloudsNear = cloudLayer(rng(7), [
-    { cx: 178, cy: 138, count: 6, scale: 1.12 },
-    { cx: 318, cy: 144, count: 4, scale: 0.88 },
-    { cx: 462, cy: 136, count: 6, scale: 1.08 },
-    { cx: 596, cy: 142, count: 5, scale: 0.95 },
-    { cx: 676, cy: 140, count: 4, scale: 0.8 },
-  ]);
-
-  // Mist: long thin wisps over the far shore of the lake
-  const mist = makeLayer(MIST_TOP, MIST_HEIGHT);
-  {
-    const rand = rng(8);
-    const wisps = Array.from({ length: 14 }, () => ({
-      x: rand() * WIDTH,
-      y: MIST_TOP + 9 + rand() * (MIST_HEIGHT - 18),
-      rx: 34 + rand() * 40,
-      ry: 2.2 + rand() * 2.4,
-    }));
-    for (let y = MIST_TOP; y < MIST_TOP + MIST_HEIGHT; y++) {
-      for (let x = 0; x < WIDTH; x++) {
-        let d = 0;
-        for (const w of wisps) {
-          const dx = wrapDx(x - w.x) / w.rx;
-          const dy = (y - w.y) / w.ry;
-          d = Math.max(d, 1 - (dx * dx + dy * dy));
-        }
-        if (d * 0.8 > bayer(x, y)) mist.set(x, y, mistColor);
-      }
+  if (dark) drawStars({ colors, put, rand: rng(1) });
+  const craters = [[-3, -3, 3.2], [4, 1, 2.6], [-2, 5, 2.1], [5, -5, 1.6], [-7, 1, 1.4]];
+  for (let y = -DISC.r; y <= DISC.r; y++) {
+    for (let x = -DISC.r; x <= DISC.r; x++) {
+      if (Math.hypot(x, y) > DISC.r + 0.3) continue;
+      const shaded = dark ? craters.some(([cx, cy, r]) => Math.hypot(x - cx, y - cy) < r) : x + y > 9;
+      put(DISC.x + x, DISC.y + y, shaded ? colors.discShade : colors.disc);
     }
   }
-
-  // Two sets of stars and lake glints that take turns
-  const twinkle = (rand) => {
-    const layer = makeLayer(0, HEIGHT);
-    if (isDark) {
-      for (let i = 0; i < 44; i++) {
-        layer.set(Math.floor(rand() * WIDTH), 6 + Math.floor(rand() * 82), starColor);
-      }
-    }
-    for (let i = 0, placed = 0; i < 800 && placed < 68; i++) {
-      const gx = Math.floor(rand() * (WIDTH - 4));
-      const gy = 252 + Math.floor(rand() * 70);
-      const length = 2 + Math.floor(rand() * 2);
-      if (!inLake(gx, gy - 3) || !inLake(gx + length, gy + 3)) continue;
-      for (let dx = 0; dx < length; dx++) layer.set(gx + dx, gy, glintColor);
-      placed++;
-    }
-    return layer;
-  };
-
-  const layers = {
-    'clouds-far': cloudsFar,
-    'clouds-near': cloudsNear,
-    mist,
-    'twinkle-a': twinkle(rng(9)),
-    'twinkle-b': twinkle(rng(10)),
-  };
-
-  // Luminance range over the base and every opaque layer pixel; the top band is where the header sits.
-  const stats = { minLum: 1, maxLum: 0, minRgb: null, maxRgb: null, topMinLum: 1, topMaxLum: 0 };
-  const measure = (color, y) => {
-    const lum = relLuminance(color);
-    if (lum < stats.minLum) { stats.minLum = lum; stats.minRgb = color; }
-    if (lum > stats.maxLum) { stats.maxLum = lum; stats.maxRgb = color; }
-    if (y < CLOUD_TOP) {
-      stats.topMinLum = Math.min(stats.topMinLum, lum);
-      stats.topMaxLum = Math.max(stats.topMaxLum, lum);
-    }
-  };
-  for (let i = 0; i < WIDTH * HEIGHT; i++) measure([...rgb.subarray(i * 3, i * 3 + 3)], Math.floor(i / WIDTH));
-  for (const { top, data } of Object.values(layers)) {
-    for (let i = 0; i < data.length / 4; i++) {
-      if (data[i * 4 + 3]) measure([...data.subarray(i * 4, i * 4 + 3)], top + Math.floor(i / WIDTH));
-    }
-  }
-  for (const key of ['minLum', 'maxLum', 'topMinLum', 'topMaxLum']) stats[key] = +stats[key].toFixed(4);
-
-  const files = { '': encodePng(WIDTH, HEIGHT, rgb, 3) };
-  for (const [name, { height, data }] of Object.entries(layers)) {
-    files[`-${name}`] = encodePng(WIDTH, height, data, 4);
-  }
-  return { files, stats };
 }
 
-const outDir = join(__dirname, '..', 'src', 'styles', 'scene');
-mkdirSync(outDir, { recursive: true });
-
-for (const [mode, seed] of [['light', 20261113], ['dark', 20261114]]) {
-  const { files, stats } = generateScene(mode, seed);
-  for (const [suffix, png] of Object.entries(files)) {
-    const outPath = join(outDir, `cam-${mode}${suffix}.png`);
-    writeFileSync(outPath, png);
-    console.log(`cam-${mode}${suffix}.png: ${statSync(outPath).size} bytes`);
+function drawStars({ colors, put, rand }) {
+  for (let i = 0; i < 150; i++) { // Dust along the milky way.
+    const t = rand() * 260 - 130;
+    const y = Math.round(40 - t * 0.34 + (rand() + rand() - 1) * 24);
+    if (y > 2 && y < 118) put(Math.round(470 + t), y, colors.star[rand() < 0.8 ? 0 : 1]);
   }
-  console.log(`cam-${mode}:`, JSON.stringify(stats));
+  for (let i = 0; i < 230; i++) {
+    const x = Math.floor(rand() * WIDTH);
+    const y = 3 + Math.floor(rand() ** 1.3 * 118);
+    const size = rand();
+    put(x, y, colors.star[size < 0.55 ? 0 : size < 0.86 ? 1 : 2]);
+    if (size > 0.965) for (const [dx, dy] of NEXT_TO) put(x + dx, y + dy, colors.star[0]);
+  }
+}
+
+// A ridge, lit where it faces the sun or moon on the left and hazy toward its foot.
+function drawRidge({ dark, put, lines: { n } }, line, { rock, haze, depth, grain, snow }) {
+  for (let x = 0; x < WIDTH; x++) {
+    const top = Math.round(line(x));
+    for (let y = top; y < 262; y++) {
+      const down = y - top;
+      const lit = x - down * 0.35 + (n.two(x * 0.06, y * 0.13 + 40) - 0.5) * 9;
+      const slope = line(lit + 2.5) - line(lit - 2.5) + (n.two(x * 0.17, y * 0.21) - 0.5) * grain;
+      let color = pick(rock, 0.4 - slope * 0.17 + (down === 0 ? 0.25 : 0), x, y);
+      if (snow && y < 169 + (n.one(x * 0.21 + 77) - 0.5) * 20 - slope * 1.4) {
+        color = down === 0 && !dark ? rock[2] : slope < 0.35 ? snow[1] : snow[0];
+      }
+      if (clamp01((down - depth * 0.25) / depth) ** 1.3 * 0.95 > bayer(x, y)) color = haze;
+      put(x, y, color);
+    }
+  }
+}
+
+// Pines along a ridge, tallest first. A group is [from x, to x, how many, lowest, tallest].
+function drawForest({ put }, rand, line, tones, groups) {
+  const trees = groups.flatMap(([from, to, count, low, high]) => Array.from({ length: count }, () =>
+    ({ x: Math.round(from + rand() * (to - from)), h: Math.round(low + rand() * (high - low)) })));
+  for (const { x, h } of trees.sort((a, b) => b.h - a.h)) {
+    pine(put, rand, x, Math.round(line(x)) + 3 + Math.floor(rand() * 3), h, tones);
+  }
+}
+
+// Stones on top of each other: [x, y, half width, half height, extra light], from the cairn's foot up.
+function drawCairn({ put, colors }, x, y, stones) {
+  for (const [dx, dy, rx, ry, light] of stones) stone(put, x + dx, y + dy, rx, ry, colors.stone, light);
+}
+
+function drawMountains(scene) {
+  const { canvas, colors, rng, lines: { far, mid, near } } = scene;
+  canvas.begin('far ridge');
+  drawRidge(scene, far, { rock: colors.farRock, haze: colors.farHaze, depth: 30, grain: 3.2, snow: colors.snow });
+  canvas.begin('middle ridge');
+  drawRidge(scene, mid, { rock: colors.midRock, haze: colors.midHaze, depth: 26, grain: 2.2 });
+  canvas.begin('middle trees');
+  drawForest(scene, rng(2), mid, colors.midTree,
+    [[0, 100, 30, 4, 8], [150, 250, 26, 4, 8], [330, 420, 20, 4, 7], [470, 590, 32, 4, 9], [630, 719, 26, 4, 9]]);
+  canvas.begin('near ridge');
+  drawRidge(scene, near, { rock: colors.nearRock, haze: colors.nearHaze, depth: 26, grain: 1.6 });
+  canvas.begin('near trees');
+  drawForest(scene, rng(3), near, colors.nearTree,
+    [[0, 46, 16, 8, 15], [78, 210, 34, 7, 14], [270, 350, 20, 7, 13], [480, 612, 34, 7, 15], [676, 719, 13, 8, 16]]);
+  canvas.begin('far cairn');
+  drawCairn(scene, 646, Math.round(near(646)) + 1,
+    [[0, 0, 7, 2.4], [1, -4, 5.6, 2.2], [-1, -8, 4.4, 2], [0, -11, 3, 1.7], [1, -14, 1.8, 1.4]]);
+}
+
+// The picture above the lake, mirrored, broken into rows and fading toward the near shore.
+function drawLake({ canvas, colors, put, lines: { n, lakeTop, shore } }) {
+  canvas.begin('lake');
+  const above = Buffer.from(canvas.rgb);
+  for (let x = 0; x < WIDTH; x++) {
+    const top = Math.ceil(lakeTop(x));
+    const end = shore(x);
+    for (let y = top; y < end; y++) {
+      const down = y - top;
+      const t = down / (end - top);
+      let color = pick(colors.lake, t * 1.05, x, y);
+      if (0.97 - t * 0.95 - (y % 4 === 3 ? 0.3 : 0) > bayer(x, y)) {
+        const sway = Math.round(Math.sin(y * 1.9) * (0.4 + down * 0.045));
+        const at = (Math.max(0, top - 2 - Math.round(down * 1.12)) * WIDTH
+          + Math.min(WIDTH - 1, Math.max(0, x + sway))) * 3;
+        color = above.subarray(at, at + 3);
+      }
+      if (down === 0 && n.one(x * 0.13 + 500) > 0.42) color = colors.ripple;
+      put(x, y, color);
+    }
+  }
+}
+
+// Three swells of ground with lit rims.
+function drawGround({ canvas, colors, put, lines: { n, swells } }) {
+  canvas.begin('ground');
+  for (const { line, lift } of swells) {
+    for (let x = 0; x < WIDTH; x++) {
+      const top = Math.ceil(line(x));
+      for (let y = top; y < HEIGHT; y++) {
+        const down = y - top;
+        const rough = (n.two(x * 0.05, y * 0.11 + 9) - 0.5) * 0.28;
+        let color = pick(colors.ground, 0.1 + lift + down / 105 + rough, x, y);
+        const rim = n.one(x * 0.045 + lift * 900) * 1.1 - 0.28 - down * 0.16;
+        if (lift && down < 3 && rim > bayer(x, y)) color = colors.rim;
+        if (!lift && down < 2) color = colors.ground[0];
+        put(x, y, color);
+      }
+    }
+  }
+}
+
+function drawPlants({ canvas, colors, rng, put, lines: { n, shore, swells } }) {
+  canvas.begin('plants');
+  for (let y = 330; y < HEIGHT; y++) { // Heather in patches.
+    for (let x = 0; x < WIDTH; x++) {
+      const patch = n.two(x * 0.035 + 11, y * 0.07) - 0.6;
+      if (y < shore(x) + 9 || patch < 0) continue;
+      const tuft = n.two(x * 0.55 + 7, y * 0.8);
+      if (tuft * (0.5 + patch * 5) > 0.52) put(x, y, tuft > 0.78 ? colors.ground[2] : colors.ground[0]);
+    }
+  }
+  const rand = rng(5);
+  for (let i = 0; i < 900; i++) { // Grass, more of it along the rims, a few blades with a flower.
+    const x = Math.floor(rand() * WIDTH);
+    const onRim = rand() < 0.55;
+    const { line } = swells[1 + Math.floor(rand() * 2)];
+    const y = onRim ? Math.round(line(x)) + Math.floor(rand() * 5)
+      : Math.round(shore(x)) + 6 + Math.floor(rand() * 210);
+    if (y >= HEIGHT || n.two(x * 0.03, y * 0.05) < 0.42) continue;
+    const h = 1 + Math.floor(rand() * 3);
+    const tone = colors.blade[rand() < 0.62 ? 0 : 1];
+    for (let k = 0; k < h; k++) put(x, y - k, tone);
+    if (h > 1) {
+      put(x - 1, y, tone);
+      if (rand() > 0.4) put(x + 2, y - 1, tone);
+    }
+    if (rand() > 0.93) put(x + 1, y - h, colors.flower);
+  }
+  const pebbles = [[22, 34, 6, 3.4], [31, 37, 3, 2], [118, 52, 7, 4], [560, 40, 6, 3.4], [566, 74, 9, 5],
+    [578, 78, 4, 2.4], [702, 44, 5, 3], [330, 60, 6, 3], [84, 96, 9, 5], [668, 110, 10, 5.4]];
+  for (const [x, dy, rx, ry] of pebbles) stone(put, x, shore(x) + dy, rx, ry, colors.stone.slice(0, 4), -0.08);
+}
+
+// The footpath to the cairn, wider as it comes closer, with two small waymarks beside it.
+function drawPath(scene) {
+  const { canvas, colors, put, lines: { n } } = scene;
+  canvas.begin('path');
+  for (let y = 339; y < HEIGHT; y++) {
+    const t = (y - 339) / (HEIGHT - 339);
+    const middle = 652 - 104 * t - Math.sin(t * 8.2) * (15 + 26 * t) + (n.one(y * 0.12) - 0.5) * 5;
+    const half = 0.5 + t * 8;
+    for (let x = Math.floor(middle - half - 2); x <= middle + half + 2; x++) {
+      const inside = 1 - Math.abs(x - middle) / (half + 1.5);
+      if (inside * 1.7 * clamp01((y - 334) / 14) <= bayer(x, y)) continue;
+      put(x, y, pick(colors.path, 0.35 + inside * 0.5 + (n.two(x * 0.2, y * 0.3) - 0.5) * 0.6, x, y));
+    }
+  }
+  for (const [x, y] of [[668, 384], [596, 446]]) {
+    drawCairn(scene, x, y, [[0, 0, 6, 2.6], [1, -4, 4.6, 2.2], [-1, -7.6, 3.2, 1.9], [0, -10.4, 1.9, 1.4]]);
+  }
+}
+
+// Tall pines frame the lake and leave the light on the water open: [x, height, how far the foot sinks].
+const SHORE_PINES = [[104, 20, 3], [116, 26, 4], [128, 18, 3], [236, 20, 3], [250, 26, 4], [262, 17, 3], [470, 21, 3],
+  [484, 16, 3], [508, 25, 4], [606, 22, 3], [596, 30, 5], [86, 32, 7], [-3, 58, 16], [12, 46, 13], [40, 28, 6],
+  [27, 37, 10], [719, 60, 16], [705, 44, 11], [578, 19, 3]];
+
+function drawShore(scene) {
+  const { canvas, colors, dark, rng, put, lines: { shore } } = scene;
+  canvas.begin('shore trees');
+  const rand = rng(4);
+  for (const [x, h, sink] of SHORE_PINES) {
+    pine(put, rand, x, Math.round(shore(Math.max(0, x))) + sink, h, colors.shoreTree);
+  }
+  canvas.begin('cairn');
+  const x = 654;
+  const y = Math.round(shore(x)) + 17;
+  for (let dx = -19; dx <= 21; dx++) { // The shadow under it.
+    for (let dy = -1; dy <= 3; dy++) {
+      if ((dx / 21) ** 2 + (dy / 3.4) ** 2 >= 1 || bayer(x + dx, y + dy + 2) >= 0.7) continue;
+      put(x + dx, y + dy + 3, colors.ground[0]);
+    }
+  }
+  drawCairn(scene, x, y, [[-9, 0, 7, 3.8, -0.05], [7, 0, 9, 4.2, -0.1], [-1, -6.5, 12.5, 4], [1, -13, 10, 3.6],
+    [-1, -19, 8, 3.3, 0.03], [1, -24.5, 6, 2.9], [0, -29, 4.2, 2.3, 0.05], [0, -32.6, 2.5, 1.8, 0.1]]);
+  canvas.begin('tent');
+  if (dark) drawTent(scene, 688, Math.round(shore(686)) + 20);
+}
+
+// A tent with a lamp inside, and its light on the grass.
+function drawTent({ colors, put }, x, y) {
+  for (let dy = -1; dy <= 9; dy++) {
+    for (let dx = -24; dx <= 24; dx++) {
+      const glow = 1 - Math.hypot(dx / 22, dy / 6.5);
+      if (glow * 0.8 > bayer(x + dx, y + dy)) put(x + dx, y + dy, colors.ember[glow > 0.6 ? 1 : 0]);
+    }
+  }
+  for (let row = 0; row <= 13; row++) {
+    const half = Math.round(row * 0.95);
+    for (let dx = -half; dx <= half + 6; dx++) {
+      const glow = 1 - Math.hypot(dx / 12, (row - 9) / 9);
+      let color = colors.ember[glow > 0.62 ? 2 : glow > 0.25 ? 1 : 0];
+      if (dx > half) color = colors.cloth[dx > half + 4 ? 0 : 1]; // The side turned away.
+      else if (row > 3 && Math.abs(dx) <= Math.round((row - 3) * 0.34)) color = colors.ember[3]; // The door.
+      else if (dx <= -half + 1) color = colors.cloth[2];
+      put(x + dx, y - 13 + row, color);
+    }
+  }
+}
+
+function drawClouds({ colors, rng }) {
+  const far = makeLayer(CLOUDS);
+  clouds(far.set, rng(6), CLOUDS, colors.cloud.slice(0, 4), [{ x: 118, base: 112, w: 54, h: 11 },
+    { x: 236, base: 104, w: 40, h: 9 }, { x: 392, base: 109, w: 62, h: 12 }, { x: 520, base: 116, w: 44, h: 10 },
+    { x: 648, base: 105, w: 58, h: 11 }]);
+  const near = makeLayer(CLOUDS);
+  clouds(near.set, rng(7), CLOUDS, colors.cloud, [{ x: 30, base: 146, w: 66, h: 19 },
+    { x: 186, base: 138, w: 92, h: 28 }, { x: 330, base: 150, w: 56, h: 16 }, { x: 468, base: 140, w: 84, h: 25 },
+    { x: 610, base: 147, w: 74, h: 22 }]);
+  return { far, near };
+}
+
+function drawMist({ colors, rng }) {
+  const rand = rng(8);
+  const wisps = Array.from({ length: 17 }, () => ({ x: rand() * WIDTH, y: MIST.top + 12 + rand() * (MIST.height - 22),
+    rx: 36 + rand() * 60, ry: 1.8 + rand() * 3.4 }));
+  const mist = makeLayer(MIST);
+  for (let y = MIST.top; y < MIST.top + MIST.height; y++) {
+    for (let x = 0; x < WIDTH; x++) {
+      const density = Math.max(...wisps.map((wisp) => {
+        const dx = x - wisp.x;
+        return 1 - ((dx - WIDTH * Math.round(dx / WIDTH)) / wisp.rx) ** 2 - ((y - wisp.y) / wisp.ry) ** 2;
+      }));
+      if (density * 0.78 > bayer(x, y)) mist.set(x, y, colors.mist);
+    }
+  }
+  return mist;
+}
+
+function drawWater({ canvas, colors, rng, lines: { lakeTop, shore } }) {
+  const lakePart = PARTS.indexOf('lake');
+  const inLake = (x, y) => canvas.parts[y * WIDTH + x] === lakePart;
+  const rand = rng(9);
+  const glints = [];
+  for (let i = 0; i < 3000 && glints.length < 120; i++) {
+    const x = 3 + Math.floor(rand() * (WIDTH - 9));
+    const y = 254 + Math.floor(rand() * 66);
+    const born = Math.floor(rand() * FRAMES);
+    if (inLake(x - 1, y) && inLake(x + 4, y)) glints.push({ x, y, born });
+  }
+  return frameStrip(WATER, (set, turn, frame) => {
+    for (let y = WATER.top + 1; y < WATER.top + WATER.height - 1; y++) {
+      // Ripples sway and stretch, each row in its own time; the sun or moon leaves a broken column of light.
+      const sway = Math.sin(turn + y * 0.8) * 0.3;
+      const stretch = Math.sin(turn + y * 1.3) * 0.12;
+      for (let x = 0; x < WIDTH; x++) {
+        if (!inLake(x, y)) continue;
+        const t = clamp01((y - lakeTop(x)) / (shore(x) - lakeTop(x)));
+        const wave = Math.sin(x * 0.11 + y * 1.7 + sway);
+        if (y % 5 === 2 && t > 0.06 && wave > 0.8 - t * 0.42 - stretch) set(x, y, colors.ripple);
+        const reach = (2.5 + t * 7) * (0.8 + 0.35 * Math.sin(turn + y * 0.9));
+        const off = Math.abs(x - DISC.x - Math.round(Math.sin(turn + y * 0.55) * (0.6 + t * 1.6)));
+        if (y % 3 === 1 || t <= 0.04 || off > reach || ((x * 7 + y * 3) & 7) <= (y % 3 === 0 ? 1 : 4)) continue;
+        set(x, y, off < reach * 0.55 ? colors.glint : colors.halo[0]);
+      }
+    }
+    for (const { x, y, born } of glints) { // Glints open and close over three frames.
+      const age = ageAt(frame, born);
+      if (age > 2) continue;
+      for (let dx = age === 1 ? 0 : 1; dx < (age === 1 ? 4 : 3); dx++) {
+        if (inLake(x + dx, y)) set(x + dx, y, colors.glint);
+      }
+    }
+  });
+}
+
+// Stars that come and go in their own rhythm: dim as they appear and leave, away for part of the turn.
+function drawTwinkle({ colors, rng }) {
+  const rand = rng(10);
+  const stars = Array.from({ length: 34 }, () => ({ x: Math.floor(rand() * WIDTH),
+    y: STARS.top + 2 + Math.floor(rand() * (STARS.height - 4)), born: Math.floor(rand() * FRAMES),
+    life: 3 + Math.floor(rand() * 4), big: rand() > 0.8 }));
+  return frameStrip(STARS, (set, turn, frame) => {
+    for (const { x, y, born, life, big } of stars) {
+      const age = ageAt(frame, born);
+      if (age >= life) continue;
+      const dim = age === 0 || age === life - 1;
+      set(x, y, colors.star[dim ? 1 : 2]);
+      if (big && !dim) for (const [dx, dy] of NEXT_TO) set(x + dx, y + dy, colors.star[0]);
+    }
+  });
+}
+
+// Five far birds in a loose line, five pixels wide each: they beat their wings, then glide.
+function drawBirds({ colors }) {
+  const wingRise = [-1, 0, 1, 0]; // How far the wing tips sit below the body.
+  const birds = [[45, 5, 0], [36, 8, 1], [27, 4, 3], [22, 12, 2], [10, 9, 1]];
+  return frameStrip(BIRDS, (set, turn, frame) => {
+    for (const [x, y, phase] of birds) {
+      const gliding = (frame + phase * 2) % FRAMES > 4;
+      const rise = gliding ? 0 : wingRise[(frame + phase) % 4];
+      for (let dx = -2; dx <= 2; dx++) set(x + dx, y + (Math.abs(dx) === 2 ? rise : 0), colors.nearTree[1]);
+    }
+  });
+}
+
+/** One mode's picture: the PNG files by suffix, the raw layers and the part every base pixel belongs to. */
+export function generateScene(mode) {
+  const dark = mode === 'dark';
+  const rng = (n) => mulberry32(SEED + n);
+  const canvas = makeCanvas();
+  const scene = { dark, colors: paletteOf(mode), rng, canvas, put: canvas.put, lines: sceneLines(rng) };
+  drawSky(scene);
+  drawMountains(scene);
+  drawLake(scene);
+  drawGround(scene);
+  drawPlants(scene);
+  drawPath(scene);
+  drawShore(scene);
+  const { far, near } = drawClouds(scene);
+  const layers = { 'clouds-far': far, 'clouds-near': near, mist: drawMist(scene), water: drawWater(scene),
+    ...dark ? { stars: drawTwinkle(scene) } : { birds: drawBirds(scene) } };
+  const files = { '': encodeIndexed(WIDTH, HEIGHT, canvas.rgb, 3) };
+  for (const [name, { width, height, data }] of Object.entries(layers)) {
+    files[`-${name}`] = encodeIndexed(width, height, data, 4);
+  }
+  return { files, layers, parts: canvas.parts };
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const outDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'styles', 'scene');
+  mkdirSync(outDir, { recursive: true });
+  for (const mode of MODES) {
+    for (const [suffix, png] of Object.entries(generateScene(mode).files)) {
+      const outPath = join(outDir, `cam-${mode}${suffix}.png`);
+      writeFileSync(outPath, png);
+      console.log(`cam-${mode}${suffix}.png: ${statSync(outPath).size} bytes`);
+    }
+  }
 }

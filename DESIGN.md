@@ -120,6 +120,7 @@ spacing:
   nav-height: 48px
   search-width: 240px
   focus-dial: 360px
+  focus-dial-small: 200px
   focus-column: 380px
   focus-table: 420px
   focus-dial-stroke: 6px
@@ -299,8 +300,8 @@ never carry meaning on their own. Status colors (`done`, `doing`, `planned`, `ur
 Glass layers (`glass-surface`, `glass-surface-inset`, `glass-surface-inset-2`, `glass-material`, `glass-pill-bg`,
 `glass-pill-indicator`, `glass-column`, `glass-card`, `glass-row-hover`, with `glass-rim` and `glass-highlight` for
 the edge light) exist in every theme. In an opaque theme they repeat the plain tokens; in the Cam theme they are
-translucent and sit over the theme's scene (`src/styles/scene/`, a base image and its cloud, mist and twinkle layers,
-built by `npm run design:scene`, and a frosted copy of the base built by `npm run design:frost`), while the
+translucent and sit over the theme's scene (`src/styles/scene/`, a base image and its cloud, water, mist and star
+layers, built by `npm run design:scene`, and a frosted copy of the base built by `npm run design:frost`), while the
 plain tokens keep the opaque fallback for missing backdrop blur, reduced transparency and more contrast.
 
 ## Copy
@@ -367,18 +368,28 @@ Opening a page fades the new page in over the old one with `duration-quick` and 
 (a cross-document view transition: opacity only, the app bar is the one named element and only while it runs, so it
 stays still); with reduced motion or "Motion: less" content swaps instantly. Besides that, only the tab pill slides
 and a home box may grow into its page title. Never give long content a view-transition name.
+The scene view hides the page and leaves only the scene, or on the Pomodoro page the scene and a small timer
+(a view transition: the page fades out with `duration-slow` and back in with `duration-medium`, both `ease-out`, over a
+scene that never dims). The timer box, dial and time are the named elements and only while it runs; they change size
+as pictures with `duration-very-slow` and `ease-settle`, and return with `duration-slow` and `ease-out`. With reduced
+motion, "Motion: less" or the timer's own "Less motion" it switches at once.
 Theme changes reveal the new palette as a circle growing from the control that changed it (a view transition on
 the root, `clip-path` from radius 0 to the farthest corner, `duration-theme-reveal` with `ease-out-quart`). During it nothing else transitions, and without view
 transition support, with reduced motion or with "Motion: less" the theme changes instantly.
 
-The ambient scene behind a glass theme is the one place that loops with keyframes. Its clouds and mist drift
-sideways one scene pixel at a time (`ease-scene-drift`, one full turn per `duration-scene-drift-far`,
-`duration-scene-drift-near` or `duration-scene-mist`), and two sets of stars and lake glints take turns
-(`duration-scene-twinkle`, `ease-scene-twinkle`, no fade). The strips slide `background-position` (a transform
-would land between pixels and blur the picture) and the twinkle switches `opacity`; a step comes every second or
-two, nothing in front of the scene moves with it, and it runs only with `data-scene-motion="on"`: the reader's
-"Background motion" choice in Settings, which follows the system's reduced motion unless they pick on or off.
-"Motion: less" always stops it. When it is off the scene is the same picture, standing still.
+The ambient scene behind a glass theme is the one place that loops with keyframes. Its clouds and mist drift sideways
+in steps finer than a scene pixel (one full turn per `duration-scene-drift-near` for the near clouds and
+`duration-scene-drift` for the rest; `ease-scene-drift-near`, `-far` and `ease-scene-mist` take 12, 6 and 4 steps a
+second), and the lake and the night stars each play eight drawn frames (`duration-scene-water`, `duration-scene-stars`,
+`ease-scene-frames`, no fade). By day a few far birds cross once per `duration-scene-birds`. Everything slides
+`background-position`: a transform would land between pixels and blur the picture. All steps fall on the same twelfth
+of a second, so the layers repaint together, and each duration divides one hour, so `--scene-clock` (set from the time
+by `theme-boot.js`) lets a new page pick the scene up where the last one left it. On touch screens, where every large
+box blurs live, the lake and stars stand still, no birds pass and the clouds and mist take one whole-pixel step a
+second (`ease-scene-drift`). Apart from the birds nothing slides faster than 3 scene pixels a second, nothing flashes,
+and nothing in front of the scene moves with it. It runs only with `data-scene-motion="on"`: the reader's "Background
+motion" choice in Settings, which follows the system's reduced motion unless they pick on or off. "Motion: less" always
+stops it. When it is off the scene is the same picture, standing still.
 
 ```yaml
 duration-stagger: 40ms
@@ -391,10 +402,11 @@ duration-very-slow: 500ms
 duration-highlight: 700ms
 duration-theme-reveal: 800ms
 duration-pulse: 2400ms
-duration-scene-twinkle: 6000ms
-duration-scene-drift-near: 720000ms
-duration-scene-mist: 1080000ms
-duration-scene-drift-far: 1440000ms
+duration-scene-water: 2000ms
+duration-scene-stars: 6000ms
+duration-scene-birds: 120000ms
+duration-scene-drift-near: 300000ms
+duration-scene-drift: 720000ms
 stagger-max-items: 5
 ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1)
 ease-out: ease-out
@@ -406,7 +418,10 @@ ease-spring: linear(0, 0.038, 0.125, 0.233, 0.345, 0.451, 0.547, 0.63, 0.701, 0.
 ease-spring-bouncy: linear(0, 0.051, 0.17, 0.319, 0.471, 0.611, 0.73, 0.826, 0.899, 0.952, 0.988, 1.01, 1.023, 1.028, 1.028, 1.026, 1.022, 1.018, 1.013, 1.01, 1.007, 1.004, 1.002, 1.001, 1)
 ease-spring-fallback: cubic-bezier(0.22, 1, 0.36, 1)
 ease-scene-drift: steps(720)
-ease-scene-twinkle: step-end
+ease-scene-drift-near: steps(3600)
+ease-scene-drift-far: steps(4320)
+ease-scene-mist: steps(2880)
+ease-scene-frames: steps(8, jump-none)
 distance-lift-card: 2px
 distance-lift: 3px
 distance-micro: 4px

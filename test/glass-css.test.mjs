@@ -8,10 +8,11 @@ const glass = read('src/styles/glass.css');
 const app = read('src/styles/app.css');
 
 // Innermost declaration blocks with their selector lists: `@supports (..) { a, b { x } }` yields the rule for a, b.
+// A comma inside :is(..) does not split a selector.
 const item0 = (selectors) => selectors.find(glassOn) ?? '';
 function rules(css) {
   return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].map(([, selector, body]) => ({
-    selectors: selector.split(',').map((item) => item.trim().replace(/\s+/gu, ' ')),
+    selectors: selector.split(/,(?![^(]*\))/u).map((item) => item.trim().replace(/\s+/gu, ' ')),
     body,
   }));
 }
@@ -159,14 +160,14 @@ test('the page-change view transition is off with reduced motion and with data-m
 test('theme-boot marks the root only while a page-change transition runs', async () => {
   const source = readFileSync(new URL('../src/scripts/theme-boot.js', import.meta.url), 'utf8');
   const listeners = {};
-  const root = { dataset: {} };
+  const root = { dataset: {}, style: { setProperty() {} } };
   runInNewContext(source, {
     document: { documentElement: root },
     localStorage: { getItem: () => null },
     matchMedia: () => ({ matches: false }),
     addEventListener: (name, listener) => { listeners[name] = listener; },
   });
-  assert.deepEqual(Object.keys(listeners).sort(), ['pagereveal', 'pageswap']);
+  assert.deepEqual(Object.keys(listeners).sort(), ['animationstart', 'pagereveal', 'pageswap']);
   listeners.pageswap({ viewTransition: null });
   assert.equal(root.dataset.pageNav, undefined, 'a plain navigation marks nothing');
   listeners.pageswap({ viewTransition: {} });
@@ -191,4 +192,55 @@ test('theme-boot marks the root only while a page-change transition runs', async
   assert.equal(root.dataset.pageNav, undefined);
   listeners.pageswap({ viewTransition: null });
   listeners.pagereveal({ viewTransition: null });
+});
+
+test('the Cam scene starts from the clock, so opening a page does not send the clouds back', () => {
+  const source = readFileSync(new URL('../src/scripts/theme-boot.js', import.meta.url), 'utf8');
+  const boot = (at) => {
+    const set = {}, listeners = {}, time = { at };
+    runInNewContext(source, {
+      Date: { now: () => time.at },
+      document: { documentElement: { dataset: {}, style: { setProperty: (name, value) => { set[name] = value; } } } },
+      localStorage: { getItem: () => null },
+      matchMedia: () => ({ matches: false }),
+      addEventListener: (name, listener) => { listeners[name] = listener; },
+    });
+    return { set, listeners, time };
+  };
+  assert.equal(boot(3_600_000).set['--scene-clock'], '0ms');
+  const page = boot(5 * 3_600_000 + 1250);
+  assert.equal(page.set['--scene-clock'], '-1250ms');
+  // Motion switched on later (Settings, or another theme before) starts from that moment, not from the page load.
+  const started = (name) => page.listeners.animationstart({
+    target: { classList: { contains: (item) => item === name } },
+  });
+  page.time.at += 60_000;
+  started('scene-water');
+  assert.equal(page.set['--scene-clock'], '-1250ms', 'one layer sets the clock for all');
+  started('scene-clouds-far');
+  assert.equal(page.set['--scene-clock'], '-61250ms');
+  // One clock serves every layer only while each turn fits the hour a whole number of times.
+  const tokens = readFileSync(new URL('../src/styles/tokens.css', import.meta.url), 'utf8');
+  const durations = [...tokens.matchAll(/--motion-duration-scene-[\w-]+:\s*(\d+)ms/gu)]
+    .map((match) => Number(match[1]));
+  assert.ok(durations.length >= 4, 'the scene durations are present');
+  for (const duration of durations) assert.equal(3_600_000 % duration, 0, `${duration}ms divides one hour`);
+  const moving = rules(glass)
+    .filter(({ selectors }) => selectors.some((item) => item.includes('[data-scene-motion="on"]')));
+  assert.equal(moving.length, 8, 'the scene motion rules are present');
+  for (const { selectors, body } of moving) {
+    assert.ok(selectors.every((item) => item.includes(':not([data-motion="less"])')), selectors.join());
+    // The shorthand resets the delay, so the clock has to come after it.
+    if (/animation:/u.test(body)) assert.match(body, /animation:[^}]*animation-delay: var\(--scene-clock\b/u);
+  }
+});
+
+test('the lake, stars, birds and fine steps move only where the frost is used, not on touch screens', () => {
+  const still = /scene-water|scene-stars|scene-birds|scene-frames|ease-scene-(?:drift-|mist)/u;
+  const moving = (css) => rules(css)
+    .filter(({ selectors }) => selectors.some((item) => item.includes('[data-scene-motion="on"]')))
+    .map(({ selectors, body }) => `${selectors.join()} ${body}`);
+  assert.equal(moving(restCss).length, 2, 'touch screens drift the clouds and the mist');
+  for (const rule of moving(restCss)) assert.doesNotMatch(rule, still);
+  assert.equal(moving(frostCss).filter((rule) => still.test(rule)).length, 6);
 });

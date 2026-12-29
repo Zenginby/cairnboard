@@ -17,10 +17,14 @@ test('search dialog renders research labels, counts and destinations', async (t)
   const page = await browser.newPage();
   const texts = JSON.parse(readFileSync(new URL('../src/i18n/tr.json', import.meta.url), 'utf8'));
   const typingScript = readFileSync(new URL('../src/scripts/typing.js', import.meta.url), 'utf8');
+  const sceneScript = readFileSync(new URL('../src/scripts/scene-view.js', import.meta.url), 'utf8');
   const script = readFileSync(new URL('../src/scripts/search-dialog.js', import.meta.url), 'utf8');
   await page.route('http://localhost/**', (route) => {
     const { pathname } = new URL(route.request().url());
     if (pathname === '/typing.js') return route.fulfill({ contentType: 'application/javascript', body: typingScript });
+    if (pathname === '/scene-view.js') {
+      return route.fulfill({ contentType: 'application/javascript', body: sceneScript });
+    }
     if (pathname === '/search-dialog.js') return route.fulfill({ contentType: 'application/javascript', body: script });
     if (route.request().url().includes('/api/search?')) return route.fulfill({ json: { ok: true, data: {
       results: { research: [{ type: 'research', ref: 'r-000001', title: '<b>Study</b>',
