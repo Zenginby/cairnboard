@@ -205,8 +205,13 @@ export function human(data) {
     // A card's one-line status fields, each on its own labelled line, before the body.
     const statusFields = data.type === 'card' ? ['now', 'next', 'needs', 'topic']
       : data.type === 'research' ? ['category'] : [];
-    const status = statusFields.filter((field) => typeof data.content[field] === 'string')
-      .map((field) => `${field}: ${oneLine(data.content[field])}`);
+    const status = statusFields.filter((field) => field === 'topic'
+      ? isScalar(data.content[field]) : typeof data.content[field] === 'string')
+      .map((field) => `${field}: ${oneLine(String(data.content[field]))}`);
+    if (data.topic && data.cards) {
+      const { key, label } = data.topic;
+      status.push(`topic: ${key} (${oneLine(label)}) · ${data.cards.open} open, ${data.cards.done} done`);
+    }
     const meta = metaLine(data);
     return [oneLine(data.content.title ?? ''), ...(meta ? [meta] : []), ...status,
       data.content.body ?? data.content.snippet ?? ''].join('\n');

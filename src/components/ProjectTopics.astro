@@ -1,0 +1,20 @@
+---
+import { t } from '../i18n/index.mjs';
+
+const { project, topics } = Astro.props;
+---
+<section class="panel" aria-labelledby="project-topics-title" data-project-topics>
+  <header class="panel-header">
+    <h2 id="project-topics-title">{t('topic.title')}</h2>
+  </header>
+  <ul class="summary-list">
+    {topics.filter(({ label, open }) => label || open > 0).map(({ key, label, known, open, doing }) =>
+      <li class="summary-row">
+        <a class="row-title" href={`/board?${new URLSearchParams({ project, topic: key })}`}>
+          {label || t('topic.none')}{!known && ` · ${t('topic.unknown')}`}
+          <span class="row-detail">{t('topic.open', { n: open })}
+            {doing > 0 && ` · ${t('topic.doing', { n: doing })}`}</span>
+        </a>
+      </li>)}
+  </ul>
+</section>

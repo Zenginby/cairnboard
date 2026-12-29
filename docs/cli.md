@@ -472,6 +472,8 @@ cairn card list --project <project> --topic <topic|none> --compact --json
 Use `--project` or run these commands in a linked repository. Each project can have up to 50 topics. Give each
 topic a one-line label of up to 60 characters. Cairnboard makes a key from the first label, for example
 `new-site` from “New site”. Cards store the key, so renaming a topic leaves its cards unchanged.
+`none` is reserved. A label containing only digits or containing no Latin letters or digits gets a key
+starting with `topic-`.
 
 Use a key or a label. A key takes precedence. An unknown topic returns exit 5 with suggestions. If a card already
 has an unknown topic, filter by its exact text. Use `none` for cards without a topic and `--all` to include done

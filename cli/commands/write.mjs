@@ -389,9 +389,8 @@ export function writeCommands({ string, boolean }) {
     const limit = opts.maxBytesSet ? Math.min(opts['max-bytes'], MAX_INPUT) : MAX_INPUT;
     if (opts.file !== undefined && !/\.(?:md|txt)$/iu.test(opts.file)) throw new CairnError('validation', 'Only .md and .txt files can be ingested.');
     const bytes = opts.file !== undefined ? readFileBytes(io, opts.file, limit, 'Source') : await readStdinBytes(io, limit, 'Source');
-    if (opts.project === undefined && opts.linkedProjectError) throw opts.linkedProjectError;
     const done = ingest(ctx, { title: opts.title, bytes, url: opts.url, date: opts.date, into: opts.into,
-      project: opts.project ?? opts.linkedProject, maxBytes: limit }, mutationOptions(opts));
+      project: selectedProject(opts), maxBytes: limit }, mutationOptions(opts));
     const { raw, research, input_sha256, duplicate, todo, related } = done;
     return { data: { raw, research, input_sha256, duplicate, todo, related }, warnings: done.warnings };
   });

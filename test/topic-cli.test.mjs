@@ -147,3 +147,23 @@ test('an external project id works by title and path, including unknown topics',
   assert.equal((await list('POS')).items.length, 0);
   assert.equal((await list('POS', '--all')).items.length, 1);
 });
+
+test('topic writes print the key, label and counts', async (t) => {
+  const { opts, acme, add, ok } = await fixture(t);
+  const print = async (...args) => (await runCli(
+    ['topic', ...args, '--project', acme.id, '--actor', 'codex'], opts)).stdout;
+  assert.match(await print('add', 'Ödeme'), /^topic: odeme \(Ödeme\) · 0 open, 0 done$/mu);
+  const card = await add('A', '--topic', 'odeme');
+  assert.match(await print('rename', 'odeme', 'Billing'), /^topic: odeme \(Billing\) · 1 open, 0 done$/mu);
+  await ok('card', 'done', card.id);
+  assert.match(await print('rm', 'odeme'), /^topic: odeme \(Billing\) · 0 open, 1 done$/mu);
+});
+
+test('card show prints numeric and boolean topics', async (t) => {
+  const { opts, add } = await fixture(t);
+  const card = await add('A');
+  for (const value of [2026, false]) {
+    writeFileSync(join(opts.data, card.path), `---\nid: ${card.id}\ntitle: A\ntopic: ${value}\n---\n`);
+    assert.ok((await runCli(['card', 'show', card.id], opts)).stdout.includes(`topic: ${value}`));
+  }
+});

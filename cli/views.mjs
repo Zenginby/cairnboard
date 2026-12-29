@@ -382,14 +382,15 @@ export function notificationsView(ctx, update = null, notes = null, { limit = NO
 // - `archive`: hidden columns with agent cards only;
 // - `owner-archive`: hidden columns without agent cards (the owner's archive).
 // `project` (web only): a set of project refs; only that project's cards are kept.
-export function boardView(ctx, opts = {}, { scope, project } = {}) {
+export function boardView(ctx, opts = {}, { scope, project, topic } = {}) {
   const agents = scope ? agentProject(ctx) : null;
   const isAgentCard = (card) => agents !== null && agents.refs.has(card.data.project);
   const ownerSide = scope === 'owner' || scope === 'owner-archive';
   const inScope = ownerSide ? (card) => !isAgentCard(card) : scope ? isAgentCard : () => true;
   const archiveScope = scope === 'archive' || scope === 'owner-archive';
   const keep = project ? (card) => inScope(card) && project.has(card.data.project) : inScope;
-  const cards = listCards(ctx, { includeDone: true }).filter(keep);
+  const scoped = listCards(ctx, { includeDone: true }).filter(keep);
+  const cards = topic && !archiveScope ? scoped.filter(topic) : scoped;
   const warnings = [];
   const shownColumns = scope === undefined ? ctx.config.columns
     : ctx.config.columns.filter((column) => (column.hidden === true) === archiveScope);
@@ -414,7 +415,7 @@ export function boardView(ctx, opts = {}, { scope, project } = {}) {
   const data = { columns };
   const hiddenKeys = new Set(ctx.config.columns.filter((column) => column.hidden === true)
     .map((column) => column.key));
-  const archivedCount = () => cards.filter((card) => hiddenKeys.has(effectiveColumn(ctx.config, card).key)).length;
+  const archivedCount = () => scoped.filter((card) => hiddenKeys.has(effectiveColumn(ctx.config, card).key)).length;
   if (scope === 'agents' || scope === 'archive') {
     data.agentProject = agents?.id ?? null;
     data.archived = scope === 'agents' ? archivedCount() : null;

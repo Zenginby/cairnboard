@@ -1596,6 +1596,8 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
     color var(--motion-duration-quick) var(--motion-ease-out),
     transform var(--motion-duration-press) var(--motion-ease-out);
 }
+[data-board-topics] .board-filter-group { flex-wrap: wrap; overflow: visible; }
+[data-board-topics] .board-filter-pill { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .board-filter-pill[aria-pressed="true"] { background: var(--color-text); color: var(--color-surface); }
 .board-filter-pill:active { transform: scale(var(--motion-scale-press)); }
 .board-filter-dot {

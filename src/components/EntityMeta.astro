@@ -22,6 +22,8 @@ const date = updated && meta.updated && !Number.isNaN(Date.parse(meta.updated)) 
   {!column && status && <span class="chip">{t(`status.${status}`)}</span>}
   {priority && <span class:list={['chip', `priority-${priority}`]}>{t(`priority.${priority}`)}</span>}
   {project && <span class:list={['chip', 'project-chip', `tone-${tone}`]}>{project.title || t('home.untitled')}</span>}
+  {item.topic && <span class="chip topic-chip">{item.topic.label}
+    {!item.topic.known && ` · ${t('topic.unknown')}`}</span>}
   {assignee && <span>{t('document.assignee')}: {assignee}</span>}
   {meta.acceptance?.total > 0 && <span class="acceptance-count">{meta.acceptance.done}/{meta.acceptance.total} {t('home.progress')}</span>}
   {date && <span>{t('document.updated')}: <time datetime={meta.updated}>{dateText(date)}</time></span>}

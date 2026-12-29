@@ -170,6 +170,7 @@ test('built Project cover renders open work details, recent jobs and safe body l
   const plain = await inProcess(app, '/projects/p-000002');
   assert.equal(plain.status, 200);
   const plainHtml = plain.body;
+  assert.doesNotMatch(plainHtml, /data-project-topics/u);
   assert.match(plainHtml, /1 açık · 0\/1 bitti/u);
   assert.doesNotMatch(plainHtml, /düşük öncelikli gizli/u);
   assert.match(plainHtml, /Only other task/u);
