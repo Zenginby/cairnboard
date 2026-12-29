@@ -92,7 +92,10 @@ test('schema needs no data and matches the public snapshot', async (t) => {
     { name: 'project docs', summary: "List a project's documents from configured vaults and repositories.",
       args: ['<ref>'], options: common, mode: 'read', needsData: true, dangerous: false },
     { name: 'project doc', summary: "Read one of a project's documents or folders, read-only.",
-      args: ['<ref>', '<path|link>'], options: common, mode: 'read', needsData: true, dangerous: false });
+      args: ['<ref>', '<path|link>'], options: { ...common,
+        outline: { type: 'boolean', summary: 'List document sections and job counts.' },
+        section: { type: 'string', summary: 'Read a section by anchor or unique heading.' } },
+      mode: 'read', needsData: true, dangerous: false });
   // Additive: the command that archives finished agent cards.
   expected.commands.splice(expected.commands.findIndex(({ name }) => name === 'agent print') + 1, 0, {
     name: 'agent archive', summary: 'Move finished agent cards older than N days to the archive column.', args: [],

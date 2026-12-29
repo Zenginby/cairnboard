@@ -5,6 +5,7 @@ import { basename, dirname, join } from 'node:path';
 import { initDataDir } from '../core/roots.mjs';
 import { clearDocCaches } from '../core/project-docs.mjs';
 import { tempDir, fixedClock } from './support/env.mjs';
+import { PLAN, bigPlan } from './support/topics-fixture.mjs';
 import { runCli } from './support/cli.mjs';
 
 // A data folder with a project whose "Docs:" line points into a vault, a repository clone and a missing source.
@@ -80,6 +81,7 @@ test('project doc reads a document by address or by the project link, body only'
   const byPath = await run(['project', 'doc', 'Orbit', 'vault-atlas/projects/orbit.md', '--json']);
   assert.equal(byPath.code, 0, byPath.stdout);
   const doc = byPath.json.data;
+  assert.ok(!('outline' in doc));
   assert.equal(doc.kind, 'doc');
   assert.equal(doc.title, 'Orbit overview');
   assert.deepEqual(doc.frontmatter, { tags: ['space'], reviewed: '2026-11-12T00:00:00.000Z' });
@@ -107,6 +109,54 @@ test('project doc reads a document by address or by the project link, body only'
 
   const text = await run(['project', 'doc', 'Orbit', 'repo-orbit/README.md']);
   assert.match(text.stdout, /^Orbit\nrepo-orbit\/README\.md\t/u);
+});
+
+test('project doc lists sections and reads one by anchor or unique heading', async (t) => {
+  const { run, vault, write } = setup(t);
+  write(vault, 'plans/launch.md', PLAN);
+  const doc = ['project', 'doc', 'Orbit', 'vault-atlas/plans/launch.md'];
+  const outline = await run([...doc, '--outline', '--json']);
+  assert.equal(outline.code, 0, outline.stdout);
+  assert.deepEqual(outline.json.data.sections.map((s) => s.anchor), ['intro', 'sec-rules', 'sec-launch',
+    'sec-ground-team', 'sec-parts', 'sec-ground-team-2', 'sec-archive']);
+  assert.deepEqual(Object.keys(outline.json.data.sections[2]),
+    ['anchor', 'heading', 'level', 'bytes', 'open', 'closed', 'moved']);
+  const compact = await run([...doc, '--outline', '--compact', '--json']);
+  assert.equal(compact.json.data.items[1], 'sec-rules\t0\t0\t0\t25\tRules');
+  for (const name of ['sec-rules', '#sec-rules', 'rules']) {
+    const one = await run([...doc, '--section', name, '--json']);
+    assert.equal(one.json.data.body, '## Rules\n\nKeep it short.\n');
+  }
+  const twice = await run([...doc, '--section', 'Ground team', '--json']);
+  assert.equal(twice.code, 3);
+  assert.match(twice.json.error.hint, /sec-ground-team, sec-ground-team-2/u);
+  assert.equal((await run([...doc, '--section', 'x', '--outline', '--json'])).code, 2);
+  assert.equal((await run(['project', 'doc', 'Orbit', 'vault-atlas/plans', '--outline', '--json'])).code, 2);
+});
+
+test('project doc selects sections before truncation and includes an outline for cut documents', async (t) => {
+  const { run, vault, write } = setup(t);
+  write(vault, 'plans/big.md', bigPlan());
+  const doc = ['project', 'doc', 'Orbit', 'vault-atlas/plans/big.md'];
+  const last = await run([...doc, '--section', 'sec-topic-20', '--json']);
+  assert.match(last.json.data.body, /^## Topic 20\n/u);
+  assert.deepEqual(last.json.warnings, []);
+  const cut = await run([...doc, '--json']);
+  assert.ok(cut.json.warnings.includes('truncated'));
+  assert.equal(cut.json.data.outline.length, 20);
+  const short = await run([...doc, '--section', 'sec-topic-20', '--max-bytes', '5', '--json']);
+  assert.equal(short.json.data.body, '## To');
+  assert.deepEqual(short.json.warnings, ['truncated']);
+});
+
+test('project doc cleans headings and resolves local wiki anchors only in vaults', async (t) => {
+  const { run, vault, repo, write } = setup(t);
+  for (const [root, key, anchor] of [[vault, 'vault-atlas', 'sec-rules'], [repo, 'repo-orbit', 'sec-untitled']]) {
+    write(root, 'links.md', '## [[#Rules]]\n\n## Road\u200Bmap\n');
+    const result = await run(['project', 'doc', 'Orbit', key + '/links.md', '--outline', '--json']);
+    assert.equal(result.json.data.sections[0].anchor, anchor);
+    assert.equal(result.json.data.sections[1].heading, 'Roadmap');
+  }
 });
 
 test('project doc refuses paths outside the sources, other files and missing sources', async (t) => {

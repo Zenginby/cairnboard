@@ -1,0 +1,1 @@
+- `cairn project doc --outline` lists a document's sections with their open jobs, and `--section` reads one of them.

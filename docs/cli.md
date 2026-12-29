@@ -306,6 +306,16 @@ cairn project doc acme "https://github.com/acme-labs/orbit/blob/main/README.md" 
 `--max-bytes`), or a folder's `items`. Paths outside a source, hidden or symlinked components and non-Markdown files
 return `not_found` (exit 3).
 
+```sh
+cairn project doc acme repo-orbit/README.md --outline --data "./cairn-data" --json
+cairn project doc acme repo-orbit/README.md --section sec-setup --data "./cairn-data" --json
+```
+
+Use `--outline` to list each section's anchor, heading, level, byte size and counts of open, closed and moved jobs.
+Pass an anchor or a unique heading to `--section` to read just that section as Markdown. The `--max-bytes` limit
+applies to the selected section. When the CLI cuts a whole document, its JSON includes the first 100 sections in
+`outline` if the document can be parsed.
+
 Each word of a `cairn search` query matches the start of a word (`cairnboar` finds `Cairnboard`); a single letter
 matches only a whole word.
 

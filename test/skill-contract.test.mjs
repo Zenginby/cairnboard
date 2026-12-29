@@ -33,7 +33,7 @@ test('every fenced skill command succeeds with real fixtures and dry-run', async
   writeServerState({ port: 4321, instance: 'run-dddddddddddddddd', home, env: {} });
   // A configured repository clone, so the project document commands read a real file.
   const clone = tempDir(t);
-  fs.writeFileSync(join(clone, 'README.md'), '# Orbit\n');
+  fs.writeFileSync(join(clone, 'README.md'), '# Orbit\n\n## Setup\n');
   const configPath = join(data, '.cairn/config.json');
   const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
   fs.writeFileSync(configPath, JSON.stringify({ ...config, documents: { repos: { 'acme-labs/orbit': clone } } }));
@@ -54,7 +54,7 @@ test('every fenced skill command succeeds with real fixtures and dry-run', async
   await run(['note', 'rm', note.id, '--actor', 'codex', '--json']);
   const trash = await run(['trash', 'list', '--json']);
   const values = { ...ids, '<date>': '2026-11-01', '<text>': 'x', '<query>': 'x', '<column>': 'doing', '<n>': '1',
-    '<todo-column>': 'backlog',
+    '<todo-column>': 'backlog', '<section>': 'sec-setup',
     '<feature>': 'live-updates', '<path>': tempDir(t), '<doc-path>': 'repo-orbit/README.md',
     '<target-path>': 'wiki/concepts/draft.md', '<actor>': 'codex',
     '<revision>': (await run(['card', 'show', ids['<card-id>'], '--json'])).revision,
