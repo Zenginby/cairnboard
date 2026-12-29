@@ -20,3 +20,7 @@ const { project, topics } = Astro.props;
       </div></li>)}
   </ul>
 </section>
+
+<style is:global>
+  [data-project-topics] .panel-count { flex-shrink: 0; white-space: nowrap; }
+</style>

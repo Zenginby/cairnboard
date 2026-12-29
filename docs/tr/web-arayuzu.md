@@ -67,6 +67,15 @@ Süresi dolan bir kartta (sahiplenme kontrolündeki gibi 5 dakikalık saat payı
 "Süresi doldu" etiketi görünür; kart sayfası kartı artık herkesin alabileceğini söyler ve ajanın adını kaldıran
 bir Bırak düğmesi sunar (`POST /cards/<id>/release`).
 
+**Kart konuları.** İlk konuyu eklemek için projeyi düzenle ve Konular bölümünü aç. Bir konunun adını
+değiştirdiğinde kartları aynı konuda kalır. Konuyu kaldırmak için adını sil. Önce açık kartlarını bitir ya da
+konularını değiştir.
+
+Proje sayfasındaki Konular kutusu her konuda kaç kartın açık olduğunu ve kaçının sürdüğünü gösterir. Bir satırı
+seçerek panoyu o konuya göre süzebilirsin. Panodaki konu düğmeleriyle başka bir konuya geçebilir ya da projenin
+tüm kartlarını görebilirsin. Kart eklerken seçtiğin konu hazır gelir. Yeni bir kartta ya da kartı düzenlerken
+önce projeyi, sonra bir konuyu ya da Konusuz seçeneğini seç. Projeyi değiştirirsen eski konu kaldırılır.
+
 **Kart penceresi.** Pano bir kartı pencerede açar. Kapat'ın yanındaki Geniş görünüm, uzun Markdown için pencereyi
 içerik genişliğinin tamamına açar; bu tarayıcı seçimi hatırlar. Geniş bir tablo kendi içinde yana kayar. Dar ekranda iki
 genişlik aynı olduğundan düğme gizlenir.

@@ -2,7 +2,11 @@
 import AppShell from '../../layouts/AppShell.astro';
 import PageState from '../../components/PageState.astro';
 import { t } from '../../i18n/index.mjs';
+import CardTopicField from '../../components/CardTopicField.astro';
 
+const failed = Astro.locals.writeView;
+const values = failed?.values ?? {};
+if (failed) Astro.response.status = failed.status;
 let view;
 try {
   view = await Astro.locals.cards.view(Astro.request.headers.get('cookie'));
@@ -11,13 +15,14 @@ try {
   Astro.response.status = 500;
 }
 Astro.response.headers.set('Referrer-Policy', 'same-origin');
-const requested = Astro.url.searchParams.get('column');
+const requested = values.column ?? Astro.url.searchParams.get('column');
 const ready = view?.state === 'ready';
 if (view && !ready) Astro.response.status = 409;
 const column = ready ? view.columns.find(({ key }) => key === requested)?.key ?? view.columns[0].key : undefined;
-const requestedProject = Astro.url.searchParams.get('project');
-const project = ready && requestedProject && view.projects.some((item) => (item.id ?? item.ref) === requestedProject)
+const requestedProject = values.project ?? Astro.url.searchParams.get('project');
+const project = ready && requestedProject && view.projects.some((item) => item.value === requestedProject)
   ? requestedProject : '';
+const topic = project && Astro.url.searchParams.has('topic') ? `${Astro.url.searchParams.get('topic')}/${project}` : '';
 ---
 <AppShell title={t('card.newTitle')} current="/board" surface newCardFab={false}>
   <meta slot="head" name="referrer" content="same-origin" />
@@ -25,10 +30,11 @@ const project = ready && requestedProject && view.projects.some((item) => (item.
   {/* The board's card dialog imports this panel; the page itself is the no-script fallback. */}
   <div class="card-panel" data-card-panel data-card-panel-kind="new" data-card-panel-title={t('card.newTitle')}>
     <form class="card-form card-edit-form" method="post" action="/cards">
+      {failed && <p class="card-title-error" role="alert" data-form-error>{t(failed.message)}</p>}
       <input type="hidden" name="csrf" value={view.csrf} />
       <label class="sr-only" for="card-title">{t('card.title')}</label>
       <input id="card-title" class="card-title-input" name="title" type="text" required maxlength="200"
-        placeholder={t('card.title')} autocomplete="off" autofocus />
+        value={values.title} placeholder={t('card.title')} autocomplete="off" autofocus />
       {/* Shown by card-title.js for an empty title, in place of the browser's own bubble. */}
       <p class="card-title-error" id="card-title-error" role="alert" data-card-title-error hidden>
         {t('card.titleRequired')}</p>
@@ -41,43 +47,45 @@ const project = ready && requestedProject && view.projects.some((item) => (item.
         </label>
         <label class="card-field" for="card-position">{t('card.position')}
           <select id="card-position" name="position">
-            <option value="end" selected>{t('card.positionEnd')}</option>
-            <option value="top">{t('card.positionTop')}</option>
+            <option value="end" selected={values.position !== 'top'}>{t('card.positionEnd')}</option>
+            <option value="top" selected={values.position === 'top'}>{t('card.positionTop')}</option>
           </select>
         </label>
         <label class="card-field" for="card-project">{t('card.project')}
           <select id="card-project" name="project">
             <option value="" selected={!project}>{t('card.noProject')}</option>
-            {view.projects.map((item) => <option value={item.id ?? item.ref}
-              selected={(item.id ?? item.ref) === project}>{item.title}</option>)}
+            {view.projects.map((item) => <option value={item.value}
+              selected={item.value === project}>{item.title}</option>)}
           </select>
         </label>
+        <CardTopicField view={view} value={values.topic ?? topic} />
         <label class="card-field" for="card-priority">{t('card.priority')}
           <select id="card-priority" name="priority">
             <option value="">{t('card.noPriority')}</option>
-            {['urgent', 'important', 'low'].map((value) => <option value={value}>{t(`priority.${value}`)}</option>)}
+            {['urgent', 'important', 'low'].map((value) =>
+              <option value={value} selected={values.priority === value}>{t(`priority.${value}`)}</option>)}
           </select>
         </label>
       </div>
       {/* Closed by default, so the quick add stays one line; <summary> opens with Enter or Space. */}
-      <details class="card-details">
+      <details class="card-details" open={!!failed}>
         <summary>{t('card.addDetails')}</summary>
         <div class="card-details-fields">
           <label class="card-field card-status-field status-now" for="card-now">
             <span>{t('card.now')}</span>
             <textarea id="card-now" class="card-status-input" name="now" rows="1" maxlength="500"
-              placeholder={t('card.nowPlaceholder')}></textarea>
+              placeholder={t('card.nowPlaceholder')}>{`\n${values.now ?? ''}`}</textarea>
           </label>
           <div class="card-field">
             <label for="card-body">{t('card.body')}</label>
             <textarea id="card-body" name="body" rows="5" placeholder={t('card.bodyPlaceholder')}
-              aria-describedby="card-body-hint"></textarea>
+              aria-describedby="card-body-hint">{`\n${values.body ?? ''}`}</textarea>
             <span class="card-field-hint" id="card-body-hint">{t('card.bodyHint')}</span>
           </div>
           <div class="card-field">
             <label for="card-acceptance">{t('card.acceptance')}</label>
             <textarea id="card-acceptance" name="acceptance" rows="3" placeholder={t('card.acceptancePlaceholder')}
-              aria-describedby="card-acceptance-hint"></textarea>
+              aria-describedby="card-acceptance-hint">{`\n${values.acceptance ?? ''}`}</textarea>
             <span class="card-field-hint" id="card-acceptance-hint">{t('card.acceptanceHint')}</span>
           </div>
         </div>

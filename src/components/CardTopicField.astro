@@ -1,0 +1,22 @@
+---
+import { t } from '../i18n/index.mjs';
+
+const { view, value } = Astro.props;
+---
+{(view.topicGroups.length > 0 || view.topic) && <label class="card-field" for="card-topic">{t('card.topic')}
+  <select id="card-topic" name="topic">
+    <option value="" selected={!value}>{t('topic.none')}</option>
+    {view.topic === '?' && <option value="?" data-project={view.project} selected={value === '?'}>
+      {view.card.data.topic} · {t('topic.unknown')}
+    </option>}
+    {view.topicGroups.map(({ project, title, topics }) =>
+      <optgroup label={title} data-project={project}>
+        {topics.map(({ key, label }) => <option value={`${key}/${project}`}
+          selected={value === `${key}/${project}`}>{label}</option>)}
+      </optgroup>)}
+  </select>
+</label>}
+<script>
+  import { syncTopics } from '../scripts/card-topic.js';
+  for (const form of document.querySelectorAll('.card-edit-form')) syncTopics(form);
+</script>

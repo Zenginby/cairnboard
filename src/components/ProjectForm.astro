@@ -28,6 +28,18 @@ const item = view.item;
         {t(`projectForm.status.${value}`)}</option>)}
     </select>
   </label>
+  {item && <details class="card-details" open={view.topics.length > 0}>
+    <summary>{t('topic.title')}</summary>
+    <div class="card-details-fields">
+      <p class="card-field-hint">{t('projectForm.topicsHint')}</p>
+      {view.topics.map(({ key, label }) => <label class="card-field">{t('projectForm.topicName')}
+        <input type="text" name={`topic:${key}`} value={label} />
+      </label>)}
+      <label class="card-field">{t('projectForm.topicNew')}
+        <input type="text" name="topicNew" />
+      </label>
+    </div>
+  </details>}
   <div class="card-actions">
     <button class="action-link" type="submit">{submit}</button>
     <a href={backHref}>{t('projectForm.back')}</a>

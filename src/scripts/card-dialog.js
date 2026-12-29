@@ -6,6 +6,7 @@
 // shows a toast for the added card, after a reload of its own when live updates are off.
 import { announceAdded, revealCard } from './board-reveal.js';
 import { clearTitleError, refuseEmptyTitle } from './card-title.js';
+import { syncTopics } from './card-topic.js';
 import { typing } from './typing.js';
 
 const dialog = document.querySelector('[data-card-dialog]');
@@ -81,7 +82,7 @@ if (dialog) {
   // The short message of a refusal page (PageState or the write error page), without the page chrome.
   const messageOf = (html) => {
     const page = new DOMParser().parseFromString(html, 'text/html');
-    const alert = page.querySelector('.waiting-error[role="alert"]');
+    const alert = page.querySelector('[data-form-error]') ?? page.querySelector('.waiting-error[role="alert"]');
     if (alert) return alert.textContent.trim();
     const main = page.querySelector('main');
     const parts = [...(main?.querySelectorAll('h1, h2, p') ?? [])].map((node) => node.textContent.trim())
@@ -167,6 +168,7 @@ if (dialog) {
       }
       const field = imported.querySelector('.card-title-input');
       if (field) {
+        syncTopics(field.form);
         field.focus();
         if (imported.dataset.cardPanelKind === 'edit') field.setSelectionRange(field.value.length, field.value.length);
       } else {
