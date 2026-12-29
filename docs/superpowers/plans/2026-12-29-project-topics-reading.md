@@ -211,6 +211,8 @@ assert.equal(html, renderMarkdown(body, { headings: true, docLinks: { base: '', 
     first block element. The checkbox `<input>`, the space after it and a marker left as text (`[~] `) are removed.
   - `line` is that paragraph up to its first line break outside a nested element; if a nested element holds the break
     first, the whole paragraph. The remainder opens `rest` as its own `<p>`, followed by the item's other blocks.
+  - A summary may not hold a link. In a job with `rest`, a link in `line` is replaced by its text, and the links
+    themselves open `rest` in a `<p>` of their own. A job without `rest` keeps its links in `line`.
   - Code: `/^(\p{Lu}{2,10}-\d+)(?![\p{L}\p{N}])/u` on the text of `line`. The code stays in `line`.
   - `steps` counts nested items with a marker at any depth, done when closed or cancelled.
   - `key` is `slugify(code ?? text of line)`, `id` is `job-${slugify(code)}`; both are unique in the document, repeats
@@ -323,6 +325,7 @@ assert.equal(cut.json.data.outline.length, 20);
 | Job list | `<ul>`, or `<ol start>` with `value` on every `li`, so hidden jobs do not renumber the rest |
 | Job | `<li id="<Job.id>" data-job data-state="<state>">`, `data-code` when it has a code |
 | Openable job | `<details id="row-<key>" data-live-open>` in the `li`, only when `rest` is not null |
+| Card id of a moved job | directly in the `li`, before the line or the `details`; a link when `cardHref` is set |
 | "Closed jobs hidden" line | `data-topic-closed-note`, `hidden`, in topics that have only closed jobs |
 | "Show closed" | `<input type="checkbox" id="topic-closed" data-topic-closed>` in a wrapper with `hidden`, after the sections |
 | Topic list | `<nav data-doc-topics data-doc-toc-layout="container">` with `<details data-doc-topics-details>` and `<summary data-topic-current>` |
@@ -343,7 +346,8 @@ assert.equal(cut.json.data.outline.length, 20);
 - [ ] **Step 2: Run** `npm run build:app`, then both test files. Expected: FAIL.
 - [ ] **Step 3: Carry the data.** `topics` and `view` go through the worker message, the pool's job, its result and
   its `slow` key. `projectDoc` asks for `topics` and sets `cardHref` when `findById` (`core/index.mjs`, returns a list
-  of paths) finds exactly one file and it is a card.
+  of paths) finds exactly one file and it is a card. The distinct ids are looked up together, the first 500 only; the
+  rest stay plain text.
 - [ ] **Step 4: Topic list, `DocTopics.astro`.** Props `{ view }`. It reuses the `doc-toc` classes with the
   `doc-toc--container` layout and takes the place of `DocToc` on the page. Order: General, topics, "Finished", All.
   General is left out when it has no content. **A topic is finished when it has no open and no moved job**; a topic
@@ -362,6 +366,7 @@ assert.equal(cut.json.data.outline.length, 20);
 | `docTopics.current` | Topic: {topic} | Konu: {topic} |
 | `docTopics.open` | {n} open | {n} açık |
 | `docTopics.moved` | moved to cards: {n} | karta taşınan: {n} |
+| `docTopics.movedJob` | On a card | Kartta |
 | `docTopics.steps` | {done}/{total} steps | {done}/{total} adım |
 | `docTopics.started` | Started | Başladı |
 | `docTopics.closed` | Closed | Kapalı |
