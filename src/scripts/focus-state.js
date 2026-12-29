@@ -18,7 +18,7 @@ export function initialState() {
     sessionId: null, sessionDay: null, completed: 0, taskId: null, lastCompletion: null, plans: [],
     prefs: { focusMinutes: 25, breakMinutes: 5, longBreakMinutes: 15, longBreakEvery: 4,
       autoBreak: false, autoFocus: false, sound: false, volume: 0.35, notifications: false, comment: false,
-      dialColor: 'tone-6', handColor: 'tone-6', motion: 'system', hideTasks: false },
+      dialColor: 'tone-6', handColor: 'tone-6', motion: 'system', hideTasks: false, onlyTimer: true },
     view: { hiddenProjects: [], hiddenTasks: [], project: '', status: '', priority: '',
       query: '', order: 'board', descending: false, showHidden: false },
   };

@@ -465,6 +465,36 @@ html[data-motion="less"] .focus-workspace :is(.focus-plan, .focus-tasks) {
   transform: none;
   transition: opacity var(--motion-duration-quick) var(--motion-ease-out);
 }
+/* Scene view while a phase runs (scene-view.js): a small box in the middle with the dial, the time and Pause. */
+:root[data-scene-view="timer"] .focus-timer {
+  position: fixed;
+  inset: 0;
+  width: fit-content;
+  height: fit-content;
+  max-height: 100dvh;
+  margin: auto;
+  overflow-y: auto;
+  visibility: visible;
+}
+:root[data-scene-view="timer"] .focus-timer :is(.focus-phases, .focus-duration-control, .focus-reset) { display: none; }
+:root[data-scene-view="timer"] .focus-dial { width: var(--space-focus-dial-small); }
+:root[data-scene-view="timer"] .focus-clock { font-size: var(--font-page-title-size); }
+:root[data-scene-view="timer"] .focus-end-time { margin-block: var(--space-xs) 0; }
+:root[data-scene-view="timer"] .focus-controls { margin-top: var(--space-md); }
+/* The box, the dial and the time travel between the two sizes as pictures; they carry names only meanwhile. */
+:root[data-scene-swap^="timer"] .focus-timer { view-transition-name: focus-timer; }
+:root[data-scene-swap^="timer"] .focus-dial { view-transition-name: focus-dial; }
+:root[data-scene-swap^="timer"] .focus-clock { view-transition-name: focus-clock; }
+:root[data-scene-swap^="timer"]::view-transition-group(*) {
+  animation-duration: var(--motion-duration-very-slow);
+  animation-timing-function: var(--motion-ease-settle);
+}
+:root[data-scene-swap="timer-close"]::view-transition-group(*) {
+  animation-duration: var(--motion-duration-slow);
+  animation-timing-function: var(--motion-ease-out);
+}
+:root[data-scene-swap^="timer"]::view-transition-old(focus-timer),
+:root[data-scene-swap^="timer"]::view-transition-new(focus-timer) { height: 100%; }
 [data-focus-nav-clock] { margin-left: var(--space-xs); font-variant-numeric: tabular-nums; }
 .focus-art[data-dial-color="tone-1"] {
   --focus-dial-color: var(--color-tone-1);

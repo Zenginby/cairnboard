@@ -4,6 +4,7 @@ import { getTimer } from './focus-runtime.js';
 import { toast } from './toast.js';
 import { createPlanner } from './focus-planner.js';
 import { createPanels } from './focus-panels.js';
+import { closeSceneView, focusFirst, onSceneViewButton, openSceneView, sceneView } from './scene-view.js';
 import { dayItems, localDay, nextTask, reconcileTasks } from './focus-plan.js';
 
 const root = document.querySelector('[data-focus-workspace]');
@@ -44,6 +45,26 @@ if (root && timer) {
   const planner = createPlanner({ root, timer, tasks, texts, active: isActive,
     changed: () => { tableSignature = ''; } });
   const panels = createPanels(root);
+  let wasRunning;
+  onSceneViewButton(() => wasRunning ? 'timer' : 'scene');
+
+  // Starting or resuming leaves only the timer on the screen (scene-view.js); the page returns when the timer stops. A
+  // page that opens with the timer already running stays as it is, and so does one with a dialog open: the start then
+  // came from another tab.
+  function showPanels(running, hidden, onlyTimer) {
+    const paint = () => panels(hidden);
+    const starts = running && wasRunning === false;
+    wasRunning = running;
+    // render() moves focus before the view changes, so a control the old view hides could not take it: try again here.
+    const paintAndFocus = () => {
+      paint();
+      if (one('.focus-controls').contains(document.activeElement)) return;
+      focusFirst(['pause', 'resume', 'start', 'phase="focus"'].map((name) => one('[data-focus-' + name + ']')));
+    };
+    if (starts && onlyTimer && !document.querySelector('dialog[open]')) openSceneView('timer', paintAndFocus);
+    else if (!running && sceneView() === 'timer') closeSceneView(paintAndFocus);
+    else paint();
+  }
 
   function paintDial(value) {
     const angle = value * 6;
@@ -174,7 +195,7 @@ if (root && timer) {
     root.dataset.focusMotion = s.prefs.motion;
     art.dataset.dialColor = s.prefs.dialColor;
     art.dataset.handColor = s.prefs.handColor;
-    panels(panelsHidden);
+    showPanels(running, panelsHidden, s.prefs.onlyTimer);
     setText(one('[data-focus-status]'), status.disabled ? texts.disabled : texts[s.status]);
     const warning = one('[data-focus-warning]');
     warning.hidden = status.storageAvailable && !status.disabled;

@@ -121,6 +121,11 @@ it. Breaks never start by themselves. The timer lives in the browser, so it surv
 tabs show the same one; with every Cairnboard tab closed nothing runs, and a phase that ended meanwhile is shown (and
 commented once) when a tab opens again.
 
+**Scene only.** The mountain button beside the light and dark button hides everything except the moving background.
+Press Esc, click anywhere or choose **Back** to return; the page is not reloaded, so typed text and your place stay. On
+the [Pomodoro page](pomodoro-workspace.md) the same view opens by itself while the timer runs. A narrow phone screen has
+no room for the button.
+
 **Quick notes and pinned rail.** Press `N` or click the floating Quick note button on any page (when not typing in a
 field or another dialog) to open the quick-note dialog and save a Markdown note (`kind: note`), optionally linked to a
 project or pinned (`Pin note`), or open `/notes/new` directly without scripts. Saving from the dialog keeps the current

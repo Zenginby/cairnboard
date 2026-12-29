@@ -115,6 +115,12 @@ Esc paneli kapatır. Mola kendiliğinden başlamaz. Sayaç tarayıcıda tutulur:
 sürer, bütün sekmeler aynı sayacı gösterir. Bütün Cairnboard sekmeleri kapalıyken hiçbir şey çalışmaz; bu arada
 biten aşama bir sekme açılınca gösterilir ve yorumu bir kez yazılır.
 
+**Yalnız manzara.** Açık/koyu görünüm düğmesinin yanındaki dağ düğmesi, hareketli arka plan dışındaki her şeyi
+gizler. Dönmek için Esc'ye basın, ekrana tıklayın ya da **Geri dön**'ü seçin. Sayfa yeniden yüklenmez; yazdığınız
+metin ve kaldığınız yer korunur. Pomodoro sayfasında sayaç başlayınca bu görünüm kendiliğinden açılır ve ekranda
+yalnız küçük sayaç kalır; sayaç ayarlarındaki **Sayaç çalışırken yalnız sayacı göster** seçeneğiyle kapatabilirsiniz.
+Dar telefon ekranında düğmeye yer yoktur.
+
 **Hızlı notlar ve sabitlenenler şeridi.** Herhangi bir sayfada (bir yazı alanında ya da başka bir pencerede değilken)
 `N` tuşuna basarak ya da yüzen Hızlı not düğmesine tıklayarak hızlı not penceresini açabilir, isteğe bağlı bir projeye
 bağlayıp sabitleyerek (`Notu sabitle`) Markdown not (`kind: note`) ekleyebilir ya da betiksiz `/notes/new` sayfasını
