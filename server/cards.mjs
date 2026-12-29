@@ -8,7 +8,7 @@ import { addCard, listCards, moveCard, checkCard, commentCard, releaseCard, arch
 import { endedClaim } from '../core/claim.mjs';
 import * as entity from '../core/entity.mjs';
 import { acceptanceItems, appendToSection } from '../core/frontmatter.mjs';
-import { cardTopic, readTopics } from '../core/topic-names.mjs';
+import { cardTopic, readTopics, topicKey } from '../core/topic-names.mjs';
 import * as project from '../core/project.mjs';
 import { CairnError } from '../core/errors.mjs';
 import { stripHidden } from '../core/text.mjs';
@@ -101,6 +101,11 @@ function topicFailure(error, { values, params }) {
   if (error.details?.reason === 'topic_unknown') return topicRefusal(values, params.id);
 }
 
+function resolveCardProject(ctx, ref) {
+  const item = project.list(ctx).find((project) => entity.projectRefs(project).has(ref));
+  return project.resolve(ctx, item ? `@${item.path}` : ref);
+}
+
 // An unchanged choice belongs to the old project. Leave it out so the core handles a move.
 function applyTopic(ctx, values, patch, card) {
   const { topic } = values;
@@ -116,14 +121,11 @@ function applyTopic(ctx, values, patch, card) {
     const ref = topic.slice(slash + 1);
     // The project's list may have changed since the form opened, without changing the card's revision.
     if (slash > 0 && original && ref === card.data.project) {
-      if (key === original.key) return;
-      const current = project.list(ctx).find((item) => entity.projectRefs(item).has(ref));
-      if (key === cardTopic(readTopics(current?.data.topics), card.data.topic)?.key) return;
+      if (key === original.key || key === topicKey(original.key)) return;
     }
     if (slash > 0 && values.project) {
-      const chosen = project.resolve(ctx, values.project);
-      const source = project.resolve(ctx, ref);
-      if (source.path === chosen.path && readTopics(chosen.data.topics).some((item) => item.key === key)) {
+      const chosen = resolveCardProject(ctx, values.project);
+      if (entity.projectRefs(chosen).has(ref) && readTopics(chosen.data.topics).some((item) => item.key === key)) {
         patch.topic = key;
         return;
       }
@@ -169,7 +171,7 @@ export function createCards({ key, port, open, openWrite }) {
       const fields = { title, column: values.column };
       if (values.project) {
         try {
-          const resolved = project.resolve(ctx, values.project);
+          const resolved = resolveCardProject(ctx, values.project);
           fields.project = resolved.id ?? resolved.ref;
         } catch (error) {
           if (error instanceof CairnError && ['not_found', 'validation'].includes(error.code)) {
@@ -241,7 +243,7 @@ export function createCards({ key, port, open, openWrite }) {
           patch.project = undefined;
           if (values.project) {
             try {
-              const resolved = project.resolve(ctx, values.project);
+              const resolved = resolveCardProject(ctx, values.project);
               patch.project = resolved.id ?? resolved.ref;
             } catch (error) {
               if (error instanceof CairnError && ['not_found', 'validation'].includes(error.code)) {

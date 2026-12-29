@@ -63,11 +63,16 @@ export function createProjects({ key, port, open, openWrite }) {
   const editBack = ({ id }) => ({ href: `/projects/${id}`, label: 'projectForm.backToProject' });
   const bodyLimit = 4 * MAX_BODY + 4096;
   const CONFLICT = Object.freeze({ status: 409, title: 'projectForm.conflictTitle', message: 'projectForm.conflict' });
-  const failure = (error) => {
+  const failure = (error, { values, params }) => {
+    const topicError = (message) => ({
+      ...bad(message), view: { url: `/projects/${params.id}/edit`, values, message },
+    });
     const reason = error.details?.reason;
-    if (reason === 'topic_in_use') return bad('projectForm.topicInUse');
-    if (reason === 'topic_taken') return bad('projectForm.topicTaken');
-    if (['topic_label', 'topic_reserved', 'topics_full'].includes(reason)) return bad('projectForm.invalidTopic');
+    if (reason === 'topic_in_use') return topicError('projectForm.topicInUse');
+    if (reason === 'topic_taken') return topicError('projectForm.topicTaken');
+    if (['topic_label', 'topic_reserved', 'topics_full'].includes(reason)) {
+      return topicError('projectForm.invalidTopic');
+    }
     return error.code === 'conflict' ? CONFLICT
       : ['duplicate_id', 'unsupported_frontmatter'].includes(error.code)
         ? { status: 409, title: 'projectForm.blockedTitle', message: 'projectForm.blocked' }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runCli, spawnCli } from './support/cli.mjs';
 import { seedDataDir, tempDir } from './support/env.mjs';
@@ -41,7 +41,7 @@ test('an agent adds a topic, files a card and reads the counts', async (t) => {
   assert.deepEqual(data.none, { todo: 1, doing: 0, done: 0 });
   assert.deepEqual((await topic('list', '--compact')).items, ['payments\tPayments\t1/0/0', 'none\t\t1/0/0']);
   assert.deepEqual(await titles('payments'), ['A']);
-  assert.deepEqual(await titles('none'), ['B']);
+  for (const name of ['none', 'None', 'NONE', '']) assert.deepEqual(await titles(name), ['B']);
 });
 
 test('a wrong topic exits 5, a missing project exits 2', async (t) => {
@@ -141,6 +141,8 @@ test('an external project id works by title and path, including unknown topics',
   const table = await runCli(['topic', 'list', '--project', path], opts);
   assert.match(table.stdout, /Key +Topic +To do +Doing +Done/u);
   assert.match(table.stdout, /POS \(not in the project\)/u);
+  const compact = await ok('topic', 'list', '--project', path, '--compact');
+  assert.ok(compact.items.includes('POS\tPOS (not in the project)\t1/0/0'));
   assert.equal((await list('POS')).items.length, 1);
   assert.equal((await run('card', 'list', '--project', path, '--topic', 'pos')).code, 5);
   writeFileSync(join(opts.data, card.path), manual + 'column: done\n---\n');
@@ -166,4 +168,16 @@ test('card show prints numeric and boolean topics', async (t) => {
     writeFileSync(join(opts.data, card.path), `---\nid: ${card.id}\ntitle: A\ntopic: ${value}\n---\n`);
     assert.ok((await runCli(['card', 'show', card.id], opts)).stdout.includes(`topic: ${value}`));
   }
+});
+
+test('mixed names address separate topics for filing, renaming and removal', async (t) => {
+  const { topic, add, titles, opts } = await fixture(t);
+  await topic('add', 'API 文档');
+  await topic('add', 'API 测试');
+  const card = await add('Check', '--topic', 'API 测试');
+  assert.match(readFileSync(join(opts.data, card.path), 'utf8'), /^topic: topic-2$/mu);
+  assert.deepEqual(await titles('API 文档'), []);
+  await topic('rename', 'API 测试', 'Tests');
+  await topic('rm', 'API 文档');
+  assert.deepEqual(await titles('Tests'), ['Check']);
 });

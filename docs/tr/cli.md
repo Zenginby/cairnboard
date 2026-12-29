@@ -463,8 +463,10 @@ Projeyi `--project` ile seçin veya komutları projeye bağlı bir depoda çalı
 olabilir. Konuya tek satırda en fazla 60 karakterlik bir ad verin. Cairnboard ilk addan bir anahtar üretir.
 Örneğin “New site” için anahtar `new-site` olur. Kartlar anahtarı saklar. Konunun adını değiştirdiğinizde
 kartlar değişmez.
-`none` ayrılmıştır. Ad yalnızca rakamlardan oluşuyorsa veya hiçbir Latin harfi ya da rakam içermiyorsa
-anahtar `topic-` ile başlar.
+`none` ayrılmıştır. “2026” adının anahtarı `topic-2026` olur. “支付” ya da “Øre” gibi, `a-z` karşılığı olmayan bir harf
+içeren adlar `topic-3` gibi numaralı bir anahtar alır. Türkçe harfler sorun olmaz (“Ödeme altyapısı” için
+`odeme-altyapisi`). Elle yazılan listede bu numara adın listedeki sırasıdır. Bu yüzden kartları konulara atamadan
+önce anahtarları kaydeden bir komutu (`topic add` gibi) bir kez çalıştırın.
 
 Anahtarı veya adı kullanın. Öncelik anahtardadır. Komut bilinmeyen bir konu için öneriler gösterir ve 5 koduyla
 çıkar. Bir kartta zaten bilinmeyen bir konu varsa süzmek için karttaki metni aynen yazın. Konusuz kartlar için

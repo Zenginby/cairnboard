@@ -39,7 +39,7 @@ so the CLI and the web forms behave the same. Pages and commands only show or ca
 1. **Keys of digits only get a prefix:** "2026" becomes `topic-2026`. JavaScript moves number-like object keys to the
    front, which would break the display order, and YAML reads `topic: 2026` as a number.
 2. **Numbered keys** start at the number of topics plus one and take the next number that no topic and no card of the
-   project has. So a finished card never moves to another topic; a removed topic without a Latin name gets a new key
+   project has. So a finished card never moves to another topic; a removed topic with a numbered key gets a new key
    when it is added again.
 3. **A topic that is not in the project** is listed while an open card has it. If only finished cards have it, no list
    shows it; the cards themselves still do.
@@ -54,8 +54,8 @@ so the CLI and the web forms behave the same. Pages and commands only show or ca
 ## Review Focus
 
 1. Two agents add a topic at the same moment: both topics stay. (Task 2)
-2. Topics named "2026", "True" or "支付": the order stays, the card finds its topic again, and two names without Latin
-   letters do not count as the same name. (Task 1)
+2. Topics named "2026", "True" or "支付": the order stays, the card finds its topic again, and "API 文档" and "API 测试"
+   remain distinct. (Task 1)
 3. A card names its project by path (`@projects/acme`) and `card update --project acme` runs: the project did not
    change, so the topic stays. (Task 2)
 4. On the card form the user picks another project, then goes back: the topic they had is chosen again, not cleared.
@@ -96,12 +96,12 @@ so the CLI and the web forms behave the same. Pages and commands only show or ca
 - Produces, all in `core/topic-names.mjs`. A `Topic` is `{ key: string, label: string }`; a list keeps display order.
   - `NO_TOPIC = 'none'`, `TOPIC_LABEL_MAX = 60`, `TOPICS_MAX = 50`
   - `topicKey(text: string): string | null`: the `slugify` result; `topic-<digits>` when it is digits only; `null` when
-    the text has no Latin letter or digit after `foldTr`
-  - `readTopics(value: unknown): Topic[]` for a map, a list or a single value; never throws. An entry whose name has no
-    Latin letter or digit gets a numbered key that no other entry has or gets from its own name.
+    after `foldTr` there are no letters or digits or any letter or digit falls outside `a-z` and `0-9`.
+  - `readTopics(value: unknown): Topic[]` for a map, a list or a single value; never throws. When `topicKey` returns
+    `null`, assign a numbered key that no other entry has or gets from its own name.
   - `cardTopic(topics, value: unknown): { key: string, label: string, known: boolean } | null`
-  - `findTopic(topics, ref: string): Topic | null`: by key, then `topicKey(ref)`, then label. Labels are
-    compared with `foldTr`; a label without a Latin letter or digit is compared by its lower-case NFKC text
+  - `findTopic(topics, ref: string): Topic | null`: by key, then `topicKey(ref)`, then label. For labels that fit a
+    key, `labelText` compares the `foldTr` result. For all others it compares the lower-case NFKC text
     without invisible characters, since `foldTr` drops marks that make another letter there ("ハン" and "パン").
   - `closestTopics(topics, ref: string, limit = 5): Topic[]`: labels or keys that contain the text first, then by
     `editDistance`

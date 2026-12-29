@@ -613,7 +613,6 @@
   "topic.unknown": "projede yok",
   "topic.open": "{n} açık",
   "topic.doing": "{n} sürüyor",
-  "topic.label": "Konu",
   "board.filterTopic": "Konuya göre süz",
   "board.filterProject": "Projeye göre süz",
   "board.filterPriority": "Önceliğe göre süz",

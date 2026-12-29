@@ -608,7 +608,6 @@
   "topic.unknown": "not in the project",
   "topic.open": "{n} open",
   "topic.doing": "{n} in progress",
-  "topic.label": "Topic",
   "board.filterTopic": "Filter by topic",
   "board.filterProject": "Filter by project",
   "board.filterPriority": "Filter by priority",

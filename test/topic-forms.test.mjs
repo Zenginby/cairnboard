@@ -74,7 +74,7 @@ function fixture(t) {
   const projectForm = { title: acme.title, status: 'active', body: acme.body, revision: acme.revision };
   const edit = (fields) => post(`/cards/${card.id}`, { ...form, ...fields });
   const read = () => resolve(open(), 'card', card.id);
-  return { owner, acme, orbit, card, form, projectForm, get, post, edit, read, cards, make };
+  return { open, owner, acme, orbit, card, form, projectForm, get, post, edit, read, cards, make };
 }
 
 for (const [name, move, key, expected] of [
@@ -112,15 +112,15 @@ for (const move of [false, true]) {
   });
 }
 
-test('a finished card keeps its topic when the project removes it during editing', async (t) => {
-  const { owner, acme, card, cards, edit, read } = fixture(t);
+for (const raw of ['payments', 'Payments']) test(`a finished card keeps removed topic ${raw}`, async (t) => {
+  const { owner, acme, card, cards, edit, read } = handTypedTopic(t, raw);
   doneCard(owner, card.id);
   const { topic, card: opened } = cards.view('', card.id);
   assert.equal(topic, `payments/${acme.id}`);
   removeTopic(owner, acme.id, 'Payments');
   assert.equal((await edit({ topic, title: 'Updated', revision: opened.revision })).status, 303);
   assert.equal(read().title, 'Updated');
-  assert.equal(read().data.topic, 'payments');
+  assert.equal(read().data.topic, raw);
 });
 
 test('a refused choice missing from the options falls back to the current topic', { skip }, async (t) => {
@@ -231,3 +231,60 @@ test('closed Topics for a project without topics and none on a new project', { s
   assert.equal(fresh.status, 200);
   assert.doesNotMatch(fresh.body, /name="topicNew"/u);
 });
+
+for (const id of ['external-42', 'P-ABC123']) {
+  function external(t) {
+    const f = fixture(t);
+    writeFileSync(join(f.owner.root, f.acme.path),
+      `---\nid: ${id}\ntitle: Acme\ntopics: {payments: Payments, site: Site}\n---\n`);
+    writeFileSync(join(f.owner.root, f.card.path),
+      `---\nid: ${f.card.id}\ntitle: Invoice\nproject: ${id}\ntopic: payments\n---\n`);
+    return f;
+  }
+  test(`card page reads the topic of ${id}`, async (t) => {
+    const { open, card } = external(t);
+    const read = createRead({ open });
+    assert.deepEqual((await read.card(card.id)).data.topic, { label: 'Payments', known: true });
+  });
+  test(`new card accepts a topic of ${id}`, async (t) => {
+    const { owner, post } = external(t);
+    const answer = await post('/cards', { title: 'Check', column: owner.config.columns[0].key,
+      project: id, topic: `site/${id}`, again: '1' });
+    assert.equal(answer.status, 303);
+    const added = new URL(answer.headers.location, 'http://localhost').searchParams.get('added');
+    assert.equal(resolve(owner, 'card', added).data.topic, 'site');
+  });
+  test(`edited card accepts a topic of ${id}`, async (t) => {
+    const { edit, read } = external(t);
+    assert.equal((await edit({ project: id, topic: `site/${id}`, revision: read().revision })).status, 303);
+    assert.equal(read().data.topic, 'site');
+  });
+}
+
+test('an in-use topic brings back the entire project edit form', { skip }, async (t) => {
+  const { post, acme, projectForm } = fixture(t);
+  const answer = await post(`/projects/${acme.id}`, { ...projectForm, title: 'Updated', status: 'paused', tone: '7',
+    body: 'Updated description', 'topic:payments': '', 'topic:site': 'Web', topicNew: 'Docs' });
+  assert.equal(answer.status, 400);
+  assert.match(answer.body, /role="alert" data-form-error>An open card/u);
+  assert.match(answer.body, /value="Updated"/u);
+  assert.match(answer.body, /Updated description/u);
+  assert.match(answer.body, /value="paused" selected/u);
+  assert.match(answer.body, /value="7" checked/u);
+  assert.match(answer.body, new RegExp(`name="revision" value="${projectForm.revision}"`, 'u'));
+  assert.match(answer.body, /name="topic:payments" value(?:="")?>/u);
+  assert.match(answer.body, /name="topic:site" value="Web"/u);
+  assert.match(answer.body, /name="topicNew" value="Docs"/u);
+});
+
+for (const [topicNew, message] of [['None', 'A topic name'], ['Site', 'Another topic']]) {
+  test(`refused topic ${topicNew} opens Topics with an alert`, { skip }, async (t) => {
+    const { post, make } = fixture(t);
+    const item = make('Garden', topicNew === 'None' ? {} : { site: 'Site' });
+    const answer = await post(`/projects/${item.id}`, { title: item.title, status: 'active', body: '',
+      revision: item.revision, topicNew });
+    assert.equal(answer.status, 400);
+    assert.match(answer.body, new RegExp(`role="alert" data-form-error>${message}`, 'u'));
+    assert.match(answer.body, /<details[^>]* open[^>]*>[^]*name="topicNew"/u);
+  });
+}

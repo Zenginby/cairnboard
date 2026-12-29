@@ -141,7 +141,8 @@ topic: payments
   `payments`); anything else is an unknown topic, shown under its raw text and never dropped.
 - **Names cannot become ambiguous.** `add` and `rename` refuse a label that matches another topic's label or key after
   `slugify`. So after `payments` is renamed to "Billing", a new "Payments" is refused with that reason. `none` is
-  reserved. A label without a Latin letter or digit gets a numbered key (`topic-2`).
+  reserved. A label gets a numbered key (`topic-2`) if, after `foldTr`, it has no letters or digits or any
+  letter or digit falls outside `a-z` and `0-9`.
 - A hand-written list (`topics: [Payments, Site]`) is also read, with the key derived from each name. The next topic
   command writes the map.
 - A label is one line of at most 60 characters. A project has at most 50 topics.

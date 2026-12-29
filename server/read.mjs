@@ -244,17 +244,17 @@ export function createRead({ open, render = createRenderPool().render }) {
     const shown = consumed.size
       ? { ...view, entity: { ...view.entity, body: withoutDocLines(view.entity.body, consumed) } } : view;
     const rendered = await renderView(ctx, shown, render, type === 'research' ? { headings: true } : undefined);
-    const projects = projectMap(ctx);
+    const projects = projectMap(ctx, { includeRef: type === 'card' });
     if (type === 'project') {
       projectCover(ctx, view, projects, docs);
       return okEnvelope(view.data, [...ctx.warnings, ...view.warnings]);
     }
     const project = projects.get(view.data.content.project) ?? null;
-    view.data.project = project;
+    view.data.project = project ? { id: project.id, title: project.title, tone: project.tone } : null;
     if (type === 'card') {
       const { key, label, role } = effectiveColumn(ctx.config, view.entity);
       view.data.column = { key, label, role };
-      const names = project ? readTopics(entity.resolve(ctx, 'project', view.data.content.project).data.topics) : null;
+      const names = project ? readTopics(entity.resolve(ctx, 'project', project.ref).data.topics) : null;
       view.data.topic = names ? topicChip(names, view.entity.data.topic) : null;
       const board = boardView(ctx);
       view.warnings.push(...board.warnings);

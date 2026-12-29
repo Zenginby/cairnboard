@@ -38,12 +38,9 @@ for (const width of [1280, 390]) test(`card and project topics at ${width}px`, a
   if (!existsSync(join(repo, 'dist/app/server/entry.mjs'))) {
     return integrationUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
   }
-  if (!process.env.CAIRN_BROWSER_PATH) {
-    return integrationUnavailable(t, 'Set CAIRN_BROWSER_PATH to the headless shell.');
-  }
   let browser;
   try {
-    const { executablePath } = resolveBrowser('chromium');
+    const { executablePath } = resolveBrowser('chromium', { downloadedPath: chromium.executablePath() });
     browser = await chromium.launch({ executablePath, headless: true, timeout: 15_000,
       args: ['--no-proxy-server', '--host-resolver-rules=MAP *.cairnboard.localhost 127.0.0.1'] });
   } catch (error) {
@@ -141,6 +138,12 @@ for (const width of [1280, 390]) test(`card and project topics at ${width}px`, a
   await page.goto(origin + path);
   assert.match(await row.innerText(), /1 open/u);
   await page.goto(origin + board);
+  const search = page.locator('[data-board-search]');
+  await search.fill('missing');
+  assert.ok(await page.locator(`#card-${card.id}`).isHidden());
+  await search.fill(topics['key-0']);
+  assert.ok(await page.locator(`#card-${card.id}`).isVisible());
+  await search.fill('');
   await page.locator(`a[href="/cards/${card.id}"]`).first().click();
   await page.locator('dialog[open] [data-card-panel-edit]').click();
   await roundTrip(dialog);

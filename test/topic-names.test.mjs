@@ -163,3 +163,35 @@ test('non-Latin names ignore invisible characters and width', () => {
 test('a leading variation selector cannot break the suggested argument', () => {
   assert.equal(unknownTopic([], ' \uFE0FPOS').details.hint, "Add it with `cairn topic add` 'POS'");
 });
+
+test('a key must retain every folded letter and digit', () => {
+  for (const label of ['API 文档', 'API 测试', 'Øre', 'Łódź', 'API कि', 'API का', 'A٢']) {
+    assert.equal(topicKey(label), null, label);
+  }
+  assert.equal(topicKey('Ódź'), 'odz');
+  assert.equal(topicKey('C++'), 'c');
+  assert.equal(topicKey('🚀 Launch'), 'launch');
+  assert.equal(topicKey('Ödeme altyapısı'), 'odeme-altyapisi');
+});
+
+test('mixed names keep their letters and marks in lists and lookups', () => {
+  const names = ['API 文档', 'API 测试'];
+  const topics = readTopics(names);
+  assert.deepEqual(topics, [{ key: 'topic-1', label: names[0] }, { key: 'topic-2', label: names[1] }]);
+  assert.equal(findTopic(topics, 'api 文档'), topics[0]);
+  assert.equal(findTopic(topics, names[1]), topics[1]);
+  assert.throws(() => withTopic(topics, 'api 文档'), (error) => error.details.reason === 'topic_taken');
+  assert.equal(cardTopic(readTopics(['API']), names[1]).known, false);
+  for (const [first, second] of [['Øre', 'Re'], ['API कि', 'API का'], ['Łódź', 'Ódź']]) {
+    const initial = withTopic([], first).topics;
+    assert.equal(findTopic(initial, second), null);
+    const added = withTopic(initial, second);
+    assert.equal(findTopic(added.topics, second), added.topic);
+  }
+});
+
+test('unknown topic hints only offer valid additions', () => {
+  for (const name of ['None', 'x'.repeat(61), 'two\nlines', 'Payments']) {
+    assert.doesNotMatch(unknownTopic(two, name).details.hint, /cairn topic add/u);
+  }
+});

@@ -1,7 +1,7 @@
 import { listCards } from '../../core/card.mjs';
 import { resolve } from '../../core/entity.mjs';
 import { CairnError } from '../../core/errors.mjs';
-import { findTopic, NO_TOPIC, readTopics, unknownTopic } from '../../core/topic-names.mjs';
+import { cardTopic, findTopic, NO_TOPIC, readTopics, unknownTopic } from '../../core/topic-names.mjs';
 import { addTopic, removeTopic, renameTopic, topicCounts } from '../../core/topic.mjs';
 import { table } from '../output.mjs';
 import { mutation, mutationOptions, selectedProject } from './write.mjs';
@@ -16,11 +16,12 @@ export function topicFilter(ctx, opts) {
   const selected = resolve(ctx, 'project', projectRef(opts));
   const project = `@${selected.path}`;
   const topics = readTopics(selected.data.topics);
+  if (!cardTopic([], opts.topic)) return { project, topic: NO_TOPIC };
   const match = findTopic(topics, opts.topic);
   if (match) return { project, topic: match.key };
   const topic = opts.topic;
   // An unknown key can survive on finished cards even after it disappears from topic list.
-  if (topic !== NO_TOPIC && !listCards(ctx, { project, topic, includeDone: true }).length) {
+  if (!listCards(ctx, { project, topic, includeDone: true }).length) {
     throw unknownTopic(topics, topic);
   }
   return { project, topic };
@@ -30,15 +31,15 @@ function list(ctx, args, opts) {
   const project = resolve(ctx, 'project', projectRef(opts));
   const { topics, none } = topicCounts(ctx, project);
   const rows = [...topics, { key: NO_TOPIC, label: '', known: true, ...none }];
+  const display = ({ known, label }) => known ? label : `${label} (not in the project)`;
   if (opts.compact) {
-    const items = rows.map(({ key, label, todo, doing, done }) => `${key}\t${label}\t${todo}/${doing}/${done}`);
+    const items = rows.map((row) => `${row.key}\t${display(row)}\t${row.todo}/${row.doing}/${row.done}`);
     return { data: { items } };
   }
   const data = { project: { id: project.id, title: project.title }, items: topics, none };
   return { data, human: () => table([
     ['Key', 'Topic', 'To do', 'Doing', 'Done'],
-    ...rows.map(({ key, label, known, todo, doing, done }) =>
-      [key, known ? label : `${label} (not in the project)`, String(todo), String(doing), String(done)]),
+    ...rows.map((row) => [row.key, display(row), String(row.todo), String(row.doing), String(row.done)]),
   ]).join('\n') };
 }
 

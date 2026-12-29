@@ -47,10 +47,10 @@ export function cardAddHref(href, project) {
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
-// What a search matches: the title, the status values (not their labels) and the project's name.
+// What a search matches: the title, the status values (not their labels) and the project and topic names.
 function cardText(element, projectNames) {
   const parts = [element.querySelector('h3')?.textContent ?? ''];
-  for (const value of element.querySelectorAll('.status-line dd')) parts.push(value.textContent ?? '');
+  for (const value of element.querySelectorAll('.status-line dd, .topic-chip')) parts.push(value.textContent ?? '');
   parts.push(projectNames.get(element.dataset.cardProject || '') ?? '');
   // Tags are not shown on the card, but a search for one (say "bekliyor") still finds it.
   parts.push(element.dataset.cardTags ?? '');
