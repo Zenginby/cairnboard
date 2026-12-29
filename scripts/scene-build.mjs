@@ -1,7 +1,7 @@
 // Scene images for the Cam theme: a dithered pixel highland horizon with a cairn, dependency-free (node:zlib).
 // Writes src/styles/scene/cam-<mode>.png (the 720x540 base) and the layers glass.css moves over it:
-// cam-<mode>-clouds-far.png, -clouds-near.png and -mist.png (strips that tile sideways) and -twinkle-a.png,
-// -twinkle-b.png (stars and lake glints that take turns). Layer pixels are fully opaque or fully transparent.
+// cam-<mode>-clouds-far.png, -clouds-near.png and -mist.png (strips that tile sideways), -water.png (the lake) and
+// cam-dark-stars.png (eight frames under each other). Layer pixels are fully opaque or fully transparent.
 // Run with `npm run design:scene`; test/glass-contrast.test.mjs checks the glass tokens against every pixel color.
 import { mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -122,6 +122,12 @@ const CLOUD_TOP = 88; // Clouds stay below the header and board toolbar, which s
 const CLOUD_HEIGHT = 76;
 const MIST_TOP = 228;
 const MIST_HEIGHT = 40;
+// Frame strips. The first and last row of a frame stay empty, so a frame never shows an edge of its neighbor.
+const FRAMES = 8;
+const WATER_TOP = 242;
+const WATER_HEIGHT = 94;
+const STARS_TOP = 30; // Moving stars stay below the app bar, whose live blur would follow them.
+const STARS_HEIGHT = 58;
 
 const bayer = (x, y) => (BAYER_4[y & 3][x & 3] + 0.5) / 16;
 // Sideways distance on a strip that repeats every WIDTH pixels.
@@ -380,12 +386,6 @@ function generateScene(mode, seed) {
       } else if (y >= yLake) {
         const lt = clamp01((y - yLake) / (yShore - yLake));
         color = ditherRamp(lt * 1.25, lakeRamp, x, y);
-        // Ripples: broken lighter lines, longer toward the near shore
-        const row = Math.floor(y);
-        if (row % 5 === 2 && Math.sin(x * 0.11 + row * 1.7) > 0.55 - lt * 0.5) color = lakeRamp[2];
-        // The moon or sun leaves a broken column of light on the water
-        const reach = 2 + lt * 5;
-        if (Math.abs(x - disc.x) <= reach && row % 3 === 0 && ((x + row) & 3) !== 0 && lt > 0.08) color = glintColor;
       }
 
       rgb.set(color, (y * WIDTH + x) * 3);
@@ -445,31 +445,79 @@ function generateScene(mode, seed) {
     }
   }
 
-  // Two sets of stars and lake glints that take turns
-  const twinkle = (rand) => {
-    const layer = makeLayer(0, HEIGHT);
-    if (isDark) {
-      for (let i = 0; i < 44; i++) {
-        layer.set(Math.floor(rand() * WIDTH), 6 + Math.floor(rand() * 82), starColor);
+  // Eight frames under each other in one strip. draw(set, turn, frame) paints one frame; turn runs 0 to 2 pi, so
+  // whatever is a sine of it comes back to the first frame without a seam.
+  const frameStrip = (top, height, draw) => {
+    const strip = { top, height, frames: FRAMES, data: Buffer.alloc(WIDTH * height * FRAMES * 4) };
+    for (let frame = 0; frame < FRAMES; frame++) {
+      const layer = makeLayer(top, height);
+      draw(layer.set, (frame / FRAMES) * 2 * Math.PI, frame);
+      layer.data.copy(strip.data, frame * layer.data.length);
+    }
+    return strip;
+  };
+
+  const glints = [];
+  {
+    const rand = rng(9);
+    for (let i = 0; i < 1600 && glints.length < 110; i++) {
+      const glint = {
+        x: 3 + Math.floor(rand() * (WIDTH - 9)),
+        y: 252 + Math.floor(rand() * 70),
+        born: Math.floor(rand() * FRAMES),
+      };
+      if (inLake(glint.x - 1, glint.y - 3) && inLake(glint.x + 4, glint.y + 3)) glints.push(glint);
+    }
+  }
+  const water = frameStrip(WATER_TOP, WATER_HEIGHT, (set, turn, frame) => {
+    for (let y = WATER_TOP + 1; y < WATER_TOP + WATER_HEIGHT - 1; y++) {
+      for (let x = 0; x < WIDTH; x++) {
+        if (!inLake(x, y)) continue;
+        const lt = clamp01((y - lakeTopY(x)) / (shoreY(x) - lakeTopY(x)));
+        // Ripples: broken lighter lines, longer toward the near shore; they sway and stretch, each row in its own time
+        const sway = Math.sin(turn + y * 0.8) * 0.3;
+        const stretch = Math.sin(turn + y * 1.3) * 0.12;
+        if (y % 5 === 2 && Math.sin(x * 0.11 + y * 1.7 + sway) > 0.55 - lt * 0.5 - stretch) set(x, y, lakeRamp[2]);
+        // The moon or sun leaves a broken column of light on the water
+        const reach = (2 + lt * 5) * (0.85 + 0.35 * Math.sin(turn + y * 0.9));
+        const middle = disc.x + Math.round(Math.sin(turn + y * 0.55) * (0.6 + lt));
+        if (y % 3 === 0 && lt > 0.08 && Math.abs(x - middle) <= reach && ((x + y) & 3) !== 0) set(x, y, glintColor);
       }
     }
-    for (let i = 0, placed = 0; i < 800 && placed < 68; i++) {
-      const gx = Math.floor(rand() * (WIDTH - 4));
-      const gy = 252 + Math.floor(rand() * 70);
-      const length = 2 + Math.floor(rand() * 2);
-      if (!inLake(gx, gy - 3) || !inLake(gx + length, gy + 3)) continue;
-      for (let dx = 0; dx < length; dx++) layer.set(gx + dx, gy, glintColor);
-      placed++;
+    // Glints open and close over three frames
+    for (const { x, y, born } of glints) {
+      const age = (frame - born + FRAMES) % FRAMES;
+      if (age > 2) continue;
+      for (let dx = age === 1 ? 0 : 1; dx < (age === 1 ? 4 : 3); dx++) set(x + dx, y, glintColor);
     }
-    return layer;
-  };
+  });
+
+  // Stars that come and go in their own rhythm: dim as they appear and leave, away for part of the turn
+  const twinkling = [];
+  if (isDark) {
+    const rand = rng(10);
+    for (let i = 0; i < 42; i++) {
+      twinkling.push({
+        x: Math.floor(rand() * WIDTH),
+        y: STARS_TOP + 1 + Math.floor(rand() * (STARS_HEIGHT - 2)),
+        born: Math.floor(rand() * FRAMES),
+        life: 3 + Math.floor(rand() * 4),
+      });
+    }
+  }
+  const stars8 = isDark && frameStrip(STARS_TOP, STARS_HEIGHT, (set, turn, frame) => {
+    for (const { x, y, born, life } of twinkling) {
+      const age = (frame - born + FRAMES) % FRAMES;
+      if (age < life) set(x, y, age === 0 || age === life - 1 ? cloudRamp[2] : starColor);
+    }
+  });
 
   const layers = {
     'clouds-far': cloudsFar,
     'clouds-near': cloudsNear,
     mist,
-    'twinkle-a': twinkle(rng(9)),
-    'twinkle-b': twinkle(rng(10)),
+    water,
+    ...stars8 && { stars: stars8 },
   };
 
   // Luminance range over the base and every opaque layer pixel; the top band is where the header sits.
@@ -484,16 +532,16 @@ function generateScene(mode, seed) {
     }
   };
   for (let i = 0; i < WIDTH * HEIGHT; i++) measure([...rgb.subarray(i * 3, i * 3 + 3)], Math.floor(i / WIDTH));
-  for (const { top, data } of Object.values(layers)) {
+  for (const { top, height, data } of Object.values(layers)) {
     for (let i = 0; i < data.length / 4; i++) {
-      if (data[i * 4 + 3]) measure([...data.subarray(i * 4, i * 4 + 3)], top + Math.floor(i / WIDTH));
+      if (data[i * 4 + 3]) measure([...data.subarray(i * 4, i * 4 + 3)], top + Math.floor(i / WIDTH) % height);
     }
   }
   for (const key of ['minLum', 'maxLum', 'topMinLum', 'topMaxLum']) stats[key] = +stats[key].toFixed(4);
 
   const files = { '': encodePng(WIDTH, HEIGHT, rgb, 3) };
-  for (const [name, { height, data }] of Object.entries(layers)) {
-    files[`-${name}`] = encodePng(WIDTH, height, data, 4);
+  for (const [name, { height, frames = 1, data }] of Object.entries(layers)) {
+    files[`-${name}`] = encodePng(WIDTH, height * frames, data, 4);
   }
   return { files, stats };
 }
