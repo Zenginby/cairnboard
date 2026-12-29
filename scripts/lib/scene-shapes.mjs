@@ -93,7 +93,7 @@ export function stone(put, cx, cy, rx, ry, ramp, light = 0) {
 }
 
 /** Puffy clouds with flat bases, on a strip that repeats every `width` pixels. */
-export function clouds(set, rand, { width, top, height }, ramp, list) {
+export function clouds(set, rand, { left, width, top, height }, ramp, list) {
   const wrap = (dx) => dx - width * Math.round(dx / width);
   for (const { x: cx, base, w, h } of list) {
     const puffs = [];
@@ -108,7 +108,7 @@ export function clouds(set, rand, { width, top, height }, ramp, list) {
     }
     for (let y = top; y < Math.min(top + height, base + 1); y++) {
       const sink = clamp01((y - (base - h * 0.42)) / (h * 0.42)); // Darker toward the flat base.
-      for (let x = 0; x < width; x++) {
+      for (let x = left; x < left + width; x++) {
         let best = 0;
         let shade = 0;
         for (const puff of puffs) {

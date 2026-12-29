@@ -13,7 +13,7 @@ import { decodePng, encodeRgb } from './lib/scene-png.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const sceneDir = join(root, 'src/styles/scene');
-const SOURCE_WIDTH = 720; // The base scene is drawn from this many pixels across (scripts/scene-build.mjs).
+const SOURCE_WIDTH = 1280; // The base scene is drawn from this many pixels across (scripts/scene-build.mjs).
 export const MODES = ['light', 'dark'];
 
 /** The blur radius (px), saturation (factor) and minimum drawn width (px) glass.css gives each mode. */
@@ -87,7 +87,7 @@ export function frostPng(base, { blur: blurPx, saturate: factor, minWidth }) {
   const { width, height, channels, pixels } = decodePng(base);
   const data = new Float32Array(width * height * 3);
   for (let i = 0; i < width * height; i++) for (let c = 0; c < 3; c++) data[i * 3 + c] = pixels[i * channels + c];
-  // The scene is drawn at least minWidth wide, so one scene pixel is minWidth / 720 screen pixels or more.
+  // The scene is drawn at least minWidth wide, so one scene pixel is minWidth / 1280 screen pixels or more.
   const frosted = saturate(blur({ width, height, data }, blurPx / (minWidth / SOURCE_WIDTH)), factor);
   // The blur leaves nothing finer than a few pixels, so half the size looks the same and is a quarter of the file.
   const [halfWidth, halfHeight] = [width / 2, height / 2];
