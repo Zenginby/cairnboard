@@ -5,11 +5,11 @@
 // base scene with the same blur and saturation the live filter used, so a box shows the same colours as before.
 // Blur and saturation are read from glass.css (--glass-blur, --glass-saturate, --scene-min-width), so editing them
 // there and running `npm run design:frost` is the whole workflow. Run `npm run design:scene` first when the base
-// scene itself changes. Dependency-free (node:zlib); the output is deterministic, test/scene-frost.test.mjs checks it.
+// scene itself changes. Dependency-free; the output is deterministic, test/scene-frost.test.mjs checks it.
 import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { deflateSync, inflateSync } from 'node:zlib';
+import { decodePng, encodeRgb } from './lib/scene-png.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const sceneDir = join(root, 'src/styles/scene');
@@ -36,40 +36,6 @@ export function frostSettings(css) {
     saturate: read(text, '--glass-saturate', '%') / 100,
     minWidth,
   }]));
-}
-
-export function decodePng(buffer) {
-  let offset = 8;
-  let width; let height; let channels;
-  const data = [];
-  while (offset < buffer.length) {
-    const length = buffer.readUInt32BE(offset);
-    const type = buffer.toString('ascii', offset + 4, offset + 8);
-    const body = buffer.subarray(offset + 8, offset + 8 + length);
-    if (type === 'IHDR') {
-      width = body.readUInt32BE(0);
-      height = body.readUInt32BE(4);
-      if (body[8] !== 8 || ![2, 6].includes(body[9]) || body[12] !== 0) throw new Error('unsupported PNG format');
-      channels = body[9] === 2 ? 3 : 4;
-    } else if (type === 'IDAT') data.push(body);
-    offset += 12 + length;
-  }
-  const raw = inflateSync(Buffer.concat(data));
-  const stride = width * channels;
-  const pixels = Buffer.alloc(stride * height);
-  for (let y = 0; y < height; y++) {
-    const filter = raw[y * (stride + 1)];
-    for (let x = 0; x < stride; x++) {
-      const a = x >= channels ? pixels[y * stride + x - channels] : 0;
-      const b = y > 0 ? pixels[(y - 1) * stride + x] : 0;
-      const c = x >= channels && y > 0 ? pixels[(y - 1) * stride + x - channels] : 0;
-      const p = a + b - c;
-      const paeth = Math.abs(p - a) <= Math.abs(p - b) && Math.abs(p - a) <= Math.abs(p - c) ? a
-        : Math.abs(p - b) <= Math.abs(p - c) ? b : c;
-      pixels[y * stride + x] = (raw[y * (stride + 1) + 1 + x] + [0, a, b, (a + b) >> 1, paeth][filter]) & 0xff;
-    }
-  }
-  return { width, height, channels, pixels };
 }
 
 /** Gaussian blur of a float RGB image, edges clamped (the nearest pixel repeats past the border). */
@@ -116,60 +82,6 @@ function saturate(image, s) {
   return image;
 }
 
-const CRC_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    table[n] = c >>> 0;
-  }
-  return table;
-})();
-
-function chunk(type, data) {
-  const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
-  let c = 0xffffffff;
-  for (const byte of body) c = CRC_TABLE[(c ^ byte) & 0xff] ^ (c >>> 8);
-  const length = Buffer.alloc(4);
-  length.writeUInt32BE(data.length, 0);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE((c ^ 0xffffffff) >>> 0, 0);
-  return Buffer.concat([length, body, crc]);
-}
-
-/** An 8-bit RGB PNG; each row takes whichever of the Sub, Up and Paeth filters leaves the smallest residue. */
-function encodePng(width, height, pixels) {
-  const stride = width * 3;
-  const raw = Buffer.alloc((stride + 1) * height);
-  for (let y = 0; y < height; y++) {
-    const candidates = [1, 2, 4].map((filter) => {
-      const row = Buffer.alloc(stride);
-      let cost = 0;
-      for (let x = 0; x < stride; x++) {
-        const a = x >= 3 ? pixels[y * stride + x - 3] : 0;
-        const b = y > 0 ? pixels[(y - 1) * stride + x] : 0;
-        const c = x >= 3 && y > 0 ? pixels[(y - 1) * stride + x - 3] : 0;
-        const p = a + b - c;
-        const paeth = Math.abs(p - a) <= Math.abs(p - b) && Math.abs(p - a) <= Math.abs(p - c) ? a
-          : Math.abs(p - b) <= Math.abs(p - c) ? b : c;
-        row[x] = (pixels[y * stride + x] - [0, a, b, 0, paeth][filter]) & 0xff;
-        cost += row[x] < 128 ? row[x] : 256 - row[x];
-      }
-      return { filter, row, cost };
-    });
-    const best = candidates.reduce((a, b) => (b.cost < a.cost ? b : a));
-    raw[y * (stride + 1)] = best.filter;
-    best.row.copy(raw, y * (stride + 1) + 1);
-  }
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width, 0);
-  header.writeUInt32BE(height, 4);
-  header[8] = 8;
-  header[9] = 2;
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header),
-    chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
-}
-
 /** The frosted PNG for one base scene: blur (scene pixels = screen px / drawn scale), then saturate. */
 export function frostPng(base, { blur: blurPx, saturate: factor, minWidth }) {
   const { width, height, channels, pixels } = decodePng(base);
@@ -177,9 +89,20 @@ export function frostPng(base, { blur: blurPx, saturate: factor, minWidth }) {
   for (let i = 0; i < width * height; i++) for (let c = 0; c < 3; c++) data[i * 3 + c] = pixels[i * channels + c];
   // The scene is drawn at least minWidth wide, so one scene pixel is minWidth / 720 screen pixels or more.
   const frosted = saturate(blur({ width, height, data }, blurPx / (minWidth / SOURCE_WIDTH)), factor);
-  const out = Buffer.alloc(width * height * 3);
-  for (let i = 0; i < out.length; i++) out[i] = Math.max(0, Math.min(255, Math.round(frosted.data[i])));
-  return encodePng(width, height, out);
+  // The blur leaves nothing finer than a few pixels, so half the size looks the same and is a quarter of the file.
+  const [halfWidth, halfHeight] = [width / 2, height / 2];
+  const out = Buffer.alloc(halfWidth * halfHeight * 3);
+  for (let y = 0; y < halfHeight; y++) {
+    for (let x = 0; x < halfWidth; x++) {
+      for (let c = 0; c < 3; c++) {
+        const at = (y * 2 * width + x * 2) * 3 + c;
+        const sum = frosted.data[at] + frosted.data[at + 3] + frosted.data[at + width * 3]
+          + frosted.data[at + width * 3 + 3];
+        out[(y * halfWidth + x) * 3 + c] = Math.max(0, Math.min(255, Math.round(sum / 4)));
+      }
+    }
+  }
+  return encodeRgb(halfWidth, halfHeight, out);
 }
 
 export function buildFrost(dir = sceneDir, cssFile = join(root, 'src/styles/glass.css')) {

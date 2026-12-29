@@ -1,7 +1,7 @@
 # Cam scene: smoother motion and a richer drawing
 
-Status: approach approved 2026-12-29. Part 1 (motion) is built first; part 2 (drawing) is shown as a sample in both
-modes and goes into the app only after the maintainer approves it.
+Status: approach approved 2026-12-29. Part 1 (motion) was built first; part 2 (drawing) was shown as an animated sample
+in both modes and approved the same day, with one change: both modes keep one layout.
 
 ## Why
 
@@ -39,13 +39,15 @@ window sizes; sliding `background-position` in fine steps kept them whole at eve
 
 - Both modes: ridges lit from the sun's or moon's side, pines with branches in a few hand-made shapes, clouds with flat
   bases and round tops, broken reflections in the lake, haze between the ridges.
-- Light mode, a misty morning: a few far birds that cross now and then.
+- Both modes share the seed and every shape, so mountains, trees and clouds stay where they are when the mode changes.
+- Light mode, a misty morning: a few far birds that cross once every two minutes.
 - Dark mode, a camp under the moon: stars in three brightnesses, moonlit edges, a small tent with a faint warm light
   beside the cairn.
 - Detail goes toward the sides; page boxes cover the middle.
 
 ## Limits
 
-- No new dependency, script or network request. The darkest and lightest scene colors stay, layer pixels are opaque or
-  transparent, and text on glass keeps 4.5:1 over every scene color.
-- Nothing in the scene flashes, and nothing slides faster than 3 scene px/s.
+- No new dependency, script or network request. Color-table PNGs and a half-size frost keep one mode near 90 KB. The
+  darkest and lightest scene colors stay, layer pixels are opaque or transparent, and text on glass keeps 4.5:1 over
+  every scene color.
+- Nothing in the scene flashes, and apart from the birds (13 scene px/s) nothing slides faster than 3 scene px/s.

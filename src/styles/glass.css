@@ -8,6 +8,7 @@
   --scene-mist: url("./scene/cam-light-mist.png");
   --scene-water: url("./scene/cam-light-water.png");
   --scene-stars: none;
+  --scene-birds: url("./scene/cam-light-birds.png");
   --scene-min-width: 1520px;
   /* The width at which the 4:3 picture is as tall as the window (4 / 3 of its height, rounded up). */
   --scene-cover-width: 133.34lvh;
@@ -24,6 +25,7 @@
   --scene-mist: url("./scene/cam-dark-mist.png");
   --scene-water: url("./scene/cam-dark-water.png");
   --scene-stars: url("./scene/cam-dark-stars.png");
+  --scene-birds: none;
   --glass-blur: 20px;
   --glass-saturate: 155%;
   --project-wash-strength: 9%;
@@ -38,6 +40,7 @@
     --scene-mist: url("./scene/cam-dark-mist.png");
     --scene-water: url("./scene/cam-dark-water.png");
     --scene-stars: url("./scene/cam-dark-stars.png");
+    --scene-birds: none;
     --glass-blur: 20px;
     --glass-saturate: 155%;
     --project-wash-strength: 9%;
@@ -99,13 +102,13 @@
 [data-theme="cam"] .scene-clouds-near { background-image: var(--scene-clouds-near); }
 
 [data-theme="cam"] .scene-mist {
-  top: calc(100% * 228 / 540);
-  height: calc(100% * 40 / 540);
+  top: calc(100% * 222 / 540);
+  height: calc(100% * 46 / 540);
   background-image: var(--scene-mist);
 }
 
 /* Eight frames under each other; standing still, the first one shows. */
-[data-theme="cam"] :is(.scene-water, .scene-stars) {
+[data-theme="cam"] :is(.scene-water, .scene-stars, .scene-birds) {
   width: 100%;
   background-size: 100% 800%;
 }
@@ -120,6 +123,16 @@
   top: calc(100% * 30 / 540);
   height: calc(100% * 58 / 540);
   background-image: var(--scene-stars);
+}
+
+/* A 56px wide flock that waits past the left edge and crosses the sky. In a background position a percentage counts
+   from the free width, 720 - 56 = 664. */
+[data-theme="cam"] .scene-birds {
+  top: calc(100% * 60 / 540);
+  height: calc(100% * 18 / 540);
+  background-image: var(--scene-birds);
+  background-size: calc(100% * 56 / 720) 800%;
+  background-position-x: calc(-100% * 56 / 664);
 }
 
 /* Background motion: on only with data-scene-motion="on" (theme-boot.js, from Settings or the system's reduced
@@ -137,8 +150,9 @@
   animation-delay: var(--scene-clock, 0s);
 }
 
-/* Where the boxes show the frosted picture, the clouds take steps finer than a scene pixel and the lake and the stars
-   play their frames. All steps fall on the same twelfth of a second, so the layers repaint together. */
+/* Where the boxes show the frosted picture, the clouds take steps finer than a scene pixel, the lake and the stars
+   play their frames and birds pass by day. All steps fall on the same twelfth of a second, so the layers repaint
+   together. */
 @media (hover: hover) and (pointer: fine) {
   [data-theme="cam"][data-scene-motion="on"]:not([data-motion="less"]) .scene-clouds-far {
     animation-timing-function: var(--motion-ease-scene-drift-far);
@@ -162,10 +176,22 @@
     animation: scene-frames var(--motion-duration-scene-stars) var(--motion-ease-scene-frames) infinite;
     animation-delay: var(--scene-clock, 0s);
   }
+
+  /* They cross in the first half of the turn and stay away for the second. */
+  [data-theme="cam"][data-scene-motion="on"]:not([data-motion="less"]) .scene-birds {
+    animation: scene-frames var(--motion-duration-scene-water) var(--motion-ease-scene-frames) infinite,
+      scene-birds var(--motion-duration-scene-birds) var(--motion-ease-scene-drift) infinite;
+    animation-delay: var(--scene-clock, 0s);
+  }
 }
 
 @keyframes scene-drift { from { background-position-x: 100%; } to { background-position-x: 0%; } }
 @keyframes scene-frames { from { background-position-y: 0%; } to { background-position-y: 100%; } }
+
+@keyframes scene-birds {
+  from { background-position-x: calc(-100% * 56 / 664); }
+  50%, to { background-position-x: calc(100% * 720 / 664); }
+}
 
 @media print {
   [data-theme="cam"] .scene { display: none; }

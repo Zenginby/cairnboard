@@ -227,7 +227,7 @@ test('the Cam scene starts from the clock, so opening a page does not send the c
   for (const duration of durations) assert.equal(3_600_000 % duration, 0, `${duration}ms divides one hour`);
   const moving = rules(glass)
     .filter(({ selectors }) => selectors.some((item) => item.includes('[data-scene-motion="on"]')));
-  assert.equal(moving.length, 7, 'the scene motion rules are present');
+  assert.equal(moving.length, 8, 'the scene motion rules are present');
   for (const { selectors, body } of moving) {
     assert.ok(selectors.every((item) => item.includes(':not([data-motion="less"])')), selectors.join());
     // The shorthand resets the delay, so the clock has to come after it.
@@ -235,12 +235,12 @@ test('the Cam scene starts from the clock, so opening a page does not send the c
   }
 });
 
-test('the lake, the stars and the fine steps move only where the frost is used, not on touch screens', () => {
-  const still = /scene-water|scene-stars|scene-frames|ease-scene-(?:drift-|mist)/u;
+test('the lake, stars, birds and fine steps move only where the frost is used, not on touch screens', () => {
+  const still = /scene-water|scene-stars|scene-birds|scene-frames|ease-scene-(?:drift-|mist)/u;
   const moving = (css) => rules(css)
     .filter(({ selectors }) => selectors.some((item) => item.includes('[data-scene-motion="on"]')))
     .map(({ selectors, body }) => `${selectors.join()} ${body}`);
   assert.equal(moving(restCss).length, 2, 'touch screens drift the clouds and the mist');
   for (const rule of moving(restCss)) assert.doesNotMatch(rule, still);
-  assert.equal(moving(frostCss).filter((rule) => still.test(rule)).length, 5);
+  assert.equal(moving(frostCss).filter((rule) => still.test(rule)).length, 6);
 });

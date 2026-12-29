@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inflateSync } from 'node:zlib';
 import { parseDesign, readDesignSources } from '../scripts/lib/design-tokens.mjs';
+import { decodePng } from '../scripts/lib/scene-png.mjs';
 
 // The design.md contrast lint reads a translucent color as if it were opaque, so the glass tokens are checked here:
 // each glass layer is composited over every color of its theme's scene image (and over the layers it sits on),
@@ -52,42 +52,10 @@ function contrast(a, b) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-// Unique colors of an 8-bit RGB or RGBA PNG without interlacing (what scripts/scene-build.mjs writes). Transparent
-// pixels are skipped; a half-transparent one would blend with the layer below into a color this test cannot see.
-export function pngColors(buffer) {
-  let offset = 8;
-  let width; let height; let channels;
-  const data = [];
-  while (offset < buffer.length) {
-    const length = buffer.readUInt32BE(offset);
-    const type = buffer.toString('ascii', offset + 4, offset + 8);
-    const body = buffer.subarray(offset + 8, offset + 8 + length);
-    if (type === 'IHDR') {
-      width = body.readUInt32BE(0);
-      height = body.readUInt32BE(4);
-      if (body[8] !== 8 || ![2, 6].includes(body[9]) || body[12] !== 0) throw new Error('unsupported PNG format');
-      channels = body[9] === 2 ? 3 : 4;
-    } else if (type === 'IDAT') data.push(body);
-    offset += 12 + length;
-  }
-  const raw = inflateSync(Buffer.concat(data));
-  const stride = width * channels;
-  const pixels = Buffer.alloc(stride * height);
-  for (let y = 0; y < height; y++) {
-    const filter = raw[y * (stride + 1)];
-    for (let x = 0; x < stride; x++) {
-      const value = raw[y * (stride + 1) + 1 + x];
-      const a = x >= channels ? pixels[y * stride + x - channels] : 0;
-      const b = y > 0 ? pixels[(y - 1) * stride + x] : 0;
-      const c = x >= channels && y > 0 ? pixels[(y - 1) * stride + x - channels] : 0;
-      const p = a + b - c;
-      const paeth = Math.abs(p - a) <= Math.abs(p - b) && Math.abs(p - a) <= Math.abs(p - c) ? a
-        : Math.abs(p - b) <= Math.abs(p - c) ? b : c;
-      const predictor = [0, a, b, (a + b) >> 1, paeth][filter];
-      if (predictor === undefined) throw new Error(`unknown PNG filter ${filter}`);
-      pixels[y * stride + x] = (value + predictor) & 0xff;
-    }
-  }
+// Unique colors of one scene image. Transparent pixels are skipped; a half-transparent one would blend with the layer
+// below into a color this test cannot see.
+function pngColors(buffer) {
+  const { channels, pixels } = decodePng(buffer);
   const colors = new Map();
   for (let i = 0; i < pixels.length; i += channels) {
     if (channels === 4 && pixels[i + 3] === 0) continue;
@@ -98,7 +66,7 @@ export function pngColors(buffer) {
 }
 
 // The base image, its frosted copy (what boxes sit on) and every layer glass.css moves over it (clouds, water, mist,
-// stars).
+// stars, birds).
 function sceneColors(mode) {
   const files = readdirSync(sceneDir).filter((name) => new RegExp(`^cam-${mode}(?:-[a-z-]+)?\\.png$`, 'u').test(name));
   const colors = new Map(files.flatMap((name) => pngColors(readFileSync(new URL(name, sceneDir))))
@@ -116,7 +84,7 @@ test('only themes with a scene image use translucent glass backgrounds', () => {
     const mode = basename(file, '.md').endsWith('-dark') ? 'dark' : 'light';
     assert.ok(existsSync(new URL(`cam-${mode}.png`, sceneDir)), `${file}: scene image cam-${mode}.png is missing`);
     const layers = ['', '-clouds-far', '-clouds-near', '-frost', '-mist', '-water'];
-    if (mode === 'dark') layers.push('-stars');
+    layers.push(mode === 'dark' ? '-stars' : '-birds');
     assert.deepEqual(sceneColors(mode).files.sort(), layers.map((layer) => `cam-${mode}${layer}.png`).sort(),
       `${file}: scene layers`);
   }
