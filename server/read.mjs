@@ -128,6 +128,21 @@ export function projectMap(ctx, { includeRef = false } = {}) {
 // Project cover extras: the project's open cards on the owner board (with their column), the count of done cards and
 // its newest notes. Hidden (archive) columns and the agents project's cards are left out, as on the owner board.
 const COVER_NOTES = 8;
+
+function linkMovedJobs(ctx, view) {
+  for (const section of view.sections) {
+    for (const block of section.blocks) {
+      if (block.type !== 'jobs') continue;
+      for (const job of block.items) {
+        if (!job.card) continue;
+        const paths = index.findById(ctx, job.card);
+        job.cardHref = paths.length === 1 && index.rowsByPath(ctx, paths)[0]?.type === 'card'
+          ? `/cards/${encodeURIComponent(job.card)}` : null;
+      }
+    }
+  }
+}
+
 // The project's documents: links into a configured vault or repository become a tree, the rest stay links.
 function projectDocs(ctx, id, body) {
   const roots = documentRoots(ctx);
@@ -299,12 +314,14 @@ export function createRead({ open, render = createRenderPool().render }) {
       }
       const base = `/projects/${encodeURIComponent(ref)}/docs`;
       const dir = posix.dirname(doc.rel);
-      const rendered = await render(doc.body, wikiResolutions(ref, root, doc.body), { headings: true,
+      const rendered = await render(doc.body, wikiResolutions(ref, root, doc.body), { headings: true, topics: true,
         obsidian: root.kind === 'vault', docLinks: { base, key, dir: dir === '.' ? '' : dir,
           source: { kind: root.kind, name: root.name },
           resolutions: docLinkResolutions(ref, doc.body, roots, root.kind === 'vault') } });
       for (const [flag, warning] of RENDER_WARNINGS) if (rendered[flag]) warnings.push(warning);
-      Object.assign(data.doc, { html: rendered.html ?? null, body: rendered.html == null ? doc.body : null,
+      if (rendered.view) linkMovedJobs(ctx, rendered.view);
+      Object.assign(data.doc, { view: rendered.view ?? null,
+        html: rendered.html ?? null, body: rendered.html == null ? doc.body : null,
         toc: Array.isArray(rendered.toc) ? rendered.toc : [], updated: doc.updated });
       return okEnvelope(data, warnings);
     },

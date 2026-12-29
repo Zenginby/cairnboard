@@ -1,0 +1,52 @@
+---
+import { t } from '../i18n/index.mjs';
+import '../styles/doc-toc.css';
+
+const { view } = Astro.props;
+const title = t('docToc.title');
+const general = { anchor: 'intro', label: t('docTopics.general'), open: 0, closed: 0, moved: 0 };
+const all = { anchor: 'all', label: t('docTopics.all'), open: 0, closed: 0, moved: 0 };
+const active = view.initial === 'intro' ? [general] : [];
+const finished = [];
+for (const topic of view.topics) {
+  all.open += topic.open;
+  all.closed += topic.closed;
+  if (topic.open || topic.moved) active.push(topic);
+  else finished.push(topic);
+}
+const current = active.find((topic) => topic.anchor === view.initial) ?? all;
+const groups = [active, finished, [all]];
+---
+<nav class="doc-toc doc-toc--container" aria-label={title} data-doc-topics data-doc-toc-layout="container">
+  <details class="doc-toc-details" data-doc-topics-details>
+    <summary class="doc-toc-summary" data-topic-current>{t('docTopics.current', { topic: current.label })}</summary>
+    <div class="doc-toc-body">
+      <h2 class="doc-toc-title" aria-hidden="true">{title}</h2>
+      {groups.filter((group) => group.length).map((group) => {
+        const list = (
+          <ul class="doc-toc-list">
+            {group.map(({ anchor, label, open, closed, moved }) => {
+              const count = moved && !open ? t('docTopics.moved', { n: moved }) : t('docTopics.open', { n: open });
+              return (
+                <li class="doc-toc-item">
+                  <a class="doc-toc-link" href={`#${anchor}`} data-topic-link={anchor} data-label={label}
+                    data-open={open} data-closed={closed} aria-current={anchor === view.initial ? 'true' : undefined}
+                    aria-label={anchor === 'intro' ? label : `${label}, ${count}`}>
+                    <span>{label}</span>
+                    {anchor !== 'intro' && <span>{moved && !open ? count : open}</span>}
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        );
+        return group === finished ? (
+          <details id="topic-finished" data-live-open>
+            <summary>{t('docTopics.finished', { n: finished.length })}</summary>
+            {list}
+          </details>
+        ) : list;
+      })}
+    </div>
+  </details>
+</nav>
