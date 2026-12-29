@@ -1,0 +1,238 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+import { createApp } from '../server/app.mjs';
+import { createApi } from '../server/api.mjs';
+import { createGuard } from '../server/guard.mjs';
+import { createRead } from '../server/read.mjs';
+import { createRenderPool } from '../server/render-pool.mjs';
+import { loginUrl, siteHost } from '../server/session.mjs';
+import { initDataDir } from '../core/roots.mjs';
+import { openContext } from '../core/context.mjs';
+import { resolveBrowser } from '../scripts/lib/design-check/config.mjs';
+import { fixedClock, tempDir } from './support/env.mjs';
+import { liveCleanup, liveUnavailable, integrationUnavailable } from './support/live.mjs';
+import { PLAN } from './support/topics-fixture.mjs';
+
+process.env.CAIRN_LANGUAGE = 'en';
+const root = fileURLToPath(new URL('../', import.meta.url));
+const key = Buffer.alloc(32, 9);
+const instance = 'run-tttttttttttttttt';
+
+function fixture(t) {
+  const data = tempDir(t), home = tempDir(t), vault = tempDir(t), clock = fixedClock('2026-11-18T12:00:00Z');
+  initDataDir(data, { home, env: {}, clock });
+  const path = join(data, '.cairn/config.json');
+  const config = JSON.parse(readFileSync(path, 'utf8'));
+  writeFileSync(path, JSON.stringify({ ...config, documents: { vaults: { Atlas: vault } } }));
+  mkdirSync(join(data, 'projects'), { recursive: true });
+  writeFileSync(join(data, 'projects/orbit.md'), '---\nid: p-000001\ntitle: Orbit\ntone: 3\n---\n'
+    + 'Docs: [Plan](obsidian://open?vault=Atlas&file=plan)\n');
+  const file = join(vault, 'plan.md');
+  writeFileSync(file, PLAN);
+  return { file, open: () => openContext({ mode: 'read', dataDir: data, home, env: {}, clock }) };
+}
+
+const axe = readFileSync(fileURLToPath(import.meta.resolve('axe-core/axe.min.js')), 'utf8');
+
+async function accessible(page) {
+  if (!await page.evaluate(() => Boolean(window.axe))) await page.evaluate(axe);
+  const violations = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ['violations'] }))
+    .violations.map(({ id, nodes }) => [id, nodes.map((node) => node.target)]));
+  assert.deepEqual(violations, []);
+}
+
+test('project document: topic navigation, job links, live updates and plain anchors', async (t) => {
+  const cleanup = liveCleanup(t);
+  if (!existsSync(join(root, 'dist/app/server/entry.mjs'))) {
+    return integrationUnavailable(t, 'Astro output missing; run npm run build:app.');
+  }
+  let browser;
+  try {
+    const { executablePath } = resolveBrowser('chromium', { downloadedPath: chromium.executablePath() });
+    browser = await chromium.launch({ executablePath, headless: true, timeout: 15_000,
+      args: ['--no-proxy-server', '--host-resolver-rules=MAP *.cairnboard.localhost 127.0.0.1'] });
+  } catch (error) {
+    return integrationUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
+  }
+  cleanup(() => browser.close());
+  const server = createServer();
+  cleanup(() => { server.closeAllConnections(); return new Promise((resolve) => server.close(resolve)); });
+  try {
+    await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+  } catch (error) {
+    if (!['EPERM', 'EACCES'].includes(error.code)) throw error;
+    return liveUnavailable(t, 'Loopback listen unavailable');
+  }
+  const port = server.address().port;
+  const { open, file } = fixture(t);
+  let stream;
+  const pool = createRenderPool();
+  t.after(() => pool.close());
+  const { handler } = await import('../dist/app/server/entry.mjs');
+  server.on('request', createApp({
+    root, handler, guard: createGuard({ port, key, instance }),
+    api: createApi({ open, events: { handle(_req, res, path) {
+      if (path === '/api/reconcile') { res.writeHead(204).end(); return true; }
+      if (path !== '/api/events') return false;
+      stream = res;
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.write('retry: 2000\n\n');
+      return true;
+    } } }),
+    locals: { cairn: createRead({ open, render: pool.render }) },
+  }));
+
+  const origin = `http://${siteHost(key)}:${port}`;
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  cleanup(() => context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(10_000);
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
+  await page.goto(loginUrl(port, key, instance));
+  await page.waitForURL(`${origin}/`, { timeout: 10_000 });
+  const url = `${origin}/projects/p-000001/docs/vault-atlas/plan.md`;
+  const link = (topic) => page.locator(`[data-topic-link="${topic}"]`);
+  const current = (topic) => page.locator(`[data-topic-link="${topic}"][aria-current="true"]`)
+    .waitFor({ state: 'attached' });
+  const closed = page.locator('#topic-closed');
+  const job = page.locator('#job-orb-1 summary');
+  const crew = page.locator('#job-orb-3');
+  await page.goto(url);
+  await current('intro');
+  assert.ok(await page.getByText('Read this first.').isVisible());
+  assert.ok(await page.getByText('Keep it short.').isVisible());
+  assert.ok(await page.getByText('Why we launch.').isHidden());
+  await accessible(page);
+
+  await link('sec-launch').click();
+  await current('sec-launch');
+  assert.equal(page.url(), url + '#sec-launch');
+  assert.equal(await page.locator('[data-topic-section]:not([hidden])').count(), 1);
+  assert.ok(await page.getByText('Why we launch.').isVisible());
+  assert.ok(await crew.isHidden());
+  assert.ok(await page.getByText('Show closed (2)').isVisible());
+  await accessible(page);
+  await closed.check();
+  assert.ok(await crew.isVisible());
+  assert.ok(await page.getByText('Paint the hull').isVisible());
+  await accessible(page);
+  await closed.uncheck();
+  const heights = await page.locator('#all').evaluate((view) => {
+    const before = view.offsetHeight;
+    const copy = view.cloneNode(true);
+    copy.querySelectorAll('[hidden="until-found"]').forEach((node) => node.remove());
+    view.replaceWith(copy);
+    const after = copy.offsetHeight;
+    copy.replaceWith(view);
+    return [before, after];
+  });
+  assert.equal(heights[0], heights[1]);
+
+  const length = await page.evaluate(() => history.length);
+  await job.click();
+  await page.waitForURL(url + '#job-orb-1');
+  assert.equal(await page.evaluate(() => history.length), length);
+  await accessible(page);
+  await job.click();
+  await page.waitForURL(url + '#sec-launch');
+  await page.goBack();
+  await current('intro');
+
+  await page.goto(origin);
+  await page.goto(url + '#job-orb-3');
+  for (const reload of [false, true]) {
+    if (reload) await page.reload();
+    await current('sec-launch');
+    assert.ok(await closed.isChecked());
+    assert.ok(await crew.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return rect.top >= 0 && rect.bottom <= innerHeight;
+    }));
+    await accessible(page);
+  }
+  await page.goto(origin);
+  await page.goto(url + '#sec-archive');
+  await current('sec-archive');
+  assert.ok(await link('sec-archive').isVisible());
+  assert.ok(await page.locator('[data-topic="sec-archive"]').getByText('Closed jobs hidden: 2').isVisible());
+  await accessible(page);
+
+  await link('all').click();
+  await current('all');
+  assert.equal(await page.locator('[data-topic-section]:visible').count(), 7);
+  await job.click();
+  await page.locator('#job-orb-1 details[open]').waitFor();
+  assert.equal(page.url(), url + '#all');
+  await accessible(page);
+  await closed.check();
+  await accessible(page);
+  await closed.uncheck();
+  await job.click();
+
+  await link('sec-launch').click();
+  await current('sec-launch');
+  await job.click();
+  await page.waitForURL(url + '#job-orb-1');
+  await closed.check();
+  await page.setViewportSize({ width: 1440, height: 600 });
+  await page.evaluate(() => scrollTo(0, 40));
+  const top = await page.evaluate(() => scrollY);
+  assert.ok(top > 0);
+  writeFileSync(file, PLAN + '\nNew last line.\n');
+  stream.write('event: change\ndata: {"kinds":["project"]}\n\n');
+  await page.getByText('New last line.').waitFor({ state: 'attached' });
+  await current('sec-launch');
+  assert.ok(await page.locator('#job-orb-1 details[open]').isVisible());
+  assert.ok(await closed.isChecked());
+  assert.equal(await page.evaluate(() => scrollY), top);
+  await accessible(page);
+
+  await closed.uncheck();
+  await page.locator('[data-topic="sec-archive"]').dispatchEvent('beforematch');
+  await current('sec-archive');
+  await crew.dispatchEvent('beforematch');
+  await current('sec-launch');
+  assert.ok(await closed.isChecked());
+  assert.ok(await crew.isVisible());
+  await accessible(page);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const summary = page.locator('[data-topic-current]');
+  await page.locator('[data-doc-topics-details]:not([open])').waitFor();
+  assert.equal(await summary.innerText(), 'Topic: Launch');
+  await accessible(page);
+  await summary.click();
+  await link('intro').click();
+  await current('intro');
+  assert.ok(await link('intro').isHidden());
+  assert.equal(await summary.innerText(), 'Topic: General');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await accessible(page);
+
+  const noJs = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1440, height: 900 } });
+  cleanup(() => noJs.close());
+  const plain = await noJs.newPage();
+  plain.setDefaultTimeout(10_000);
+  plain.on('pageerror', (error) => errors.push(error.message));
+  await plain.goto(loginUrl(port, key, instance));
+  await plain.waitForURL(`${origin}/`);
+  await plain.goto(url);
+  assert.equal(await plain.locator('[data-topic-section]:visible').count(), 7);
+  assert.equal(await plain.locator('.job-line:visible').count(), 10);
+  await plain.locator('[data-topic-current]').click();
+  await plain.locator('#topic-finished summary').click();
+  assert.ok(await plain.locator('[data-topic-link="sec-archive"]').isVisible());
+  await plain.locator('[data-topic-link="sec-launch"]').click();
+  await plain.waitForURL(url + '#sec-launch');
+  assert.ok(await plain.locator('#sec-launch').evaluate((el) => el.getBoundingClientRect().top < innerHeight));
+  await plain.locator('#job-orb-1 summary').click();
+  assert.ok(await plain.getByText('Ask the harbour office.').isVisible());
+  assert.deepEqual(errors, []);
+});

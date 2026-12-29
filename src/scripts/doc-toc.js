@@ -31,21 +31,9 @@ function setCurrent(links, active) {
   }
 }
 
-function bind(panel) {
-  const selector = panel.getAttribute('data-doc-toc-root');
-  let root = null;
-  if (selector) {
-    try { root = document.querySelector(selector); } catch { root = null; }
-  }
-  const scope = root || document;
-  const links = [...panel.querySelectorAll('a[href^="#"]')];
-  const entries = links
-    .map((link) => ({ link, heading: findHeading(scope, targetId(link) ?? '') }))
-    .filter((entry) => entry.heading);
-  const cleanups = [];
-
-  // Wide screens show the panel as an open side column; narrow screens keep it as a closed disclosure.
-  const details = panel.querySelector('[data-doc-toc-details]');
+// Wide screens show the panel as an open side column; narrow screens keep it as a closed disclosure.
+export function bindDisclosure(panel, details) {
+  let cleanup = () => {};
   // A container panel is a side column when the page's CSS makes it sticky (a container query decides), so the
   // panel follows the space it has, not the window width.
   const container = panel.getAttribute('data-doc-toc-layout') === 'container';
@@ -60,13 +48,32 @@ function bind(panel) {
     sync();
     const observer = new ResizeObserver(sync);
     observer.observe(panel.parentElement ?? panel);
-    cleanups.push(() => observer.disconnect());
+    cleanup = () => observer.disconnect();
   } else if (details && media) {
     const sync = () => { details.open = media.matches; };
     sync();
     media.addEventListener?.('change', sync);
-    cleanups.push(() => media.removeEventListener?.('change', sync));
+    cleanup = () => media.removeEventListener?.('change', sync);
   }
+  return { isWide, cleanup };
+}
+
+function bind(panel) {
+  const selector = panel.getAttribute('data-doc-toc-root');
+  let root = null;
+  if (selector) {
+    try { root = document.querySelector(selector); } catch { root = null; }
+  }
+  const scope = root || document;
+  const links = [...panel.querySelectorAll('a[href^="#"]')];
+  const entries = links
+    .map((link) => ({ link, heading: findHeading(scope, targetId(link) ?? '') }))
+    .filter((entry) => entry.heading);
+  const cleanups = [];
+
+  const details = panel.querySelector('[data-doc-toc-details]');
+  const { isWide, cleanup } = bindDisclosure(panel, details);
+  cleanups.push(cleanup);
 
   const onClick = (event) => {
     const link = event.target instanceof Element ? event.target.closest('a[href^="#"]') : null;
@@ -78,7 +85,7 @@ function bind(panel) {
     entry.heading.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
     if (!root) history.replaceState(history.state, '', `#${encodeURIComponent(entry.heading.id)}`);
     setCurrent(links, link);
-    if (details && (media || container) && !isWide()) details.open = false;
+    if (details && !isWide()) details.open = false;
   };
   panel.addEventListener('click', onClick);
   cleanups.push(() => panel.removeEventListener('click', onClick));

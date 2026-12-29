@@ -71,7 +71,9 @@ const sourcePath = doc ? `${doc.source.name}${doc.rel ? ` / ${doc.rel}` : ''}` :
                   {dateLabel && <> · {t('docs.updated', { date: dateLabel })}</>}</p>
                 <a class="doc-open" href={doc.source.href} rel="noreferrer noopener">{openLabel}</a>
               </div>
-              {hasToc && <div class="doc-page-toc">
+              {hasToc && <div class="doc-page-toc"
+                data-current={doc.view ? t('docTopics.current') : undefined}
+                data-show-closed={doc.view ? t('docTopics.showClosed') : undefined}>
                 {doc.view ? <DocTopics view={doc.view} />
                   : <DocToc toc={toc} title={t('docToc.title')} layout="container" />}
               </div>}
@@ -94,4 +96,5 @@ const sourcePath = doc ? `${doc.source.name}${doc.rel ? ` / ${doc.rel}` : ''}` :
   )}
   <script src="../../../../scripts/doc-site.js"></script>
   <script src="../../../../scripts/doc-toc.js"></script>
+  <script src="../../../../scripts/doc-topics.js"></script>
 </AppShell>

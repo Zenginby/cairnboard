@@ -31,10 +31,14 @@ const groups = [active, finished, [all]];
               return (
                 <li class="doc-toc-item">
                   <a class="doc-toc-link" href={`#${anchor}`} data-topic-link={anchor} data-label={label}
-                    data-open={open} data-closed={closed} aria-current={anchor === view.initial ? 'true' : undefined}
-                    aria-label={anchor === 'intro' ? label : `${label}, ${count}`}>
+                    data-open={open} data-closed={closed} aria-current={anchor === view.initial ? 'true' : undefined}>
                     <span>{label}</span>
-                    {anchor !== 'intro' && <span>{moved && !open ? count : open}</span>}
+                    {anchor !== 'intro' && (
+                      <>
+                        <span aria-hidden="true">{moved && !open ? count : open}</span>
+                        <span class="sr-only">{count}</span>
+                      </>
+                    )}
                   </a>
                 </li>
               );

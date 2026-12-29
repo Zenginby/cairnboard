@@ -128,14 +128,18 @@ test('built project document pages show the tree, the document, its contents and
   assert.ok(body.includes('data-topic-view'));
   assert.ok(body.includes('data-doc-topics'));
   assert.doesNotMatch(body, / data-doc-toc[ >]/u);
-  const links = [...body.matchAll(/<a [^>]*data-topic-link="([^"]+)"[^>]*>/gu)];
+  const links = [...body.matchAll(/<a [^>]*data-topic-link="([^"]+)"[^>]*>.*?<\/a>/gsu)];
   assert.deepEqual(links.map(([, anchor]) => anchor),
     ['intro', 'sec-launch', 'sec-ground-team', 'sec-ground-team-2', 'sec-archive', 'all']);
   for (const [tag, anchor] of links) assert.ok(tag.includes(`href="#${anchor}"`));
-  assert.match(links[0][0], /aria-label="Genel"/u);
+  for (const [link] of links) assert.doesNotMatch(link, /aria-label=/u);
+  assert.ok(links[0][0].includes('<span>Genel</span>'));
   assert.match(links[0][0], /aria-current="true"/u);
-  assert.match(links[1][0], /aria-label="Launch, 3 açık"/u);
-  assert.match(links[5][0], /aria-label="Tümü, 4 açık"/u);
+  assert.ok(links[1][0].includes('<span>Launch</span>'));
+  assert.ok(links[1][0].includes('<span aria-hidden="true">3</span>'));
+  assert.ok(links[1][0].includes('<span class="sr-only">3 açık</span>'));
+  assert.ok(links[5][0].includes('<span>Tümü</span>'));
+  assert.ok(links[5][0].includes('<span class="sr-only">4 açık</span>'));
   const finished = body.split('id="topic-finished"')[1].split('</details>')[0];
   assert.match(finished, /Bitenler \(2\)/u);
   assert.ok(finished.includes(links[3][0]) && finished.includes(links[4][0]));
@@ -181,7 +185,7 @@ test('built project document pages show the tree, the document, its contents and
   assert.doesNotMatch(summary, /<a /u);
   assert.match(summary, /Kartta/u);
   assert.match(summary, /0\/1 adım/u);
-  assert.ok(movedPage.includes('aria-label="Tümü, karta taşınan: 8"'));
+  assert.ok(movedPage.includes('<span class="sr-only">karta taşınan: 8</span>'));
 
   const many = Array.from({ length: 500 }, (_, i) => `- c-${String(i).padStart(6, '0')} · Job\n`);
   write('guides/moved.md', '## First\n\n' + many[0] + many.join('') + '\n## Last\n\n- c-abc123 · Last\n');

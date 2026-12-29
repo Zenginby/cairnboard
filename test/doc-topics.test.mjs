@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { titleOf } from '../core/project-docs.mjs';
 import { renderMarkdown } from '../core/render.mjs';
+import { viewForHash } from '../src/scripts/doc-topics.js';
 import { PLAN } from './support/topics-fixture.mjs';
 
 const body = titleOf(PLAN, '').body;
@@ -171,4 +172,17 @@ test('a thematic break stays in General without opening it', () => {
   const { view } = renderMarkdown(markdown, options);
   assert.equal(view.initial, 'sec-first');
   assert.equal(view.sections[0].blocks[0].html, '<hr>');
+});
+
+test('topic addresses select sections and reveal closed jobs', () => {
+  const index = { initial: 'intro', anchors: new Map([['intro', 'intro'], ['sec-rules', 'intro'],
+    ['sec-launch', 'sec-launch']]), jobs: new Map([['job-orb-1', { topic: 'sec-launch', closed: false }],
+    ['job-orb-3', { topic: 'sec-launch', closed: true }]]) };
+  const cases = { '': ['intro', null, false], '#nope': ['intro', null, false], '#all': ['all', null, false],
+    '#sec-rules': ['intro', null, false], '#sec-launch': ['sec-launch', null, false],
+    '#%E0%A4%A': ['intro', null, false],
+    '#job-orb-1': ['sec-launch', 'job-orb-1', false], '#job-orb-3': ['sec-launch', 'job-orb-3', true] };
+  for (const [hash, [topic, job, showClosed]] of Object.entries(cases)) {
+    assert.deepEqual(viewForHash(hash, index), { topic, job, showClosed });
+  }
 });

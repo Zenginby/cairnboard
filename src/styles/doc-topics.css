@@ -12,14 +12,19 @@
   gap: var(--space-sm);
 }
 
+[data-topic-link] {
+  position: relative;
+}
+
+[data-topic-link] > span + span,
+.topic-heading > span {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 #topic-finished > summary {
   padding: var(--space-xs) var(--space-sm);
   color: var(--color-text-2);
-}
-
-#topic-finished > summary,
-[data-job] summary {
-  cursor: pointer;
 }
 
 [data-topic-section] > * + *,
@@ -27,15 +32,15 @@
   margin-top: var(--space-md);
 }
 
-.document-body > #intro:empty + [data-topic-section] {
+.document-body > [data-topic-section] {
   margin-top: 0;
 }
 
-.document-body > [data-topic-section] + [data-topic-section]:has(> .topic-heading > h2) {
+:where([data-topic-section]:not(:empty, [hidden])) ~ [data-topic-section]:has(> .topic-heading > h2) {
   margin-top: var(--space-xl);
 }
 
-.document-body > [data-topic-section] + [data-topic-section]:has(> .topic-heading > h3) {
+:where([data-topic-section]:not(:empty, [hidden])) ~ [data-topic-section]:has(> .topic-heading > h3) {
   margin-top: var(--space-lg);
 }
 
@@ -55,7 +60,7 @@ ul.topic-jobs > [data-job] {
   list-style: none;
 }
 
-.topic-jobs > li:not([data-job]) {
+ul.topic-jobs > li:not([data-job]) {
   margin-inline-start: var(--space-md);
 }
 
@@ -69,24 +74,36 @@ ul.topic-jobs > [data-job] {
 }
 
 /* Reserve the same marker column for titles with and without a disclosure. */
+ol.topic-jobs > li:not([data-job]),
 [data-job] > .job-line {
   padding-inline-start: var(--space-md);
 }
 
+#topic-finished > summary,
 [data-job] summary {
+  cursor: pointer;
   display: grid;
   grid-template-columns: var(--space-md) minmax(0, 1fr);
   align-items: baseline;
 }
 
+[data-job] > details > summary ~ * {
+  margin-inline-start: var(--space-md);
+  margin-top: var(--space-sm);
+}
+
+#topic-finished > summary::-webkit-details-marker,
 [data-job] summary::-webkit-details-marker {
   display: none;
 }
 
+#topic-finished > summary::before,
 [data-job] summary::before {
+  font-size: var(--font-title-size);
   content: '▸' / '';
 }
 
+#topic-finished[open] > summary::before,
 [data-job] details[open] > summary::before {
   content: '▾' / '';
 }
@@ -109,9 +126,22 @@ ul.topic-jobs > [data-job] {
   font-size: var(--font-small-size);
 }
 
+/* until-found keeps the hidden element's own box, including list markers. */
+.document-body > [data-topic-section][hidden],
+.document-body .topic-jobs > li[hidden] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  list-style: none;
+}
+
 @media (scripting: enabled) {
-  [data-topic-view]:not([data-ready]) [data-topic-section]:not([data-first]),
-  [data-topic-view]:not([data-ready]) [data-job]:is([data-state='closed'], [data-state='cancelled']) {
+  [data-topic-view]:not([data-ready]) > :nth-child(1 of [data-first]:not(:empty)) {
+    margin-top: 0;
+  }
+
+  [data-topic-view]:not([data-ready]) [data-topic-section]:not([data-first], [hidden]),
+  [data-topic-view]:not([data-ready]) [data-job]:not([hidden]):is([data-state='closed'], [data-state='cancelled']) {
     display: none;
   }
 }
