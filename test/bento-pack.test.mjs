@@ -10,16 +10,11 @@ const holes = (spans, columns) => {
   return rows.flatMap((filled, row) => (filled === columns ? [] : [`row ${row}: ${filled}`]));
 };
 
-// Every combination of optional boxes with zero to five projects.
+// Every combination of optional boxes with and without a project grid.
 const layouts = function* () {
-  for (let count = 0; count <= 5; count += 1) {
-    for (const featured of count ? [false, true] : [false]) {
-      for (let mask = 0; mask < 32; mask += 1) {
-        yield { calendar: Boolean(mask & 1), peeks: Boolean(mask & 2), research: Boolean(mask & 4),
-          pinned: Boolean(mask & 8), recent: Boolean(mask & 16),
-          projects: Array.from({ length: count }, (_, i) => ({ featured: featured && i === 0 })) };
-      }
-    }
+  for (let mask = 0; mask < 64; mask += 1) {
+    yield { calendar: Boolean(mask & 1), peeks: Boolean(mask & 2), research: Boolean(mask & 4),
+      pinned: Boolean(mask & 8), recent: Boolean(mask & 16), projects: Boolean(mask & 32) };
   }
 };
 
@@ -47,7 +42,7 @@ test('no Home layout leaves a hole, whichever boxes render', () => {
 
 test('the closing row splits evenly, so no box stands alone in a second row', () => {
   const closing = (present) => {
-    const spans = wideSpans({ projects: [], ...present });
+    const spans = wideSpans({ projects: false, ...present });
     return ['latest-day', 'research', 'pinned', 'recent'].map((id) => spans[id]).filter(Boolean);
   };
   assert.deepEqual(closing({}), [6]);
@@ -57,11 +52,10 @@ test('the closing row splits evenly, so no box stands alone in a second row', ()
 });
 
 test('homeSpans names only spans that differ from the stylesheet, with a set for the open pinned rail', () => {
-  const present = { calendar: true, projects: [{ featured: true }, { featured: false }], research: true, pinned: true,
+  const present = { calendar: true, projects: true, research: true, pinned: true,
     recent: true };
-  assert.deepEqual(homeSpans({ ...present, pinned: false }), { 'project-1': 'mid-span-2', recent: 'mid-span-2' });
+  assert.deepEqual(homeSpans({ ...present, pinned: false }), { recent: 'mid-span-2' });
   assert.deepEqual(homeSpans({ ...present, railed: true }), {
-    'project-1': 'mid-span-2',
     'latest-day': 'span-3 rail-span-2',
     research: 'span-3 rail-span-2',
     pinned: 'span-3',
@@ -71,7 +65,15 @@ test('homeSpans names only spans that differ from the stylesheet, with a set for
 });
 
 test('home peeks occupy one full row when the wrapper renders', () => {
-  const present = { calendar: true, projects: [] };
+  const present = { calendar: true, projects: false };
   assert.equal(wideSpans({ ...present, peeks: true }).peeks, COLUMNS);
   assert.equal(homeSlots(present).some(({ id }) => id === 'peeks'), false);
+});
+
+test('the Home project grid occupies one full row', () => {
+  const present = { calendar: true, projects: true };
+  assert.deepEqual(homeSlots(present).filter(({ id }) => id.startsWith('project')),
+    [{ id: 'projects', span: COLUMNS, mid: MID_COLUMNS }]);
+  assert.equal(wideSpans(present).projects, COLUMNS);
+  assert.equal(midSpans(present).projects, MID_COLUMNS);
 });

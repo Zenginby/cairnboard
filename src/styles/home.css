@@ -1,0 +1,78 @@
+.project-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-column: 1 / -1;
+  gap: var(--space-12);
+}
+@media (width < 40rem) {
+  .project-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.project-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  padding: var(--space-md);
+}
+.project-box-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+.project-box-heading h2 {
+  min-width: 0;
+  font-size: var(--font-title-size);
+  overflow-wrap: anywhere;
+}
+.project-box-percent {
+  flex: none;
+  color: var(--project-ink);
+  font-family: var(--font-display-family);
+  font-size: var(--font-stat-size);
+  font-weight: var(--font-hero-weight);
+  line-height: var(--font-stat-line-height);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.project-stones { display: block; width: 100%; height: auto; overflow: visible; }
+.project-stones svg { overflow: hidden; }
+.stone-track { fill: color-mix(in srgb, var(--project-tone) 15%, transparent); }
+/* An archived project's tone is a line colour, already see-through: thinned again its stones would vanish. */
+.project-archived .stone-track { fill: var(--color-line); }
+.stone-fill { fill: var(--project-tone); }
+.project-stones g:nth-child(3n + 2) .stone-fill {
+  fill: color-mix(in srgb, var(--project-tone) 78%, var(--project-ink));
+}
+.project-stones g:nth-child(3n) .stone-fill {
+  fill: color-mix(in srgb, var(--project-tone) 82%, var(--project-wash));
+}
+.project-box-counts {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  color: var(--color-text-2);
+  font-size: var(--font-label-size);
+  line-height: var(--font-label-line-height);
+  font-variant-numeric: tabular-nums;
+}
+.project-box-waiting {
+  flex: none;
+  color: var(--color-warning);
+  font-weight: var(--font-hero-weight);
+  text-align: end;
+}
+.project-box-job, .project-box-description, .project-status {
+  color: var(--color-text-2);
+  font-size: var(--font-small-size);
+  line-height: var(--font-small-line-height);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.project-last-job {
+  font-size: var(--font-small-size);
+  overflow-wrap: anywhere;
+}

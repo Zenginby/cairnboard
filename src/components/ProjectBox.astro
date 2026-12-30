@@ -1,41 +1,49 @@
 ---
+import ProjectStones from './ProjectStones.astro';
+import { donePercent, percentText } from './progress.mjs';
 import { t, uiLanguage } from '../i18n/index.mjs';
+
+const { project, stats, place } = Astro.props;
+const { tone = 1, total = 0, done = 0, doing = 0, todo = 0, waiting = 0, job, lastJob, status } = stats ?? {};
 const language = uiLanguage();
-const { project, index, featured = false, stats, span } = Astro.props;
-const tone = Number.isInteger(project.meta.tone) && project.meta.tone >= 1 && project.meta.tone <= 8
-  ? project.meta.tone : index % 8 + 1;
 const title = project.content.title || t('home.untitled');
-const total = stats?.total ?? 0;
-const done = stats?.done ?? 0;
-const dash = total ? done / total * 100 : 0;
+const percent = donePercent(done, total);
+const number = percentText(percent, language);
+const cards = total ? t('home.cardCount', { done, total }) : t('home.noCards');
+const activity = doing ? t('home.boxDoing', { count: doing }) : todo ? t('home.boxTodo', { count: todo }) : '';
+// Without cards the line below the stones says it all, so the stones have no label of their own.
+const label = total ? t('home.progressLabel', { done, total, percent: number }) : undefined;
 const href = project.id ? `/projects/${encodeURIComponent(project.id)}`
   : project.ref ? `/board?${new URLSearchParams({ project: project.ref })}` : null;
-const jobDate = stats?.lastJob && new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', timeZone: 'UTC' })
-  .format(new Date(`${stats.lastJob.date}T12:00:00Z`));
+const date = place === 'home' ? (job?.kind === 'journal' ? job.date : null) : lastJob?.date;
+const jobDate = date && new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', timeZone: 'UTC' })
+  .format(new Date(`${date}T12:00:00Z`));
 const description = typeof project.content.description === 'string' ? project.content.description
   : project.content.snippet || '';
+const homeText = job?.title || description;
 ---
 <section class:list={['panel', 'project-box', `tone-${tone}`,
-  { 'project-featured': featured, 'project-archived': project.meta.status === 'archived' }, span]} aria-label={title}>
-  {featured && <p class="eyebrow">{t('home.featured')}</p>}
+  { 'project-archived': project.meta.status === 'archived' }]} aria-label={title}>
   <div class="project-box-heading">
     <h2>{href ? <a class="project-cover-link" href={href}>{title}</a> : title}</h2>
-    <div class="project-card-progress">
-      <svg class="progress-ring" viewBox="0 0 64 64" role="img"
-        aria-label={t('home.progressLabel', { done, total })}>
-        <circle class="ring-track" cx="32" cy="32" r="26" />
-        <circle class="ring-arc" cx="32" cy="32" r="26" pathLength="100" stroke-dasharray={`${dash} 100`} />
-      </svg>
-      <span>{t('home.cardCount', { done, total })}</span>
-    </div>
+    <span class="project-box-percent" data-stones-count aria-hidden="true">{number}</span>
   </div>
-  {description && <p class="project-box-description">{description}</p>}
-  {stats?.status?.text && <p class="project-status">{stats.status.text}</p>}
-  {stats?.lastJob && <footer class="project-last-job">
-    <a href={`/journal/${stats.lastJob.date}`}>
-      <span>{t('home.latestJob')}</span>
-      <time datetime={stats.lastJob.date}>{jobDate}</time>
-      <span class="project-job-title">{stats.lastJob.title}</span>
-    </a>
-  </footer>}
+  <ProjectStones path={project.path} {percent} working={doing > 0} {label} />
+  <p class="project-box-counts">
+    <span>{activity ? `${cards} · ${activity}` : cards}</span>
+    {waiting > 0 && <span class="project-box-waiting">{t('card.needs')} {waiting}</span>}
+  </p>
+  {place === 'home' ? (homeText && <p class="project-box-job">
+    {jobDate && <>{t('home.latestJob')}{' '}<time datetime={date}>{jobDate}</time>{' '}</>}{homeText}
+  </p>) : <>
+    {description && <p class="project-box-description">{description}</p>}
+    {status?.text && <p class="project-status">{status.text}</p>}
+    {lastJob && <footer class="project-last-job">
+      <a href={`/journal/${lastJob.date}`}>
+        <span>{t('home.latestJob')}</span>
+        <time datetime={lastJob.date}>{jobDate}</time>
+        <span class="project-job-title">{lastJob.title}</span>
+      </a>
+    </footer>}
+  </>}
 </section>

@@ -25,15 +25,13 @@ export function pack(spans, columns = COLUMNS) {
 // The closing row by number of boxes: four boxes make two even rows instead of three and a lone wide one.
 const CLOSING_SPANS = { 1: 6, 2: 3, 3: 2, 4: 3 };
 
-// The Home boxes in page order, with the span each has in app.css on wide (`span`) and medium (`mid`) screens.
+// The Home boxes in page order, with the span each has in CSS on wide (`span`) and medium (`mid`) screens.
 // Keep in step with src/pages/index.astro and the render conditions of the box components.
 export function homeSlots({ calendar, peeks, projects, research, pinned, recent }) {
   const slots = [{ id: 'hero', span: 4, mid: 2 }];
   if (calendar) slots.push({ id: 'calendar', span: 2, mid: 2 });
   if (peeks) slots.push({ id: 'peeks', span: 6, mid: 2 });
-  projects.forEach((project, i) => slots.push({ id: `project-${i}`, span: project.featured ? 4 : 2,
-    mid: project.featured ? 2 : 1 }));
-  if (!projects.length) slots.push({ id: 'projects-empty', span: 6, mid: 2 });
+  slots.push({ id: projects ? 'projects' : 'projects-empty', span: 6, mid: 2 });
   slots.push({ id: 'ongoing', span: 4, mid: 2 }, { id: 'side', span: 2, mid: 2 });
   const closing = ['latest-day', research && 'research', pinned && 'pinned', recent && 'recent'].filter(Boolean);
   return [...slots, ...closing.map((id) => ({ id, span: 2, mid: 1, closing: true }))];

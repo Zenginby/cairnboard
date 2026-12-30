@@ -59,7 +59,7 @@ function fixture(t) {
   put('journal/2026-11-03.md', { date: '2026-11-03' }, '## Plant list\n\n- Read\n');
   put('journal/2026-11-08.md', { date: '2026-11-08' },
     '## River survey · desk\n\n<!-- cairn:project p-000001 -->\n\n- Done\n\n## Label review\n\n- Done\n');
-  return { data, path, config, reader: () => createRead({
+  return { data, path, config, put, reader: () => createRead({
     open: () => openContext({ mode: 'read', dataDir: data, home, env: {}, clock }),
     render: () => ({ html: '' }),
   }) };
@@ -72,8 +72,8 @@ test('Home renders stored board, project and newest journal data through the ser
   assert.deepEqual(result.data.distribution.map((column) => column.total), [1, 1, 1, 1]);
   const { status, body } = await render(f.reader());
   assert.equal(status, 200);
-  for (const text of ['1 kart yapılıyor, 1 kart sırada', '2026-12-10', 'A guide to river plants',
-    '1/4 kart', 'Drawing the east bank', 'River survey', '2026-11-08', 'mapping', '4 kart']) {
+  for (const text of ['1 kart yapılıyor, 1 kart sırada', '2026-12-10',
+    '1/4 kart · 2 sürüyor', 'Map the bank', 'River survey', '2026-11-08', 'mapping', '4 kart']) {
     assert.ok(body.includes(text), text);
   }
   assert.match(body, /href="\/journal\/2026-11-08">Son kayıt/u);
@@ -82,10 +82,10 @@ test('Home renders stored board, project and newest journal data through the ser
   assert.match(calendar, /is-latest[^>]*href="\/journal\/2026-11-08"/u);
   assert.match(calendar, /aria-label="8 Kasım 2026, kayıt var, Son kayıt"/u);
   assert.match(calendar, /href="\/journal\/2026-11-03"/u);
-  assert.match(body, /class="project-last-job">\s*<a href="\/journal\/2026-11-08">\s*<span>Son iş<\/span>/u);
-  assert.match(body, /class="project-job-title">River survey<\/span>/u);
-  assert.match(body, /stroke-dasharray="25 100"/u);
-  assert.match(body, /class="project-cover-link" href="\/projects\/p-000001"/u);
+  const project = body.match(/<section class="panel project-box[^>]*aria-label="Field guide"[\s\S]*?<\/section>/u)[0];
+  assert.match(project, /class="project-box-job">Map the bank<\/p>/u);
+  assert.doesNotMatch(project, /project-status|project-last-job|Drawing the east bank|A guide to river plants/u);
+  assert.match(project, /class="project-cover-link" href="\/projects\/p-000001"/u);
   const progress = body.match(/<section class="panel ongoing"[\s\S]*?<\/section>/u)[0];
   assert.match(progress, /href="\/cards\/c-000001">Map the bank/u);
   assert.doesNotMatch(progress, /Check labels|Gather seeds|Choose scale|field</u);
@@ -96,9 +96,59 @@ test('Home renders stored board, project and newest journal data through the ser
   assert.match(body, /<ul class="home-day-jobs"><li>Label review<\/li><li>River survey<\/li><\/ul>/u, 'newest first');
   assert.match(body, /Panoda gör \(1\)/u);
   assert.match(body, /Günü aç \(2\)/u);
-  assert.ok(body.indexOf('calendar-box') < body.indexOf('project-featured'));
-  assert.ok(body.indexOf('project-featured') < body.indexOf('panel ongoing'));
-  assert.doesNotMatch(body, /<style\b|\bstyle=|project-percent|project-acceptance/u);
+  assert.ok(body.indexOf('calendar-box') < body.indexOf('project-grid'));
+  assert.ok(body.indexOf('project-grid') < body.indexOf('panel ongoing'));
+  assert.doesNotMatch(body, /<style\b|\bstyle=|project-featured|project-acceptance/u);
+});
+
+test('Home and Projects share stones and show their own project details', { skip }, async (t) => {
+  const f = fixture(t);
+  const longTitle = 'R'.repeat(90);
+  f.put('projects/loose.md', { title: longTitle, status: 'archived' });
+  const reader = f.reader();
+  const path = 'projects/field.md';
+  const home = await reader.home();
+  const projects = await reader.projects();
+  for (const result of [home, projects]) {
+    Object.assign(result.data.projectCards[path], { total: 43, done: 38, doing: 3, todo: 2, waiting: 3 });
+  }
+  home.data.projectCards[path].job = { kind: 'journal', title: 'River survey', date: '2026-11-08' };
+  const cairn = { home: () => home, projects: () => projects };
+  const boxes = (body) => [...body.matchAll(/<section class="panel project-box[^>]*>[\s\S]*?<\/section>/gu)]
+    .map(([box]) => box);
+  const homeBoxes = boxes((await render(cairn)).body);
+  const projectBoxes = boxes((await render(cairn, '/projects')).body);
+  for (const box of [homeBoxes[0], projectBoxes[0]]) {
+    assert.match(box, /data-stones-count[^>]*aria-hidden="true"[^>]*>%88<\/span>/u);
+    assert.match(box, /role="img"[^>]*aria-label="43 karttan 38 tanesi bitti, %88"/u);
+    assert.match(box, /data-stones="projects\/field.md" data-percent="88" data-working/u);
+    assert.equal((box.match(/<g data-stone[\s>]/gu) ?? []).length, 10);
+    assert.match(box, /<svg x="213" y="2" width="20.8" height="20">\s*<rect class="stone-fill" width="26"/u);
+    assert.match(box, /38\/43 kart · 3 sürüyor/u);
+    assert.match(box, /<span class="project-box-waiting">Senden 3<\/span>/u);
+    assert.doesNotMatch(box, /2 sırada|<(?:button|form)\b/u);
+  }
+  assert.match(homeBoxes[0], /Son iş[^<]*<time datetime="2026-11-08">8 Kas<\/time>\s*River survey/u);
+  assert.doesNotMatch(homeBoxes[0], /href="\/journal|Drawing the east bank|A guide to river plants/u);
+  assert.match(projectBoxes[0], /class="project-box-description">A guide to river plants/u);
+  assert.match(projectBoxes[0], /class="project-status">Drawing the east bank/u);
+  assert.match(projectBoxes[0], /href="\/journal\/2026-11-08"/u);
+  assert.equal(homeBoxes[1].match(/Henüz kart yok/gu).length, 1, 'said once, not by the stones too');
+  assert.match(homeBoxes[1], /<svg class="project-stones"[^>]*aria-hidden="true"/u);
+  assert.match(homeBoxes[1], /data-stones-count[^>]*>–<\/span>/u);
+  assert.match(projectBoxes.at(-1), new RegExp(`href="/board\\?project=[^"]+">${longTitle}</a>`, 'u'));
+  assert.doesNotMatch(homeBoxes[1], /project-box-waiting|project-box-job|stone-fill/u);
+
+  const stats = home.data.projectCards[path];
+  Object.assign(stats, { doing: 0, waiting: 0, job: null });
+  let [box] = boxes((await render(cairn)).body);
+  assert.match(box, /38\/43 kart · 2 sırada/u);
+  assert.match(box, /class="project-box-job">A guide to river plants/u);
+  assert.doesNotMatch(box, /data-working|project-box-waiting/u);
+
+  Object.assign(stats, { total: 9, done: 9, todo: 0 });
+  [box] = boxes((await render(cairn)).body);
+  assert.match(box, />9\/9 kart<\/span>/u);
 });
 
 test('Home shortens long lists to five rows and says how many there are', { skip }, async (t) => {
@@ -214,7 +264,7 @@ test('Home escapes stored titles and omits missing project and card fields', { s
   result.data.inProgress[0].content.tags = [];
   result.data.projects[0].content.title = '" onmouseover="attack(1)';
   result.data.projectCards[result.data.projects[0].path].status = null;
-  result.data.projectCards[result.data.projects[0].path].lastJob = null;
+  result.data.projectCards[result.data.projects[0].path].job = null;
   const { body } = await render({ home: () => result });
   assert.match(body, /&lt;img src=x onerror=attack\(1\)&gt;/u);
   assert.doesNotMatch(body, /<img\b|"\s+onmouseover=/u);

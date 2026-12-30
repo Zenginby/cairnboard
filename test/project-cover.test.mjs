@@ -58,7 +58,8 @@ test('built Project cover renders open work details, recent jobs and safe body l
   const { put, open } = createSampleStore(t);
   const mark = (id) => `<!-- cairn:project ${id} -->`;
 
-  put('projects/atlas.md', { id: 'p-000001', title: 'Atlas', tone: 2 }, [
+  put('projects/alder.md', { id: 'p-000003', title: 'Alder', status: 'archived' });
+  put('projects/atlas.md', { id: 'p-000001', title: 'Atlas' }, [
     'Project summary.',
     '',
     '- [Design spec](https://docs.example.com/atlas)',
@@ -100,6 +101,10 @@ test('built Project cover renders open work details, recent jobs and safe body l
   const full = await inProcess(app, '/projects/p-000001');
   assert.equal(full.status, 200);
   const html = full.body;
+  assert.match(html, /class="[^"]*project-hero tone-2[^"]*"/u);
+  const listing = await inProcess(app, '/projects');
+  assert.equal(listing.status, 200);
+  assert.match(listing.body, /class="panel project-box tone-2" aria-label="Atlas"/u);
 
   // Open work: 2 non-low open, 1/4 done, 1 low hidden, board link filtered to project.
   assert.match(html, /2 açık · 1\/4 bitti/u);

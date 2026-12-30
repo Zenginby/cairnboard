@@ -36,8 +36,8 @@ const active = groups.find((group) => group.key === 'active')?.items.length ?? 0
     {groups.length ? groups.map((group) => <section class="projects-group" aria-labelledby={`projects-${group.key}`}>
       <h2 id={`projects-${group.key}`} class="projects-group-title">{t(group.label)}
         <span class="panel-count">{group.items.length}</span></h2>
-      <div class="bento projects-grid">{group.items.map((project, index) => <ProjectBox project={project}
-        index={index} stats={result.data.projectCards?.[project.path]} />)}</div>
+      <div class="project-grid">{group.items.map((project) => <ProjectBox project={project}
+        stats={result.data.projectCards?.[project.path]} place="projects" />)}</div>
     </section>) : <section class="panel projects-empty">
       <p class="empty-copy">{t('home.projectsEmpty')}</p>
     </section>}

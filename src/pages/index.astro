@@ -66,7 +66,7 @@ const showFirstSteps = data && !projects.length && !data.projectChoices?.length 
 const railed = (data?.pinned?.length ?? 0) <= 30 && (data?.pinned ?? []).every((item) => item.type === 'note');
 const spans = data ? homeSpans({ calendar: Boolean(calendar), railed,
   peeks: !showFirstSteps,
-  projects: projects.map((project) => ({ featured: isFeatured(project) })),
+  projects: projects.length > 0,
   research: (Array.isArray(data.research?.items) ? data.research.items.length : 0) > 0,
   pinned: (data.pinned?.length ?? 0) > 0, recent: (data.recentNotes?.length ?? 0) > 0 }) : {};
 ---
@@ -124,9 +124,10 @@ const spans = data ? homeSpans({ calendar: Boolean(calendar), railed,
         </div>
       </section>}
       {!showFirstSteps && <div class="home-peeks"><AwayBox /><WaitingBox waiting={data.waiting} /></div>}
-      {projects.length ? projects.map((project, index) =>
-        <ProjectBox project={project} index={index} featured={isFeatured(project)}
-          stats={data.projectCards?.[project.path]} span={spans[`project-${index}`]} />)
+      {projects.length ? <div class="project-grid">
+        {projects.map((project) => <ProjectBox project={project}
+          stats={data.projectCards?.[project.path]} place="home" />)}
+      </div>
         : showFirstSteps ? <FirstSteps /> : <section class="panel projects-empty">
           <h2>{t('home.projects')}</h2>
           <p class="empty-copy">{t(noneChosen ? 'home.noneChosen' : 'home.projectsEmpty')}</p>

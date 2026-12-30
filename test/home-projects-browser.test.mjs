@@ -105,16 +105,6 @@ test('Home calendar, agent box and My projects archive: 200, axe clean, console 
 
   // Home marks the recorded journal days and the newest entry; agent work follows the projects.
   await visit('/');
-  const job = page.locator('.project-box[aria-label="Mutfak defteri"] .project-last-job a');
-  assert.equal(await job.getAttribute('href'), '/journal/2026-11-06');
-  assert.equal(await job.evaluate((link) => {
-    const title = link.querySelector('.project-job-title');
-    const style = getComputedStyle(title);
-    const rect = title.getBoundingClientRect();
-    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-    const description = link.closest('.project-box').querySelector('.project-box-description, .project-status');
-    return link.contains(hit) && style.color === getComputedStyle(description).color;
-  }), true);
   const calendar = page.locator('.calendar-box');
   assert.equal(await calendar.getByRole('heading', { name: 'Günlük' }).count(), 1);
   assert.equal(await calendar.locator('.month-day').count(), 30);
@@ -138,6 +128,19 @@ test('Home calendar, agent box and My projects archive: 200, axe clean, console 
   await page.setViewportSize({ width: 375, height: 812 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth),
     false, 'Home has no horizontal overflow at 375px');
+  const firstBox = page.locator('.project-grid .project-box').first();
+  assert.equal(await firstBox.evaluate((box) => {
+    const title = box.querySelector('h2 a');
+    const count = box.querySelector('[data-stones-count]');
+    title.textContent = 'R'.repeat(90);
+    const range = document.createRange();
+    range.selectNodeContents(title);
+    const titleLines = range.getClientRects().length;
+    range.selectNodeContents(count);
+    const countLine = range.getBoundingClientRect();
+    return titleLines > 1 && range.getClientRects().length === 1
+      && countLine.right <= box.getBoundingClientRect().right;
+  }), true, 'a long project name wraps alongside an unbroken percentage');
   await page.setViewportSize({ width: 1280, height: 900 });
 
   // Home project choice: leave "Tez taslağı" off Home and save.
@@ -151,6 +154,16 @@ test('Home calendar, agent box and My projects archive: 200, axe clean, console 
 
   // My projects: active, paused and archive groups; the archived project sits in the archive group.
   await visit('/projects');
+  const job = page.locator('.project-box[aria-label="Mutfak defteri"] .project-last-job a');
+  assert.equal(await job.getAttribute('href'), '/journal/2026-11-06');
+  assert.equal(await job.evaluate((link) => {
+    const title = link.querySelector('.project-job-title');
+    const style = getComputedStyle(title);
+    const rect = title.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    const description = link.closest('.project-box').querySelector('.project-box-description, .project-status');
+    return link.contains(hit) && style.color === getComputedStyle(description).color;
+  }), true);
   assert.deepEqual(await page.locator('.projects-group-title').evaluateAll((nodes) => nodes
     .map((node) => node.firstChild.textContent.trim())), ['Aktif', 'Beklemede', 'Arşiv']);
   const archive = page.locator('.projects-group', { has: page.locator('#projects-archived') });

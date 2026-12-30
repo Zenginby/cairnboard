@@ -130,6 +130,10 @@ export function projectMap(ctx, { includeRef = false, boardDetails = null } = {}
   return refs;
 }
 
+function addProjectTones(cards, projects) {
+  for (const [path, stats] of Object.entries(cards)) stats.tone = projects.get(`@${path}`)?.tone ?? 1;
+}
+
 // Project cover extras: the project's open cards on the owner board (with their column), the count of done cards and
 // its newest notes. Hidden (archive) columns and the agents project's cards are left out, as on the owner board.
 const COVER_NOTES = 8;
@@ -397,6 +401,7 @@ export function createRead({ open, render = createRenderPool().render }) {
       return index.withReadCache(ctx, () => {
         const { waiting } = waitingCards(ctx);
         const view = projectsView(ctx, {}, { asks: waitingPaths(waiting) });
+        addProjectTones(view.data.projectCards, projectMap(ctx));
         return okEnvelope(view.data, [...ctx.warnings, ...view.warnings]);
       });
     },
@@ -415,6 +420,12 @@ export function createRead({ open, render = createRenderPool().render }) {
         const { waiting } = waitingCards(ctx);
         const agents = agentProject(ctx);
         const view = homeView(ctx, {}, { scope: 'owner', asks: waitingPaths(waiting), agents });
+        const projects = projectMap(ctx);
+        addProjectTones(view.data.projectCards, projects);
+        for (const choice of view.data.projectChoices) {
+          const project = projects.get(choice.id);
+          if (project) choice.tone = project.tone;
+        }
         if (view.journalEntity) {
           const journal = { entity: view.journalEntity, data: view.data.journal, warnings: view.warnings };
           await renderView(ctx, journal, render);
