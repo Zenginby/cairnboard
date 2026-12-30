@@ -1,0 +1,1 @@
+- Show card topics on the whole board, agent board and archives as well as on a single-project board.

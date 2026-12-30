@@ -7,12 +7,14 @@ import { __setFsHooks } from '../core/fsx.mjs';
 import { homeView, boardView, showView } from '../cli/views.mjs';
 import { okEnvelope } from '../cli/output.mjs';
 import { createRead, DataNotReadyError, projectMap, homeOverview } from '../server/read.mjs';
+import { createApi } from '../server/api.mjs';
 import { searchView } from '../server/search.mjs';
 import { createRenderPool } from '../server/render-pool.mjs';
 import tr from '../src/i18n/tr.json' with { type: 'json' };
 import en from '../src/i18n/en.json' with { type: 'json' };
 import { t as translate, uiLanguage, useLanguage } from '../src/i18n/index.mjs';
 import { tempDir, fixedClock, seedDataDir } from './support/env.mjs';
+import { runCli } from './support/cli.mjs';
 
 function fixture(t, body) {
   const data = tempDir(t), home = tempDir(t), clock = fixedClock('2026-11-01T12:00:00Z');
@@ -174,21 +176,25 @@ function documentFixture(t) {
   put('cards/done.md', { id: 'c-000003', title: 'Done', column: 'done', project: '@projects/alpha.md' });
   put('cards/unknown.md', { id: 'c-000004', title: 'Unknown', column: 'planned', project: 'missing' });
   const open = () => openContext({ mode: 'read', dataDir: data, home, env: {}, clock });
-  return { put, open };
+  return { put, open, data, home, clock };
 }
 
 test('Board and documents join all project reference forms without changing CLI views', async (t) => {
   const { open, put } = documentFixture(t);
+  put('projects/alpha.md', { id: 'p-000001', title: 'Alpha', tone: 3, aliases: ['First', 'alpha-api'] });
   put('notes/other.md', { id: 'n-000002', title: 'Other', project: 'p-000002' });
   const reader = createRead({ open, render: () => ({ html: '<p>Safe body</p>' }) });
   const board = await reader.board();
   const cards = board.data.columns.flatMap((column) => column.cards);
   const project = { id: 'p-000001', title: 'Alpha', tone: 3 };
-  const boardProject = { ...project, ref: '@projects/alpha' };
+  const boardProject = { ...project, ref: '@projects/alpha', names: ['Alpha', 'First', 'alpha-api'] };
   for (const id of ['c-000001', 'c-000002', 'c-000003']) {
     assert.deepEqual(cards.find((card) => card.id === id).project, boardProject);
   }
   assert.equal(cards.find((card) => card.id === 'c-000004').project, null);
+  const selected = await reader.board({ project: 'p-000001' });
+  assert.deepEqual(selected.data.project, { ...project, ref: '@projects/alpha' });
+  assert.deepEqual(selected.data.columns.flatMap((column) => column.cards)[0].project, boardProject);
   const card = await reader.card('c-000001');
   assert.deepEqual(card.data.project, project);
   assert.equal(card.data.column.key, 'doing');
@@ -198,8 +204,32 @@ test('Board and documents join all project reference forms without changing CLI 
   assert.equal((await reader.note('n-000002')).data.project.tone, 2);
   assert.equal((await reader.card('c-000004')).data.relatedCards.length, 0);
   const ctx = open();
+  assert.deepEqual(projectMap(ctx).get('p-000001'), project);
+  assert.deepEqual(projectMap(ctx, { includeRef: true }).get('p-000001'), { ...project, ref: '@projects/alpha' });
   assert.ok(boardView(ctx).data.columns.flatMap((column) => column.cards).every((item) => !Object.hasOwn(item, 'project')));
   assert.equal(showView(ctx, 'note', 'n-000001').data.content.project, '@projects/alpha.md');
+});
+
+test('the board API and CLI retain the original card fields with aliases and topics present', async (t) => {
+  const { open, put, data, home, clock } = documentFixture(t);
+  put('projects/alpha.md', { id: 'p-000001', title: 'Alpha', aliases: ['First'], topics: { site: 'Site' } });
+  put('cards/work.md', { id: 'c-000001', title: 'Alpha: Work (#84)', project: 'p-000001',
+    column: 'doing', topic: 'site' });
+  const ctx = open();
+  const view = boardView(ctx);
+  const expected = okEnvelope(view.data, [...ctx.warnings, ...view.warnings]);
+  const cards = expected.data.columns.flatMap((column) => column.cards);
+  assert.ok(cards.every((card) => !Object.hasOwn(card, 'project') && !Object.hasOwn(card, 'topic')));
+  assert.equal(cards.find((card) => card.id === 'c-000001').content.title, 'Alpha: Work (#84)');
+  assert.equal(cards.find((card) => card.id === 'c-000001').content.topic, 'site');
+  let response;
+  const res = { setHeader() {}, end(body) { response = JSON.parse(body); } };
+  await createApi({ open })({ url: '/api/board', method: 'GET' }, res, '/api/board');
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(response, JSON.parse(JSON.stringify(expected)));
+  const cli = await runCli(['board', '--json'], { home, data, clock });
+  assert.equal(cli.code, 0, cli.stderr);
+  assert.deepEqual(cli.json, response);
 });
 
 test('Card side panel limits open cards from the same project to eight', async (t) => {

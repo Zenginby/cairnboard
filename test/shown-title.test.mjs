@@ -1,0 +1,31 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { shownTitle } from '../src/components/shown-title.mjs';
+
+const show = (title, names = ['Atlas', 'atlas-api'], locale = 'tr') => shownTitle(title, names, locale);
+
+test('shown titles remove the project or alias and separate a trailing issue number', () => {
+  assert.deepEqual(show('Atlas: ilk sürüm (#84)'), { text: 'İlk sürüm', issue: 84 });
+  assert.deepEqual(show('ATLAS-API · login limit', undefined, 'en'), { text: 'Login limit', issue: null });
+  assert.equal(show('Atlas - ılık renkler').text, 'Ilık renkler');
+  assert.equal(show('Atlasta gezinti').text, 'Atlasta gezinti');
+  assert.equal(show('Atlas-API: keys').text, 'Keys');
+  assert.equal(show('Atlas: ').text, 'Atlas:');
+  assert.equal(show('(#12)').text, '(#12)');
+  assert.equal(show('A: b', ['A']).text, 'B');
+  assert.equal(show('İLA: site', ['ila']).text, 'Site');
+});
+
+test('shown titles respect delimiters, locale and the longest matching name', () => {
+  assert.equal(show('Atlas - API: keys', ['Atlas', 'Atlas - API']).text, 'Keys');
+  assert.equal(show('Atlas - - keys', ['Atlas', 'Atlas -']).text, 'Keys');
+  assert.equal(show('Atlas·site').text, 'Atlas·site');
+  assert.equal(show('Atlas-site').text, 'Atlas-site');
+  assert.equal(show('Atlas -site').text, 'Atlas -site');
+  assert.equal(show('Aboard: keys', ['A']).text, 'Aboard: keys');
+  assert.equal(show('Atlas').text, 'Atlas');
+  assert.equal(show('i̇la: site', ['ila']).text, 'Site');
+  assert.equal(show('Atlas: first', undefined, 'en').text, 'First');
+  assert.deepEqual(show('  ilk adım (#7) sonra  ', []), { text: 'İlk adım (#7) sonra', issue: null });
+  assert.deepEqual(show('(#12)'), { text: '(#12)', issue: null });
+});
