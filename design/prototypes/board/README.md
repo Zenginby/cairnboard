@@ -1,5 +1,8 @@
 # Board A
 
+This prototype shows the earlier card face. The card in use is described in [DESIGN.md](../../../DESIGN.md#board-card)
+under Board card.
+
 Compact inset columns, collapse headers, priority subheads and label-led cards follow the reference's layout. The board has a 72rem content cap through `--space-page-max`, exact 15rem minimum columns and 12px gaps, with stacked columns below 50rem.
 
 - Preview: `npm run design:serve`, then `http://127.0.0.1:4391/prototypes/board/`; the `project` query parameter selects the initial filter.
