@@ -85,6 +85,16 @@ test('Home groups recorded days and previews the last six jobs in reverse file o
   assert.deepEqual(result.data.overall, { total: 0, done: 0, doing: 0, todo: 0 });
 });
 
+test('web Home counts distinct dated journal days rather than files', async (t) => {
+  const f = fixture(t);
+  f.day(today, jobs(1));
+  f.day(today, jobs(2), 'same-day');
+  f.put('journal/undated.md', { title: 'Undated entry' });
+  const { data } = await f.read(f.open()).home();
+  assert.equal(data.journalCount, 1);
+  assert.equal(data.heat.find((day) => day.today).jobs, 3);
+});
+
 test('the calendar starts four weeks before the Monday of this week on every day of the week', (t) => {
   const ctx = fixture(t).open();
   const first = (day) => homeJournal(ctx, day).days[0].date;
@@ -137,18 +147,18 @@ test('Home reuses warm journal titles, reloads only a changed revision, and drop
   const reader = f.read(ctx);
   await reader.home();
   assert.deepEqual([...reads].sort(), [
-    ['journal/2026-12-31.md', 1], ['journal/2027-01-01.md', 1], ['journal/2027-01-02.md', 2],
+    ['journal/2026-12-31.md', 1], ['journal/2027-01-01.md', 1], ['journal/2027-01-02.md', 1],
   ]);
   reads.clear();
   await reader.home();
-  assert.deepEqual([...reads], [['journal/2027-01-02.md', 1]], 'only the existing request for today opens a file');
+  assert.deepEqual([...reads], [], 'a warm Home does not reopen any journal day');
 
   f.day('2027-01-01', '## Original\n## Added');
   rmSync(join(f.dataDir, 'journal/2026-12-31.md'));
   refresh(ctx);
   reads.clear(); // The index has seen the changes. Count only opens for the Home request.
   const { data } = await reader.home();
-  assert.deepEqual([...reads].sort(), [['journal/2027-01-01.md', 1], ['journal/2027-01-02.md', 1]]);
+  assert.deepEqual([...reads], [['journal/2027-01-01.md', 1]]);
   assert.deepEqual(data.recentDays[1], { date: '2027-01-01', jobs: ['Added', 'Original'], total: 2 });
   assert.equal(data.heat.at(-3).jobs, 2);
   assert.equal(data.heat.at(-4).jobs, null);

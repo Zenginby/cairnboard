@@ -34,6 +34,10 @@ let sharedBrowser = null;
 let browserUnavailable = null;
 
 before(async () => {
+  if (!process.env.CAIRN_BROWSER_PATH) {
+    browserUnavailable = 'Set CAIRN_BROWSER_PATH';
+    return;
+  }
   if (!existsSync(join(repo, 'dist/app/server/entry.mjs'))) {
     browserUnavailable = 'Astro output missing; run npm run build:app to enable browser coverage.';
     return;
@@ -158,6 +162,9 @@ test('pinned rail layout, breakpoints, pre-paint persistence, Escape, unpin/undo
         assert.ok(box.fab.bottom <= box.status.top + 1, 'FAB must not overlap live-status');
       }
     };
+    const pinned = page.locator('main .pinned.rail-hidden');
+    assert.equal(await pinned.count(), 1);
+    assert.equal(await pinned.isHidden(), true);
     await checkNoOverlapAt1440();
     await page.goto(`${origin}/board`);
     await checkNoOverlapAt1440();
@@ -184,6 +191,7 @@ test('pinned rail layout, breakpoints, pre-paint persistence, Escape, unpin/undo
     assert.equal(await rail.evaluate((el) => el.inert), true);
     assert.equal(await tab.evaluate((el) => el.inert), false);
     assert.equal(await tab.evaluate((el) => el === document.activeElement), true);
+    await pinned.waitFor({ state: 'visible' });
 
     await page.reload();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));

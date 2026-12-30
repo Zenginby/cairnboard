@@ -601,6 +601,7 @@ test('built My projects page groups every project by status with Home boxes and 
   assert.ok(body.includes('Loose one'), 'a project without an id still has a box');
   assert.match(body, /1\/4 kart/u);
   assert.equal((body.match(/class="panel project-box/gu) ?? []).length, 4);
+  assert.match(body, /<h3><a class="project-cover-link" href="\/projects\/p-000002">/u);
   assert.doesNotMatch(body, /project-featured/u);
   const empty = await render({ projects: async () => ({ data: { projects: [], projectCards: {} }, warnings: [] }) });
   assert.match(empty.body, /Projelerin eklendiğinde burada görünecek/u);

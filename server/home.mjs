@@ -50,13 +50,17 @@ const dayMs = 86_400_000;
 const isoDate = (ms) => new Date(ms).toISOString().slice(0, 10);
 const descending = (a, b) => a < b ? 1 : a > b ? -1 : 0;
 
-export function homeJournal(ctx, today, datedRows = null) {
-  const dated = datedRows ?? rows(ctx, 'journal').map((row) => ({ row, date: journalDate(row) }));
+export function homeJournal(ctx, today) {
+  const dated = rows(ctx, 'journal').flatMap((row) => {
+    const date = journalDate(row);
+    return date === null ? [] : [{ row, date }];
+  });
+  const journalCount = new Set(dated.map(({ date }) => date)).size;
   const midnight = Date.parse(`${today}T00:00:00Z`);
   const monday = midnight - (new Date(midnight).getUTCDay() + 6) % 7 * dayMs;
   const start = monday - 28 * dayMs;
   const oldest = isoDate(midnight - 83 * dayMs);
-  const newestFirst = dated.filter(({ date }) => date !== null && date <= today)
+  const newestFirst = dated.filter(({ date }) => date <= today)
     .sort((a, b) => descending(a.date, b.date) || descending(a.row.path, b.row.path));
   const counts = new Map();
   const recent = new Map();
@@ -84,5 +88,5 @@ export function homeJournal(ctx, today, datedRows = null) {
     return { date, jobs, level: jobs === null ? 0 : heatLevel(jobs, cuts),
       today: date === today, future: date > today };
   });
-  return { days, recent: [...recent.values()], warnings: unreadable ? ['journal_unreadable'] : [] };
+  return { days, recent: [...recent.values()], journalCount, warnings: unreadable ? ['journal_unreadable'] : [] };
 }

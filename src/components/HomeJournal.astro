@@ -1,0 +1,57 @@
+---
+import { t, uiLanguage } from '../i18n/index.mjs';
+
+const { today, heat, days, count } = Astro.props;
+const language = uiLanguage();
+const utc = (date: string) => new Date(`${date}T12:00:00Z`);
+// The count is of every recorded day, not of this month.
+const total = t(count === 1 ? 'home.calendarDaysSingle' : 'home.calendarDays', { count });
+const month = today && new Intl.DateTimeFormat(language, { month: 'long', timeZone: 'UTC' }).format(utc(today));
+const dateLabel = new Intl.DateTimeFormat(language, {
+  day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+});
+const fullDate = new Intl.DateTimeFormat(language, { dateStyle: 'full', timeZone: 'UTC' });
+const shortWeekday = new Intl.DateTimeFormat(language, { weekday: 'short', timeZone: 'UTC' });
+const relative = new Intl.RelativeTimeFormat(language, { numeric: 'auto' });
+const dayName = (date: string) => {
+  const offset = (utc(date).getTime() - utc(today).getTime()) / 86_400_000;
+  if (offset !== 0 && offset !== -1) return fullDate.format(utc(date));
+  const name = relative.format(offset, 'day');
+  return name[0].toLocaleUpperCase(language) + name.slice(1);
+};
+---
+{days?.length > 0 && <section class="panel home-journal" aria-labelledby="home-journal-title">
+  <header class="panel-header home-section-heading">
+    <h2 id="home-journal-title">{t('home.calendar')}</h2>
+    <span class="panel-count">{month} · {total}</span>
+    <a class="quiet-link" href="/journal">{t('home.journalOpen')}</a>
+  </header>
+  <div class="heat-grid" role="group" aria-label={`${month} · ${total}`}>
+    {heat.slice(0, 7).map(({ date }) => <span class="heat-weekday" aria-hidden="true">
+      {shortWeekday.format(utc(date))}
+    </span>)}
+    {heat.map(({ date, jobs, level, today, future }) => {
+      const number = utc(date).getUTCDate();
+      const day = dateLabel.format(utc(date));
+      const label = jobs === null ? day : jobs === 0 ? `${day}, ${t('home.calendarEntry')}`
+        : t(jobs === 1 ? 'home.dayJobsSingle' : 'home.dayJobs', { day, count: jobs });
+      const current = today ? 'date' : undefined;
+      return future ? <span class="heat-day heat-future">{number}</span>
+        : jobs === null ? <span class="heat-day" role="img" aria-label={label} aria-current={current}>{number}</span>
+        : <a class={`heat-day heat-${level}`} href={`/journal/${date}`}
+          aria-label={label} aria-current={current}>{number}</a>;
+    })}
+  </div>
+  <div class="heat-key" aria-hidden="true">
+    {t('home.heatLess')}
+    {[1, 2, 3, 4].map((level) => <span class={`heat-${level}`}></span>)}
+    {t('home.heatMore')}
+  </div>
+  {days.map(({ date, jobs, total: all }) => <section class="home-journal-day">
+    <header class="panel-header home-section-heading">
+      <h3><time datetime={date}>{dayName(date)}</time></h3>
+      <a class="quiet-link" href={`/journal/${date}`}>{t('home.openDay', { count: all })}</a>
+    </header>
+    {jobs.length > 0 && <ul class="home-journal-jobs">{jobs.map((title) => <li>{title}</li>)}</ul>}
+  </section>)}
+</section>}

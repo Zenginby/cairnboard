@@ -25,7 +25,7 @@ const homeText = job?.title || description;
 <section class:list={['panel', 'project-box', `tone-${tone}`,
   { 'project-archived': project.meta.status === 'archived' }]} aria-label={title}>
   <div class="project-box-heading">
-    <h2>{href ? <a class="project-cover-link" href={href}>{title}</a> : title}</h2>
+    <h3>{href ? <a class="project-cover-link" href={href}>{title}</a> : title}</h3>
     <span class="project-box-percent" data-stones-count aria-hidden="true">{number}</span>
   </div>
   <ProjectStones path={project.path} {percent} working={doing > 0} {label} />

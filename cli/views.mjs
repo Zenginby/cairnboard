@@ -204,8 +204,10 @@ export function homeView(ctx, opts = {},
   }
   const warnings = [];
   let today = null;
-  try { today = journal.show(ctx); } catch (error) {
-    if (error?.code !== 'not_found') warnings.push('journal_unreadable');
+  if (scope !== 'owner') {
+    try { today = journal.show(ctx); } catch (error) {
+      if (error?.code !== 'not_found') warnings.push('journal_unreadable');
+    }
   }
   const shape = (items) => {
     const shown = result(ctx, items, opts);
@@ -217,29 +219,18 @@ export function homeView(ctx, opts = {},
     recentNotes: shape(all.filter((item) => item.type === 'note' && item.kind === 'note').sort(newest).slice(0, 10)),
     // Stable sorting preserves listCards' position and path order within each priority.
     openCards: shape(cards.sort((a, b) => (priorities.get(a.data.priority) ?? 3) - (priorities.get(b.data.priority) ?? 3)).slice(0, 50)),
-    journal: today ? shape([today])[0] : null,
+    ...(scope === 'owner' ? {} : { journal: today ? shape([today])[0] : null }),
     projects: shape(projects), featuredProject,
-    // Additive: lets the Home page show the journal panel only when some journal entry exists.
     journalCount: all.filter((item) => item.type === 'journal').length,
     // Owner scope only: null when no agents project is configured; otherwise the visible columns holding agent cards.
-    ...(scope === 'owner' ? { agents: agentColumns, calendar: monthCalendar(ctx, all),
+    ...(scope === 'owner' ? { agents: agentColumns,
       projectCards: projectCardSummary(ctx, projects, allCards.filter((card) => !isAgentCard(card)), { asks }),
       // The Home project picker: every active project, and whether Home shows it.
       projectChoices: activeProjects.map((item, order) => ({ id: item.id,
         title: oneLine(stripHidden(item.title ?? '').text).slice(0, 200), tone: toneOf(item, order),
         shown: isShown(item) })),
       hiddenProjects: [...hidden] } : {}),
-  }, warnings, journalEntity: today };
-}
-
-// Web Home only: today's month and its days that have a journal entry (`journal/YYYY-MM-DD.md`).
-function monthCalendar(ctx, all) {
-  const today = entity.localDate(ctx);
-  const month = today.slice(0, 7);
-  const days = all.filter((item) => item.type === 'journal')
-    .map((item) => String(item.data.date ?? basename(item.path, '.md')))
-    .filter((date) => /^\d{4}-\d{2}-\d{2}$/u.test(date) && date.startsWith(`${month}-`));
-  return { today, month, days: [...new Set(days)].sort() };
+  }, warnings };
 }
 
 // A project's tone: its own `tone` (1–8) or one by its place in title order, as on Home.

@@ -4,7 +4,7 @@ let storage;
 try { storage = window.localStorage; } catch { /* First visit without storage. */ }
 let state = readAway(storage);
 let root, cached, failed = false, loading = false, pending = false, timer;
-let lastMove = -Infinity, renderedSince, pressedSince;
+let lastMove = -Infinity, renderedSince, pressedSince, requested, answered;
 const freshState = () => storage ? readAway(storage) : state;
 
 function save(next) {
@@ -62,59 +62,89 @@ function itemNode(kind, item, texts) {
   return li;
 }
 
+function updateText(element, text) {
+  if (element.textContent !== text) element.textContent = text;
+}
+
 function render() {
   if (!root) return;
   const active = document.activeElement;
   const focused = root.contains(active);
   const href = focused ? active.getAttribute('href') : null;
-  root.hidden = Boolean(state?.dismissed);
+  const texts = root.dataset;
+  const key = boundary();
+  const data = summary();
+  const recent = state?.since == null && lookback !== null;
+  const responding = requested !== undefined && requested === key;
+  const entries = (kind) => data?.trail && !responding && (data.jobs[kind] ?? data[kind]);
+  const groups = [...root.querySelectorAll('[data-away-group]')];
+  const hasEntries = groups.some(({ dataset }) => entries(dataset.awayGroup)?.count > 0);
+  const first = key == null;
+  const trailOff = data?.trail === false && !failed && !responding;
+  const awaiting = !first && !data && !failed && !root.hidden;
+  root.hidden = Boolean(state?.dismissed || !(first || failed || trailOff || hasEntries
+    || responding || awaiting || (answered !== undefined && answered === key)));
+  // An empty result is as conclusive as a visible list; loading does not acknowledge a visit.
+  if (!state?.dismissed && (first || failed || (data && !responding))) renderedSince = state?.since ?? null;
   if (root.hidden) {
-    if (focused) document.getElementById('main')?.focus();
+    if (data && !state?.dismissed && !recent && document.visibilityState === 'visible') flag('shown');
+    if (focused) document.getElementById('main')?.focus({ preventScroll: true });
     return;
   }
-  const texts = root.dataset;
-  const data = summary();
-  // "Seen" acknowledges a visit only once its result is on screen, not while it is still loading.
-  if (state?.since == null || data || failed) renderedSince = state?.since ?? null;
   const since = root.querySelector('[data-away-since]');
-  const recent = state?.since == null && lookback !== null;
-  root.querySelector('[data-away-recent]').hidden = boundary() != null;
-  since.textContent = recent ? texts.recent : state?.since == null ? '' : format(texts.last, {
+  updateText(since, !hasEntries ? '' : recent ? texts.recent : format(texts.last, {
     date: new Intl.DateTimeFormat(texts.lang, { dateStyle: 'medium', timeStyle: 'short' })
-      .format(new Date(data?.since ?? state.since)),
-  });
+      .format(new Date(data.since ?? state.since)),
+  }));
+  const number = new Intl.NumberFormat(texts.lang);
   const counts = JSON.parse(texts.counts);
   const parts = [];
-  for (const group of root.querySelectorAll('[data-away-group]')) {
+  let names = '';
+  for (const group of groups) {
     const kind = group.dataset.awayGroup;
-    const entries = data?.trail && (data.jobs[kind] ?? data[kind]);
-    group.hidden = !entries?.count;
+    const groupEntries = entries(kind);
+    group.hidden = !groupEntries?.count;
     if (group.hidden) continue;
-    const number = new Intl.NumberFormat(texts.lang);
-    const count = number.format(entries.count);
-    parts.push(format(counts[kind], { count }));
-    const items = entries.items.slice(0, 5);
+    if (kind === 'failed') {
+      const titles = groupEntries.items.slice(0, 2).map((item) => item.card?.title ?? item.title ?? item.text);
+      names = format(texts.failedNames, { titles: titles.join(', ') });
+      if (groupEntries.count > titles.length) {
+        names += ` ${format(texts.more, { count: number.format(groupEntries.count - titles.length) })}`;
+      }
+    } else {
+      parts.push(format(counts[kind], { count: number.format(groupEntries.count) }));
+    }
+    const items = groupEntries.items.slice(0, 5);
     const list = group.querySelector('ul');
     const nodes = items.map((item) => itemNode(kind, item, texts));
     if (list.children.length !== nodes.length || nodes.some((node, i) => !node.isEqualNode(list.children[i]))) {
       list.replaceChildren(...nodes);
     }
-    const remaining = entries.count - items.length;
-    group.querySelector('[data-away-more]').textContent = remaining > 0
-      ? format(texts.more, { count: number.format(remaining) }) : '';
+    const remaining = groupEntries.count - items.length;
+    updateText(group.querySelector('[data-away-more]'), remaining > 0
+      ? format(texts.more, { count: number.format(remaining) }) : '');
   }
-  root.querySelector('[data-away-status]').textContent = boundary() == null ? texts.first
-    : failed ? texts.error : !data ? texts.loading : !data.trail ? texts.trail
-      : parts.join(' · ') || (recent ? texts.recentEmpty : texts.empty);
-  root.querySelector('[data-away-about]').hidden = parts.length > 0;
-  root.querySelector('[data-away-settings]').hidden = data?.trail !== false;
-  root.querySelector('[data-away-retry]').hidden = !failed;
+  updateText(root.querySelector('[data-away-failed]'), names);
+  updateText(root.querySelector('[data-away-count]'), (names && parts.length ? ' · ' : '') + parts.join(' · '));
+  const message = first ? texts.first : responding || awaiting ? texts.loading
+    : failed ? (hasEntries ? ' · ' : '') + texts.error
+      : trailOff ? texts.trail : hasEntries ? '' : recent ? texts.recentEmpty : texts.empty;
+  updateText(root.querySelector('[data-away-state]'), message);
+  const toggle = root.querySelector('#away-summary');
+  toggle.hidden = !hasEntries;
+  if (!hasEntries) {
+    toggle.setAttribute('aria-expanded', 'false');
+    root.querySelector('#away-groups').hidden = true;
+  }
+  root.querySelector('[data-away-recent]').hidden = !first;
+  root.querySelector('[data-away-settings]').hidden = !trailOff;
+  root.querySelector('[data-away-retry]').hidden = !failed || responding;
   if (focused && (!active.isConnected || active.closest('[hidden]'))) {
     const same = href && [...root.querySelectorAll('[data-away-group]:not([hidden]) a')]
       .find((link) => link.getAttribute('href') === href);
-    (same || root.querySelector('#away-summary')).focus();
+    (same || (toggle.hidden ? root.querySelector('#away-message') : toggle)).focus({ preventScroll: true });
   }
-  if (data && !recent && document.visibilityState === 'visible') flag('shown');
+  if (data && !recent && !responding && document.visibilityState === 'visible') flag('shown');
 }
 
 // One request at a time, with a trailing refresh for changes that arrived during it.
@@ -129,15 +159,28 @@ async function load() {
   pending = false;
   if (!root || !state || boundary() == null || state.dismissed || document.visibilityState !== 'visible') return;
   const key = boundary();
+  const explicit = requested === key;
   loading = true;
   try {
     const response = await fetch(`/api/away?since=${encodeURIComponent(new Date(key).toISOString())}`,
       { credentials: 'same-origin' });
     const body = await response.json();
     if (!response.ok || !body.ok || !body.data) throw new Error(String(response.status));
-    if (boundary() === key) { cached = { key, data: body.data }; failed = false; render(); }
+    if (boundary() === key) {
+      if (explicit) {
+        requested = undefined;
+        answered = key;
+      }
+      cached = { key, data: body.data };
+      failed = false;
+      render();
+    }
   } catch {
-    if (boundary() === key) { failed = true; render(); }
+    if (boundary() === key) {
+      if (explicit) requested = undefined;
+      failed = true;
+      render();
+    }
   } finally {
     loading = false;
     if (pending) schedule();
@@ -191,10 +234,21 @@ document.addEventListener('click', (event) => {
   }
   if (event.target.closest('[data-away-recent]') && state && state.since === null) {
     lookback = Date.now() - 24 * 60 * 60_000;
-    root.querySelector('summary').focus({ preventScroll: true });
+    requested = boundary();
     refresh();
   }
-  if (event.target.closest('[data-away-retry]')) { failed = false; render(); schedule(); }
+  if (event.target.closest('[data-away-retry]')) {
+    requested = boundary();
+    failed = false;
+    render();
+    schedule();
+  }
+  const toggle = event.target.closest('#away-summary');
+  if (toggle) {
+    const expanded = toggle.getAttribute('aria-expanded') !== 'true';
+    toggle.setAttribute('aria-expanded', String(expanded));
+    root.querySelector('#away-groups').hidden = !expanded;
+  }
 });
 document.addEventListener('live:updated', () => {
   const next = document.querySelector('[data-away]');

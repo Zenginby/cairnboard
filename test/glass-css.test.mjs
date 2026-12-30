@@ -245,3 +245,9 @@ test('the lake, stars, birds and fine steps move only where the frost is used, n
   for (const rule of moving(restCss)) assert.doesNotMatch(rule, still);
   assert.equal(moving(frostCss).filter((rule) => still.test(rule)).length, 6);
 });
+
+test('Cam preserves the project-box heading treatment after Home adds a section heading', () => {
+  assert.match(glass, /\.project-box h3 > \.project-cover-link::before/u);
+  assert.ok(rules(app).some(({ selectors, body }) =>
+    selectors.includes('.panel .project-box-heading h3') && body.includes('var(--font-box-title-weight)')));
+});

@@ -110,11 +110,9 @@ test('waiting lists cards with native answer forms and escapes titles, questions
   const home = await f.page('/');
   assert.equal(home.headers['referrer-policy'], 'no-referrer');
   assert.doesNotMatch(home.body, /<meta name="referrer" content="same-origin"/u);
-  assert.match(home.body, /<div class="home-peeks">/u);
-  const details = home.body.match(/<details id="away-details"[^>]*>/u)?.[0];
-  assert.ok(details?.includes('data-live-open'));
-  assert.doesNotMatch(details, /\sopen(?:[\s=>])/u);
-  assert.match(home.body, /Yarım saatten uzun ara verince biten işler, taşınan kartlar ve kararlar burada toplanır\./u);
+  assert.match(home.body, /id="away-line" data-live-keep data-away hidden/u);
+  assert.match(home.body, /id="away-summary"[^>]*aria-expanded="false" hidden/u);
+  assert.match(home.body, /data-away-recent hidden>Son 24 saati göster/u);
   const section = home.body.match(/<section class="panel home-requests"[^>]*>[^]*?<\/section>/u)[0];
   assert.equal((section.match(/class="request-tile"/gu) ?? []).length, 3);
   assert.equal((section.match(/class="request-row"/gu) ?? []).length, 1);
@@ -162,7 +160,7 @@ test('empty, answered, and validated success states render without another answe
   assert.match(empty.body, /Şu anda senden cevap bekleyen kart yok/u);
   assert.match(empty.body, /href="\/board"/u);
   const home = await f.page('/');
-  assert.doesNotMatch(home.body, /class="home-peeks"|class="panel home-requests"/u);
+  assert.doesNotMatch(home.body, /id="away-line"|class="panel home-requests"/u);
   const project = create(f.actor(), { title: 'Reading room' }).entity.id;
   const id = f.add({ project, needs: 'Pick a color' });
   const result = await f.page(`/cards/${id}/answer`, { text: 'Blue <green>', mark: await f.mark(id) });
@@ -184,7 +182,7 @@ test('empty, answered, and validated success states render without another answe
   assert.doesNotMatch(row, /class="waiting-needs"/u);
   assert.match(row, /<strong>Cevabın:<\/strong> <span[^>]*>Proceed/u);
   const homeAfter = await f.page('/');
-  assert.match(homeAfter.body, /class="home-peeks"/u);
+  assert.match(homeAfter.body, /id="away-line"/u);
   assert.doesNotMatch(homeAfter.body, /class="panel home-requests"/u);
   assert.equal(form(answered.body, id), undefined);
   const invalid = await f.page('/waiting?answered=%3Cimg%3E');

@@ -365,7 +365,7 @@ test('a pause flag cleared from outside does not leave a stale owner holding the
 });
 
 test('client-rendered live content does not cause a swap until the server content changes', async () => {
-  const kept = { id: 'away-box', cloneNode(deep) {
+  const kept = { id: 'away-line', cloneNode(deep) {
     assert.equal(deep, true);
     return { innerHTML: 'drawn box' };
   } };
@@ -383,10 +383,10 @@ test('client-rendered live content does not cause a swap until the server conten
 
 
 test('live updates preserve both open and closed disclosures before deciding whether to swap', async () => {
-  const f = fixture('visible', { disclosures: [{ id: 'away-details', open: true },
+  const f = fixture('visible', { disclosures: [{ id: 'home-picker', open: true },
     { id: 'second-details', open: false }] });
-  const current = '<details id="away-details" open>away</details><details id="second-details">waiting</details>';
-  const server = '<details id="away-details">away</details><details id="second-details" open>waiting</details>';
+  const current = '<details id="home-picker" open>picker</details><details id="second-details">waiting</details>';
+  const server = '<details id="home-picker">picker</details><details id="second-details" open>waiting</details>';
   f.region.innerHTML = current;
   f.setHTML(server);
   await f.emit('change', { kinds: ['card'] });

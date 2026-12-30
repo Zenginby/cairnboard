@@ -416,7 +416,7 @@ export function createRead({ open, render = createRenderPool().render }) {
     async home() {
       let ctx;
       try { ctx = await open(); } catch (error) { throw new DataNotReadyError(error); }
-      return index.withReadCache(ctx, async () => {
+      return index.withReadCache(ctx, () => {
         const { waiting } = waitingCards(ctx);
         const agents = agentProject(ctx);
         const view = homeView(ctx, {}, { scope: 'owner', asks: waitingPaths(waiting), agents });
@@ -426,14 +426,13 @@ export function createRead({ open, render = createRenderPool().render }) {
           const project = projects.get(choice.id);
           if (project) choice.tone = project.tone;
         }
-        if (view.journalEntity) {
-          const journal = { entity: view.journalEntity, data: view.data.journal, warnings: view.warnings };
-          await renderView(ctx, journal, render);
+        for (const note of view.data.recentNotes) {
+          note.project = projects.get(note.content.project) ?? null;
         }
         const research = homeResearch(ctx);
         view.warnings.push(...research.warnings);
         Object.assign(view.data,
-          homeOverview(ctx, view.journalEntity, { waiting, agents, warnings: view.warnings }),
+          homeOverview(ctx, { waiting, agents, projects, warnings: view.warnings }),
           { research: research.research });
         return homeResult(ctx, view);
       });
@@ -441,42 +440,36 @@ export function createRead({ open, render = createRenderPool().render }) {
   };
 }
 
-// Home uses the first visible doing/todo column's key, so review columns and translated labels never select cards.
-// `today` is the journal entity Home already read: when it is the newest day its body is reused, not read again.
-export function homeOverview(ctx, today = null,
-  { waiting = waitingCards(ctx).waiting, agents = agentProject(ctx), warnings = [] } = {}) {
+export function homeOverview(ctx,
+  { waiting = waitingCards(ctx).waiting, agents = agentProject(ctx), projects = projectMap(ctx), warnings = [] } = {}) {
   const board = boardView(ctx, {}, { scope: 'owner', roles: ['doing'], agents }).data.columns;
-  const doingKey = board.find((column) => column.role === 'doing')?.key;
-  const nextKey = board.find((column) => column.role === 'todo')?.key;
-  const inProgress = board.find((column) => column.key === doingKey)?.cards ?? [];
-  const upNext = board.find((column) => column.key === nextKey)?.total ?? 0;
-  const days = index.rows(ctx, 'journal').map((row) => ({ row, date: journalDate(row) }))
-    .filter((day) => day.date !== null).sort((a, b) => b.date.localeCompare(a.date));
-  const latest = days[0];
+  let newest = null, newestStamp = -Infinity;
+  for (const { cards } of board) {
+    for (const card of cards) {
+      const stamp = Date.parse(card.meta.updated);
+      const updated = Number.isFinite(stamp) ? stamp : -Infinity;
+      if (newest === null || updated > newestStamp) {
+        newest = card;
+        newestStamp = updated;
+      }
+    }
+  }
+  const newestJob = newest && { ...newest, project: projects.get(newest.content.project) ?? null };
   const now = entity.localDate(ctx);
-  const month = (latest?.date ?? now).slice(0, 7);
-  const latestBody = !latest ? null : today && today.path === latest.row.path && typeof today.body === 'string'
-    ? today.body : journal.show(ctx, latest.date).body;
-  const latestDay = latest ? { date: latest.date,
-    jobs: journal.sections(latestBody).map((job) => stripHidden(job.title).text) } : null;
   const boardDetails = new Map();
-  const projects = waiting.length ? projectMap(ctx, { boardDetails, includeRef: true }) : new Map();
+  const requestProjects = waiting.length ? projectMap(ctx, { boardDetails, includeRef: true }) : new Map();
   const items = waiting.map(({ path, projectRef, ...item }) =>
     ({ ...item, ref: entityRef({ id: null, type: 'card', path }),
-      projectInfo: boardDetails.get(projects.get(projectRef))?.project ?? null }));
-  const { days: heat, recent: recentDays, warnings: journalWarnings } = homeJournal(ctx, now, days);
+      projectInfo: boardDetails.get(requestProjects.get(projectRef))?.project ?? null }));
+  const { days: heat, recent: recentDays, journalCount, warnings: journalWarnings } = homeJournal(ctx, now);
   warnings.push(...journalWarnings);
   const overall = { total: 0, done: 0, doing: 0, todo: 0 };
   for (const { role, total } of board) {
     overall.total += total;
     overall[role] += total;
   }
-  return { today: now, inProgress, upNext, latestDay, waiting: { total: waiting.length, items },
-    journalCount: new Set(days.map((day) => day.date)).size,
-    calendar: { today: now, month, latest: latest?.date ?? null,
-      days: [...new Set(days.filter((day) => day.date.startsWith(`${month}-`)).map((day) => day.date))] },
-    distribution: board.map(({ key, label, role, total }) => ({ key, label, role, total })),
-    heat, recentDays, overall, agentJobs: homeAgentJobs(ctx, agents) };
+  return { today: now, newestJob, waiting: { total: waiting.length, items },
+    heat, recentDays, journalCount, overall, agentJobs: homeAgentJobs(ctx, agents) };
 }
 
 function homeAgentJobs(ctx, agents) {
@@ -758,7 +751,7 @@ export function researchListResult(ctx) {
   return okEnvelope({ items }, [...ctx.warnings, ...warnings]);
 }
 
-const HOME_RESEARCH = 5;
+const HOME_RESEARCH = 4;
 
 function homeResearch(ctx) {
   const { data, warnings } = researchListResult(ctx);

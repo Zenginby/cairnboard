@@ -1,14 +1,44 @@
 ---
-import { t } from '../i18n/index.mjs';
-// Home: agent work counted per visible column; null when no agents project is configured (the box is left out).
-const { agents } = Astro.props;
+import { t, uiLanguage } from '../i18n/index.mjs';
+import { duration, relativeTime } from './relative-time.mjs';
+
+const { agents, jobs } = Astro.props;
+const other = (agents ?? []).filter(({ role }) => role !== 'doing')
+  .map(({ label, count }) => `${label} ${count}`).join(' · ');
+const running = (job) => !job.finished && !job.claimEnded;
+const stamp = (job) => Date.parse(job.updated) || 0;
+const ordered = jobs?.toSorted((a, b) => Number(running(b)) - Number(running(a)) || stamp(b) - stamp(a));
+const remaining = (ordered?.length ?? 0) - 6;
+const locale = uiLanguage();
 ---
-{agents && <section class="panel agents-box" aria-labelledby="agents-title">
-  <header class="panel-header"><h2 id="agents-title">{t('home.agents')}</h2>
-    <span class="panel-count">{agents.reduce((total, column) => total + column.count, 0)}</span></header>
-  {agents.length > 0 && <ul class="agents-counts">{agents.map((column) => <li>
-    <span class:list={['chip', column.role !== 'todo' && `status-${column.role}`]}>{column.label}</span>
-    <span class="panel-count">{column.count}</span>
-  </li>)}</ul>}
-  <a class="action-link" href="/agents">{t('home.agentsOpen')}</a>
+{ordered && (ordered.length > 0 || other) && <section class="panel agents-box" aria-labelledby="agents-title">
+  <header class="panel-header home-section-heading">
+    <h2 id="agents-title">{t('home.agents')}</h2>
+    {other && <span class="home-agent-counts">{other}</span>}
+    <a class="quiet-link" href="/agents">{t('home.agentsOpen')}</a>
+  </header>
+  {ordered.length > 0 && <ul class="home-agent-list">
+    {ordered.slice(0, 6).map((job) => {
+      const elapsed = duration(job.seconds, { locale });
+      const updated = job.claimEnded && relativeTime(job.updated, { locale });
+      const meta = [job.assignee, job.lastComment?.text].filter(Boolean).join(' · ');
+      const Row = job.id ? 'a' : 'div';
+      return <li><Row class:list={['home-agent-row', { 'home-agent-ended': job.claimEnded }]}
+        href={job.id ? `/cards/${encodeURIComponent(job.id)}` : undefined}>
+        <span class="home-agent-dot" aria-hidden="true"></span>
+        <strong class="home-cut">{job.title || t('home.untitled')}</strong>
+        <span class="home-agent-time">
+          {job.claimEnded ? <>{t('card.claimEnded')}{updated && <> ·{' '}
+            <time datetime={updated.iso}>{t('home.agentSilent', { time: updated.text })}</time></>}</>
+            : elapsed && <time datetime={elapsed.iso}>
+              {t(job.finished ? 'card.timeSpent' : 'card.timeRunning', { time: elapsed.text })}
+            </time>}
+        </span>
+        {meta && <span class="home-agent-meta home-cut">{meta}</span>}
+      </Row></li>;
+    })}
+  </ul>}
+  {remaining > 0 && <a class="quiet-link home-more-agents" href="/agents">
+    {t('home.moreAgents', { count: remaining })}
+  </a>}
 </section>}

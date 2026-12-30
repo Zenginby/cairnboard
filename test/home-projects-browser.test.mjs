@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,13 +26,14 @@ const repo = fileURLToPath(new URL('../', import.meta.url));
 const key = Buffer.alloc(32, 9), instance = 'run-bbbbbbbbbbbbbbbb';
 
 // Smoke check of the Home calendar, the agent work box and the My projects groups on the sample data, in a real
-// headless Chromium (CAIRN_BROWSER_PATH, or the downloaded one): each page answers 200, axe finds nothing outside the
+// headless Chromium (CAIRN_BROWSER_PATH): each page answers 200, axe finds nothing outside the
 // accepted list and the console stays clean. Not run in the Codex sandbox: it needs a browser and a loopback listener.
 test('Home calendar, agent box and My projects archive: 200, axe clean, console clean', async (t) => {
   const cleanup = liveCleanup(t);
   if (!existsSync(join(repo, 'dist/app/server/entry.mjs'))) {
     return integrationUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
   }
+  if (!process.env.CAIRN_BROWSER_PATH) return integrationUnavailable(t, 'Set CAIRN_BROWSER_PATH');
   let browser;
   try {
     const { executablePath } = resolveBrowser('chromium', { downloadedPath: chromium.executablePath() });
@@ -59,6 +60,9 @@ test('Home calendar, agent box and My projects archive: 200, axe clean, console 
   writeFileSync(day, readFileSync(day, 'utf8')
     + '\n## Kış menüsü için alışveriş listesi ve hazırlık takvimi · desk\n\n'
     + '<!-- cairn:project p-mfk001 -->\n\n- Liste hazır.\n');
+  for (const edge of ['2026-10-26', '2026-11-01']) {
+    writeFileSync(join(dataDir, `journal/${edge}.md`), `---\ndate: ${edge}\n---\n`);
+  }
   const configFile = join(dataDir, '.cairn/config.json');
   const config = JSON.parse(readFileSync(configFile, 'utf8'));
   writeFileSync(configFile, `${JSON.stringify({ ...config, agents: { project: 'p-hft003' } }, null, 2)}\n`);
@@ -103,34 +107,66 @@ test('Home calendar, agent box and My projects archive: 200, axe clean, console 
     assert.deepEqual(filterAllowed(found, APP_ALLOWLIST), [], `${path}: no axe findings`);
   };
 
-  // Home marks the recorded journal days and the newest entry; agent work follows the projects.
+  // The calendar follows projects and agents in document order and sits beside them on a wide page.
   await visit('/');
-  const calendar = page.locator('.calendar-box');
+  const calendar = page.locator('.home-journal');
   assert.equal(await calendar.getByRole('heading', { name: 'Günlük' }).count(), 1);
-  assert.equal(await calendar.locator('.month-day').count(), 30);
-  const journalDays = readdirSync(join(dataDir, 'journal')).filter((name) => name.startsWith('2026-11-'))
-    .map((name) => String(Number(name.slice(8, 10)))).sort((a, b) => a - b);
-  assert.ok(journalDays.length > 0, 'the sample data has journal days in November 2026');
-  assert.deepEqual(await calendar.locator('.month-day.has-entry').allInnerTexts(), journalDays);
-  assert.equal(await calendar.locator('.is-latest').innerText(), journalDays.at(-1));
-  const order = await page.locator('.calendar-box, .agents-box, .project-box').evaluateAll((nodes) => nodes
+  assert.equal(await calendar.locator('.heat-day').count(), 35);
+  assert.equal(await calendar.locator('[aria-current="date"]').innerText(), '6');
+  const recorded = calendar.locator('a.heat-day').first();
+  assert.match(await recorded.getAttribute('aria-label'), /iş|kayıt var/u);
+  assert.equal(await recorded.getAttribute('title'), null);
+  const bubble = () => recorded.evaluate((node) => getComputedStyle(node, '::before').content);
+  await recorded.hover();
+  assert.ok((await bubble()).includes(await recorded.getAttribute('aria-label')));
+  await page.mouse.move(0, 0);
+  await page.keyboard.press('Tab');
+  await recorded.focus();
+  assert.ok((await bubble()).includes(await recorded.getAttribute('aria-label')));
+  await recorded.evaluate((node) => node.blur());
+  const order = await page.locator('.home-journal, .agents-box, .project-box').evaluateAll((nodes) => nodes
     .map((node) => node.classList.contains('agents-box') ? 'agents'
-      : node.classList.contains('calendar-box') ? 'calendar' : node.getAttribute('aria-label')));
-  assert.deepEqual(order,['calendar', 'Mutfak defteri', 'Tez taslağı', 'agents'],
-    'calendar, projects, then agent work; the agents project is not a box');
+      : node.classList.contains('home-journal') ? 'calendar' : node.getAttribute('aria-label')));
+  assert.deepEqual(order, ['Mutfak defteri', 'Tez taslağı', 'agents', 'calendar']);
+  const projectsHeading = await page.locator('.home-projects-heading').boundingBox();
+  const journal = await calendar.boundingBox();
+  assert.equal(projectsHeading.y, journal.y);
+  assert.ok(projectsHeading.x < journal.x);
+  const widths = await page.locator('.project-grid .project-box').evaluateAll((boxes) =>
+    boxes.map((box) => box.getBoundingClientRect().width));
+  assert.ok(Math.abs(widths[0] - widths[1]) < 1);
   assert.equal(await page.locator('.agents-box').getByRole('link', { name: 'Ajan panosunu aç' }).count(), 1);
-  const afterAgents = await page.locator('.agents-box, .research-box').evaluateAll((nodes) =>
-    nodes.map((node) => node.classList.contains('agents-box') ? 'agents' : 'research'));
-  assert.deepEqual(afterAgents, ['agents', 'research'], 'research box follows agents box');
   const researchBox = page.locator('.research-box');
-  assert.equal(await researchBox.locator('.panel-count').innerText(), '3');
+  assert.equal(await researchBox.locator('li').count(), 3);
   assert.equal(await researchBox.locator('a[href="/research/r-mrc001"]').count(), 1);
-  await page.setViewportSize({ width: 375, height: 812 });
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth),
-    false, 'Home has no horizontal overflow at 375px');
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 812 });
+    assert.equal(await page.locator('.home-projects-heading h2').evaluate((heading) =>
+      Math.abs(heading.getBoundingClientRect().height - parseFloat(getComputedStyle(heading).lineHeight)) < 1),
+    true, `Projects heading fits on one line at ${width}px`);
+    if (width === 390) {
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    }
+  }
+  const mainFits = () => page.locator('#main').evaluate((main) => main.scrollWidth <= main.clientWidth);
+  assert.equal(await mainFits(), true, 'Home fits at 320px before hovering');
+  for (const edge of ['2026-10-26', '2026-11-01']) {
+    const cell = calendar.locator(`a[href="/journal/${edge}"]`);
+    await cell.hover();
+    assert.match(await cell.getAttribute('aria-label'), /kayıt var/u);
+    assert.equal(await mainFits(), true, `Home fits while hovering ${edge} at 320px`);
+  }
+  await page.emulateMedia({ forcedColors: 'active' });
+  assert.equal(await calendar.locator('.heat-day').first().evaluate((cell) => getComputedStyle(cell).borderStyle),
+    'solid');
+  await page.emulateMedia({ forcedColors: 'none' });
+  await page.locator('.project-picker summary').click();
+  await page.locator('.picker-token span').first().evaluate((token) => { token.textContent = 'R'.repeat(180); });
+  assert.equal(await mainFits(), true, 'an open picker with an unbroken title fits at 320px');
+  await page.locator('.project-picker summary').click();
   const firstBox = page.locator('.project-grid .project-box').first();
   assert.equal(await firstBox.evaluate((box) => {
-    const title = box.querySelector('h2 a');
+    const title = box.querySelector('h3 a');
     const count = box.querySelector('[data-stones-count]');
     title.textContent = 'R'.repeat(90);
     const range = document.createRange();
