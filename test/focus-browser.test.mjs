@@ -352,8 +352,13 @@ test('the timer panel opens timer preferences and the header gear opens the gene
   // The dialogs open and close a moment after the key or click, so wait for the state instead of reading it at once.
   await page.locator('[data-settings-dialog][open]').waitFor();
   assert.equal(await page.locator('[data-focus-settings]').evaluate((node) => node.open), false);
+  // Closing gives the gear its focus back twice: at once, and again when the close event comes. Focus moved between the
+  // two would go back to the gear, so wait for the event as well.
+  await page.locator('[data-settings-dialog]').evaluate((node) => {
+    node.addEventListener('close', () => { node.dataset.closeSeen = ''; }, { once: true });
+  });
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => !document.querySelector('[data-settings-dialog]').open
+  await page.waitForFunction(() => document.querySelector('[data-settings-dialog]:not([open])[data-close-seen]')
     && document.activeElement?.matches('.app-shell [data-settings-open]'));
   await opener.focus();
   await page.keyboard.press('Enter');
