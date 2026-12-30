@@ -51,3 +51,17 @@ window sizes; sliding `background-position` in fine steps kept them whole at eve
   darkest and lightest scene colors stay, layer pixels are opaque or transparent, and text on glass keeps 4.5:1 over
   every scene color.
 - Nothing in the scene flashes, and apart from the birds (13 scene px/s) nothing slides faster than 3 scene px/s.
+
+## Addendum, 2026-12-30: large windows
+
+The 720x540 picture was stretched over the window, so a scene pixel measured 3.6 screen pixels at 2560px wide and a tall
+window showed less than half of the picture. The picture is now 1280x960 at two screen pixels each:
+
+- Scene coordinates keep their origin, at the top left corner of what a 1440x900 window shows. The old picture stays
+  where it was; 280 columns on each side, 200 rows of sky and 220 rows of meadow are new.
+- `--scene-top` hides the extra sky in windows up to 900px tall and lets it in as they grow, so the lake stays near the
+  middle. The frost uses the same value.
+- One turn of a strip is 1280 scene pixels: 1200 s for the far clouds and the mist, 600 s for the near clouds, 200 s for
+  the birds. Each still divides one hour, and all steps still fall on a twelfth of a second.
+- One mode is now near 240 KB. At 2560x1330 the idle board used 7.7% of a core with a GPU (8% before) and 15% in
+  software (20% before), because the moving strips cover less of the screen.
