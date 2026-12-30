@@ -8,6 +8,7 @@
 .board-cards > li { min-width: 0; }
 .card-face {
   position: relative;
+  isolation: isolate;
   overflow-wrap: anywhere;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -42,6 +43,8 @@
   z-index: 1;
   border-radius: var(--radius-md);
 }
+/* At the same level as ::before, later link content can still receive tooltip and pointer events. */
+.card-face > a.board-card [title] { position: relative; z-index: 1; }
 .card-face > a.board-card:focus-visible { outline: none; }
 .card-face:has(> a:focus-visible), .card-quick-button:focus-visible {
   outline: var(--space-2xs) solid var(--color-focus);
@@ -76,7 +79,10 @@
   text-overflow: ellipsis;
 }
 .card-project { color: var(--color-text-2); font-weight: var(--font-label-weight); }
-.card-project + .card-topic::before { content: "/ "; }
+.card-project + .card-topic::before {
+  content: "/ ";
+  content: "/ " / "";
+}
 .card-mark {
   display: inline-block;
   width: var(--space-12);
@@ -145,6 +151,9 @@
   border-radius: var(--radius-xs) var(--radius-xs) var(--radius-md) var(--radius-md);
   background: var(--color-warning-bg);
   color: var(--color-text);
+}
+@media (forced-colors: active) {
+  .card-ask { border: var(--space-hairline) solid currentColor; }
 }
 .card-ask::before {
   content: "";

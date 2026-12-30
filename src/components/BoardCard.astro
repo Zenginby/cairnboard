@@ -63,7 +63,7 @@ const Face = id ? 'a' : 'div';
       {(card.columnLabel || (!agent && assignee) || spent || acceptance?.total > 0) && <div class="card-facts">
         {card.columnLabel && <span class="card-column">{card.columnLabel}</span>}{' '}
         {!agent && assignee && <span><span class="sr-only">{t('document.assignee')}: </span>{assignee}{
-          endedAt && <time datetime={endedAt.iso} title={endedAt.full}>, {t('card.claimEnded')}</time>}</span>}
+          endedAt && <span title={endedAt.full}>, {t('card.claimEnded')}</span>}</span>}
         {spent && <time datetime={spent.iso}>
           {t(agent.finished ? 'card.timeSpent' : 'card.timeRunning', { time: spent.text })}</time>}
         {' '}{acceptance?.total > 0 && <span>{acceptance.done}/{acceptance.total} {t('card.criteria')}</span>}

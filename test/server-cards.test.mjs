@@ -1126,8 +1126,8 @@ test('the built board marks ended claims only, and the card page offers Release'
   const ended = [...board.body.matchAll(/<li id="card-([^"]+)"[\s\S]*?<\/li>/gu)]
     .filter((match) => match[0].includes(', süresi doldu')).map((match) => match[1]);
   assert.deepEqual(ended, [f.id]);
-  assert.match(board.body, /reader<time[^>]*>, süresi doldu/u);
-  assert.match(board.body, /<time datetime="2026-11-08T11:00:00.000Z"/u);
+  const lease = new Date('2026-11-08T11:00:00.000Z').toLocaleString('tr-TR', { dateStyle: 'long', timeStyle: 'short' });
+  assert.ok(board.body.includes(`reader<span title="${lease}">, süresi doldu</span>`));
 
   const page = await call(f.app, { path: `/cards/${f.id}`, headers });
   assert.match(page.body, /class="claim-ended-notice"/u);

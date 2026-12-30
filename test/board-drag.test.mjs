@@ -118,16 +118,22 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
     await idle();
   };
 
-  // A stationary press remains an ordinary click: it opens the card in the board's dialog, not a drag.
-  await link(first).click();
   const dialog = page.locator('[data-card-dialog]');
-  // The dialog opens the card's reading view, with no move control.
-  await dialog.locator('[data-card-panel-edit]').waitFor();
-  assert.equal(await dialog.locator('.document-heading h1').innerText(), 'Chart the route');
-  assert.equal(await dialog.locator('.card-move').isVisible(), false);
-  assert.equal(new URL(page.url()).pathname, '/board');
-  await dialog.locator('[data-card-dialog-close]').click();
-  assert.equal(await dialog.evaluate((element) => element.open), false);
+  await t.test('the update time receives the pointer and opens the card', async () => {
+    const time = link(first).locator('.card-time time[title]');
+    assert.equal(await time.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return document.elementFromPoint(x + width / 2, y + height / 2) === element;
+    }), true);
+    await time.click();
+    // The dialog opens the card's reading view, with no move control.
+    await dialog.locator('[data-card-panel-edit]').waitFor();
+    assert.equal(await dialog.locator('.document-heading h1').innerText(), 'Chart the route');
+    assert.equal(await dialog.locator('.card-move').isVisible(), false);
+    assert.equal(new URL(page.url()).pathname, '/board');
+    await dialog.locator('[data-card-dialog-close]').click();
+    assert.equal(await dialog.evaluate((element) => element.open), false);
+  });
   // After a drag the click that follows pointerup must not open the dialog.
   // The merged doing lane contains a review card: it must not become an invalid before/after reference.
   await drag(first, 'doing');
@@ -244,6 +250,35 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
   // Exactly one card each: a save is never sent twice.
   assert.equal(titles.filter((title) => title === 'Row one').length, 1);
   assert.equal(titles.filter((title) => title === 'Row two').length, 1);
+
+  await t.test('the sticky tabs take taps over a scrolled Archive button on touch', async () => {
+    // Leave enough content below the first button to scroll it behind the tabs.
+    for (let i = 0; i < 8; i++) addCard(openWrite(), { title: `Mark waypoint ${i}`, column: 'done' });
+    const touch = await browser.newContext({
+      viewport: { width: 390, height: 800 }, hasTouch: true, storageState: await context.storageState(),
+    });
+    cleanup(() => touch.close());
+    const mobile = await touch.newPage();
+    // With glass on, the column's blur already keeps its cards below the bar; only without it can a button rise above.
+    await mobile.addInitScript(() => localStorage.setItem('cairn-glass', 'off'));
+    await mobile.goto(`${origin}/board`);
+    await mobile.evaluate(() => document.fonts.ready);
+    const button = mobile.locator('.card-quick-button').first();
+    await button.scrollIntoViewIfNeeded();
+    const hit = await button.evaluate((element) => {
+      const tabs = document.querySelector('.app-shell .app-tabs');
+      const bar = tabs.getBoundingClientRect();
+      const y = bar.top + bar.height / 2;
+      const before = element.getBoundingClientRect();
+      window.scrollBy(0, before.top + before.height / 2 - y);
+      const rect = element.getBoundingClientRect();
+      const x = rect.left + rect.width / 2;
+      return { tappable: getComputedStyle(element.closest('form')).pointerEvents === 'auto',
+        behind: rect.top < y && rect.bottom > y && bar.left < x && x < bar.right,
+        onTabs: tabs.contains(document.elementFromPoint(x, y)) };
+    });
+    assert.deepEqual(hit, { tappable: true, behind: true, onTabs: true });
+  });
 
   await page.goto(`${origin}/board?archive`);
   assert.equal(await page.locator('[data-board-draggable]').count(), 0);

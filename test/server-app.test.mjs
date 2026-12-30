@@ -442,7 +442,7 @@ test('built Board, Card and Note routes use injected data, safe states and exter
     if (method === 'note') assert.match(response.body, /href="\/notes" aria-current="page"/u);
     else assert.match(response.body, /href="\/board" aria-current="page"/u);
 
-    const malicious = '<img src=x onerror=attack(1)>';
+    const malicious = '"><img src=x onerror=attack(1)>';
     const escaped = await render(path, { [method]: () => {
       const result = makeResult();
       const item = method === 'board' ? result.data.columns[0].cards[0] : result.data;
@@ -457,8 +457,10 @@ test('built Board, Card and Note routes use injected data, safe states and exter
     } });
     assert.equal(escaped.status, 200);
     assert.ok((escaped.body.match(/&lt;img src=x onerror=attack\(1\)&gt;/gu) ?? []).length >= 3);
-    // Astro leaves `<` as it is inside a quoted attribute, where it is only text; a quote is always escaped there.
-    assert.doesNotMatch(escaped.body.replace(/"[^"]*"/gu, '""'), /<img\b/u);
+    // Only the board repeats the title in an attribute. Astro escapes its quote but keeps the angle brackets.
+    const attribute = 'data-card-title="&quot;><img src=x onerror=attack(1)>"';
+    if (board) assert.ok(escaped.body.includes(attribute));
+    assert.doesNotMatch(board ? escaped.body.replace(attribute, '') : escaped.body, /<img\b/u);
 
     const notReady = await render(path, createRead({ open: () => { throw new Error('/private/data missing'); } }));
     assert.equal(notReady.status, 409, path);
