@@ -20,6 +20,7 @@ const endedAt = ended && relativeTime(ended.lease, { now, locale });
 const acceptance = meta?.acceptance;
 const spent = agent?.elapsed && duration(agent.elapsed.seconds, { locale });
 const question = card.question;
+const choices = csrf && id ? question?.choices : null;
 const requestId = question && id ? `card-ask-${id}` : undefined;
 const description = [draggable && 'board-move-hint', requestId].filter(Boolean).join(' ');
 const field = done || agent ? null : column.role === 'doing' ? 'now' : !question ? 'next' : null;
@@ -72,6 +73,12 @@ const Face = id ? 'a' : 'div';
     {question && <div class="card-ask">
       <p id={requestId}><strong>{t('card.needs')}</strong>{' '}
         <span class="card-value">{question.needs || t('waiting.noQuestion')}</span></p>
+      {choices?.length > 0 && <div class="card-answers">
+        {question.multiChoice
+          ? <a class="card-answer-link" href={`/cards/${encodeURIComponent(id)}`}>{t('board.seeOptions')}</a>
+          : choices.map((choice, index) => <a class="card-answer-link"
+            href={`/cards/${encodeURIComponent(id)}?answer=${index + 1}`} title={choice}>{choice}</a>)}
+      </div>}
     </div>}
     {action && <form class="card-quick" method="post" action={`/cards/${encodeURIComponent(id)}/${action}`}>
       <input type="hidden" name="csrf" value={csrf} />

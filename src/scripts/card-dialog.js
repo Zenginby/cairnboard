@@ -13,6 +13,7 @@ const dialog = document.querySelector('[data-card-dialog]');
 const CARD_ID = /^c-[0-9a-hjkmnp-tv-z]{6}$/u;
 // Carries "a card was added" over the reload of a page that has no live updates.
 const ADDED_KEY = 'cairn:card-added';
+const ANSWER_FOCUS_KEY = 'cairn:answer-focus';
 // Wide view of the dialog (#157), remembered in this browser.
 const WIDE_KEY = 'cairn:card-dialog-wide';
 const CARD = /^\/cards\/(c-[0-9a-hjkmnp-tv-z]{6})(\/edit)?$/u;
@@ -58,6 +59,23 @@ if (dialog) {
   const fallbackHeading = heading.textContent;
   // The board reveals the added card itself; any other page only says so.
   const onBoard = dialog.hasAttribute('data-card-board');
+
+  // The live board (or a reload with live updates off) may replace the answer link while the dialog is open.
+  const answerOpener = (href) => {
+    const id = CARD.exec(new URL(href, location.href).pathname)?.[1];
+    const card = id && document.getElementById(`card-${id}`);
+    return card && ([...card.querySelectorAll('a.card-answer-link')].find((link) => link.href === href)
+      ?? card.querySelector('a.board-card'));
+  };
+  if (onBoard) {
+    try {
+      const href = sessionStorage.getItem(ANSWER_FOCUS_KEY);
+      if (href) {
+        sessionStorage.removeItem(ANSWER_FOCUS_KEY);
+        answerOpener(href)?.focus();
+      }
+    } catch { /* Storage may be unavailable. */ }
+  }
 
   try {
     const raw = sessionStorage.getItem(ADDED_KEY);
@@ -172,7 +190,10 @@ if (dialog) {
         field.focus();
         if (imported.dataset.cardPanelKind === 'edit') field.setSelectionRange(field.value.length, field.value.length);
       } else {
-        imported.querySelector('[data-card-panel-edit]')?.focus();
+        const send = new URL(url, location.href).searchParams.has('answer')
+          && imported.querySelector('[data-answer-form] textarea')?.value
+          && imported.querySelector('[data-answer-form] button[type="submit"]');
+        (send || imported.querySelector('[data-card-panel-edit]'))?.focus();
       }
     } catch {
       if (id === sequence && dialog.open) say(status.dataset.error);
@@ -222,10 +243,11 @@ if (dialog) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey
       || event.altKey) return;
     const link = event.target instanceof Element
-      ? event.target.closest('a.board-card, a.column-add, a[data-new-card-fab], a[data-card-new]') : null;
+      ? event.target.closest('a.board-card, a.card-answer-link, a.column-add, a[data-new-card-fab], a[data-card-new]')
+      : null;
     if (!link) return;
     // Card links and a column's "Add card" belong to the board; the other openers work on any page.
-    if (link.matches('a.board-card, a.column-add') && !link.closest('.board')) return;
+    if (link.matches('a.board-card, a.card-answer-link, a.column-add') && !link.closest('.board')) return;
     const url = urlOf(link.href);
     if (!url) return;
     event.preventDefault();
@@ -261,6 +283,8 @@ if (dialog) {
     }
   });
   content.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && event.repeat && event.target instanceof Element
+      && event.target.matches('[data-answer-form] button[type="submit"]')) event.preventDefault();
     // Shift+Enter in the new-card form saves the card and keeps the dialog open for the next one.
     // Safari can end an IME composition with a keydown that is no longer composing but still has keyCode 229.
     if (event.key === 'Enter' && event.shiftKey && !event.isComposing && event.keyCode !== 229 && kind() === 'new'
@@ -421,6 +445,9 @@ if (dialog) {
           next.hash = `card-${addedId}`;
           location.assign(next.href);
         } else {
+          if (opener?.matches('a.card-answer-link')) {
+            try { sessionStorage.setItem(ANSWER_FOCUS_KEY, opener.href); } catch { /* Storage may be unavailable. */ }
+          }
           location.reload();
         }
         return;
@@ -434,6 +461,7 @@ if (dialog) {
     }
     // The page may have been redrawn by live updates: its "Add card" link is then a new element.
     const back = returnTo?.isConnected ? returnTo : opener?.isConnected ? opener
+      : opener?.matches('a.card-answer-link') ? answerOpener(opener.href)
       : opener?.matches('a[data-card-new]') ? document.querySelector('a[data-card-new]') : null;
     if (back) back.focus();
     else document.getElementById(opener?.closest('li')?.id ?? '')?.querySelector('a')?.focus();

@@ -1,6 +1,7 @@
 ---
 import { t } from '../i18n/index.mjs';
-const { item, csrf, issue, onCard = false } = Astro.props;
+const { item, csrf, issue, draft, onCard = false } = Astro.props;
+const text = issue?.text ?? draft ?? '';
 const input = `answer-${item.id}`;
 const errorId = `${input}-error`;
 const titleId = `${input}-title`;
@@ -21,7 +22,7 @@ const description = onCard ? undefined : issue ? `${titleId} ${errorId}` : title
     </label>)}
   </fieldset> : item.choices?.length > 0 && <div class="waiting-choices" role="group" aria-label={t('waiting.choices')}>
     {item.choices.map((choice, index) => <button type="button" class="waiting-choice"
-      data-choice={choice} aria-controls={input} aria-pressed="false">
+      data-choice={choice} aria-controls={input} aria-pressed={String(choice === text)}>
       {index === 0 && <span class="waiting-recommended">{t('waiting.recommended')}</span>}
       <span>{choice}</span>
     </button>)}
@@ -32,7 +33,7 @@ const description = onCard ? undefined : issue ? `${titleId} ${errorId}` : title
     <textarea id={input} name="text" rows={item.multiChoice ? 3 : 2} required maxlength="2000"
       data-waiting-draft={onCard ? undefined : item.id}
       autofocus={Boolean(issue)} aria-invalid={issue ? "true" : undefined}
-      aria-describedby={description}>{`\n${issue?.text ?? ''}`}</textarea>
+      aria-describedby={description}>{`\n${text}`}</textarea>
   </label>
   <button class="action-link action-primary" type="submit" aria-describedby={description}>
     {t('waiting.send')}</button>

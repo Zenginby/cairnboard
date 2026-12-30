@@ -619,6 +619,7 @@
   "board.filterProject": "Projeye göre süz",
   "board.filterPriority": "Önceliğe göre süz",
   "board.needsOnly": "Yalnız senden beklenenleri göster",
+  "board.seeOptions": "Seçenekleri gör",
   "board.filterAll": "Tümü",
   "board.summary": "{n} kart · {columns}",
   "board.summarySingle": "1 kart · {columns}",

@@ -1,0 +1,1 @@
+- Suggested answers on board cards open the card with an editable reply filled in, ready to send.

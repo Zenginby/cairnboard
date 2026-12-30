@@ -614,6 +614,7 @@
   "board.filterProject": "Filter by project",
   "board.filterPriority": "Filter by priority",
   "board.needsOnly": "Show only what needs you",
+  "board.seeOptions": "See the options",
   "board.filterAll": "All",
   "board.summary": "{n} cards · {columns}",
   "board.summarySingle": "1 card · {columns}",
