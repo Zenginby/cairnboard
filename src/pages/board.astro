@@ -112,8 +112,9 @@ const showFirstSteps = agentBoard?.data.agentProject === null;
     {showFirstSteps && <FirstSteps />}
     <div class="board-toolbar" role="search" aria-label={t('board.filterLabel')} data-board-toolbar>
       <div class="board-controls">
-        {!archive && <button type="button" class="board-filter-pill board-needs-toggle" data-filter-needs
-          aria-pressed="false" data-needs-label={needsLabel} aria-label={needsLabel.replace('{n}', String(needsTotal))}
+        {!archive && <button id="board-needs" type="button" class="board-filter-pill board-needs-toggle"
+          data-filter-needs aria-pressed="false" data-needs-label={needsLabel}
+          aria-label={needsLabel.replace('{n}', String(needsTotal))}
           hidden={needsTotal === 0}>
           {t('card.needs')} <span class="board-filter-count" data-needs-count>{needsTotal}</span>
         </button>}

@@ -1532,6 +1532,11 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
   color: var(--color-warning);
   font-weight: var(--font-title-weight);
 }
+/* Reserve the button's row height even when a column has no waiting cards. */
+.column-heading:has(> .column-needs-toggle) {
+  align-items: center;
+  min-height: calc(var(--space-md) * 2 + var(--space-lg) + var(--space-xs));
+}
 .board-filter-pill.column-needs-toggle {
   margin-block: calc(var(--space-xs) * -1);
   margin-inline: auto 0;
@@ -1548,6 +1553,9 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
 .board-needs-toggle[hidden] { display: none; }
 @media (hover: none), (pointer: coarse) {
   .board-filter-pill.board-needs-toggle { min-height: calc(var(--space-xl) + var(--space-xs)); }
+  .column-heading:has(> .column-needs-toggle) {
+    min-height: calc(var(--space-md) * 2 + var(--space-xl) - var(--space-xs));
+  }
 }
 @media (scripting: none) {
   .board-needs-toggle { display: none; }
@@ -1592,7 +1600,8 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
 /* On phones each filter group is one row that scrolls sideways instead of wrapping into a tall block of pills. */
 @media (max-width: 40rem) {
   .board-search, .board-search:focus-within,
-  .board-search:has(.board-search-input:not(:placeholder-shown)), .board-project { flex: 1 1 100%; }
+  .board-search:has(.board-search-input:not(:placeholder-shown)) { flex: 1 1 0; transition: none; }
+  .board-project { flex: 1 1 100%; }
   .board-search-key { display: none; }
   .board-controls-second .board-filter-group { flex: 1 1 100%; }
   .board-filter-group {

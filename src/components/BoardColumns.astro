@@ -32,8 +32,8 @@ const roleOf = (column) => (ROLES.has(column.role) ? column.role : 'todo');
       <span class="role-dot" aria-hidden="true"></span>
       <h2 id={`column-${index}`}>{column.label}</h2>
       <span class="panel-count" data-column-count={filterable ? '' : undefined}>{column.total}</span>
-      {filterable && !archive && <button type="button" class="board-filter-pill board-needs-toggle column-needs-toggle"
-        data-filter-needs aria-pressed="false"
+      {filterable && !archive && <button id={`board-needs-${index}`} type="button"
+        class="board-filter-pill board-needs-toggle column-needs-toggle" data-filter-needs aria-pressed="false"
         aria-label={needsLabel.replace('{n}', String(needsCounts.get(column.key)))}
         hidden={needsCounts.get(column.key) === 0}>
         {t('card.needs')} <span data-needs-count>{needsCounts.get(column.key)}</span>

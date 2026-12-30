@@ -287,6 +287,8 @@ test('/board renders needs counts before scripts, limited to the topic, and none
     .map(([html]) => Number(html.match(/data-needs-count[^>]*>(\d+)</u)?.[1]));
   const all = await inProcess(app, '/board?project=p-kuzey1');
   assert.deepEqual(counts(all.body), [2, 1, 1]);
+  assert.deepEqual(buttons(all.body).map(([html]) => html.match(/\bid="([^"]+)"/u)?.[1]),
+    ['board-needs', 'board-needs-0', 'board-needs-1', 'board-needs-2']);
   const topic = await inProcess(app, '/board?project=p-kuzey1&topic=maps');
   assert.deepEqual(counts(topic.body), [1, 1]);
   for (const [html] of buttons(topic.body)) {
@@ -456,7 +458,7 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   assert.equal(await page.locator('#card-c-gen003').isVisible(), true);
   await search.fill('');
 
-  // Choose Kuzey Rotası: only c-kar001 in doing remains visible; backlog becomes empty and shows board.empty.
+  // Choose Kuzey Rotası: only c-kar001 in doing remains visible; backlog becomes empty and shows board.emptyFiltered.
   await page.locator('#board-project').selectOption('p-kuzey1');
   assert.equal((await summary.innerText()).trim(), '1 kart · 3 sütun');
   assert.equal(await page.locator('#card-c-kar001').isVisible(), true);
@@ -467,6 +469,7 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   assert.equal(await addCard.getAttribute('href'), '/cards/new?column=backlog&project=p-kuzey1');
   assert.equal((await backlogCol.locator('[data-column-count]').innerText()).trim(), '0');
   assert.equal(await backlogCol.locator('[data-column-empty]').isVisible(), true);
+  assert.equal(await backlogCol.locator('[data-column-empty]').innerText(), 'Süzgece uyan kart yok.');
   const importantPill = page.locator('[data-filter-priority="important"]');
   assert.equal((await importantPill.locator('[data-priority-count]').innerText()).trim(), '0',
     'priority counts follow the project choice');
@@ -498,6 +501,16 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   assert.equal(await columnNeeds.locator('[data-needs-count]').innerText(), '1');
   assert.equal(await requestText.evaluate((el) => getComputedStyle(el).webkitLineClamp), '5');
   assert.ok(await requestText.evaluate((el) => el.scrollHeight > el.clientHeight));
+  const requestGap = () => requestText.evaluate((el) => {
+    const label = el.querySelector('strong').getBoundingClientRect();
+    const first = el.querySelector('.card-value').firstChild;
+    const range = document.createRange();
+    range.setStart(first, 0);
+    range.setEnd(first, 1);
+    return range.getBoundingClientRect().left - label.right;
+  });
+  const clampedGap = await requestGap();
+  assert.ok(clampedGap > 0);
   await needs.press('Enter');
   assert.equal(await needs.getAttribute('aria-pressed'), 'true');
   assert.equal(await columnNeeds.getAttribute('aria-pressed'), 'true');
@@ -505,9 +518,12 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   assert.equal(await page.locator('#card-c-bah002').isVisible(), false);
   assert.equal(await requestText.evaluate((el) => getComputedStyle(el).webkitLineClamp), 'none');
   assert.ok(await requestText.evaluate((el) => el.scrollHeight <= el.clientHeight + 1));
+  assert.equal(await requestText.evaluate((el) => getComputedStyle(el).display), 'block');
+  assert.ok(await requestGap() >= clampedGap, 'unclamping preserves the space after the label');
   assert.equal(await page.locator('[data-column-key="done"] [data-column-empty]').innerText(),
     'Burada senden beklenen iş yok.');
   await columnNeeds.press('Space');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'board-needs-0');
   assert.equal(await needs.getAttribute('aria-pressed'), 'false');
   assert.equal(await columnNeeds.getAttribute('aria-pressed'), 'false');
   await columnNeeds.click();
@@ -519,12 +535,33 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   await clear.click();
   assert.equal(await needs.getAttribute('aria-pressed'), 'false');
   assert.equal(await page.locator('.board').getAttribute('data-needs-only'), null);
+  assert.equal(await page.locator('[data-column-key="done"] [data-column-empty]').innerText(),
+    'Bu sütunda kartın yok.');
   assert.equal(await page.locator('#card-c-bah002').isVisible(), true);
   await search.fill('no matching card');
   assert.equal(await needs.isVisible(), true, 'the page still contains requests');
   assert.equal(await needs.locator('[data-needs-count]').innerText(), '0');
   assert.equal(await backlogCol.locator('[data-column-empty]').innerText(), 'Süzgece uyan kart yok.');
   await clear.click();
+
+  // At phone widths the toolbar needs pill shares the search row, with the project choice below.
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    const layout = await page.evaluate(() => {
+      const toolbar = document.querySelector('[data-board-toolbar]');
+      const pill = document.querySelector('#board-needs').getBoundingClientRect();
+      const search = document.querySelector('.board-search').getBoundingClientRect();
+      const project = document.querySelector('.board-project').getBoundingClientRect();
+      const row = document.querySelector('#board-needs').parentElement.getBoundingClientRect();
+      return {
+        sameRow: pill.top < search.bottom && search.top < pill.bottom && search.left >= pill.right,
+        fillsRow: Math.abs(search.right - row.right) < 1,
+        projectBelow: project.top >= Math.max(pill.bottom, search.bottom) && Math.abs(project.width - row.width) < 1,
+        inside: toolbar.scrollWidth <= toolbar.clientWidth && row.right <= document.documentElement.clientWidth,
+      };
+    });
+    assert.deepEqual(layout, { sameRow: true, fillsRow: true, projectBelow: true, inside: true }, `${width}px`);
+  }
 
   // At 375px the pill group stays one row that scrolls sideways; the page itself never scrolls sideways.
   await page.setViewportSize({ width: 375, height: 800 });
@@ -565,6 +602,7 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   await page.goto(`${origin}/board?project=p-kuzey1`);
   assert.equal(await addCard.getAttribute('href'), '/cards/new?column=backlog&project=p-kuzey1');
   await needs.click();
+  assert.equal(await needs.getAttribute('aria-pressed'), 'true', 'the needs filter is on before choosing a topic');
   const connected = page.waitForResponse(`${origin}/api/events`);
   await page.locator('[data-board-topics] button[value="maps"]').click();
   await page.waitForURL(`${origin}/board?project=p-kuzey1&topic=maps`);
@@ -572,10 +610,14 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   assert.equal(await needs.getAttribute('aria-pressed'), 'false', 'choosing a topic reloads the board');
   await checkBoardAxe(page);
   const selected = page.locator('[data-board-topics] button[value="maps"]');
+  const doingNeeds = page.locator('[data-column-key="doing"] [data-filter-needs]');
+  await doingNeeds.focus();
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'board-needs-1');
   await selected.evaluate((button) => button.setAttribute('data-before-refresh', ''));
   stream.write('event: change\ndata: {"kinds":["card"]}\n\n');
   await page.locator('[data-before-refresh]').waitFor({ state: 'detached' });
   assert.equal(await selected.getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'board-needs-1');
   assert.equal(await addCard.getAttribute('href'), '/cards/new?column=backlog&project=p-kuzey1&topic=maps');
   // The last waiting card is answered elsewhere. The live swap must keep the pressed filter at zero.
   await needs.click();
@@ -599,9 +641,38 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   assert.equal(await page.locator('#card-c-kar001').isVisible(), false);
   assert.equal(await page.locator('[data-column-key="doing"] [data-column-empty]').innerText(),
     'Burada senden beklenen iş yok.');
-  await needs.click();
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'board-needs');
+  await page.keyboard.press('Enter');
   assert.equal(await needs.isVisible(), false);
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'board-search');
   assert.equal(await page.locator('#card-c-kar001').isVisible(), true);
+
+  // After the answer, Backlog has a needs button and Doing has none. Both card lists start at the same height.
+  const assertAligned = async (boardPage, minHeight) => {
+    await boardPage.evaluate(() => document.fonts.ready.then(() => undefined));
+    const waiting = boardPage.locator('[data-column-key="backlog"]');
+    const answered = boardPage.locator('[data-column-key="doing"]');
+    assert.equal(await waiting.locator('[data-filter-needs]').isVisible(), true);
+    assert.equal(await answered.locator('[data-filter-needs]').isVisible(), false);
+    const waitingCard = await waiting.locator('[data-board-card]').first().boundingBox();
+    const answeredCard = await answered.locator('[data-board-card]').first().boundingBox();
+    assert.equal(waitingCard.y, answeredCard.y);
+    for (const selector of ['#board-needs', '#board-needs-0']) {
+      const box = await boardPage.locator(selector).boundingBox();
+      assert.ok(box.height >= minHeight, `${selector} is at least ${minHeight}px high`);
+    }
+  };
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${origin}/board`);
+  await assertAligned(page, 36);
+  const touch = await browser.newContext({
+    viewport: { width: 1440, height: 900 }, hasTouch: true, storageState: await context.storageState(),
+  });
+  cleanup(() => touch.close());
+  const touchPage = await touch.newPage();
+  await touchPage.goto(`${origin}/board`);
+  await assertAligned(touchPage, 44);
+
   await page.goto(`${origin}/board?archive`);
   assert.equal(await page.locator('[data-filter-needs]').count(), 0);
   assert.deepEqual(errors, [], 'no console or page errors');

@@ -186,9 +186,11 @@ function initBoardFilter() {
       document.querySelector('[data-board-search]')?.focus();
       return;
     }
-    if (event.target.closest('[data-filter-needs]')) {
+    const needsPill = event.target.closest('[data-filter-needs]');
+    if (needsPill) {
       state.needs = !state.needs;
       apply();
+      if (needsPill.hidden) document.querySelector('[data-board-search]')?.focus();
       return;
     }
     const pill = event.target.closest('[data-filter-priority]');
