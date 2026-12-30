@@ -16,7 +16,7 @@ import { loginUrl, siteHost } from '../server/session.mjs';
 import { initDataDir } from '../core/roots.mjs';
 import { openContext } from '../core/context.mjs';
 import { addCard, claimCard, listCards } from '../core/card.mjs';
-import { resolve } from '../core/entity.mjs';
+import { create, resolve } from '../core/entity.mjs';
 import { resolveBrowser } from '../scripts/lib/design-check/config.mjs';
 import { fixedClock, tempDir } from './support/env.mjs';
 import { liveCleanup, liveUnavailable, integrationUnavailable } from './support/live.mjs';
@@ -66,19 +66,24 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
   const open = () => openContext({ mode: 'read', ...options });
   const openWrite = () => openContext({ mode: 'write', actor: 'web:owner', ...options });
   const first = addCard(openWrite(), { title: 'Chart the route', column: 'todo' }).entity.id;
-  const second = addCard(openWrite(), { title: 'Check the compass', column: 'todo',
-    needs: 'Choose a bearing' }).entity.id;
+  const project = create(openWrite(), 'project', { title: 'Expedition' }).entity.id;
+  const second = addCard(openWrite(), { title: 'Expedition: Check the compass', column: 'todo', project,
+    needs: 'Choose a bearing', choices: ['North', 'South'] }).entity.id;
   const review = addCard(openWrite(), { title: 'Read the map', column: 'review' }).entity.id;
   const cards = createCards({ key, port, open, openWrite });
   const writes = createWrites({ key, port, routes: cards.routes, limit: 100 });
   const pool = createRenderPool();
   cleanup(() => pool.close());
   const { handler } = await import('../dist/app/server/entry.mjs');
+  let stream;
   server.on('request', createApp({ root: repo, handler,
     guard: createGuard({ key, port, instance, writable: writes.writable }), writes: writes.handle,
-    api: createApi({ open, events: { handle(_req, res) {
+    api: createApi({ open, events: { handle(_req, res, path) {
+      if (path === '/api/reconcile') { res.writeHead(204).end(); return true; }
+      if (path !== '/api/events') return false;
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       res.write('retry: 2000\n\n');
+      stream = res;
       return true;
     } } }),
     locals: { cards, cairn: createRead({ open, render: pool.render }) },
@@ -100,20 +105,34 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
   const link = (id) => card(id).locator('a.board-card');
   const columnOf = (id) => card(id).evaluate((element) => element.closest('section').dataset.moveColumn);
   const idle = () => page.waitForFunction(() => !document.documentElement.dataset.livePaused);
-  const drag = async (id, column, beforeId) => {
-    const box = await link(id).boundingBox();
+  const drag = async (id, column, beforeId, fromRequest = false) => {
+    const handle = fromRequest ? card(id).locator('.card-ask p') : link(id);
+    await handle.scrollIntoViewIfNeeded();
+    const box = await card(id).boundingBox();
+    const source = await handle.boundingBox();
+    const startX = source.x + source.width / 2, startY = source.y + Math.min(20, source.height / 2);
     const target = await page.locator(`[data-move-column="${column}"]`).boundingBox();
     const before = beforeId ? await card(beforeId).boundingBox() : null;
-    await page.mouse.move(box.x + box.width / 2, box.y + 20);
+    await page.mouse.move(startX, startY);
     await page.mouse.down();
     await page.mouse.move(target.x + target.width / 2, before ? before.y + 2 : target.y + target.height - 10,
       { steps: 12 });
     await page.waitForSelector('.board-drop-marker');
     // The lifted copy stays where it was grabbed: the pointer is still inside it, at the same offset.
-    const ghost = await page.locator('.board-drag-ghost').boundingBox();
+    const copy = page.locator('.board-drag-ghost');
+    assert.equal(await copy.evaluate((element) => element.matches('.card-face[inert][aria-hidden="true"]')), true);
+    assert.equal(await copy.locator('a.board-card').count(), 1);
+    assert.equal(await copy.locator('[href], [id], [aria-describedby], [aria-controls], [aria-labelledby]').count(), 0);
+    if (fromRequest) {
+      assert.equal(await copy.locator('.card-ask p').innerText(), await handle.innerText());
+      assert.equal(await copy.locator('.card-answers a').count(), await card(id).locator('.card-answers a').count());
+    }
+    const ghost = await copy.boundingBox();
+    assert.ok(Math.abs(ghost.width - box.width) < 1);
     const pointerX = target.x + target.width / 2;
     const pointerY = before ? before.y + 2 : target.y + target.height - 10;
-    assert.ok(Math.abs(pointerX - ghost.x - box.width / 2) < 12 && Math.abs(pointerY - ghost.y - 20) < 12,
+    assert.ok(Math.abs(pointerX - ghost.x - (startX - box.x)) < 12
+      && Math.abs(pointerY - ghost.y - (startY - box.y)) < 12,
       `ghost at ${ghost.x},${ghost.y} for pointer ${pointerX},${pointerY}`);
     await page.mouse.up();
     await idle();
@@ -145,6 +164,39 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
     await dialog.locator('[data-card-dialog-close]').click();
     assert.equal(await dialog.evaluate((element) => element.open), false);
   });
+  await t.test('the request opens the same card dialog and answer presses never drag or send', async () => {
+    await card(second).locator('.card-ask p').click({ force: true });
+    await dialog.locator('[data-card-panel-edit]').waitFor();
+    assert.equal(await dialog.locator('.document-heading h1').innerText(), 'Expedition: Check the compass');
+    await dialog.locator('[data-card-dialog-close]').click();
+
+    const posts = [];
+    const record = (request) => { if (request.method() === 'POST') posts.push(request.url()); };
+    page.on('request', record);
+    try {
+      const answers = card(second).locator('.card-answers a');
+      const left = await answers.first().boundingBox(), right = await answers.last().boundingBox();
+      const gap = (left.x + left.width + right.x) / 2;
+      assert.equal(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y).matches('.card-answers'),
+        { x: gap, y: left.y + left.height / 2 }), true);
+      for (const x of [left.x + left.width / 2, gap]) {
+        const y = left.y + left.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + 10, y);
+        assert.equal(await page.locator('.board-drag-ghost').count(), 0);
+        assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-live-paused')), false);
+        await page.mouse.up();
+        if (await dialog.evaluate((element) => element.open)) {
+          await dialog.locator('[data-card-dialog-close]').click();
+        }
+      }
+      assert.deepEqual(posts, []);
+      assert.equal(await columnOf(second), 'todo');
+    } finally {
+      page.off('request', record);
+    }
+  });
   // After a drag the click that follows pointerup must not open the dialog.
   // The merged doing lane contains a review card: it must not become an invalid before/after reference.
   await drag(first, 'doing');
@@ -153,11 +205,24 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
   assert.equal(await columnOf(first), 'doing');
   assert.match(readFileSync(join(dataDir, resolve(open(), 'card', first).path), 'utf8'), /^column: doing$/mu);
   await idle();
+  await card(second).evaluate((element) => { element.dataset.cardTitle = `  ${element.dataset.cardTitle}  `; });
   await link(second).focus();
   await page.keyboard.press('Alt+ArrowRight');
   await idle();
   assert.equal(resolve(open(), 'card', second).data.column, 'doing');
   assert.equal(await link(second).evaluate((element) => document.activeElement === element), true);
+
+  assert.equal(await link(second).locator('h3').innerText(), 'Check the compass');
+  assert.equal(await page.locator('body > .sr-only[aria-live="polite"]').innerText(),
+    `Expedition: Check the compass → ${await page.locator('[data-move-column="doing"] h2').innerText()}`);
+  const highlighted = (id, kind) => page.waitForFunction(({ id, kind }) => {
+    const card = document.getElementById(`card-${id}`);
+    if (!card.classList.contains(kind)) return false;
+    const upper = getComputedStyle(card.querySelector('.board-card')).backgroundColor;
+    const lower = getComputedStyle(card.querySelector('.card-ask')).backgroundColor;
+    return upper === lower;
+  }, { id, kind });
+  await highlighted(second, 'board-card-moved');
 
   await assertCounts('todo', 0, 0);
   await assertCounts('doing', 3, 1);
@@ -171,13 +236,17 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
   await page.keyboard.press('Alt+ArrowDown');
   await idle();
   assert.deepEqual(listCards(open(), { column: 'doing', includeDone: true }).map((card) => card.id), [first, second]);
-  await drag(second, 'doing', first);
+  await drag(second, 'doing', first, true);
+  assert.equal(await dialog.evaluate((element) => element.open), false);
   assert.deepEqual(listCards(open(), { column: 'doing', includeDone: true }).map((card) => card.id), [second, first]);
   assert.equal((await page.locator('[data-move-column="todo"] [data-column-count]').innerText()).trim(), '0');
   assert.equal(await page.locator('[data-move-column="todo"] [data-column-empty]').isVisible(), true);
 
+  await page.goto(`${origin}/board?columns=all&added=${second}`);
+  await highlighted(second, 'board-card-added');
+  assert.equal(await link(second).evaluate((element) => document.activeElement === element), true);
+
   // Hide the other card: no hidden card is sent as a position reference.
-  await page.locator('[data-board-search]').fill('compass');
   await page.locator('[data-board-toolbar] [data-filter-needs]').click();
   await assertCounts('doing', 1, 1);
   await assertCounts('review', 0, 0);
@@ -278,7 +347,80 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
   assert.equal(titles.filter((title) => title === 'Row one').length, 1);
   assert.equal(titles.filter((title) => title === 'Row two').length, 1);
 
-  await t.test('the sticky tabs take taps over a scrolled Archive button on touch', async () => {
+  await t.test('filtered moves skip hidden cards and the server removes requests from Done', async () => {
+    const waiting = addCard(openWrite(), { title: 'Survey the shore', column: 'todo',
+      needs: 'Choose a bearing', choices: ['East', 'West'] }).entity.id;
+    const hidden = addCard(openWrite(), { title: 'Fold the map', column: 'todo' }).entity.id;
+    const other = addCard(openWrite(), { title: 'Fill the bottle', column: 'todo',
+      needs: 'How much?', choices: ['Half', 'Full'] }).entity.id;
+    const connected = page.waitForResponse(`${origin}/api/events`);
+    await page.goto(`${origin}/board?columns=lanes`);
+    await connected;
+    const needs = page.locator('[data-board-toolbar] [data-filter-needs]');
+    await needs.click();
+    assert.equal(await card(hidden).isVisible(), false);
+    const request = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/move'));
+    await link(waiting).focus();
+    await page.keyboard.press('Alt+ArrowDown');
+    assert.equal(new URLSearchParams((await request).postData()).get('after'), other);
+    await idle();
+    await drag(waiting, 'todo', other, true);
+    assert.deepEqual(await page.locator('[data-move-column="todo"] [data-card-needs]:visible')
+      .evaluateAll((cards) => cards.map((card) => card.dataset.cardId)), [waiting, other]);
+
+    await link(waiting).focus();
+    await page.keyboard.press('Alt+ArrowRight');
+    await idle();
+    assert.equal(await columnOf(waiting), 'doing');
+    // Deliver a live event while the Done move is waiting for the server.
+    let release;
+    const held = new Promise((done) => { release = done; });
+    await page.route(`**/cards/${waiting}/move`, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.evaluate(() => document.addEventListener('live:change', () => {
+      document.documentElement.dataset.moveChange = '';
+    }, { once: true }));
+    await page.keyboard.press('Alt+ArrowRight');
+    try {
+      assert.equal(await columnOf(waiting), 'done');
+      stream.write('event: change\ndata: {"kinds":["card"]}\n\n');
+      await page.waitForSelector('html[data-move-change]');
+      assert.equal(await card(waiting).locator('.card-ask').count(), 1);
+    } finally {
+      release();
+    }
+    await page.locator(`#card-${waiting}[data-card-needs]`).waitFor({ state: 'detached' });
+    assert.equal(resolve(open(), 'card', waiting).data.column, 'done');
+    assert.equal(await card(waiting).isVisible(), false);
+    await assertCounts('done', 0, 0);
+    assert.equal(await needs.getAttribute('aria-pressed'), 'true');
+    await page.unroute(`**/cards/${waiting}/move`);
+    await needs.click();
+    await card(waiting).waitFor();
+    assert.equal(await card(waiting).locator('.card-ask').count(), 0);
+    const face = card(waiting).locator('.card-face');
+    assert.equal(await face.evaluate((element) => element.classList.contains('card-finished')), true);
+    await link(waiting).scrollIntoViewIfNeeded();
+    const box = await link(waiting).boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 10);
+    const ghost = page.locator('.board-drag-ghost');
+    await ghost.waitFor();
+    assert.equal(await ghost.evaluate((element) => element.classList.contains('card-finished')), true);
+    const titleStyle = (locator) => locator.locator('h3').evaluate((element) => {
+      const style = getComputedStyle(element);
+      return [style.color, style.fontWeight];
+    });
+    assert.deepEqual(await titleStyle(ghost), await titleStyle(face));
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await idle();
+  });
+
+  await t.test('touch guards answer controls and sticky tabs cover a scrolled Archive button', async () => {
     // Leave enough content below the first button to scroll it behind the tabs.
     for (let i = 0; i < 8; i++) addCard(openWrite(), { title: `Mark waypoint ${i}`, column: 'done' });
     const touch = await browser.newContext({
@@ -290,6 +432,41 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
     await mobile.addInitScript(() => localStorage.setItem('cairn-glass', 'off'));
     await mobile.goto(`${origin}/board`);
     await mobile.evaluate(() => document.fonts.ready);
+    const ask = mobile.locator('[data-card-needs] .card-ask:has(.card-answers)').first();
+    const request = ask.locator('.card-answers');
+    const session = await touch.newCDPSession(mobile);
+    const touchEvent = (type, points) => session.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+    const text = ask.locator('p');
+    await text.scrollIntoViewIfNeeded();
+    const textBox = await text.boundingBox();
+    await touchEvent('touchStart', [{ x: textBox.x + textBox.width / 2, y: textBox.y + textBox.height / 2 }]);
+    const ghost = mobile.locator('.board-drag-ghost');
+    await ghost.waitFor();
+    assert.equal(await ghost.locator('.card-ask').count(), 1);
+    assert.equal(await ghost.locator('.card-answers a').count(), 2);
+    await touchEvent('touchCancel', []);
+    await ghost.waitFor({ state: 'detached' });
+    await request.scrollIntoViewIfNeeded();
+    const left = await request.locator('a').first().boundingBox();
+    const right = await request.locator('a').last().boundingBox();
+    const gap = (left.x + left.width + right.x) / 2;
+    const y = left.y + left.height / 2;
+    for (const x of [left.x + left.width / 2, gap]) {
+      await touchEvent('touchStart', [{ x, y }]);
+      await mobile.waitForTimeout(500);
+      assert.equal(await mobile.locator('.board-drag-ghost').count(), 0);
+      assert.equal(await mobile.evaluate(() => document.documentElement.hasAttribute('data-live-paused')), false);
+      await touchEvent('touchCancel', []);
+    }
+    const board = mobile.locator('.board');
+    const before = await board.evaluate((element) => element.scrollLeft);
+    await touchEvent('touchStart', [{ x: gap, y }]);
+    for (const offset of [20, 50, 90]) await touchEvent('touchMove', [{ x: gap - offset, y }]);
+    await touchEvent('touchEnd', []);
+    await mobile.waitForFunction((before) => document.querySelector('.board').scrollLeft > before, before);
+    assert.equal(await mobile.locator('.board-drag-ghost').count(), 0);
+    await session.detach();
+
     const button = mobile.locator('.card-quick-button').first();
     await button.scrollIntoViewIfNeeded();
     const hit = await button.evaluate((element) => {

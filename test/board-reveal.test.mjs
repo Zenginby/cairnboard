@@ -20,19 +20,21 @@ function setup({ href = 'http://example.test/board', reducedMotion = false, data
   };
 
   const makeCard = (id, { hidden = false } = {}) => {
-    const scrolled = [], focused = [];
+    const scrolled = [], linkScrolled = [], focused = [];
     const link = {
-      scrollIntoView: (opts) => scrolled.push({ ...opts }),
+      scrollIntoView: (opts) => linkScrolled.push({ ...opts }),
       focus: (opts) => focused.push({ ...opts }),
     };
     const card = {
       id: `card-${id}`,
       hidden,
       offsetWidth: 100,
-      dataset: {},
+      dataset: { cardTitle: ' Workshop: Fix lock ' },
+      scrollIntoView: (opts) => scrolled.push({ ...opts }),
       classList: classListFor(),
       querySelector: (sel) => (sel === 'a.board-card' ? link : sel === 'h3' ? { textContent: ' Fix lock ' } : null),
       scrolled,
+      linkScrolled,
       focused,
     };
     cards.set(card.id, card);
@@ -106,9 +108,10 @@ test('board-reveal handles ?added=<id> on load, strips query param via replaceSt
   assert.equal(f.observers[0].disconnected, true);
   assert.equal(card.classList.contains('board-card-added'), true);
   assert.deepEqual(card.scrolled, [{ block: 'nearest', inline: 'nearest', behavior: 'smooth' }]);
+  assert.deepEqual(card.linkScrolled, []);
   assert.deepEqual(card.focused, [{ preventScroll: true }]);
   assert.deepEqual(JSON.parse(JSON.stringify(f.toasts)),
-    [{ text: 'Card added: Fix lock', link: { href: '/cards/c-abcdef', label: 'Open' } }]);
+    [{ text: 'Card added: Workshop: Fix lock', link: { href: '/cards/c-abcdef', label: 'Open' } }]);
 
   f.advance(1999);
   assert.equal(card.classList.contains('board-card-added'), true);

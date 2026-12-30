@@ -1,0 +1,1 @@
+- Move and highlight both parts of a board card together, and announce its full title.

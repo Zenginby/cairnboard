@@ -12,7 +12,6 @@ const lessMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)')
 function highlight(card) {
   if (!card || card.hidden) return;
   const link = card.querySelector('a.board-card');
-  const target = link || card;
   if (!lessMotion()) void card.offsetWidth;
   card.classList.add('board-card-added');
   clearTimeout(timers.get(card));
@@ -20,7 +19,7 @@ function highlight(card) {
     card.classList.remove('board-card-added');
     timers.delete(card);
   }, HIGHLIGHT_MS));
-  target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: lessMotion() ? 'instant' : 'smooth' });
+  card.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: lessMotion() ? 'instant' : 'smooth' });
   if (link && !document.querySelector('dialog[open]')) {
     card.dataset.cardRevealing = '';
     link.focus({ preventScroll: true });
@@ -67,6 +66,6 @@ if (typeof location !== 'undefined' && typeof document !== 'undefined') {
     url.searchParams.delete('added');
     history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
     // After a reload (no live updates) the dialog is gone: announce the card here, with its title from the board.
-    revealCard(added, (card) => announceAdded(added, card.querySelector('h3')?.textContent.trim() ?? ''));
+    revealCard(added, (card) => announceAdded(added, card.dataset.cardTitle?.trim() ?? ''));
   }
 }
