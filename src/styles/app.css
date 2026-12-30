@@ -1525,6 +1525,33 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
     color var(--motion-duration-quick) var(--motion-ease-out),
     transform var(--motion-duration-press) var(--motion-ease-out);
 }
+.board-filter-pill.board-needs-toggle {
+  min-height: calc(var(--space-lg) + var(--space-12));
+  margin-inline-end: var(--space-sm);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  font-weight: var(--font-title-weight);
+}
+.board-filter-pill.column-needs-toggle {
+  margin-block: calc(var(--space-xs) * -1);
+  margin-inline: auto 0;
+  padding: 0 var(--space-10);
+  font-size: var(--font-label-size);
+  font-variant-numeric: tabular-nums;
+}
+.board-filter-pill.board-needs-toggle[aria-pressed="true"] {
+  background: var(--color-warning);
+  color: var(--color-surface);
+}
+[data-theme="cam"] .board-filter-pill.board-needs-toggle[aria-pressed="true"] { color: var(--color-on-accent); }
+.board-needs-toggle:focus-visible { outline-offset: var(--space-2xs); }
+.board-needs-toggle[hidden] { display: none; }
+@media (hover: none), (pointer: coarse) {
+  .board-filter-pill.board-needs-toggle { min-height: calc(var(--space-xl) + var(--space-xs)); }
+}
+@media (scripting: none) {
+  .board-needs-toggle { display: none; }
+}
 [data-board-topics] .board-filter-group { flex-wrap: wrap; overflow: visible; }
 [data-board-topics] .board-filter-pill { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .board-filter-pill[aria-pressed="true"] { background: var(--color-text); color: var(--color-surface); }
@@ -1545,6 +1572,10 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
   .board-filter-pill:not([aria-pressed="true"]):hover {
     background-color: var(--color-surface-inset-2);
     color: var(--color-text);
+  }
+  .board-filter-pill.board-needs-toggle:not([aria-pressed="true"]):hover {
+    background: color-mix(in srgb, var(--color-warning) 18%, var(--color-warning-bg));
+    color: var(--color-warning);
   }
 }
 @media (pointer: coarse) {

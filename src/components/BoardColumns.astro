@@ -5,11 +5,12 @@ import { t } from '../i18n/index.mjs';
 
 // Grouped lanes keep each card's column label and add new cards to the first column.
 const { columns, add = true, addProject, addTopic, filterable = false, lanes = false,
-  archive = false, quick = false, draggable = false, csrf = '' } = Astro.props;
+  archive = false, quick = false, draggable = false, csrf = '', needsLabel = '' } = Astro.props;
 const ROLES = new Set(['todo', 'doing', 'done']);
 const now = Date.now();
 const topicQuery = addTopic ? `&topic=${encodeURIComponent(addTopic)}` : '';
 const projectQuery = addProject ? `&project=${encodeURIComponent(addProject)}` : '';
+const needsCounts = new Map(columns.map((column) => [column.key, column.cards.filter((card) => card.question).length]));
 const roleOf = (column) => (ROLES.has(column.role) ? column.role : 'todo');
 ---
 {draggable && <p id="board-move-hint" class="sr-only">{t('board.moveHint')}</p>}
@@ -31,6 +32,12 @@ const roleOf = (column) => (ROLES.has(column.role) ? column.role : 'todo');
       <span class="role-dot" aria-hidden="true"></span>
       <h2 id={`column-${index}`}>{column.label}</h2>
       <span class="panel-count" data-column-count={filterable ? '' : undefined}>{column.total}</span>
+      {filterable && !archive && <button type="button" class="board-filter-pill board-needs-toggle column-needs-toggle"
+        data-filter-needs aria-pressed="false"
+        aria-label={needsLabel.replace('{n}', String(needsCounts.get(column.key)))}
+        hidden={needsCounts.get(column.key) === 0}>
+        {t('card.needs')} <span data-needs-count>{needsCounts.get(column.key)}</span>
+      </button>}
       {column.role === 'done' && column.total > column.cards.length
         && <span class="panel-count" data-column-recent={filterable ? '' : undefined}>{t('board.recent')}</span>}
     </header>
@@ -46,7 +53,10 @@ const roleOf = (column) => (ROLES.has(column.role) ? column.role : 'todo');
         quick={quick} csrf={csrf} draggable={draggable} filterable={filterable} />)}
     </ul>}
     {(filterable || column.cards.length === 0) && (
-      <p class="column-empty" data-column-empty={filterable ? '' : undefined} hidden={column.cards.length > 0}>
+      <p class="column-empty" data-column-empty={filterable ? '' : undefined} hidden={column.cards.length > 0}
+        data-empty-default={filterable ? t('board.empty') : undefined}
+        data-empty-needs={filterable ? t('board.emptyNeeds') : undefined}
+        data-empty-filtered={filterable ? t('board.emptyFiltered') : undefined}>
         {t('board.empty')}
       </p>
     )}

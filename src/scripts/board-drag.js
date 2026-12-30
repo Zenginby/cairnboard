@@ -34,6 +34,7 @@ function refreshCounts(board, origin, target, delta) {
     column.querySelector('[data-column-list]').hidden = count === 0;
     column.querySelector('[data-column-empty]').hidden = count > 0;
   }
+  if (delta && origin !== target) document.dispatchEvent(new Event('board:changed'));
 }
 
 async function move(card, target, before = null, keyboard = false) {

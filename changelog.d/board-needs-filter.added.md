@@ -1,0 +1,1 @@
+- Filter the board to see only the cards that need you, with counts in the toolbar and each column.

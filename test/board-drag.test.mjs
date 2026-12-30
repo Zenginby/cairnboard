@@ -66,7 +66,8 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
   const open = () => openContext({ mode: 'read', ...options });
   const openWrite = () => openContext({ mode: 'write', actor: 'web:owner', ...options });
   const first = addCard(openWrite(), { title: 'Chart the route', column: 'todo' }).entity.id;
-  const second = addCard(openWrite(), { title: 'Check the compass', column: 'todo' }).entity.id;
+  const second = addCard(openWrite(), { title: 'Check the compass', column: 'todo',
+    needs: 'Choose a bearing' }).entity.id;
   const review = addCard(openWrite(), { title: 'Read the map', column: 'review' }).entity.id;
   const cards = createCards({ key, port, open, openWrite });
   const writes = createWrites({ key, port, routes: cards.routes, limit: 100 });
@@ -118,6 +119,16 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
     await idle();
   };
 
+  const assertCounts = async (column, total, waiting) => {
+    const lane = page.locator(`[data-move-column="${column}"]`);
+    assert.equal(await lane.locator('[data-column-count]').innerText(), String(total));
+    const pill = lane.locator('[data-filter-needs]');
+    assert.equal(await pill.locator('[data-needs-count]').textContent(), String(waiting));
+    assert.equal(await pill.isVisible(), waiting > 0);
+  };
+  await assertCounts('todo', 2, 1);
+  await assertCounts('doing', 1, 0);
+
   const dialog = page.locator('[data-card-dialog]');
   await t.test('the update time receives the pointer and opens the card', async () => {
     const time = link(first).locator('.card-time time[title]');
@@ -148,6 +159,9 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
   assert.equal(resolve(open(), 'card', second).data.column, 'doing');
   assert.equal(await link(second).evaluate((element) => document.activeElement === element), true);
 
+  await assertCounts('todo', 0, 0);
+  await assertCounts('doing', 3, 1);
+
   // Test explicit columns for same-column order and counts after live replacement.
   await page.goto(`${origin}/board?columns=all`);
   await link(second).focus();
@@ -164,6 +178,9 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
 
   // Hide the other card: no hidden card is sent as a position reference.
   await page.locator('[data-board-search]').fill('compass');
+  await page.locator('[data-board-toolbar] [data-filter-needs]').click();
+  await assertCounts('doing', 1, 1);
+  await assertCounts('review', 0, 0);
   const request = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/move'));
   await link(second).focus();
   await page.keyboard.press('Alt+ArrowRight');
@@ -171,7 +188,13 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
   assert.equal(new URLSearchParams((await request).postData()).has('after'), false);
   await idle();
   assert.equal(resolve(open(), 'card', second).data.column, 'review');
-  await page.locator('[data-board-search]').fill('');
+  await assertCounts('doing', 0, 0);
+  await assertCounts('review', 1, 1);
+  assert.equal(await page.locator('[data-move-column="doing"] [data-column-empty]').innerText(),
+    'Burada senden beklenen iş yok.');
+  await page.locator('[data-board-clear]').click();
+  await assertCounts('doing', 1, 0);
+  await assertCounts('review', 2, 1);
 
   // An actual core claim refuses the POST. Observe optimism while holding the request, then rollback.
   // The request goes on from the browser, not route.fetch(): only the browser maps *.cairnboard.localhost to
@@ -188,10 +211,14 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
   await link(second).focus();
   await page.keyboard.press('Alt+ArrowRight');
   assert.equal(await columnOf(second), 'review', 'optimistic keyboard move enters the next visible column');
+  await assertCounts('doing', 1, 0);
+  await assertCounts('review', 2, 1);
   release();
   assert.equal((await claimed).status(), 409);
   await idle();
   assert.equal(await columnOf(second), 'doing');
+  await assertCounts('doing', 2, 1);
+  await assertCounts('review', 1, 0);
   assert.equal(resolve(open(), 'card', second).data.column, 'doing');
   assert.equal(await link(second).evaluate((element) => document.activeElement === element), true);
   assert.match(await page.locator('body > .sr-only[aria-live="polite"]').innerText(), /ajan tutuyor/u);

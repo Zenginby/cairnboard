@@ -170,6 +170,7 @@
   -webkit-line-clamp: 5;
   text-wrap: wrap;
 }
+[data-needs-only] .card-ask p { -webkit-line-clamp: none; }
 .card-ask strong {
   margin-inline-end: var(--space-2xs);
   color: var(--color-warning);

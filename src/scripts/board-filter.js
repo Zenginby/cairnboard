@@ -3,11 +3,12 @@ import { normalizeSearch } from './search-text.js';
 const PRIORITIES = ['urgent', 'important', 'low'];
 
 /**
- * Filters board cards by search text, project and priority and computes per-column and per-priority counts.
- * Priority counts follow the search and project choice but not the priority choice, so each pill shows what it
- * would leave; the '' key is the total for "All".
- * @param {Array<{ column: string, project?: string | null, priority?: string | null, text?: string }>} cards
- * @param {{ project?: string, priority?: string, query?: string, locale?: string }} [selection]
+ * Filters board cards by text, project, priority and whether they need the owner.
+ * Each filter's counts follow the other filters, so each pill shows what it would leave.
+ * The '' key is the priority total for "All".
+ * @param {Array<{ column: string, project?: string | null, priority?: string | null, text?: string,
+ *   needs?: boolean }>} cards
+ * @param {{ project?: string, priority?: string, query?: string, locale?: string, needs?: boolean }} [selection]
  * @param {string[]} [columnKeys]
  */
 export function filterBoardCards(cards, selection = {}, columnKeys = []) {
@@ -17,17 +18,25 @@ export function filterBoardCards(cards, selection = {}, columnKeys = []) {
   const query = normalizeSearch(selection.query, locale);
   const counts = Object.fromEntries(columnKeys.map((key) => [key, 0]));
   const priorityCounts = Object.fromEntries(['', ...PRIORITIES].map((key) => [key, 0]));
+  const needsCounts = Object.fromEntries(columnKeys.map((key) => [key, 0]));
+  let needsTotal = 0;
   const visible = [];
   for (const card of cards) {
     if (project && (card.project || '') !== project) continue;
     if (query && !normalizeSearch(card.text || '', locale).includes(query)) continue;
+    const matchesPriority = !priority || card.priority === priority;
+    if (card.needs && matchesPriority) {
+      needsTotal += 1;
+      needsCounts[card.column] = (needsCounts[card.column] ?? 0) + 1;
+    }
+    if (selection.needs && !card.needs) continue;
     priorityCounts[''] += 1;
     if (card.priority) priorityCounts[card.priority] = (priorityCounts[card.priority] ?? 0) + 1;
-    if (priority && (card.priority || '') !== priority) continue;
+    if (!matchesPriority) continue;
     visible.push(card);
     counts[card.column] = (counts[card.column] ?? 0) + 1;
   }
-  return { visible, total: visible.length, counts, priorityCounts };
+  return { visible, total: visible.length, counts, priorityCounts, needsTotal, needsCounts };
 }
 
 /**
@@ -59,7 +68,7 @@ function cardText(element) {
 }
 
 function initBoardFilter() {
-  const state = { project: '', priority: '', query: '' };
+  const state = { project: '', priority: '', query: '', needs: false };
 
   const apply = () => {
     const toolbar = document.querySelector('[data-board-toolbar]');
@@ -94,11 +103,13 @@ function initBoardFilter() {
           project: element.dataset.cardProject || '',
           priority: element.dataset.cardPriority || '',
           text: cardText(element),
+          needs: element.hasAttribute('data-card-needs'),
         });
       }
     }
 
-    const active = Boolean(state.project || state.priority || normalizeSearch(state.query));
+    const active = Boolean(state.project || state.priority || normalizeSearch(state.query) || state.needs);
+    board.toggleAttribute('data-needs-only', state.needs);
     const locale = document.documentElement.lang || 'tr';
     const result = filterBoardCards(cards, { ...state, locale }, columnKeys);
     const visibleSet = new Set(result.visible);
@@ -114,6 +125,18 @@ function initBoardFilter() {
       if (count) count.textContent = String(result.priorityCounts[value] ?? 0);
     }
 
+    const needsPill = toolbar.querySelector('[data-filter-needs]');
+    const needsLabel = needsPill?.dataset.needsLabel;
+    for (const pill of [needsPill, ...board.querySelectorAll('[data-filter-needs]')]) {
+      if (!pill) continue;
+      const column = pill.closest('[data-board-column]');
+      const count = column ? result.needsCounts[column.dataset.columnKey || ''] ?? 0 : result.needsTotal;
+      pill.hidden = column ? count === 0 : !state.needs && !cards.some((card) => card.needs);
+      pill.setAttribute('aria-pressed', String(state.needs));
+      pill.setAttribute('aria-label', needsLabel.replace('{n}', String(count)));
+      pill.querySelector('[data-needs-count]').textContent = String(count);
+    }
+
     for (const column of columns) {
       const key = column.dataset.columnKey || '';
       const visibleCount = result.counts[key] ?? 0;
@@ -126,7 +149,11 @@ function initBoardFilter() {
       }
       if (recentEl) recentEl.hidden = active;
       if (listEl) listEl.hidden = visibleCount === 0;
-      if (emptyEl) emptyEl.hidden = visibleCount > 0;
+      if (emptyEl) {
+        emptyEl.hidden = visibleCount > 0;
+        emptyEl.textContent = state.needs ? emptyEl.dataset.emptyNeeds
+          : active ? emptyEl.dataset.emptyFiltered : emptyEl.dataset.emptyDefault;
+      }
     }
 
     const clear = toolbar.querySelector('[data-board-clear]');
@@ -154,9 +181,14 @@ function initBoardFilter() {
   document.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) return;
     if (event.target.closest('[data-board-clear]')) {
-      Object.assign(state, { project: '', priority: '', query: '' });
+      Object.assign(state, { project: '', priority: '', query: '', needs: false });
       apply();
       document.querySelector('[data-board-search]')?.focus();
+      return;
+    }
+    if (event.target.closest('[data-filter-needs]')) {
+      state.needs = !state.needs;
+      apply();
       return;
     }
     const pill = event.target.closest('[data-filter-priority]');
@@ -180,6 +212,7 @@ function initBoardFilter() {
   });
 
   document.addEventListener('live:updated', apply);
+  document.addEventListener('board:changed', apply);
   apply();
 }
 

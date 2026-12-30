@@ -14,6 +14,7 @@ import { createRead } from '../server/read.mjs';
 import { createRenderPool } from '../server/render-pool.mjs';
 import { loginUrl, siteHost } from '../server/session.mjs';
 import { openContext } from '../core/context.mjs';
+import { commentCard } from '../core/card.mjs';
 import { APP_ALLOWLIST, filterAllowed } from '../scripts/lib/design-check/allowlist.mjs';
 import { resolveBrowser } from '../scripts/lib/design-check/config.mjs';
 import { cardAddHref, filterBoardCards, summaryText } from '../src/scripts/board-filter.js';
@@ -96,6 +97,39 @@ test('filterBoardCards searches card text (Turkish-aware) and counts priorities 
   assert.equal(filterBoardCards(cards, { query: '   ' }, SAMPLE_COLUMNS).total, 4, 'a blank query hides nothing');
 });
 
+test('needs counts ignore their own toggle and follow project, priority and search', () => {
+  const cards = [
+    { id: 'c-1', column: 'todo', project: 'north', priority: 'urgent', needs: true, text: 'Map' },
+    { id: 'c-2', column: 'todo', project: 'north', priority: 'important', needs: false, text: 'Map' },
+    { id: 'c-3', column: 'todo', project: 'garden', priority: 'low', needs: true, text: 'Seeds' },
+    { id: 'c-4', column: 'doing', project: 'north', priority: 'urgent', needs: true, text: 'Map' },
+    { id: 'c-5', column: 'doing', project: 'garden', priority: 'important', needs: false, text: 'Seeds' },
+    { id: 'c-6', column: 'doing', project: 'north', priority: 'low', needs: true, text: 'Compass' },
+  ];
+  const cases = [
+    [{}, ['c-1', 'c-3', 'c-4', 'c-6'], { todo: 2, doing: 2 }],
+    [{ priority: 'urgent' }, ['c-1', 'c-4'], { todo: 1, doing: 1 }],
+    [{ project: 'north' }, ['c-1', 'c-4', 'c-6'], { todo: 1, doing: 2 }],
+    [{ query: 'map' }, ['c-1', 'c-4'], { todo: 1, doing: 1 }],
+    [{ project: 'north', priority: 'low', query: 'map' }, [], { todo: 0, doing: 0 }],
+  ];
+  for (const [selection, ids, counts] of cases) {
+    const off = filterBoardCards(cards, { ...selection, needs: false }, ['todo', 'doing']);
+    const on = filterBoardCards(cards, { ...selection, needs: true }, ['todo', 'doing']);
+    assert.deepEqual(on.visible.map((card) => card.id), ids);
+    assert.equal(on.total, ids.length);
+    assert.deepEqual(on.counts, counts);
+    assert.deepEqual(on.needsCounts, counts);
+    assert.deepEqual(off.needsCounts, counts);
+    assert.equal(on.needsTotal, ids.length);
+    assert.equal(off.needsTotal, ids.length);
+  }
+  assert.deepEqual(filterBoardCards(cards, { needs: true, priority: 'urgent' }).priorityCounts,
+    { '': 4, urgent: 2, important: 0, low: 2 });
+  assert.deepEqual(filterBoardCards(cards, { needs: true, project: 'north', query: 'map' }).priorityCounts,
+    { '': 2, urgent: 2, important: 0, low: 0 });
+});
+
 function fixture(t) {
   const dataDir = tempDir(t);
   const home = tempDir(t);
@@ -120,7 +154,7 @@ function fixture(t) {
   writeMd('projects/ajan.md', { id: 'p-agent1', title: 'Ajan İşleri', tone: 6, status: 'active' });
 
   writeMd('cards/harita-cizimi.md', {
-    id: 'c-kuz001',
+    id: 'c-kar001',
     title: 'Kuzey Rotası: harita katmanlarını düzenle',
     column: 'doing',
     project: 'p-kuzey1',
@@ -128,7 +162,7 @@ function fixture(t) {
     priority: 'urgent',
     now: 'Kontur çizgileri yeniden ölçekleniyor',
     next: 'Bu satır pano kart yüzünde görünmemeli',
-    needs: 'Son baskı boyutunu onayla',
+    needs: 'Son baskı boyutunu onayla. ' + 'Haritanın kenar boşluklarını da kontrol et. '.repeat(9),
   });
   writeMd('cards/sera-sulama.md', {
     id: 'c-bah002',
@@ -142,7 +176,7 @@ function fixture(t) {
     id: 'c-gen003',
     title: 'Defter sayfalarını numarala',
     column: 'backlog',
-    tags: ['bekliyor'],
+    tags: ['bekliyor', 'waiting'],
   });
   writeMd('cards/ajan-karti.md', {
     id: 'c-agn004',
@@ -153,7 +187,8 @@ function fixture(t) {
   });
 
   const open = () => openContext({ mode: 'read', dataDir, home, env: {}, clock });
-  return { open, dataDir };
+  const openWrite = () => openContext({ mode: 'write', actor: 'web:owner', dataDir, home, env: {}, clock });
+  return { open, openWrite, dataDir };
 }
 
 async function inProcess(app, path, headers = {}) {
@@ -231,8 +266,36 @@ test('/board smoke: 200, search, project choice, priority pills and counter in H
 
   const agents = await inProcess(app, '/agents');
   assert.equal(agents.status, 200);
-  assert.doesNotMatch(agents.body, /data-board-toolbar/u);
+  assert.doesNotMatch(agents.body, /data-board-toolbar|data-filter-needs/u);
   assert.doesNotMatch(agents.body, /Ajan tarafında sürdürülüyor/u);
+});
+
+test('/board renders needs counts before scripts, limited to the topic, and none in the archive', async (t) => {
+  if (!existsSync(join(repo, 'dist/app/server/entry.mjs'))) {
+    return integrationUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
+  }
+  const { open, openWrite, dataDir } = fixture(t);
+  const other = join(dataDir, 'cards/genel-defter.md');
+  writeFileSync(other, readFileSync(other, 'utf8')
+    .replace('column: "backlog"', 'column: "backlog"\nproject: "p-kuzey1"'));
+  const { handler } = await import('../dist/app/server/entry.mjs');
+  const pool = createRenderPool();
+  t.after(() => pool.close());
+  const app = createApp({ root: repo, guard, handler, locals: { cairn: createRead({ open, render: pool.render }) } });
+  const buttons = (body) => [...body.matchAll(/<button[^>]*data-filter-needs[^>]*>[\s\S]*?<\/button>/gu)];
+  const counts = (body) => buttons(body).filter(([html]) => !/<button[^>]*\bhidden\b/u.test(html))
+    .map(([html]) => Number(html.match(/data-needs-count[^>]*>(\d+)</u)?.[1]));
+  const all = await inProcess(app, '/board?project=p-kuzey1');
+  assert.deepEqual(counts(all.body), [2, 1, 1]);
+  const topic = await inProcess(app, '/board?project=p-kuzey1&topic=maps');
+  assert.deepEqual(counts(topic.body), [1, 1]);
+  for (const [html] of buttons(topic.body)) {
+    assert.match(html, /aria-pressed="false"/u);
+    assert.match(html, /aria-label="Senden \d+[^"]*Yalnız senden beklenenleri göster"/u);
+  }
+  commentCard(openWrite(), 'c-kar001', 'Onaylandı', { answer: true });
+  assert.deepEqual(counts((await inProcess(app, '/board?project=p-kuzey1&topic=maps')).body), []);
+  assert.equal(buttons((await inProcess(app, '/board?archive')).body).length, 0);
 });
 
 test('summaryText picks the single template for one card', () => {
@@ -256,6 +319,7 @@ test('one card and one column read as singular in English on the board and Home'
   t.after(() => { process.env.CAIRN_LANGUAGE = 'tr'; });
 
   const board = await inProcess(app, '/board');
+  assert.match(board.body, /aria-label="Needs you 2\. Show only what needs you"/u);
   assert.match(board.body, /data-template="\{n\} cards · 3 columns"/u);
   assert.match(board.body, /data-template-single="1 card · 3 columns"/u);
   assert.match(board.body, /data-board-summary[^>]*>\s*3 cards · 3 columns\s*</u);
@@ -320,7 +384,7 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   }
   const port = server.address().port;
   let stream;
-  const { open } = fixture(t);
+  const { open, openWrite } = fixture(t);
   const pool = createRenderPool();
   t.after(() => pool.close());
   const { handler } = await import('../dist/app/server/entry.mjs');
@@ -356,7 +420,7 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
 
   const summary = page.locator('[data-board-summary]');
   assert.equal((await summary.innerText()).trim(), '3 kart · 3 sütun');
-  const clamp = await page.locator('#card-c-kuz001 .card-line')
+  const clamp = await page.locator('#card-c-kar001 .card-line')
     .evaluate((el) => getComputedStyle(el).webkitLineClamp);
   assert.equal(clamp, '1');
 
@@ -369,7 +433,7 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   assert.equal(await page.locator('dialog[open]').count(), 0);
   await page.keyboard.type('KONTUR');
   assert.equal((await summary.innerText()).trim(), '1 kart · 3 sütun');
-  assert.equal(await page.locator('#card-c-kuz001').isVisible(), true);
+  assert.equal(await page.locator('#card-c-kar001').isVisible(), true);
   assert.equal(await page.locator('#card-c-bah002').isVisible(), false);
   const clear = page.getByRole('button', { name: 'Süzgeçleri temizle' });
   assert.equal(await clear.isVisible(), true);
@@ -383,7 +447,7 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   for (const query of ['kuzey rotası: harita', 'son baskı', 'mmmm']) {
     await search.fill(query);
     assert.equal((await summary.innerText()).trim(), '1 kart · 3 sütun', query);
-    assert.equal(await page.locator('#card-c-kuz001').isVisible(), true);
+    assert.equal(await page.locator('#card-c-kar001').isVisible(), true);
   }
   await search.fill('şimdi');
   assert.equal((await summary.innerText()).trim(), '0 kart · 3 sütun', 'status labels are not searched');
@@ -392,10 +456,10 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   assert.equal(await page.locator('#card-c-gen003').isVisible(), true);
   await search.fill('');
 
-  // Choose Kuzey Rotası: only c-kuz001 in doing remains visible; backlog becomes empty and shows board.empty.
+  // Choose Kuzey Rotası: only c-kar001 in doing remains visible; backlog becomes empty and shows board.empty.
   await page.locator('#board-project').selectOption('p-kuzey1');
   assert.equal((await summary.innerText()).trim(), '1 kart · 3 sütun');
-  assert.equal(await page.locator('#card-c-kuz001').isVisible(), true);
+  assert.equal(await page.locator('#card-c-kar001').isVisible(), true);
   assert.equal(await page.locator('#card-c-bah002').isVisible(), false);
   assert.equal(await page.locator('#card-c-gen003').isVisible(), false);
   const backlogCol = page.locator('[data-column-key="backlog"]');
@@ -427,6 +491,41 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   assert.equal(await backlogCol.locator('[data-column-empty]').isVisible(), false);
   assert.equal(await page.locator('#card-c-bah002').isVisible(), true);
 
+  const needs = page.locator('[data-board-toolbar] [data-filter-needs]');
+  const columnNeeds = backlogCol.locator('[data-filter-needs]');
+  const requestText = page.locator('#card-c-kar001 .card-ask p');
+  assert.equal(await needs.locator('[data-needs-count]').innerText(), '2');
+  assert.equal(await columnNeeds.locator('[data-needs-count]').innerText(), '1');
+  assert.equal(await requestText.evaluate((el) => getComputedStyle(el).webkitLineClamp), '5');
+  assert.ok(await requestText.evaluate((el) => el.scrollHeight > el.clientHeight));
+  await needs.press('Enter');
+  assert.equal(await needs.getAttribute('aria-pressed'), 'true');
+  assert.equal(await columnNeeds.getAttribute('aria-pressed'), 'true');
+  assert.equal((await summary.innerText()).trim(), '2 kart · 3 sütun');
+  assert.equal(await page.locator('#card-c-bah002').isVisible(), false);
+  assert.equal(await requestText.evaluate((el) => getComputedStyle(el).webkitLineClamp), 'none');
+  assert.ok(await requestText.evaluate((el) => el.scrollHeight <= el.clientHeight + 1));
+  assert.equal(await page.locator('[data-column-key="done"] [data-column-empty]').innerText(),
+    'Burada senden beklenen iş yok.');
+  await columnNeeds.press('Space');
+  assert.equal(await needs.getAttribute('aria-pressed'), 'false');
+  assert.equal(await columnNeeds.getAttribute('aria-pressed'), 'false');
+  await columnNeeds.click();
+  assert.equal(await needs.getAttribute('aria-pressed'), 'true');
+  await search.fill('kuzey rotası: harita');
+  assert.equal(await needs.locator('[data-needs-count]').innerText(), '1');
+  assert.equal(await columnNeeds.isVisible(), false);
+  assert.equal(await page.locator('#card-c-kar001').isVisible(), true);
+  await clear.click();
+  assert.equal(await needs.getAttribute('aria-pressed'), 'false');
+  assert.equal(await page.locator('.board').getAttribute('data-needs-only'), null);
+  assert.equal(await page.locator('#card-c-bah002').isVisible(), true);
+  await search.fill('no matching card');
+  assert.equal(await needs.isVisible(), true, 'the page still contains requests');
+  assert.equal(await needs.locator('[data-needs-count]').innerText(), '0');
+  assert.equal(await backlogCol.locator('[data-column-empty]').innerText(), 'Süzgece uyan kart yok.');
+  await clear.click();
+
   // At 375px the pill group stays one row that scrolls sideways; the page itself never scrolls sideways.
   await page.setViewportSize({ width: 375, height: 800 });
   const narrow = await page.evaluate(() => {
@@ -447,6 +546,8 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   await noJsPage.goto(loginUrl(port, key, instance));
   await noJsPage.waitForURL(`${origin}/`, { timeout: 10_000 });
   await noJsPage.goto(`${origin}/board`);
+  assert.equal(await noJsPage.locator('[data-board-toolbar] [data-filter-needs]').isVisible(), false);
+  assert.equal(await noJsPage.locator('[data-column-key="doing"] [data-filter-needs]').isVisible(), false);
   await noJsPage.locator('[data-filter-priority="urgent"]').click();
   assert.equal(await noJsPage.locator('#card-c-bah002').isVisible(), true);
   assert.equal(await noJsPage.locator('#card-c-gen003').isVisible(), true);
@@ -463,9 +564,12 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
 
   await page.goto(`${origin}/board?project=p-kuzey1`);
   assert.equal(await addCard.getAttribute('href'), '/cards/new?column=backlog&project=p-kuzey1');
+  await needs.click();
   const connected = page.waitForResponse(`${origin}/api/events`);
-  await page.goto(`${origin}/board?project=p-kuzey1&topic=maps`);
+  await page.locator('[data-board-topics] button[value="maps"]').click();
+  await page.waitForURL(`${origin}/board?project=p-kuzey1&topic=maps`);
   await connected;
+  assert.equal(await needs.getAttribute('aria-pressed'), 'false', 'choosing a topic reloads the board');
   await checkBoardAxe(page);
   const selected = page.locator('[data-board-topics] button[value="maps"]');
   await selected.evaluate((button) => button.setAttribute('data-before-refresh', ''));
@@ -473,5 +577,32 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   await page.locator('[data-before-refresh]').waitFor({ state: 'detached' });
   assert.equal(await selected.getAttribute('aria-pressed'), 'true');
   assert.equal(await addCard.getAttribute('href'), '/cards/new?column=backlog&project=p-kuzey1&topic=maps');
+  // The last waiting card is answered elsewhere. The live swap must keep the pressed filter at zero.
+  await needs.click();
+  assert.equal(await needs.getAttribute('aria-pressed'), 'true');
+  await page.evaluate(() => {
+    document.addEventListener('live:updated', () => {
+      const board = document.querySelector('.board');
+      const pill = document.querySelector('[data-board-toolbar] [data-filter-needs]');
+      board.dataset.needsRestored = String(board.hasAttribute('data-needs-only')
+        && !pill.hidden && pill.getAttribute('aria-pressed') === 'true');
+    }, { once: true });
+  });
+  commentCard(openWrite(), 'c-kar001', 'Onaylandı', { answer: true });
+  stream.write('event: change\ndata: {"kinds":["card"]}\n\n');
+  await page.locator('#card-c-kar001[data-card-needs]').waitFor({ state: 'detached' });
+  assert.equal(await needs.isVisible(), true);
+  assert.equal(await needs.getAttribute('aria-pressed'), 'true');
+  assert.equal(await needs.locator('[data-needs-count]').innerText(), '0');
+  assert.equal(await page.locator('.board').getAttribute('data-needs-restored'), 'true');
+  assert.notEqual(await page.locator('.board').getAttribute('data-needs-only'), null);
+  assert.equal(await page.locator('#card-c-kar001').isVisible(), false);
+  assert.equal(await page.locator('[data-column-key="doing"] [data-column-empty]').innerText(),
+    'Burada senden beklenen iş yok.');
+  await needs.click();
+  assert.equal(await needs.isVisible(), false);
+  assert.equal(await page.locator('#card-c-kar001').isVisible(), true);
+  await page.goto(`${origin}/board?archive`);
+  assert.equal(await page.locator('[data-filter-needs]').count(), 0);
   assert.deepEqual(errors, [], 'no console or page errors');
 });
