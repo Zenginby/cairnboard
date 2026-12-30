@@ -452,9 +452,10 @@
   "card.claimed":
 "Bu kart şu anda bir ajanda. Ajan bırakana ya da süresi dolana kadar değiştirilemez; yorum ekleyebilirsin.",
   "card.lastComment": "Son yorum",
-  "card.timeSpent": "Harcanan süre",
-  "card.timeRunning": "Çalışma süresi",
-  "card.claimEnded": "Süresi doldu",
+  "card.criteria": "kabul",
+  "card.timeSpent": "{time} sürdü",
+  "card.timeRunning": "{time} çalışıyor",
+  "card.claimEnded": "süresi doldu",
   "card.claimEndedLabel": "{agent} için süre doldu",
   "card.claimEndedBody":
 "Kartı {agent} tutuyordu, süresi doldu. Kartı artık herkes alabilir; adını kaldırmak için Bırak'a bas.",

@@ -412,10 +412,11 @@ test('built Board, Card and Note routes use injected data, safe states and exter
     assert.equal(response.status, 200, path);
     assert.match(response.body, /Joined project/u);
     assert.match(response.body, /tone-3/u);
-    assert.match(response.body, /priority-urgent[^>]*>Acil/u);
+    const board = method === 'board';
+    assert.match(response.body, board ? /card-urgent[^>]*>Acil/u : /priority-urgent[^>]*>Acil/u);
     assert.match(response.body, /Atanan: (?:<\/span>)?owner/u);
-    assert.match(response.body, /1\/2 ölçüt tamamlandı/u);
-    if (method === 'board') {
+    assert.match(response.body, board ? /1\/2 kabul/u : /1\/2 ölçüt tamamlandı/u);
+    if (board) {
       for (const title of ['Custom column', 'card title', 'Empty column', 'son 50']) assert.ok(response.body.includes(title), title);
       assert.match(response.body, /href="\/cards\/c-000001"/u);
       assert.ok(response.body.includes('Card without id'));
@@ -456,7 +457,8 @@ test('built Board, Card and Note routes use injected data, safe states and exter
     } });
     assert.equal(escaped.status, 200);
     assert.ok((escaped.body.match(/&lt;img src=x onerror=attack\(1\)&gt;/gu) ?? []).length >= 3);
-    assert.doesNotMatch(escaped.body, /<img\b/u);
+    // Astro leaves `<` as it is inside a quoted attribute, where it is only text; a quote is always escaped there.
+    assert.doesNotMatch(escaped.body.replace(/"[^"]*"/gu, '""'), /<img\b/u);
 
     const notReady = await render(path, createRead({ open: () => { throw new Error('/private/data missing'); } }));
     assert.equal(notReady.status, 409, path);

@@ -46,7 +46,7 @@ const toggleHref = `${toggleUrl.pathname}${toggleUrl.search}`;
 // Archive and restore buttons post the card form; they need its token, as the card page does.
 const csrf = !state && Astro.locals.cards
   ? (await Astro.locals.cards.view(Astro.request.headers.get('cookie')))?.csrf : '';
-const cardAction = csrf && (archive || result.data.archive) ? { csrf, kind: archive ? 'restore' : 'archive' } : null;
+const quick = Boolean(csrf && (archive || result.data.archive));
 if (csrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
 const PRIORITY_ORDER = ['urgent', 'important', 'low'];
 const boardProject = result?.data.project;
@@ -165,8 +165,8 @@ const showFirstSteps = agentBoard?.data.agentProject === null;
           {t('board.archiveTitle')} <span class="panel-count">{result.data.archive.count}</span></a>}
       </div>
     </div>
-    <BoardColumns columns={columns} add={!archive} addProject={addProject} addTopic={addTopic} status filterable
-      lanes={!showAll} cardAction={cardAction} draggable={!archive} csrf={csrf} />
+    <BoardColumns columns={columns} add={!archive} addProject={addProject} addTopic={addTopic} filterable
+      lanes={!showAll} archive={archive} quick={quick} draggable={!archive} csrf={csrf} />
   </>}
   <script src="../scripts/board-drag.js"></script>
   <script src="../scripts/board-focus.js"></script>

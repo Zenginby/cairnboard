@@ -1,0 +1,214 @@
+.board-cards {
+  display: grid;
+  gap: var(--space-12);
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--space-sm) var(--space-sm);
+}
+.board-cards > li { min-width: 0; }
+.card-face {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2xs);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-box);
+  transition: transform var(--motion-duration-quick) var(--motion-ease-out),
+    box-shadow var(--motion-duration-quick) var(--motion-ease-default);
+}
+.board-card {
+  display: block;
+  scroll-margin-inline: var(--space-sm);
+  scroll-margin-block-end: calc(var(--space-xl) * 2 + var(--space-md));
+  padding: var(--space-12) var(--space-md) var(--space-14);
+  border-radius: var(--radius-md);
+  background: var(--card-highlight, var(--card-surface, var(--color-surface)));
+  color: var(--color-text);
+  text-decoration: none;
+  -webkit-user-drag: none;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-out);
+}
+[data-card-needs] .board-card {
+  border-end-start-radius: var(--radius-xs);
+  border-end-end-radius: var(--radius-xs);
+  padding-block-end: var(--space-12);
+}
+/* The unpositioned link stretches to its containing face, including the request. */
+.card-face > a.board-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: var(--radius-md);
+}
+.card-face > a.board-card:focus-visible { outline: none; }
+.card-face:has(> a:focus-visible), .card-quick-button:focus-visible {
+  outline: var(--space-2xs) solid var(--color-focus);
+  outline-offset: var(--space-2xs);
+}
+.board-card-moved > .card-face, .board-card-added > .card-face { --card-highlight: var(--color-focus-bg); }
+.board-card-added > .card-face { box-shadow: 0 0 0 var(--space-2xs) var(--color-focus), var(--shadow-box); }
+
+.card-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-12);
+  color: var(--color-text-3);
+  font-size: var(--font-label-size);
+  line-height: var(--font-label-line-height);
+}
+/* Keep the slash with the topic when it wraps to the clipped second line. */
+.card-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-xs);
+  min-width: 0;
+  height: 1lh;
+  overflow: hidden;
+}
+.card-project, .card-topic {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.card-project { color: var(--color-text-2); font-weight: var(--font-label-weight); }
+.card-project + .card-topic::before { content: "/ "; }
+.card-mark {
+  display: inline-block;
+  width: var(--space-12);
+  height: var(--space-sm);
+  margin-inline-end: var(--space-6);
+  border-radius: var(--radius-full);
+  background: var(--project-tone);
+}
+.card-time {
+  flex: none;
+  font-size: var(--font-caption-size);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: opacity var(--motion-duration-quick) var(--motion-ease-out);
+}
+.board-card h3 {
+  margin-top: var(--space-xs);
+  font-size: var(--font-body-size);
+  font-weight: var(--font-title-weight);
+  line-height: var(--font-title-line-height);
+  letter-spacing: var(--font-title-letter-spacing);
+  text-wrap: wrap;
+}
+.card-finished h3 { color: var(--color-text-2); font-weight: var(--font-label-weight); }
+.card-urgent { color: var(--color-urgent); }
+.card-important { color: var(--color-important); }
+.card-issue {
+  color: var(--color-text-3);
+  font-size: var(--font-label-size);
+  font-weight: var(--font-small-weight);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.card-line, .card-ask p {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+}
+.card-line {
+  margin-top: var(--space-xs);
+  color: var(--color-text-2);
+  font-size: var(--font-small-size);
+  line-height: var(--font-small-line-height);
+  -webkit-line-clamp: 2;
+}
+[data-card-needs] .card-line { -webkit-line-clamp: 1; }
+.card-line > span:first-child {
+  margin-inline-end: var(--space-2xs);
+  color: var(--color-text-3);
+  font-weight: var(--font-label-weight);
+}
+.card-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs) var(--space-14);
+  margin-top: var(--space-6);
+  color: var(--color-text-3);
+  font-size: var(--font-label-size);
+  line-height: var(--font-label-line-height);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.card-ask {
+  position: relative;
+  padding: var(--space-10) var(--space-md) var(--space-14);
+  border-radius: var(--radius-xs) var(--radius-xs) var(--radius-md) var(--radius-md);
+  background: var(--color-warning-bg);
+  color: var(--color-text);
+}
+.card-ask::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: calc(var(--space-2xs) * -1);
+  height: var(--space-2xs);
+  background: var(--color-line);
+}
+.card-ask p {
+  font-size: var(--font-ui-size);
+  font-weight: var(--font-ui-weight);
+  line-height: var(--font-ui-line-height);
+  -webkit-line-clamp: 5;
+  text-wrap: wrap;
+}
+.card-ask strong {
+  margin-inline-end: var(--space-2xs);
+  color: var(--color-warning);
+  font-weight: var(--font-hero-weight);
+}
+.card-quick {
+  position: absolute;
+  inset-block-start: var(--space-2xs);
+  inset-inline-end: var(--space-10);
+  z-index: 2;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-duration-quick) var(--motion-ease-out);
+}
+.card-quick-button {
+  min-height: calc(var(--space-lg) + var(--space-12));
+  padding: 0 var(--space-10);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-inset-2);
+  color: var(--color-text);
+  font-size: var(--font-caption-size);
+  font-weight: var(--font-title-weight);
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  .card-face:has(> a):hover { transform: translateY(calc(var(--motion-distance-lift-card) * -1)); }
+  li:not(.board-card-added) > .card-face:has(> a):hover { box-shadow: var(--shadow-box-raised); }
+  .card-face:has(.card-quick) .card-time { min-width: calc(var(--space-xl) + var(--space-28)); text-align: end; }
+  .card-face:has(.card-quick) .card-heading:not(:has(.card-time)) {
+    padding-inline-end: calc(var(--space-xl) + var(--space-28));
+  }
+  .card-face:is(:hover, :focus-within) .card-quick { opacity: 1; pointer-events: auto; }
+  .card-face:has(.card-quick):is(:hover, :focus-within) .card-time { opacity: 0; }
+}
+@media (hover: none), (pointer: coarse) {
+  .board-card:has(+ .card-quick) { padding-block-end: calc(var(--space-xl) + var(--space-lg)); }
+  .card-quick {
+    inset-block-start: auto;
+    inset-block-end: var(--space-sm);
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .card-quick-button { min-height: calc(var(--space-xl) + var(--space-xs)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-face:has(> a):hover { transform: none; }
+  .card-face, .board-card, .card-time, .card-quick { transition: none; }
+}
+[data-motion="less"] .card-face:has(> a):hover { transform: none; }
+[data-motion="less"] :is(.card-face, .board-card, .card-time, .card-quick) { transition: none; }

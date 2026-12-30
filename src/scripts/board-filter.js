@@ -48,10 +48,11 @@ export function cardAddHref(href, project) {
 }
 
 // What a search matches: the title, the status values (not their labels) and the project and topic names.
-function cardText(element, projectNames) {
-  const parts = [element.querySelector('h3')?.textContent ?? ''];
-  for (const value of element.querySelectorAll('.status-line dd, .topic-chip')) parts.push(value.textContent ?? '');
-  parts.push(projectNames.get(element.dataset.cardProject || '') ?? '');
+function cardText(element) {
+  const parts = [element.dataset.cardTitle ?? ''];
+  for (const value of element.querySelectorAll('.card-value, .card-topic, .card-project')) {
+    parts.push(value.textContent ?? '');
+  }
   // Tags are not shown on the card, but a search for one (say "bekliyor") still finds it.
   parts.push(element.dataset.cardTags ?? '');
   return parts.join(' ');
@@ -81,9 +82,6 @@ function initBoardFilter() {
         link.setAttribute('href', cardAddHref(link.href, state.project));
       }
     }
-    const projectNames = new Map(options.filter((option) => option.value)
-      .map((option) => [option.value, option.textContent ?? '']));
-
     const columns = [...board.querySelectorAll('[data-board-column]')];
     const columnKeys = columns.map((column) => column.dataset.columnKey || '');
     const cards = [];
@@ -95,7 +93,7 @@ function initBoardFilter() {
           column: key,
           project: element.dataset.cardProject || '',
           priority: element.dataset.cardPriority || '',
-          text: cardText(element, projectNames),
+          text: cardText(element),
         });
       }
     }

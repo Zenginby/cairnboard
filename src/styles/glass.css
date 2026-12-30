@@ -468,25 +468,14 @@
 
   /* Board cards sit on the blurred column with no backdrop-filter of their own. */
   [data-theme="cam"][data-glass="on"] .board-card {
-    background: var(--color-glass-card);
+    --card-surface: var(--color-glass-card);
     border: var(--space-hairline) solid var(--color-glass-rim);
-    box-shadow: inset 0 var(--space-hairline) 0 var(--color-glass-highlight), var(--shadow-box);
+    box-shadow: inset 0 var(--space-hairline) 0 var(--color-glass-highlight);
   }
 
   [data-theme="cam"][data-glass="on"] .board-drag-ghost {
     background: var(--color-surface);
     box-shadow: var(--shadow-box-raised);
-  }
-
-  [data-theme="cam"][data-glass="on"] .board-card-moved > .board-card,
-  [data-theme="cam"][data-glass="on"] .board-card-added > .board-card {
-    background: var(--color-focus-bg);
-  }
-
-  [data-theme="cam"][data-glass="on"] .board-card-added > .board-card {
-    border-color: var(--color-focus);
-    box-shadow: inset 0 var(--space-hairline) 0 var(--color-glass-highlight),
-      0 0 0 var(--space-2xs) var(--color-focus), var(--shadow-box);
   }
 
   [data-theme="cam"][data-glass="on"] .project-box {
@@ -550,8 +539,7 @@
   }
 
   @media (hover: hover) and (pointer: fine) {
-    [data-theme="cam"][data-glass="on"] .project-box:has(.project-cover-link):hover,
-    [data-theme="cam"][data-glass="on"] a.board-card:hover {
+    [data-theme="cam"][data-glass="on"] .project-box:has(.project-cover-link):hover {
       box-shadow: inset 0 var(--space-hairline) 0 var(--color-glass-highlight), var(--shadow-box-raised);
     }
   }
@@ -571,20 +559,6 @@
   text-wrap: pretty;
 }
 
-/* Board card interaction and chevron */
-[data-theme="cam"] a.board-card {
-  position: relative;
-  transition:
-    transform var(--motion-duration-quick) var(--motion-ease-out),
-    box-shadow var(--motion-duration-quick) var(--motion-ease-out),
-    border-color var(--motion-duration-quick) var(--motion-ease-out),
-    background-color var(--motion-duration-fast) var(--motion-ease-out);
-}
-
-[data-theme="cam"] a.board-card h3 {
-  padding-inline-end: var(--space-md);
-}
-
 /* In the card dialog the reading view sits on the dialog itself, not on a second glass box. */
 [data-theme="cam"] .card-dialog .document {
   padding: 0;
@@ -592,50 +566,6 @@
   background: none;
   box-shadow: none;
   backdrop-filter: none;
-}
-
-/* The drag copy follows the pointer from the viewport corner: the card rules above must neither make it relative
-   nor ease its transform, which would leave it trailing behind the pointer. */
-[data-theme="cam"] a.board-card.board-drag-ghost { position: fixed; transition: none; }
-
-/* A card with an Archive / Restore pill keeps its corner for that pill: no chevron, room after the title. */
-[data-theme="cam"] .has-card-quick a.board-card h3 { padding-inline-end: calc(var(--space-xl) * 2); }
-[data-theme="cam"] .has-card-quick a.board-card::after { display: none; }
-
-[data-theme="cam"] a.board-card::after {
-  content: "";
-  position: absolute;
-  top: var(--space-18);
-  inset-inline-end: var(--space-14);
-  width: var(--space-6);
-  height: var(--space-6);
-  border-top: var(--space-2xs) solid var(--color-text-3);
-  border-right: var(--space-2xs) solid var(--color-text-3);
-  transform: rotate(45deg);
-  opacity: 0.55;
-  transition:
-    transform var(--motion-duration-quick) var(--motion-ease-out),
-    border-color var(--motion-duration-quick) var(--motion-ease-out),
-    opacity var(--motion-duration-quick) var(--motion-ease-out);
-}
-
-/* The archive / restore pill sits on the card, so it lifts with it, and hovering the pill keeps the card lifted. */
-[data-theme="cam"] .card-quick {
-  transition: transform var(--motion-duration-quick) var(--motion-ease-out);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  [data-theme="cam"] a.board-card:hover,
-  [data-theme="cam"] .has-card-quick:hover > a.board-card,
-  [data-theme="cam"] .has-card-quick:hover > .card-quick {
-    transform: translateY(calc(var(--motion-distance-lift-card) * -1));
-  }
-
-  [data-theme="cam"] a.board-card:hover::after {
-    border-color: var(--color-link);
-    opacity: 1;
-    transform: translateX(var(--space-2xs)) rotate(45deg);
-  }
 }
 
 /* Box title links: drop blue underline, keep text color, add CSS-drawn chevron in --color-link. */
@@ -865,7 +795,6 @@
 
 /* Keep keyboard focus rings visible (2px ring, 2px offset). */
 [data-theme="cam"] :focus-visible,
-[data-theme="cam"] .board-card:focus-visible,
 [data-theme="cam"] .row-title:focus-visible,
 [data-theme="cam"] .action-link:focus-visible,
 [data-theme="cam"] .board-filter-pill:focus-visible,
@@ -887,17 +816,11 @@
   border-radius: var(--radius-full);
 }
 
-[data-theme="cam"] .board-card:focus-visible {
-  border-radius: var(--radius-sm);
-}
-
 @media (hover: hover) and (pointer: fine) {
   [data-theme="cam"] .pinned-rail-link:hover { background: var(--color-glass-row-hover); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-theme="cam"] a.board-card,
-  [data-theme="cam"] a.board-card::after,
   [data-theme="cam"] :is(.panel h2, .waiting-row h3) > a:not(.project-cover-link),
   [data-theme="cam"] :is(.panel h2, .waiting-row h3) > a:not(.project-cover-link)::after,
   [data-theme="cam"] .project-box h2 > .project-cover-link::before,
@@ -910,13 +833,6 @@
     transition: none;
   }
 
-  [data-theme="cam"] a.board-card:hover,
-  [data-theme="cam"] .has-card-quick:hover > a.board-card,
-  [data-theme="cam"] .has-card-quick:hover > .card-quick {
-    transform: none;
-  }
-
-  [data-theme="cam"] a.board-card:hover::after,
   [data-theme="cam"] :is(.panel h2, .waiting-row h3) > a:not(.project-cover-link):hover::after,
   [data-theme="cam"] .project-box:has(.project-cover-link):hover h2 > .project-cover-link::before,
   [data-theme="cam"] .summary-row:has(a.row-title):hover a.row-title::after,
@@ -927,8 +843,6 @@
   }
 }
 
-[data-theme="cam"][data-motion="less"] a.board-card,
-[data-theme="cam"][data-motion="less"] a.board-card::after,
 [data-theme="cam"][data-motion="less"] :is(.panel h2, .waiting-row h3) > a:not(.project-cover-link),
 [data-theme="cam"][data-motion="less"] :is(.panel h2, .waiting-row h3) > a:not(.project-cover-link)::after,
 [data-theme="cam"][data-motion="less"] .project-box h2 > .project-cover-link::before,
@@ -941,13 +855,6 @@
   transition: none;
 }
 
-[data-theme="cam"][data-motion="less"] a.board-card:hover,
-[data-theme="cam"][data-motion="less"] .has-card-quick:hover > a.board-card,
-[data-theme="cam"][data-motion="less"] .has-card-quick:hover > .card-quick {
-  transform: none;
-}
-
-[data-theme="cam"][data-motion="less"] a.board-card:hover::after,
 [data-theme="cam"][data-motion="less"] :is(.panel h2, .waiting-row h3) > a:not(.project-cover-link):hover::after,
 [data-theme="cam"][data-motion="less"] .project-box:has(.project-cover-link):hover h2 > .project-cover-link::before,
 [data-theme="cam"][data-motion="less"] .summary-row:has(a.row-title):hover a.row-title::after,

@@ -1,0 +1,82 @@
+---
+import { uiLanguage, t } from '../i18n/index.mjs';
+import { relativeTime, duration } from './relative-time.mjs';
+import { shownTitle } from './shown-title.mjs';
+import '../styles/board-card.css';
+
+const { card, column, now, ended, archive, quick, csrf, draggable, filterable } = Astro.props;
+const { id, content, meta, agent, topic } = card;
+const locale = uiLanguage();
+const project = agent ? null : card.project;
+const tone = Number.isInteger(project?.tone) && project.tone >= 1 && project.tone <= 8 ? project.tone : 7;
+const assignee = meta?.assignee ?? (typeof content.assignee === 'string' ? content.assignee : null);
+const title = content.title || t('home.untitled');
+const names = agent ? (assignee ? [assignee] : []) : project?.names ?? [];
+const shown = shownTitle(title, names, locale);
+const priority = ['urgent', 'important', 'low'].includes(meta?.priority) ? meta.priority : '';
+const changed = relativeTime(meta?.updated, { now, locale });
+const done = archive || column.role === 'done';
+const endedAt = ended && relativeTime(ended.lease, { now, locale });
+const acceptance = meta?.acceptance;
+const spent = agent?.elapsed && duration(agent.elapsed.seconds, { locale });
+const question = card.question;
+const requestId = question && id ? `card-ask-${id}` : undefined;
+const description = [draggable && 'board-move-hint', requestId].filter(Boolean).join(' ');
+const field = done || agent ? null : column.role === 'doing' ? 'now' : !question ? 'next' : null;
+const comment = agent?.lastComment;
+const line = comment ? `${comment.actor}: ${comment.text}`
+  : field && typeof content[field] === 'string' ? content[field].trim() : '';
+const action = quick && id && done ? (archive ? 'restore' : 'archive') : null;
+const Face = id ? 'a' : 'div';
+---
+<li id={id ? `card-${id}` : undefined}
+  data-card-id={draggable ? id : undefined}
+  data-card-column={draggable ? meta?.column : undefined}
+  data-card-title={title}
+  data-card-needs={question ? '' : undefined}
+  data-board-card={filterable ? '' : undefined}
+  data-card-project={filterable ? (project?.id ?? project?.ref ?? '') : undefined}
+  data-card-priority={filterable ? priority : undefined}
+  data-card-tags={filterable && Array.isArray(content.tags)
+    ? content.tags.filter((tag) => typeof tag === 'string').join(' ') || undefined : undefined}>
+  <div class:list={['card-face', { 'card-finished': done }]}>
+    <Face class="board-card" aria-describedby={id && description ? description : undefined}
+      href={id ? `/cards/${encodeURIComponent(id)}` : undefined}>
+      <div class="card-heading">
+        <div class="card-place">
+          {project && <span class="card-project">
+            <span class={`card-mark tone-${tone}`} aria-hidden="true"></span>{project.title || t('home.untitled')}
+          </span>}
+          {agent && assignee && <span class="card-project">{assignee}</span>}
+          {topic && <span class="card-topic" title={topic.known ? undefined : t('topic.unknown')}>{topic.label}{
+            !topic.known && <span class="sr-only"> {t('topic.unknown')}</span>}</span>}
+        </div>
+        {changed && <span class="card-time">
+          <span class="sr-only">{t('document.updated')}: </span>
+          <time datetime={changed.iso} title={changed.full}>{changed.text}</time>
+        </span>}
+      </div>
+      <h3>{priority && priority !== 'low' && <span class={`card-${priority}`}>{t(`priority.${priority}`)} · </span>}
+        {shown.text}{shown.issue !== null && <span class="card-issue"> #{shown.issue}</span>}</h3>
+      {line && <p class="card-line"><span>{t(comment ? 'card.lastComment' : `card.${field}`)}</span>
+        <span class="card-value">{line}</span></p>}
+      {(card.columnLabel || (!agent && assignee) || spent || acceptance?.total > 0) && <div class="card-facts">
+        {card.columnLabel && <span class="card-column">{card.columnLabel}</span>}
+        {!agent && assignee && <span><span class="sr-only">{t('document.assignee')}: </span>{assignee}{
+          endedAt && <time datetime={endedAt.iso} title={endedAt.full}>, {t('card.claimEnded')}</time>}</span>}
+        {spent && <time datetime={spent.iso}>
+          {t(agent.finished ? 'card.timeSpent' : 'card.timeRunning', { time: spent.text })}</time>}
+        {acceptance?.total > 0 && <span>{acceptance.done}/{acceptance.total} {t('card.criteria')}</span>}
+      </div>}
+    </Face>
+    {question && <div class="card-ask">
+      <p id={requestId}><strong>{t('card.needs')}</strong>
+        <span class="card-value">{question.needs || t('waiting.noQuestion')}</span></p>
+    </div>}
+    {action && <form class="card-quick" method="post" action={`/cards/${encodeURIComponent(id)}/${action}`}>
+      <input type="hidden" name="csrf" value={csrf} />
+      <button class="card-quick-button" type="submit" aria-label={`${t(`board.${action}Card`)}: ${title}`}>
+        {t(`board.${action}Card`)}</button>
+    </form>}
+  </div>
+</li>

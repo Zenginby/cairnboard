@@ -155,7 +155,7 @@ test('a row opens the board of that topic', pageOptions, async (t) => {
   assert.match(filtered, /value="payments"[^>]*aria-pressed="true"[^>]*>\s*Payments/u);
   assert.match(filtered, /name="columns" value="all"/u);
   assert.match(filtered, /Review invoice/u);
-  assert.match(filtered, /topic-chip[^>]*>\s*Payments/u);
+  assert.match(filtered, /card-topic[^>]*>\s*Payments/u);
   assert.doesNotMatch(filtered, /Read mail|Check terminal|Archived invoice|value="empty"/u);
   assert.match(filtered, /cards\/new\?column=[^"]+&amp;topic=payments/u);
   assert.match(filtered, /cards\/new\?project=p-000001&amp;topic=payments/u);
@@ -172,6 +172,7 @@ test('an unknown topic is listed under its own text', pageOptions, async (t) => 
   assert.match(await get(board + '&topic=A%26%3CB%2F%3E'), /Special card/u);
   const pos = await get(board + '&topic=POS');
   assert.match(pos, /Check terminal/u);
+  assert.match(pos, /class="card-topic" title="projede yok">POS<span class="sr-only"> projede yok/u);
   assert.doesNotMatch(pos, /Review invoice|cards\/new[^"]*topic=/u);
 });
 
@@ -190,12 +191,12 @@ test('finishing a card changes the count with no other write', async (t) => {
 test('a project without topics looks as today', pageOptions, async (t) => {
   const get = await pages(fixture(t).read);
   for (const path of ['/projects/p-000002', '/board?project=p-000002', '/cards/c-000069']) {
-    assert.doesNotMatch(await get(path), /data-project-topics|data-board-topics|topic-chip/u);
+    assert.doesNotMatch(await get(path), /data-project-topics|data-board-topics|topic-chip|card-topic/u);
   }
   for (const path of ['/board', '/board?topic=payments']) {
     const html = await get(path);
     assert.doesNotMatch(html, /data-project-topics|data-board-topics/u);
-    assert.match(html, /topic-chip[^>]*>\s*Payments/u);
+    assert.match(html, /card-topic[^>]*>\s*Payments/u);
   }
 });
 

@@ -121,7 +121,7 @@ function fixture(t) {
 
   writeMd('cards/harita-cizimi.md', {
     id: 'c-kuz001',
-    title: 'Harita katmanlarını düzenle',
+    title: 'Kuzey Rotası: harita katmanlarını düzenle',
     column: 'doing',
     project: 'p-kuzey1',
     topic: 'maps',
@@ -203,11 +203,11 @@ test('/board smoke: 200, search, project choice, priority pills and counter in H
   // Columns that share a role (doing, review) become one lane; the link shows every column again.
   assert.match(board.body,
     /<section class="board-column role-doing"[^>]*data-column-key="doing"[\s\S]*?<h2[^>]*>Sürüyor</u);
-  assert.match(board.body, /<span class="chip column-chip">Doing<\/span>/u);
+  assert.match(board.body, /<span class="card-column">Doing<\/span>/u);
   assert.match(board.body, /<a class="action-link board-columns-toggle" href="\/board\?columns=all">4 sütunu göster/u);
   const all = await inProcess(app, '/board?columns=all');
   assert.match(all.body, /data-board-summary[^>]*>\s*3 kart · 4 sütun\s*</u);
-  assert.doesNotMatch(all.body, /column-chip/u);
+  assert.doesNotMatch(all.body, /card-column"/u);
   assert.match(all.body, /href="\/board\?columns=lanes">Sütunları grupla/u);
   // The reader's choice sets the cookie; a prefetch (either header, either path spelling) shows the page but never
   // writes it.
@@ -224,7 +224,7 @@ test('/board smoke: 200, search, project choice, priority pills and counter in H
   assert.match(String((await inProcess(app, '/board/?columns=lanes')).headers['set-cookie']),
     /cairn-board-columns=lanes/u);
 
-  assert.match(board.body, /class="status-lines"/u);
+  assert.match(board.body, /class="card-line"/u);
   assert.match(board.body, /Kontur çizgileri yeniden ölçekleniyor/u);
   assert.match(board.body, /Son baskı boyutunu onayla/u);
   assert.doesNotMatch(board.body, /Bu satır pano kart yüzünde görünmemeli/u);
@@ -356,9 +356,9 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
 
   const summary = page.locator('[data-board-summary]');
   assert.equal((await summary.innerText()).trim(), '3 kart · 3 sütun');
-  const clamp = await page.locator('#card-c-kuz001 .status-line-now dd')
+  const clamp = await page.locator('#card-c-kuz001 .card-line')
     .evaluate((el) => getComputedStyle(el).webkitLineClamp);
-  assert.equal(clamp, '2');
+  assert.equal(clamp, '1');
 
   // `/` focuses the board's own search (not the global dialog).
   // A query matches titles, status values and project names.
@@ -380,6 +380,11 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   await search.fill('kış bahçesi');
   assert.equal((await summary.innerText()).trim(), '1 kart · 3 sütun', 'the project name is searched');
   assert.equal(await page.locator('#card-c-bah002').isVisible(), true);
+  for (const query of ['kuzey rotası: harita', 'son baskı', 'mmmm']) {
+    await search.fill(query);
+    assert.equal((await summary.innerText()).trim(), '1 kart · 3 sütun', query);
+    assert.equal(await page.locator('#card-c-kuz001').isVisible(), true);
+  }
   await search.fill('şimdi');
   assert.equal((await summary.innerText()).trim(), '0 kart · 3 sütun', 'status labels are not searched');
   await search.fill('BEKLİYOR');
@@ -452,7 +457,7 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   await maps.click();
   await noJsPage.waitForURL(`${origin}/board?project=p-kuzey1&topic=maps`);
   assert.equal(await maps.getAttribute('aria-pressed'), 'true');
-  for (const selector of ['html', '[data-board-topics] .board-filter-group', '.topic-chip']) {
+  for (const selector of ['html', '[data-board-topics] .board-filter-group', '.card-place']) {
     assert.ok(await noJsPage.locator(selector).evaluate((el) => el.scrollWidth <= el.clientWidth), selector);
   }
 
