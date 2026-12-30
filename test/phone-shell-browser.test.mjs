@@ -163,6 +163,26 @@ test('a phone held upright has the scene view button when it fits', async (t) =>
   assert.equal(await page.evaluate(() => document.documentElement.dataset.sceneView ?? null), null);
 });
 
+test('a page transition the browser gives up leaves no error and no mark behind', async (t) => {
+  const env = await boot(t);
+  if (!env) return;
+  const { page, visit } = env;
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await visit(412, 740, '/');
+  const during = await page.evaluate(async () => {
+    const aborted = () => Promise.reject(new DOMException('Page already revealed', 'InvalidStateError'));
+    const event = new Event('pagereveal');
+    event.viewTransition = { ready: aborted(), finished: aborted(), skipTransition() {} };
+    dispatchEvent(event);
+    const marked = 'pageNav' in document.documentElement.dataset;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    return { marked, after: 'pageNav' in document.documentElement.dataset };
+  });
+  assert.deepEqual(during, { marked: true, after: false });
+  assert.deepEqual(errors, []);
+});
+
 test('the scene fits a phone: the lake, the mountains and the cairn are in view', async (t) => {
   const env = await boot(t);
   if (!env) return;

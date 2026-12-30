@@ -176,7 +176,9 @@ test('theme-boot marks the root only while a page-change transition runs', async
   listeners.pagereveal({ viewTransition: null });
   assert.equal(root.dataset.pageNav, undefined, 'a page restored without a transition drops a stale mark');
   let settle;
-  listeners.pagereveal({ viewTransition: { finished: new Promise((resolve) => { settle = resolve; }) } });
+  listeners.pagereveal({
+    viewTransition: { ready: Promise.resolve(), finished: new Promise((resolve) => { settle = resolve; }) },
+  });
   assert.equal(root.dataset.pageNav, '', 'the new page is marked while the transition runs');
   settle();
   await new Promise((resolve) => setImmediate(resolve));
@@ -187,7 +189,8 @@ test('theme-boot marks the root only while a page-change transition runs', async
   root.dataset.motion = 'less';
   listeners.pageswap({ viewTransition: { skipTransition: () => skipped.push('swap') } });
   listeners.pagereveal({
-    viewTransition: { skipTransition: () => skipped.push('reveal'), finished: new Promise(() => {}) },
+    viewTransition: { skipTransition: () => skipped.push('reveal'), ready: Promise.reject(new Error('skipped')),
+      finished: new Promise(() => {}) },
   });
   assert.deepEqual(skipped, ['swap', 'reveal']);
   assert.equal(root.dataset.pageNav, undefined);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { test } from 'node:test';
 import { boardView } from '../cli/views.mjs';
 import { openContext } from '../core/context.mjs';
@@ -41,7 +41,7 @@ function fixture(t, { zone = 'UTC', instant = '2027-01-02T12:00:00Z' } = {}) {
 function journalOpens(t, dataDir) {
   const reads = new Map();
   __setFsHooks({ openSync(path, ...args) {
-    const name = relative(dataDir, path);
+    const name = relative(dataDir, path).split(sep).join('/');
     if (name.startsWith('journal/')) reads.set(name, (reads.get(name) ?? 0) + 1);
     return openSync(path, ...args);
   } });

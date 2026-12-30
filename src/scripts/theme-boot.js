@@ -35,12 +35,15 @@
   });
   addEventListener('pagereveal', (event) => {
     const transition = event.viewTransition;
+    // The browser may give the transition up, for example when the page was drawn before it could start: no error then.
+    transition?.ready.catch(() => {});
     if (!transition || root.dataset.motion === 'less') {
       delete root.dataset.pageNav;
       transition?.skipTransition();
       return;
     }
     root.dataset.pageNav = '';
-    transition.finished.finally(() => { delete root.dataset.pageNav; });
+    const done = () => { delete root.dataset.pageNav; };
+    transition.finished.then(done, done);
   });
 })();
