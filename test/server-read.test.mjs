@@ -227,11 +227,11 @@ test('Home requests reuse board project metadata and Projects counts Home-hidden
   const { data: projects } = await reader.projects();
   const board = (await reader.board()).data.columns.flatMap((column) => column.cards);
   assert.equal(home.waiting.total, 5);
-  assert.deepEqual(home.waiting.items.map(({ projectInfo, ...item }) => item), waiting);
+  assert.deepEqual(home.waiting.items.map(({ projectInfo, ref, ...item }) => item), waiting);
   for (const item of home.waiting.items) {
+    assert.equal(item.ref, `@cards/request-${Number(item.id.at(-1))}`);
     const project = board.find((card) => card.id === item.id).project;
-    const { id, title, tone, names } = project ?? {};
-    assert.deepEqual(item.projectInfo, project ? { id, title, tone, names } : null);
+    assert.deepEqual(item.projectInfo, project ?? null);
   }
   assert.equal(home.projectCards['projects/alpha.md'].waiting,
     waiting.filter((item) => item.project === 'Alpha').length);

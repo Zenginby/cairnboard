@@ -101,7 +101,8 @@ test('waiting includes needs and notification-only cards, with priority order an
   const items = waiting.map(({ path, projectRef, ...item }) => item);
   assert.deepEqual((await f.reader.waiting()).data, { waiting: items, answered });
   assert.deepEqual((await f.reader.home()).data.waiting,
-    { total: 5, items: items.map((item) => ({ ...item, projectInfo: null })) });
+    { total: 5, items: waiting.map(({ path, projectRef, ...item }) => ({ ...item,
+      ref: `@${path.replace(/\.md$/iu, '')}`, projectInfo: null })) });
   const ctx = f.open();
   const questions = ownerQuestions(ctx);
   assert.deepEqual([...questions.keys()].sort(), [urgent, important, tagged, '@cards/no-id', low].sort());
@@ -161,6 +162,7 @@ test('duplicate card ids leave each file with its own question until the ids are
   assert.deepEqual((await f.reader.waiting()).data.waiting.map((item) => [item.title, item.needs]), expected);
   const home = (await f.reader.home()).data;
   assert.equal(home.waiting.total, 3);
+  assert.deepEqual(home.waiting.items.map(({ ref }) => ref), ['@cards/First', '@cards/Second', '@cards/Tagged']);
   for (const { projectCards } of [home, (await f.reader.projects()).data]) {
     assert.equal(projectCards[project].waiting, expected.length);
     assert.deepEqual(projectCards[project].job, { kind: 'todo', id: 'c-000001', title: 'Other', date: null });

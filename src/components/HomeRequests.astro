@@ -1,0 +1,79 @@
+---
+import { t, uiLanguage } from '../i18n/index.mjs';
+import { shownTitle } from './shown-title.mjs';
+import { relativeTime } from './relative-time.mjs';
+import { requestKeys, splitRequests } from './home-requests.mjs';
+import RequestPanel from './RequestPanel.astro';
+
+const { waiting, csrf } = Astro.props;
+const locale = uiLanguage();
+const items = waiting?.items ?? [];
+const keys = requestKeys(items);
+const { tiles, queue, more } = splitRequests(items);
+const decorate = (item) => {
+  const project = item.projectInfo;
+  // Like the board card: only what is above normal gets a word.
+  const priority = ['urgent', 'important'].includes(item.priority) ? t(`priority.${item.priority}`) : '';
+  const shown = shownTitle(item.title || t('home.untitled'), project?.names ?? [], locale);
+  return { item, key: encodeURIComponent(keys.get(item)), project: item.project || t('card.noProject'),
+    tone: project?.tone ?? 7,
+    title: shown.text + (shown.issue === null ? '' : ` #${shown.issue}`),
+    question: item.needs || t('waiting.noQuestion'), priority,
+    updated: relativeTime(item.updated, { locale }) };
+};
+const tileItems = tiles.map(decorate);
+const queueItems = queue.map(decorate);
+---
+{items.length > 0 && <section class="panel home-requests" aria-labelledby="waiting-title">
+  <header class="panel-header">
+    <h2 id="waiting-title">{t('waiting.title')}</h2>
+    <a class="quiet-link" href="/waiting">{t('waiting.all', { count: waiting.total })}</a>
+  </header>
+  <div class="request-tiles">
+    {tileItems.map(({ item, key, project, tone, title, question, priority }) => <>
+      <h3 class="request-tile">
+        <button type="button" id={`request-${key}`} data-live-expanded aria-expanded="false"
+          aria-controls={`request-panel-${key}`}>
+          <span class="sr-only">{project} </span>
+          <span class={`card-mark tone-${tone}`} aria-hidden="true"></span>
+          <span class="request-cut">{priority && <span class={`card-${item.priority}`}>{priority} · </span>}
+            <span class="request-closed-copy">{question}</span><span class="request-open-copy">{title}</span>
+          </span>
+          <span class="request-chevron" aria-hidden="true"></span>
+        </button>
+      </h3>
+      <RequestPanel item={item} requestKey={key} csrf={csrf} />
+    </>)}
+  </div>
+  {queue.length > 0 && <div class="request-queue">
+    <button type="button" id="request-queue" class="request-queue-trigger" data-live-expanded
+      aria-expanded="false" aria-controls="request-queue-panel">
+      <span>{t('home.nextRequests')} <strong>{queue.length + more}</strong></span>
+      <span class="request-cut request-closed-copy">{queueItems.map(({ title }) => title).join(' · ')}</span>
+      <span class="request-chevron" aria-hidden="true"></span>
+    </button>
+    <div id="request-queue-panel" class="request-queue-panel" hidden>
+      {queueItems.map(({ item, key, project, tone, title, question, priority, updated }) => <>
+        <h3 class="request-row">
+          <button type="button" id={`request-${key}`} data-live-expanded aria-expanded="false"
+            aria-controls={`request-panel-${key}`}>
+            <span class="request-row-project request-cut">
+              <span class={`card-mark tone-${tone}`} aria-hidden="true"></span>{project}</span>
+            <span class="request-row-copy">
+              <strong class="request-row-question request-closed-copy">{question}</strong>
+              <strong class="request-row-question request-open-copy">{title}</strong>
+              <span class="request-row-meta request-cut">
+                {priority && <span class={`card-${item.priority}`}>{priority}</span>}
+                <span class="request-closed-copy">{priority && ' · '}{title}</span></span>
+            </span>
+            <span class="request-row-time">{updated &&
+              <time datetime={updated.iso} title={updated.full}>{updated.text}</time>}</span>
+            <span class="request-chevron" aria-hidden="true"></span>
+          </button>
+        </h3>
+        <RequestPanel item={item} requestKey={key} csrf={csrf} />
+      </>)}
+      {more > 0 && <a class="quiet-link request-more" href="/waiting">{t('home.moreRequests', { count: more })}</a>}
+    </div>
+  </div>}
+</section>}

@@ -10,7 +10,7 @@ import ResearchBox from '../components/ResearchBox.astro';
 import PageState from '../components/PageState.astro';
 import FirstSteps from '../components/FirstSteps.astro';
 import AwayBox from '../components/AwayBox.astro';
-import WaitingBox from '../components/WaitingBox.astro';
+import HomeRequests from '../components/HomeRequests.astro';
 import { homeSpans } from '../components/bento-pack.mjs';
 import { t, warningText, uiLanguage } from '../i18n/index.mjs';
 const language = uiLanguage();
@@ -32,6 +32,7 @@ const data = result?.data;
 // The project picker posts to the settings write layer; without a session or readable settings it only explains.
 const choices = (data?.projectChoices ?? []).filter((choice) => choice.id);
 const homeForm = choices.length ? pickerForm : null;
+const csrf = data?.waiting?.total ? Astro.locals.cards?.token(cookie) : null;
 if (homeForm) Astro.response.headers.set('Referrer-Policy', 'same-origin');
 const saved = Astro.url.searchParams.get('saved') === 'projects';
 const todayLabel = data?.today && new Intl.DateTimeFormat(language, { dateStyle: 'full', timeZone: 'UTC' })
@@ -123,7 +124,8 @@ const spans = data ? homeSpans({ calendar: Boolean(calendar), railed,
               : <span class="month-day" aria-label={cell.label}>{cell.day}</span>)}
         </div>
       </section>}
-      {!showFirstSteps && <div class="home-peeks"><AwayBox /><WaitingBox waiting={data.waiting} /></div>}
+      {!showFirstSteps && <div class="home-peeks"><AwayBox /></div>}
+      <HomeRequests waiting={data.waiting} csrf={csrf} />
       {projects.length ? <div class="project-grid">
         {projects.map((project) => <ProjectBox project={project}
           stats={data.projectCards?.[project.path]} place="home" />)}
@@ -148,3 +150,4 @@ const spans = data ? homeSpans({ calendar: Boolean(calendar), railed,
 </AppShell>
 <script src="../scripts/home-peeks.js"></script>
 <script src="../scripts/project-stones.js"></script>
+<script src="../scripts/home-requests.js"></script>

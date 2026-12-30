@@ -2633,11 +2633,9 @@ a.notify-link:hover { background: var(--color-surface-inset); }
   [data-scene-view-open] { display: none; }
 }
 
-/* Return summary and waiting answers. */
+/* Return summary and waiting page. */
 .home-peeks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-md); }
 .home-peeks:not(:has(> .home-peek:not([hidden]))) { display: none; }
-/* An open card takes the whole row and the closed one moves below it. */
-.home-peek:has(> details[open]) { flex-basis: 100%; }
 .home-peek { position: relative; flex: 1; padding: var(--space-md) var(--space-lg); overflow-wrap: anywhere; }
 .home-peek[hidden], .away-box [hidden] { display: none; }
 .home-peek-trigger {
@@ -2683,7 +2681,6 @@ details[open] > .home-peek-trigger::after {
 .away-groups:has(> :not([hidden])) { margin-top: var(--space-lg); }
 .away-groups h3 { font-size: var(--font-ui-size); font-weight: var(--font-ui-weight); }
 .away-groups li { padding-block: var(--space-sm); }
-.waiting-box .summary-row { display: block; }
 .waiting-page { margin-top: var(--space-lg); overflow-wrap: anywhere; }
 .waiting-list { list-style: none; padding: 0; margin: 0; }
 .waiting-row { padding-block: var(--space-lg); }
@@ -2763,9 +2760,6 @@ details[open] > .home-peek-trigger::after {
 .waiting-error { color: var(--color-danger); }
 .waiting-answer-text { white-space: pre-wrap; margin-top: var(--space-sm); }
 .waiting-answered { border-top: var(--space-hairline) solid var(--color-line); padding-top: var(--space-lg); }
-@media (min-width: 40.01rem) {
-  .home-peeks:not(:has(> .away-box:not([hidden]) > details[open])) > .waiting-box:has(> details[open]) { order: -1; }
-}
 @media (max-width: 40rem) {
   .home-peeks { flex-flow: column; }
   .home-peek { flex: auto; width: 100%; }

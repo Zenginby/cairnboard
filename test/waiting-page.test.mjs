@@ -4,8 +4,8 @@ import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
 import { Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { createApp } from '../server/app.mjs';
 import { createCards } from '../server/cards.mjs';
 import { createGuard } from '../server/guard.mjs';
@@ -61,11 +61,16 @@ async function fixture(t, { readOnly = false } = {}) {
   };
   const add = (fields) => addCard(actor(), { title: 'Choose a lamp', ...fields }).entity.id;
   const mark = async (id) => (await cairn.waiting()).data.waiting.find((item) => item.id === id).mark;
-  const removeId = (id) => {
+  const removeId = (id, filename) => {
     const path = join(dataDir, resolve(open(), 'card', id).path);
     writeFileSync(path, readFileSync(path, 'utf8').replace(/^id: .*\n/mu, ''));
+    if (filename) renameSync(path, join(dirname(path), filename));
   };
-  return { page, add, mark, token, actor, clock, removeId };
+  const copyCard = (id, filename) => {
+    const path = join(dataDir, resolve(open(), 'card', id).path);
+    writeFileSync(join(dirname(path), filename), readFileSync(path, 'utf8'));
+  };
+  return { page, add, mark, token, actor, clock, removeId, copyCard };
 }
 
 const form = (html, id) => html.match(new RegExp(`<form[^>]*action="/cards/${id}/answer"[^>]*>[^]*?</form>`, 'u'))?.[0];
@@ -76,12 +81,12 @@ test('waiting lists cards with native answer forms and escapes titles, questions
   const id = f.add({ title: 'Choose <lamp>', project, needs: 'Pick <b>blue</b> & green', priority: 'urgent' });
   const tagged = f.add({ title: 'Order a chair', tags: ['waiting'] });
   const unidentified = f.add({ title: 'Unnumbered card', needs: 'Choose a shelf' });
-  f.removeId(unidentified);
+  f.removeId(unidentified, 'My idea.md');
   const { status, body, headers } = await f.page();
   assert.equal(status, 200);
   assert.equal(headers['referrer-policy'], 'same-origin');
   assert.match(body, /<meta name="referrer" content="same-origin"/u);
-  assert.match(body, /Seni bekleyenler/u);
+  assert.match(body, /Senden beklenenler/u);
   assert.match(body, /Choose &lt;lamp&gt;/u);
   assert.match(body, /Pick &lt;b&gt;blue&lt;\/b&gt; &amp; green/u);
   assert.match(body, /Reading room/u);
@@ -103,19 +108,41 @@ test('waiting lists cards with native answer forms and escapes titles, questions
   assert.match(answer, /Cevabı gönder/u);
   f.add({ title: 'Choose a table', needs: 'Pick a size' });
   const home = await f.page('/');
+  assert.equal(home.headers['referrer-policy'], 'no-referrer');
+  assert.doesNotMatch(home.body, /<meta name="referrer" content="same-origin"/u);
   assert.match(home.body, /<div class="home-peeks">/u);
-  for (const kind of ['away', 'waiting']) {
-    const details = home.body.match(new RegExp(`<details id="${kind}-details"[^>]*>`, 'u'))?.[0];
-    assert.ok(details?.includes('data-live-open'));
-    assert.doesNotMatch(details, /\sopen(?:[\s=>])/u);
-  }
-  assert.match(home.body, /4 kart cevabını bekliyor/u);
+  const details = home.body.match(/<details id="away-details"[^>]*>/u)?.[0];
+  assert.ok(details?.includes('data-live-open'));
+  assert.doesNotMatch(details, /\sopen(?:[\s=>])/u);
   assert.match(home.body, /Yarım saatten uzun ara verince biten işler, taşınan kartlar ve kararlar burada toplanır\./u);
-  const peek = home.body.match(/<details id="waiting-details"[^>]*>[^]*?<\/details>/u)[0];
-  assert.equal((peek.match(/class="summary-row"/gu) ?? []).length, 3);
-  assert.match(peek, /id="waiting-card-c-[0-9a-z]+"/u);
-  assert.match(peek, /href="\/waiting">Tümünü gör \(4\)/u);
-  assert.doesNotMatch(peek, /<form/u);
+  const section = home.body.match(/<section class="panel home-requests"[^>]*>[^]*?<\/section>/u)[0];
+  assert.equal((section.match(/class="request-tile"/gu) ?? []).length, 3);
+  assert.equal((section.match(/class="request-row"/gu) ?? []).length, 1);
+  assert.match(section, /id="request-c-[0-9a-z]+"/u);
+  const key = encodeURIComponent('@cards/My idea');
+  assert.ok(section.includes(`id="request-${key}"`));
+  assert.ok(section.includes(`aria-controls="request-panel-${key}"`));
+  assert.ok(section.includes(`id="request-panel-${key}" hidden`));
+  assert.ok(section.includes(`id="request-question-${key}"`));
+  assert.match(section, /href="\/waiting">Hepsi \(4\)/u);
+  assert.match(section, /Soru yazılmamış/u);
+  assert.match(section, /Choose &lt;lamp&gt;/u);
+  assert.doesNotMatch(section, /<form/u);
+
+});
+
+test('Home duplicate request ids have distinct encoded file keys for answer groups', { skip }, async (t) => {
+  const f = await fixture(t);
+  const id = f.add({ title: 'Choose a lamp', needs: 'Pick a color', choices: ['Blue', 'Green'] });
+  f.copyCard(id, 'My idea.md');
+  const { body } = await f.page('/');
+  const key = encodeURIComponent('@cards/My idea');
+  assert.ok(body.includes(`id="request-${key}"`));
+  assert.ok(body.includes(`aria-controls="request-panel-${key}"`));
+  assert.ok(body.includes(`id="request-panel-${key}" hidden`));
+  assert.ok(body.includes(`id="request-question-${key}"`));
+  assert.ok(body.includes(`aria-labelledby="request-question-${key}"`));
+  assert.ok(!body.includes(`id="request-${id}"`));
 });
 
 test('changed suggestions require confirmation again and preserve the draft', { skip }, async (t) => {
@@ -135,7 +162,7 @@ test('empty, answered, and validated success states render without another answe
   assert.match(empty.body, /Şu anda senden cevap bekleyen kart yok/u);
   assert.match(empty.body, /href="\/board"/u);
   const home = await f.page('/');
-  assert.doesNotMatch(home.body, /class="home-peeks"|class="panel home-peek (?:away|waiting)-box"/u);
+  assert.doesNotMatch(home.body, /class="home-peeks"|class="panel home-requests"/u);
   const project = create(f.actor(), { title: 'Reading room' }).entity.id;
   const id = f.add({ project, needs: 'Pick a color' });
   const result = await f.page(`/cards/${id}/answer`, { text: 'Blue <green>', mark: await f.mark(id) });
@@ -158,7 +185,7 @@ test('empty, answered, and validated success states render without another answe
   assert.match(row, /<strong>Cevabın:<\/strong> <span[^>]*>Proceed/u);
   const homeAfter = await f.page('/');
   assert.match(homeAfter.body, /class="home-peeks"/u);
-  assert.doesNotMatch(homeAfter.body, /class="panel home-peek waiting-box"/u);
+  assert.doesNotMatch(homeAfter.body, /class="panel home-requests"/u);
   assert.equal(form(answered.body, id), undefined);
   const invalid = await f.page('/waiting?answered=%3Cimg%3E');
   assert.doesNotMatch(invalid.body, /Cevabın karta eklendi\.|<img>/u);
@@ -288,9 +315,18 @@ test('board suggestions are links in stored order, outside the title link, for w
     assert.ok(links[1][0].includes(`title="${long}"`));
     assert.match(marked(body, multi), new RegExp(`href="/cards/${multi}"[^>]*>Seçenekleri gör</a>`, 'u'));
     assert.doesNotMatch(marked(body, plain), /card-answer-link/u);
+    const home = (await f.page('/')).body;
+    assert.match(home, new RegExp(`id="request-panel-${single}" hidden`, 'u'));
+    const homeLinks = [...home.matchAll(/<a class="card-answer-link"[^>]*href="([^"]+)"[^>]*>/gu)]
+      .map((link) => link[1]);
+    assert.deepEqual(homeLinks.filter((href) => href.startsWith(`/cards/${single}?`)),
+      [`/cards/${single}?answer=1`, `/cards/${single}?answer=2`]);
+    assert.ok(homeLinks.includes(`/cards/${multi}`));
+    assert.equal(homeLinks.some((href) => href.startsWith(`/cards/${multi}?`)), false);
     const readOnly = await fixture(t, { readOnly: true });
     const readOnlyId = readOnly.add({ needs: 'Pick a color', choices: ['Green', 'Blue'] });
     const readOnlyBoard = await readOnly.page('/board');
     assert.match(marked(readOnlyBoard.body, readOnlyId), /data-card-needs/u);
     assert.doesNotMatch(marked(readOnlyBoard.body, readOnlyId), /card-answer-link/u);
+    assert.doesNotMatch((await readOnly.page('/')).body, /class="card-answer-link"/u);
   });

@@ -54,6 +54,15 @@ if ((main || rail) && status) {
           for (const element of next.querySelectorAll?.('details[data-live-open][id]') ?? []) {
             if (disclosures.has(element.id)) element.open = disclosures.get(element.id);
           }
+          const expanded = new Map([...main.querySelectorAll('[data-live-expanded][id]')]
+            .map((element) => [element.id, element.getAttribute('aria-expanded')]));
+          for (const element of next.querySelectorAll?.('[data-live-expanded][id]') ?? []) {
+            if (!expanded.has(element.id)) continue;
+            const value = expanded.get(element.id);
+            element.setAttribute('aria-expanded', value);
+            const panel = page.getElementById(element.getAttribute('aria-controls'));
+            if (panel) panel.hidden = value !== 'true';
+          }
         }
         if (main && next && main.innerHTML !== next.innerHTML) {
           swapped = true;
@@ -91,7 +100,9 @@ if ((main || rail) && status) {
           }
           // Scripts that fill parts of the region (recent searches on /search) redraw them before focus returns.
           // (Guarded: test/live-client.test.mjs runs this file against a document without events.)
-          if (typeof CustomEvent === 'function') document.dispatchEvent?.(new CustomEvent('live:updated'));
+          if (typeof CustomEvent === 'function') {
+            document.dispatchEvent?.(new CustomEvent('live:updated', { detail: { focusId } }));
+          }
           const links = !focusId && href ? matchingLinks() : [];
           let focus = focusId ? document.getElementById(focusId) : links[hrefIndex] ?? links[0];
           if (focus && (!main.contains(focus) || focus.checkVisibility?.({ visibilityProperty: true }) === false)) {

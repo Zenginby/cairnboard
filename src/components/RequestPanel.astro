@@ -1,0 +1,33 @@
+---
+import { t } from '../i18n/index.mjs';
+
+const { item, requestKey, csrf } = Astro.props;
+const href = item.id ? `/cards/${encodeURIComponent(item.id)}` : null;
+const choices = csrf && href ? item.choices : [];
+const acceptance = item.acceptance;
+const questionId = `request-question-${requestKey}`;
+const facts = item.now || item.next || item.assignee || acceptance?.total > 0;
+---
+<div class="request-panel" id={`request-panel-${requestKey}`} hidden>
+  <div class="request-panel-upper">
+    <p id={questionId}>{item.needs || t('waiting.noQuestion')}</p>
+    {choices?.length > 0 && <div class="card-answers" role="group" aria-labelledby={questionId}>
+      {item.multiChoice
+        ? <a class="card-answer-link" id={`request-options-${requestKey}`} href={href}>{t('board.seeOptions')}</a>
+        : choices.map((choice, index) => <a class="card-answer-link"
+          id={`request-choice-${index + 1}-${requestKey}`}
+          href={`${href}?answer=${index + 1}`} title={choice}>{choice}</a>)}
+    </div>}
+  </div>
+  {(facts || href) && <div class="request-panel-lower">
+    {facts && <dl class="request-facts">
+      {item.now && <><dt>{t('card.now')}</dt><dd>{item.now}</dd></>}
+      {item.next && <><dt>{t('card.next')}</dt><dd>{item.next}</dd></>}
+      {item.assignee && <><dt>{t('document.assignee')}</dt><dd>{item.assignee}{
+        item.claimEnded && `, ${t('card.claimEnded')}`}</dd></>}
+      {acceptance?.total > 0 && <><dt>{t('card.acceptance')}</dt><dd>{acceptance.done}/{acceptance.total}</dd></>}
+    </dl>}
+    {href && <a class="quiet-link request-open-card" id={`request-link-${requestKey}`}
+      href={href}>{t('home.openCard')}</a>}
+  </div>}
+</div>

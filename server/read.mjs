@@ -4,7 +4,7 @@ import * as index from '../core/index.mjs';
 import { safeRelative } from '../core/paths.mjs';
 import { stripHidden, oneLine, pathKey } from '../core/text.mjs';
 import { CairnError } from '../core/errors.mjs';
-import { normalizeId, isNoteKey } from '../core/ids.mjs';
+import { normalizeId, isNoteKey, entityRef } from '../core/ids.mjs';
 import * as journal from '../core/journal.mjs';
 import * as entity from '../core/entity.mjs';
 import { effectiveColumn, evidenceTarget } from '../core/card.mjs';
@@ -460,9 +460,10 @@ export function homeOverview(ctx, today = null,
   const latestDay = latest ? { date: latest.date,
     jobs: journal.sections(latestBody).map((job) => stripHidden(job.title).text) } : null;
   const boardDetails = new Map();
-  const projects = waiting.length ? projectMap(ctx, { boardDetails }) : new Map();
+  const projects = waiting.length ? projectMap(ctx, { boardDetails, includeRef: true }) : new Map();
   const items = waiting.map(({ path, projectRef, ...item }) =>
-    ({ ...item, projectInfo: boardDetails.get(projects.get(projectRef))?.project ?? null }));
+    ({ ...item, ref: entityRef({ id: null, type: 'card', path }),
+      projectInfo: boardDetails.get(projects.get(projectRef))?.project ?? null }));
   const { days: heat, recent: recentDays, warnings: journalWarnings } = homeJournal(ctx, now, days);
   warnings.push(...journalWarnings);
   const overall = { total: 0, done: 0, doing: 0, todo: 0 };

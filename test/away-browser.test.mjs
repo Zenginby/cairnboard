@@ -86,9 +86,9 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   const origin = `http://${siteHost(key)}:${port}`;
   const box = page.locator('[data-away]');
   const peeks = page.locator('.home-peeks');
-  const waiting = page.locator('.waiting-box');
-  const awayDetails = box.locator('details'), waitingDetails = waiting.locator('details');
-  const awaySummary = box.locator('summary'), waitingSummary = waiting.locator('summary');
+  const waiting = page.locator('.home-requests');
+  const awayDetails = box.locator('details');
+  const awaySummary = box.locator('summary');
   const isOpen = (details) => details.evaluate((node) => node.open);
   const axeSource = await readFile(fileURLToPath(import.meta.resolve('axe-core/axe.min.js')), 'utf8');
   const checkLayout = async () => {
@@ -110,14 +110,11 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   await page.waitForURL(`${origin}/`);
   await box.getByText('Bir sonraki gelişinde sen yokken olanları burada göreceksin.').waitFor();
   assert.equal(await isOpen(awayDetails), false);
-  assert.equal(await isOpen(waitingDetails), false);
   assert.equal(await peeks.locator('summary :is(a, button, input, select, textarea)').count(), 0);
-  assert.match(await waitingSummary.textContent(), /3 kart cevabını bekliyor/u);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const closedAway = await box.boundingBox(), closedWaiting = await waiting.boundingBox();
-  assert.equal(closedAway.y, closedWaiting.y);
+  assert.ok(closedWaiting.y >= closedAway.y + closedAway.height);
   assert.equal(closedAway.width, closedWaiting.width);
-  assert.equal(closedAway.height, closedWaiting.height);
   await awaySummary.focus();
   await page.keyboard.press('Enter');
   assert.equal(await isOpen(awayDetails), true);
@@ -127,7 +124,7 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   assert.equal(await box.locator('[data-away-since]').innerText(), 'Son 24 saat');
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('cairn-away')).since), null);
   assert.equal(await page.evaluate(() => document.activeElement.id), 'away-summary');
-  // An open card fills its row and the closed one moves below it at full width.
+  // Both sections fill their own row.
   const row = await peeks.boundingBox();
   const openedAway = await box.boundingBox(), movedWaiting = await waiting.boundingBox();
   assert.equal(openedAway.width, row.width);
@@ -135,31 +132,6 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   assert.ok(movedWaiting.y >= openedAway.y + openedAway.height);
   await page.keyboard.press('Space');
   assert.equal(await isOpen(awayDetails), false);
-  await waitingSummary.click();
-  assert.equal(await isOpen(waitingDetails), true);
-  const openedWaiting = await waiting.boundingBox();
-  assert.equal(openedWaiting.y, closedWaiting.y, 'the opened card stays on its row');
-  assert.equal(openedWaiting.width, row.width);
-  assert.ok((await box.boundingBox()).y >= openedWaiting.y + openedWaiting.height);
-  await waitingSummary.click();
-  assert.equal(await isOpen(waitingDetails), false);
-  // Opening the first card while the second is open changes their order: the pressed heading must not move.
-  const settle = () => page.evaluate(() => new Promise((resolve) =>
-    requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await waitingSummary.click();
-  await settle();
-  await awaySummary.evaluate((node) => window.scrollBy(0, node.getBoundingClientRect().top - 200));
-  const summaryTop = () => awaySummary.evaluate((node) => node.getBoundingClientRect().top);
-  await awaySummary.focus();
-  await settle();
-  const pressedAt = await summaryTop(), scrolledTo = await page.evaluate(() => window.scrollY);
-  await page.keyboard.press('Enter');
-  await settle();
-  assert.ok(Math.abs(await summaryTop() - pressedAt) <= 1, 'the pressed heading stays in place');
-  assert.notEqual(await page.evaluate(() => window.scrollY), scrolledTo, 'the page scrolled to keep it there');
-  assert.equal(await page.evaluate(() => document.activeElement.id), 'away-summary');
-  await awaySummary.click();
-  await waitingSummary.click();
   await page.evaluate(() => window.scrollTo(0, 0));
   // "Seen" and the chevron share one line.
   const [seenAt, chevronAt] = await box.evaluate((node) => {
@@ -177,7 +149,6 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   await page.waitForFunction(() => document.querySelector('[data-away-status]')
     ?.textContent.includes('1 kart taşındı'));
   assert.equal(await isOpen(awayDetails), false);
-  assert.equal(await isOpen(waitingDetails), false);
   await awaySummary.click();
   await box.getByText('Order chairs').waitFor();
   assert.match(await box.locator('[data-away-status]').innerText(), /1 kart taşındı/u);
@@ -199,16 +170,16 @@ test('away visit, dismissal, and native answers with live draft protection', { t
     assert.equal(overlaps, false, `dismissal overlaps at ${width}px`);
   }
   await page.setViewportSize({ width: 1280, height: 900 });
-  await waitingSummary.click();
-  const waitingLink = waiting.locator(`#waiting-card-${card}`);
-  await waitingLink.focus();
+  const waitingButton = waiting.locator(`#request-${card}`);
+  await waitingButton.click();
+  await waitingButton.focus();
   clock.advance(1000);
   update(agent(), 'card', card, { needs: 'Pick a shade', choices: ['Use blue', 'Use green'] });
   watcher.emit('change', { kinds: ['card'] });
-  await waiting.getByText('Pick a shade', { exact: false }).waitFor();
+  await waiting.locator('.request-panel:not([hidden])').getByText('Pick a shade', { exact: true }).waitFor();
   assert.equal(await isOpen(awayDetails), true);
-  assert.equal(await isOpen(waitingDetails), true);
-  assert.equal(await page.evaluate(() => document.activeElement.id), `waiting-card-${card}`);
+  assert.equal(await waitingButton.getAttribute('aria-expanded'), 'true');
+  assert.equal(await page.evaluate(() => document.activeElement.id), `request-${card}`);
   await page.setViewportSize({ width: 390, height: 812 });
   const narrowAway = await box.boundingBox(), narrowWaiting = await waiting.boundingBox();
   assert.equal(narrowAway.x, narrowWaiting.x);
@@ -283,11 +254,8 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('cairn-away')).dismissed);
   assert.equal(await box.isHidden(), true);
   await page.setViewportSize({ width: 1280, height: 900 });
-  assert.equal((await waiting.boundingBox()).width, (await peeks.boundingBox()).width);
-  assert.equal(await isOpen(waitingDetails), false);
-  await waitingSummary.click();
   await page.setViewportSize({ width: 390, height: 812 });
-  await page.getByRole('link', { name: 'Tümünü gör (3)' }).click();
+  await page.getByRole('link', { name: 'Hepsi (3)' }).click();
   await page.waitForURL(`${origin}/waiting`);
   await checkLayout();
   const field = page.locator(`#answer-${card}`);
