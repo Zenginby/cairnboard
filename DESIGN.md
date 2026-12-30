@@ -398,9 +398,10 @@ stops it. When it is off the scene is the same picture, standing still.
 
 The second is the wave along project stones on Home and Projects: a project whose stones move is being worked on.
 Every `duration-wave` one timer starts a short lift along the laid stones, in the scene's beat of twelve steps a
-second (`duration-wave-step`). Only boxes in view with a card in progress take part, and the page rests between waves.
-A box settling on arrival or showing a change skips the wave. It stops while the tab is hidden, with reduced motion
-or with "Motion: less".
+second (`duration-wave-step`). Only boxes in view with a card in progress and a finished one take part, and the page
+rests between waves.
+A box settling on arrival or showing a change skips the wave. It stops while the tab is hidden, with reduced motion,
+with "Motion: less" and with "Background motion" off: a movement without an end needs a switch in the app.
 
 ```yaml
 duration-stagger: 40ms
@@ -489,6 +490,49 @@ front matter so their contrast is checked in every theme.
   Keep keyboard moves and the full-card focus ring. Keep forms outside the card link. Without scripts, card links,
   answer links and archive forms still work.
   The agent board and archive have no Needs you filter or request part.
+
+### Home
+
+- Put owner requests first after the date, overall card counts and away line, then projects and what happened.
+  Counts cover the owner's board even for projects hidden on Home.
+- Above 64rem, projects and agents share the left column and the journal sits at the right. Below, stack projects,
+  agents and journal in that order. Research, recent notes and Pinned follow; omit empty lists.
+- Up to three request tiles show one line each: project mark, Urgent or Important if applicable, and question.
+  Choose by priority, giving a different project a tile first within a priority.
+- Open one tile at a time in place, below the row or directly below its tile on a phone. Show its title on the tile.
+  Use the warm bridge with `color-warning-bg` over `color-glass-card`; keep focus on the pressed button.
+- Next requests opens the next four rows, with a link to the rest. Each row may open independently.
+  Keep open requests on live updates; without scripts, show the panels.
+- Show the full question, suggested answers, Now, Next, assignee and claim state, acceptance count and Open card
+  where available. Answer links follow the board card rule; send answers from the card or waiting page.
+- Show In progress now only when nothing waits and no shown project box already names the newest doing card.
+- The away line names failures and counts other changes. Open for details; dismiss it open or closed. Hide during first
+  steps, initial automatic loading or no changes. Show first visit, retry, lookback and trail-off states.
+- The five-week calendar uses four increasing steps from `color-tone-1-bg` through mixes with `color-tone-1` to
+  `color-tone-1-text`. Use the last 12 weeks' recorded-day quartiles, or cuts of 2, 5 and 9 jobs with fewer than 8 days.
+- Use `color-tone-1-text`, `color-text` and `color-canvas` for the numbers on successively stronger fills: at least
+  4.5:1 contrast. Unrecorded days are outlined, future days unfilled and today has a `color-focus` ring.
+- Link recorded days, including zero-job days, and tell the date and job count (or that it has an entry) on hover, on
+  focus and to screen readers. Show the two newest recorded days below, up to six jobs each.
+- Show at most six agent jobs, running first, with last comment, elapsed time or ended claim and last update.
+- Use the date as `h1`, section titles as `h2` and item headings as `h3`. End linked headings with a `quiet-link`.
+- Cam keeps text off the scene: the heading, requests, projects heading and shelf are panels only in that theme.
+
+### Project box
+
+- Use the same box on Home and Projects, with equal-width columns and the featured project first on Home.
+- Name at the left and localized percent at the right in `project-ink`. Ten stones each represent ten percent,
+  with partial fill and three shades of `project-tone` mixed with `project-ink` and `project-wash`.
+- Count only cards in visible columns. Show done/total, then in progress or, if none, up next.
+  Show Needs you with its count in `color-warning` when positive; project boxes offer no answer controls.
+- On Home name the newest doing card without a request, else the next such to-do card, last journal job or description.
+  On Projects show description, status and last job.
+- Round the share within 1–99 unless none or all are done: 199 of 200 is 99%. Without cards, show a dash,
+  pale stones and No cards yet. Label the row of stones with the done count, total and percentage.
+- Settle laid stones and count up once per tab when session memory is available and the script starts promptly.
+  On a changed share fill or empty the affected stones and update the number; hop only on an increase.
+- Wave only along laid stones in visible boxes with work in progress, and not with Background motion off. Timing and
+  hidden tabs are as in Motion. With reduced motion the stones stay still and a changed number may fade.
 
 ## Do's and Don'ts
 

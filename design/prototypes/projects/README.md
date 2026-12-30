@@ -1,5 +1,8 @@
 # Projects (Projeler)
 
+Since 2026-12-30 the app has moved on from this prototype: project boxes show a percentage and a row of stones, as
+on Home. See [DESIGN.md](../../../DESIGN.md) for the current rules.
+
 All projects in three sections, Aktif, Beklemede and Arşiv. Each section is a six-track grid of project boxes. Preview: `npm run design:serve`, then `http://127.0.0.1:4391/prototypes/projects/`.
 
 - **Reproduces:** the original's projects list (three status groups, each with a 24px section heading over a six-track grid that drops to two tracks at 64rem and one at 40rem) and its project box: a tone wash at the top of the box, the title with a short description and note count, the 64px progress ring, a large "13/15 kart" figure in the tone's text colour, and a focus line clamped to three lines. The box markup and CSS match the home page's project boxes, so a box looks the same on both pages.

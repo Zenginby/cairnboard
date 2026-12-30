@@ -192,7 +192,7 @@
   "settings.glass.off": "Off",
   "settings.glass.systemReduced": "Your system reduces transparency, so glass is off for now.",
   "settings.sceneMotion": "Background motion",
-  "settings.sceneMotion.about": "Lets the clouds, mist and glints in the background move slowly.",
+  "settings.sceneMotion.about": "Lets the background clouds, mist and glints and busy projects' stones move slowly.",
   "settings.sceneMotion.system": "Follow system",
   "settings.sceneMotion.on": "On",
   "settings.sceneMotion.off": "Off",

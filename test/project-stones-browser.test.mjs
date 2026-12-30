@@ -305,6 +305,13 @@ test('project stones settle, follow live changes, and wave only while work is in
     await page.evaluate(() => { delete document.documentElement.dataset.motion; });
     await checkServerBoxes();
 
+    // "Background motion: off" in Settings keeps the stones still as well.
+    await page.evaluate(() => { document.documentElement.dataset.sceneMotion = 'off'; });
+    await clearSamples();
+    await nextBeat();
+    assert.equal((await samples()).length, 0);
+    await page.evaluate(() => { document.documentElement.dataset.sceneMotion = 'on'; });
+
     // Moving out of view is enough to skip a beat.
     await page.setViewportSize({ width: 390, height: 200 });
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));

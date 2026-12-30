@@ -27,10 +27,25 @@ The cookie-protected read API serves `/api/home`, `/api/board`, `/api/notificati
 `/api/notes/:id` via GET
 (HEAD is also supported).
 
-**Home.** Below the greeting and the journal calendar come the two summary cards, your projects, the first five cards
-in progress beside the board breakdown and agent work, then the five newest entries of the latest day, research and
-recent notes. Each shortened list ends with a link to the rest. On wide screens the open Pinned panel at the right
-replaces the Pinned box when it lists the same notes; the box returns when you close the panel.
+**Home.** The date and overall card counts are followed by Waiting for you. Up to three requests appear as short
+lines in priority order. Press one to read the full question and card details in place. Next requests opens up to
+four more requests, and All opens the waiting page. Suggested answers open the card with a draft ready to send.
+You can answer directly on the waiting page. Answers become card comments and appear with the original question
+in Answered until an agent updates a card that still needs your input. When nothing waits, Home may show the latest
+card in progress if its project box does not already name it.
+
+Home and Projects both show the percentage of finished cards and a row of ten stones that fills as work is done.
+The boxes show card counts and how many requests need you. On Home they also show a current or upcoming job, the
+latest journal job or the project description. Choose which projects appear on Home with the On Home picker.
+A project with work in progress and some finished cards has a moving wave along its stones. To stop the wave, turn
+off Background motion under General on `/settings`, or turn on reduced motion in your system.
+
+Agent jobs appear below the projects, up to six, with their latest comments and time spent or expired claim.
+The journal sits beside the projects on wide screens and below the agents on narrow screens. Its five-week calendar
+uses four shades to show how many jobs were recorded each day. Today has a ring. Hover over a day, or focus a recorded
+one, for its details, and select a recorded day to open it. Below the calendar are the two latest recorded days, up
+to six jobs each. Research and recent notes follow. On wide screens the open Pinned panel at the right replaces the
+Pinned box when it lists the same notes; the box returns when you close the panel.
 
 **Journal.** The day page, day dialog and month preview list jobs by project in the order the projects first appear.
 Jobs within a project follow the file from oldest to newest, and jobs without a project come last. New jobs show
@@ -38,12 +53,10 @@ when they were written in 24-hour time. The project page's job list includes the
 interface formats times in the server's local time zone and leaves the time blank for older jobs.
 
 **While you were away.** After 30 minutes without activity, Home summarizes finished and failed agent jobs,
-card moves and new decisions from the change trail. The two compact cards on Home start collapsed, side by side
-on wide screens and stacked on small screens; an open card fills its row and the other moves below it. Expand
-While you were away for details, or dismiss it until your
-next visit even while collapsed. Expand Waiting for you to see up to three cards and the link to `/waiting`,
-where you can answer directly. Answers become card comments and appear with the original question in Answered
-until an agent updates a card that still needs your input.
+card moves and new decisions from the change trail in a line under the date. Open it to see the details or press
+Got it to dismiss it until your next visit, even while it is collapsed. If nothing changed, the automatic summary
+stays hidden. On your first visit you can ask to see the last 24 hours. If the summary fails to load, you can
+try again; if the change trail is off, the line offers a link to Settings.
 
 **Smooth scrolling and page changes.** In the Cam theme the glass boxes (panels, board columns, headings, document
 pages) are drawn as their glass tint over `cam-<mode>-frost.png`, a pre-blurred copy of the scene fixed to the
@@ -57,8 +70,9 @@ cross-document view transition); with reduced motion, pages swap instantly. Brow
 features simply load the page as before.
 
 **Agent board.** Keep agent work in one project and name it in `.cairn/config.json` as
-`"agents": { "project": "<project-id>" }`. Its cards then leave the main board and Home and appear on `/agents` (the
-robot button beside search); Home shows how many sit in each column. A column with `"hidden": true` (for example
+`"agents": { "project": "<project-id>" }`. Its cards leave the main board and appear on `/agents` (the
+robot button beside search). Home shows up to six jobs from the columns for work in progress, and counts for the
+other non-empty visible columns. A column with `"hidden": true` (for example
 `{ "key": "archive", "label": "Archive", "role": "done", "hidden": true }`) is left off both boards: move reviewed
 agent cards there and open them from the board's Archive link. The CLI and the API still list every column and card.
 Each agent card shows its last comment under the title and, once claimed, the time spent on the job: from the claim

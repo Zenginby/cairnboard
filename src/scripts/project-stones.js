@@ -149,7 +149,8 @@ function inView(svg) {
 }
 
 function wave() {
-  if (document.hidden || lessMotion()) return;
+  // The wave never ends by itself, so the setting for the moving background stops it too.
+  if (document.hidden || lessMotion() || root.dataset.sceneMotion === 'off') return;
   const step = duration('wave-step'), easing = token('ease-wave-step');
   let box = 0;
   for (const state of states.values()) {

@@ -27,10 +27,27 @@ Oturum çereziyle korunan okuma API’si `/api/home`, `/api/board`, `/api/notifi
 `/api/notes/:id` yollarında
 yalnız GET sunar (HEAD de desteklenir).
 
-**Ana sayfa.** Karşılama ve günlük takviminin altında iki özet kartı, projelerin, pano dağılımı ve ajan işlerinin
-yanında süren ilk beş kart, sonra son günün en yeni beş kaydı, araştırmalar ve son notlar gelir. Kısaltılan her liste
-kalanını açan bir bağlantıyla biter. Geniş ekranda sağdaki Sabitlenenler paneli açıkken ve aynı notları gösterirken
-Sabitlenenler kutusu gizlenir; paneli kapatınca kutu geri gelir.
+**Ana sayfa.** Tarih ve toplam kart sayılarının ardından Senden beklenenler gelir. Öncelik sırasına göre en fazla
+üç istek kısa birer satırda görünür. Sorunun tamamını ve kart ayrıntılarını yerinde okumak için bir isteğe bas.
+Sıradaki istekler satırına basınca en fazla dört istek daha görünür. Hepsi bağlantısı Senden beklenenler sayfasını
+açar. Önerilen cevabı seçince kart, gönderilmeye hazır bir taslakla açılır. Senden beklenenler sayfasında doğrudan
+cevap verebilirsin. Cevaplar kart yorumlarına eklenir ve ajan kartı güncelleyip hâlâ senden bir şey bekleyene kadar
+soruyla birlikte Cevapladıkların bölümünde görünür. Bekleyen istek yoksa ana sayfa en son güncellenen süren kartı
+ayrıca gösterir; o kartın adı bir proje kutusunda zaten geçiyorsa göstermez.
+
+Ana sayfa ve Projeler, biten kartların yüzdesini ve işler tamamlandıkça dolan on taşlık bir sırayı gösterir.
+Kutularda kart sayıları ve kaç isteğin seni beklediği yazar. Ana sayfada ayrıca süren ya da sıradaki iş,
+günlükteki son iş veya proje açıklaması görünür. Hangi projelerin görüneceğini "Ana sayfada" düğmesinden seçebilirsin.
+Hem süren hem bitmiş kartı olan projelerin taşlarında bir dalga gezer. Dalgayı durdurmak için `/settings`
+sayfasındaki Genel bölümünde Arka plan hareketi'ni kapat ya da sisteminde hareket azaltmayı aç.
+
+Projelerin altında en fazla altı ajan işi, son yorumu ve ne kadar sürdüğüyle görünür; sahiplenme süresi dolan iş
+de belli olur. Günlük, geniş ekranda projelerin yanında, dar ekranda ajan işlerinin altında yer alır. Beş haftalık
+takvim, her gün kaç iş kaydedildiğini rengin dört tonuyla gösterir. Bugünün etrafında bir halka vardır. Ayrıntılar için
+imleci günün üzerinde tut ya da klavyeyle kaydı olan bir güne odaklan. Kaydı olan bir güne basınca o gün açılır.
+Takvimin altında kaydı olan son iki günün en fazla altışar işi görünür. Ardından araştırmalar ve son notlar gelir.
+Geniş ekranda sağdaki Sabitlenenler paneli açıkken ve aynı notları gösterirken Sabitlenenler kutusu gizlenir;
+paneli kapatınca kutu geri gelir.
 
 **Günlük.** Gün sayfası, gün penceresi ve ay önizlemesi işleri, projelerin ilk göründüğü sırayla gruplar.
 Her projede işler dosyadaki sırayla eskiden yeniye dizilir ve projesiz işler en sonda yer alır. Yeni işlerin
@@ -38,12 +55,10 @@ yazıldığı saat 24 saat biçiminde gösterilir. Proje sayfasındaki iş liste
 Saatler sunucunun yerel saat dilimine göre gösterilir. Eski işlerde saat bilgisi boş kalır.
 
 **Sen yokken.** 30 dakika etkinlik olmayınca ana sayfa değişiklik izinden biten ve başarısız ajan işlerini,
-taşınan kartları ve yeni kararları özetler. Ana sayfadaki iki küçük kart kapalı başlar, geniş ekranda yan yana,
-dar ekranda alt alta durur; açılan kart satırını kaplar, öbürü altına iner.
-Sen yokken kartını ayrıntılar için açabilir, kapalıyken de Gördüm düğmesiyle bir
-sonraki gelişine kadar gizleyebilirsin. Seni bekleyenler kartını açınca ilk üç kartı ve `/waiting` bağlantısını
-görürsün. Burada kartlara doğrudan cevap yazabilirsin. Cevaplar kart yorumlarına eklenir ve ajan kartı güncelleyip
-hâlâ senden bir şey bekleyene kadar soruyla birlikte Cevapladıkların bölümünde görünür.
+taşınan kartları ve yeni kararları tarih altındaki bir satırda özetler. Ayrıntıları görmek için satırı açabilir,
+kapalıyken bile Gördüm düğmesiyle bir sonraki gelişine kadar gizleyebilirsin. Bir şey değişmediyse otomatik özet
+gizli kalır. İlk gelişinde son 24 saati göstermesini isteyebilirsin. Özet yüklenemezse yeniden deneyebilir,
+değişiklik izi kapalıysa satırdaki bağlantıyla Ayarlar'ı açabilirsin.
 
 **Akıcı kaydırma ve sayfa geçişleri.** Cam temasında cam kutular (paneller, pano sütunları, başlıklar, belge
 sayfaları) her kutu için canlı arka plan bulanıklığı istemek yerine, camın rengi ile pencereye sabitlenmiş, önceden
@@ -58,8 +73,9 @@ hareket azaltma açıkken sayfalar anında değişir. Bu özellikleri bilmeyen t
 gibi yükler.
 
 **Ajan panosu.** Ajan işlerini bir projede toplayın ve `.cairn/config.json` dosyasına
-`"agents": { "project": "<proje-kimliği>" }` olarak yazın. Bu projenin kartları ana panodan ve Ana sayfadan çıkar,
-`/agents` sayfasında (aramanın yanındaki robot düğmesi) görünür; Ana sayfa her sütunda kaç iş olduğunu gösterir.
+`"agents": { "project": "<proje-kimliği>" }` olarak yazın. Bu projenin kartları ana panodan çıkar,
+`/agents` sayfasında (aramanın yanındaki robot düğmesi) görünür. Ana sayfa süren işler sütunlarından en fazla altı
+işi, boş olmayan diğer görünür sütunlardan ise iş sayılarını gösterir.
 `"hidden": true` taşıyan sütun (örneğin `{ "key": "archive", "label": "Arşiv", "role": "done", "hidden": true }`) iki
 panoda da görünmez: incelenen ajan kartlarını oraya taşıyın, panonun Arşiv bağlantısından açın. CLI ve API bütün
 sütunları ve kartları listelemeyi sürdürür.
