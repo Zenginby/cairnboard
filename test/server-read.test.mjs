@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, openSync, writeFileSync } from 'node:fs';
+import { mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { openContext } from '../core/context.mjs';
 import { __setFsHooks } from '../core/fsx.mjs';
@@ -214,12 +214,13 @@ test('the board API and CLI retain the original card fields with aliases and top
   const { open, put, data, home, clock } = documentFixture(t);
   put('projects/alpha.md', { id: 'p-000001', title: 'Alpha', aliases: ['First'], topics: { site: 'Site' } });
   put('cards/work.md', { id: 'c-000001', title: 'Alpha: Work (#84)', project: 'p-000001',
-    column: 'doing', topic: 'site' });
+    column: 'doing', topic: 'site', needs: 'Decide' });
   const ctx = open();
   const view = boardView(ctx);
   const expected = okEnvelope(view.data, [...ctx.warnings, ...view.warnings]);
   const cards = expected.data.columns.flatMap((column) => column.cards);
   assert.ok(cards.every((card) => !Object.hasOwn(card, 'project') && !Object.hasOwn(card, 'topic')));
+  assert.ok(cards.every((card) => !Object.hasOwn(card, 'question')));
   assert.equal(cards.find((card) => card.id === 'c-000001').content.title, 'Alpha: Work (#84)');
   assert.equal(cards.find((card) => card.id === 'c-000001').content.topic, 'site');
   let response;
@@ -230,6 +231,31 @@ test('the board API and CLI retain the original card fields with aliases and top
   const cli = await runCli(['board', '--json'], { home, data, clock });
   assert.equal(cli.code, 0, cli.stderr);
   assert.deepEqual(cli.json, response);
+});
+
+test('board questions are null in done and hidden columns and on the agent and archive boards', async (t) => {
+  const { open, put, data } = documentFixture(t);
+  const file = join(data, '.cairn/config.json');
+  const config = JSON.parse(readFileSync(file, 'utf8'));
+  config.agents = { project: 'p-000002' };
+  config.columns.push({ key: 'archive', label: 'Archive', role: 'todo', hidden: true });
+  writeFileSync(file, JSON.stringify(config));
+  put('cards/work.md', { id: 'c-000001', title: 'Work', column: 'doing', project: 'p-000001', needs: 'Decide' });
+  put('cards/done.md', { id: 'c-000003', title: 'Done', column: 'done', project: 'p-000001', needs: 'Decide' });
+  put('cards/hidden.md', { id: 'c-000005', title: 'Hidden', column: 'archive', project: 'p-000001', needs: 'Decide' });
+  put('cards/agent.md', { id: 'c-000006', title: 'Agent', column: 'doing', project: 'p-000002', needs: 'Decide' });
+  put('cards/agent-archive.md',
+    { id: 'c-000007', title: 'Archived agent', column: 'archive', project: 'p-000002', needs: 'Decide' });
+  const reader = createRead({ open, render: () => ({ html: '' }) });
+  const questions = async (scope) => new Map((await reader.board({ scope })).data.columns
+    .flatMap((column) => column.cards).map((card) => [card.id, card.question]));
+  const owner = await questions('owner');
+  assert.deepEqual(owner.get('c-000001'), { needs: 'Decide', choices: [], multiChoice: false });
+  assert.equal(owner.get('c-000003'), null);
+  assert.deepEqual(await questions('agents'), new Map([['c-000006', null]]));
+  assert.deepEqual(await questions('owner-archive'), new Map([['c-000005', null]]));
+  assert.deepEqual(await questions('archive'), new Map([['c-000007', null]]));
+  assert.equal((await questions(undefined)).get('c-000005'), null);
 });
 
 test('Card side panel limits open cards from the same project to eight', async (t) => {

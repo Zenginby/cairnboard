@@ -22,7 +22,7 @@ import { homeView, boardView, showView, projectsView, projectSummary, result, ag
 import { okEnvelope } from '../cli/output.mjs';
 import { createRenderPool } from './render-pool.mjs';
 import { searchView } from './search.mjs';
-import { awaySummary, waitingCards } from './away.mjs';
+import { awaySummary, ownerQuestions, waitingCards } from './away.mjs';
 import { hasToolSnapshots, mergeTools, readToolSnapshots } from '../core/tools.mjs';
 import { uiLanguage } from '../src/i18n/index.mjs';
 
@@ -310,6 +310,18 @@ export function createRead({ open, render = createRenderPool().render }) {
         const matches = active ? (card) => (cardTopic(names, card.data.topic)?.key ?? NO_TOPIC) === active : undefined;
         const view = boardView(ctx, {}, { scope, project: refs, topic: matches });
         joinProjects(view, projects, boardDetails, chosen);
+        const cards = view.data.columns.flatMap((column) => column.cards);
+        const keyFor = (card) => JSON.stringify([card.id, stripHidden(card.path).text]);
+        const shown = new Set(cards.map(keyFor));
+        const questions = scope === undefined || scope === 'owner'
+          ? ownerQuestions(ctx, { attention: attentionView(ctx),
+            cards: entity.list(ctx, 'card').filter((card) => shown.has(keyFor(card))), keyFor })
+          : new Map();
+        for (const card of cards) {
+          const question = questions.get(keyFor(card));
+          card.question = question && !question.answer
+            ? { needs: question.needs, choices: question.choices, multiChoice: question.multiChoice } : null;
+        }
         if (chosen) Object.assign(view.data, { project: chosen, topics, topic: active });
         return okEnvelope(view.data, [...ctx.warnings, ...view.warnings]);
       });

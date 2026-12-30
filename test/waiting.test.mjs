@@ -3,16 +3,17 @@ import assert from 'node:assert/strict';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
 import { Writable } from 'node:stream';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openContext } from '../core/context.mjs';
+import { __setFsHooks } from '../core/fsx.mjs';
 import { addCard, claimCard, commentCard, doneCard } from '../core/card.mjs';
 import { resolve, update } from '../core/entity.mjs';
 import { setFields } from '../core/frontmatter.mjs';
 import { reconcileExternal } from '../core/changes.mjs';
 import { CairnError } from '../core/errors.mjs';
 import { notificationsView } from '../cli/views.mjs';
-import { waitingCards } from '../server/away.mjs';
+import { ownerQuestions, waitingCards } from '../server/away.mjs';
 import { createRead } from '../server/read.mjs';
 import { createCards, mark } from '../server/cards.mjs';
 import { createWrites } from '../server/writes.mjs';
@@ -100,6 +101,85 @@ test('waiting includes needs and notification-only cards, with priority order an
   assert.ok(waiting.every((item) => Array.isArray(item.choices) && item.choices.length === 0));
   assert.deepEqual((await f.reader.waiting()).data, { waiting, answered });
   assert.deepEqual((await f.reader.home()).data.waiting, { total: 5, items: waiting.slice(0, 3) });
+  const ctx = f.open();
+  const questions = ownerQuestions(ctx, { attention: notificationsView(ctx) });
+  assert.deepEqual([...questions.keys()].sort(), [urgent, important, tagged, '@cards/no-id', low].sort());
+  const board = await f.reader.board({ scope: 'owner' });
+  for (const card of board.data.columns.flatMap((column) => column.cards)) {
+    const question = waiting.find((item) => item.id === card.id);
+    assert.equal(card.question !== null, question !== undefined, card.content.title);
+    assert.deepEqual(card.question, question
+      ? { needs: question.needs, choices: question.choices, multiChoice: question.multiChoice } : null);
+  }
+});
+
+test('board questions disappear after an answer and return after an agent updates needs', async (t) => {
+  const f = fixture(t);
+  const id = f.add('Question', { needs: 'Decide', choices: ['Green', 'Blue'], multiChoice: true });
+  const question = async () => (await f.reader.board({ scope: 'owner' })).data.columns
+    .flatMap((column) => column.cards).find((card) => card.id === id).question;
+  assert.deepEqual(await question(), { needs: 'Decide', choices: ['Green', 'Blue'], multiChoice: true });
+  assert.equal((await f.reader.home()).data.waiting.total, 1);
+  assert.equal((await f.post(id, { text: 'Green', mark: f.get().waiting[0].mark })).status, 303);
+  assert.equal(f.card(id).data.needs, 'Decide');
+  assert.equal(await question(), null);
+  const ctx = f.open();
+  assert.equal(ownerQuestions(ctx, { attention: notificationsView(ctx) }).get(id).answer.text, 'Green');
+  assert.deepEqual((await f.reader.waiting()).data.waiting, []);
+  assert.equal((await f.reader.home()).data.waiting.total, 0);
+  const updated = await runCli(['card', 'update', id, '--needs', 'Decide again', '--actor', 'worker', '--json'],
+    { home: f.opts.home, data: f.opts.dataDir, clock: f.clock });
+  assert.equal(updated.code, 0, updated.stderr);
+  assert.deepEqual(await question(), { needs: 'Decide again', choices: [], multiChoice: false });
+  assert.equal((await f.reader.waiting()).data.waiting[0].id, id);
+  assert.equal((await f.reader.home()).data.waiting.total, 1);
+});
+
+test('duplicate card ids leave each file with its own question until the ids are repaired', async (t) => {
+  const f = fixture(t);
+  mkdirSync(join(f.opts.dataDir, 'cards'), { recursive: true });
+  const put = (name, fields) => writeFileSync(join(f.opts.dataDir, 'cards', `${name}.md`),
+    `---\nid: c-000001\ntitle: ${name}\n${fields}\n---\n`);
+  put('First', 'column: backlog\nneeds: First question');
+  put('Second', 'column: backlog\nneeds: Second question');
+  put('Done', 'column: done\nneeds: Finished');
+  put('Other', 'column: backlog');
+  const expected = [['First', 'First question'], ['Second', 'Second question']];
+  assert.deepEqual(f.get().waiting.map((item) => [item.title, item.needs]), expected);
+  const board = await f.reader.board({ scope: 'owner' });
+  assert.deepEqual(board.data.columns.flatMap((column) => column.cards)
+    .map((card) => [card.content.title, card.question?.needs ?? null]),
+  [['First', 'First question'], ['Other', null], ['Second', 'Second question'], ['Done', null]]);
+});
+
+test('board reads the event log lazily and once per request for multiple owner comments', async (t) => {
+  const f = fixture(t);
+  mkdirSync(join(f.opts.dataDir, 'projects'), { recursive: true });
+  writeFileSync(join(f.opts.dataDir, 'projects/alpha.md'), '---\nid: p-000001\ntitle: Alpha\n---\n');
+  writeFileSync(join(f.opts.dataDir, 'projects/beta.md'), '---\nid: p-000002\ntitle: Beta\n---\n');
+  const first = f.add('First', { needs: 'Decide', project: 'p-000001' });
+  const second = f.add('Second', { needs: 'Decide', project: 'p-000001' });
+  f.add('Other', { needs: 'Decide', project: 'p-000002' });
+  const log = join(f.open().root, '.cairn/events/2026-11.jsonl');
+  let reads = 0;
+  const trackReads = () => __setFsHooks({ openSync(path, ...args) {
+    if (path === log) reads++;
+    return openSync(path, ...args);
+  } });
+  t.after(() => __setFsHooks());
+  trackReads();
+  await f.reader.board({ scope: 'owner' });
+  assert.equal(reads, 0);
+  __setFsHooks();
+  commentCard(f.actor('web:owner'), first, 'Yes');
+  commentCard(f.actor('web:owner'), second, 'Yes');
+  trackReads();
+  await f.reader.board({ scope: 'owner', project: 'p-000002' });
+  assert.equal(reads, 0, 'owner comments outside the selected board must not read the log');
+  await f.reader.board({ scope: 'owner' });
+  assert.equal(reads, 1);
+  await f.reader.board({ scope: 'owner' });
+  assert.equal(reads, 2, 'the next request reads a fresh event index');
 });
 
 test('waiting exposes ordered suggestions and omits malformed hand-edited lists', (t) => {

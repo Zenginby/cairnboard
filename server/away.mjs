@@ -252,7 +252,7 @@ function answerFor(ctx, card, eventsFor) {
 }
 
 // The board dialog imports the same card panel as the standalone page. Only read the event
-// log for cards with a prior owner comment, and share the event index on the waiting page.
+// log for cards with a prior owner comment, and share the event index across cards.
 export function cardQuestion(ctx, card, column = effectiveColumn(ctx.config, card),
   tagged = cardAttentionTag(card) === 'waiting',
   eventsFor = (item) => cardEvents(ctx, eventsByTarget(ctx, readEvents(ctx)), item)) {
@@ -266,21 +266,36 @@ export function cardQuestion(ctx, card, column = effectiveColumn(ctx.config, car
 
 const priorityOrder = new Map(['urgent', 'important', 'normal', 'low'].map((value, index) => [value, index]));
 
-export function waitingCards(ctx, { attention }) {
+// Page readers can key by file so cards with duplicate ids retain their individual questions until repaired.
+export function ownerQuestions(ctx, { attention, cards = listCards(ctx, { includeDone: true }),
+  keyFor = (card) => card.id ?? card.ref }) {
   const tagged = new Set(attention.items.filter((item) => item.kind === 'waiting').map((item) => item.key));
+  let byTarget;
+  const eventsFor = (card) => cardEvents(ctx, byTarget ??= eventsByTarget(ctx, readEvents(ctx)), card);
+  const questions = new Map();
+  for (const card of cards) {
+    const ref = card.id ?? card.ref;
+    const column = effectiveColumn(ctx.config, card);
+    const question = cardQuestion(ctx, card, column, tagged.has(`waiting:${ref}`), eventsFor);
+    if (question) questions.set(keyFor(card), question);
+  }
+  return questions;
+}
+
+export function waitingCards(ctx, { attention }) {
+  const cards = listCards(ctx, { includeDone: true });
+  const questions = ownerQuestions(ctx, { attention, cards, keyFor: (card) => card.path });
   const projects = new Map();
   for (const project of list(ctx, 'project')) {
     for (const ref of [project.id, `@${project.path.slice(0, -3)}`, `@${project.path}`]) {
       if (ref) projects.set(ref, plain(project.title));
     }
   }
-  let byTarget;
-  const eventsFor = (card) => cardEvents(ctx, byTarget ??= eventsByTarget(ctx, readEvents(ctx)), card);
   const waiting = [], answered = [];
-  for (const card of listCards(ctx, { includeDone: true })) {
-    const column = effectiveColumn(ctx.config, card);
-    const question = cardQuestion(ctx, card, column, tagged.has(`waiting:${card.id ?? card.ref}`), eventsFor);
+  for (const card of cards) {
+    const question = questions.get(card.path);
     if (!question) continue;
+    const column = effectiveColumn(ctx.config, card);
     const item = { ...question, title: plain(card.title), project: projects.get(card.data.project) ?? null,
       column: plain(column.label), priority: priorityOrder.has(card.data.priority) ? card.data.priority : 'normal',
       updated: typeof card.data.updated === 'string' ? card.data.updated : null };
