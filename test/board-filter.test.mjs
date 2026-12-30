@@ -14,6 +14,8 @@ import { createRead } from '../server/read.mjs';
 import { createRenderPool } from '../server/render-pool.mjs';
 import { loginUrl, siteHost } from '../server/session.mjs';
 import { openContext } from '../core/context.mjs';
+import { commentCard } from '../core/card.mjs';
+import { relativeTime } from '../src/components/relative-time.mjs';
 import { APP_ALLOWLIST, filterAllowed } from '../scripts/lib/design-check/allowlist.mjs';
 import { resolveBrowser } from '../scripts/lib/design-check/config.mjs';
 import { cardAddHref, filterBoardCards, summaryText } from '../src/scripts/board-filter.js';
@@ -96,6 +98,39 @@ test('filterBoardCards searches card text (Turkish-aware) and counts priorities 
   assert.equal(filterBoardCards(cards, { query: '   ' }, SAMPLE_COLUMNS).total, 4, 'a blank query hides nothing');
 });
 
+test('needs counts ignore their own toggle and follow project, priority and search', () => {
+  const cards = [
+    { id: 'c-1', column: 'todo', project: 'north', priority: 'urgent', needs: true, text: 'Map' },
+    { id: 'c-2', column: 'todo', project: 'north', priority: 'important', needs: false, text: 'Map' },
+    { id: 'c-3', column: 'todo', project: 'garden', priority: 'low', needs: true, text: 'Seeds' },
+    { id: 'c-4', column: 'doing', project: 'north', priority: 'urgent', needs: true, text: 'Map' },
+    { id: 'c-5', column: 'doing', project: 'garden', priority: 'important', needs: false, text: 'Seeds' },
+    { id: 'c-6', column: 'doing', project: 'north', priority: 'low', needs: true, text: 'Compass' },
+  ];
+  const cases = [
+    [{}, ['c-1', 'c-3', 'c-4', 'c-6'], { todo: 2, doing: 2 }],
+    [{ priority: 'urgent' }, ['c-1', 'c-4'], { todo: 1, doing: 1 }],
+    [{ project: 'north' }, ['c-1', 'c-4', 'c-6'], { todo: 1, doing: 2 }],
+    [{ query: 'map' }, ['c-1', 'c-4'], { todo: 1, doing: 1 }],
+    [{ project: 'north', priority: 'low', query: 'map' }, [], { todo: 0, doing: 0 }],
+  ];
+  for (const [selection, ids, counts] of cases) {
+    const off = filterBoardCards(cards, { ...selection, needs: false }, ['todo', 'doing']);
+    const on = filterBoardCards(cards, { ...selection, needs: true }, ['todo', 'doing']);
+    assert.deepEqual(on.visible.map((card) => card.id), ids);
+    assert.equal(on.total, ids.length);
+    assert.deepEqual(on.counts, counts);
+    assert.deepEqual(on.needsCounts, counts);
+    assert.deepEqual(off.needsCounts, counts);
+    assert.equal(on.needsTotal, ids.length);
+    assert.equal(off.needsTotal, ids.length);
+  }
+  assert.deepEqual(filterBoardCards(cards, { needs: true, priority: 'urgent' }).priorityCounts,
+    { '': 4, urgent: 2, important: 0, low: 2 });
+  assert.deepEqual(filterBoardCards(cards, { needs: true, project: 'north', query: 'map' }).priorityCounts,
+    { '': 2, urgent: 2, important: 0, low: 0 });
+});
+
 function fixture(t) {
   const dataDir = tempDir(t);
   const home = tempDir(t);
@@ -104,6 +139,7 @@ function fixture(t) {
   const configFile = join(dataDir, '.cairn/config.json');
   const config = JSON.parse(readFileSync(configFile, 'utf8'));
   config.agents = { project: 'p-agent1' };
+  config.columns.push({ key: 'hidden-work', label: 'Hidden work', role: 'doing', hidden: true });
   writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
 
   const writeMd = (relPath, fields, body = 'Not.\n') => {
@@ -120,15 +156,15 @@ function fixture(t) {
   writeMd('projects/ajan.md', { id: 'p-agent1', title: 'Ajan İşleri', tone: 6, status: 'active' });
 
   writeMd('cards/harita-cizimi.md', {
-    id: 'c-kuz001',
-    title: 'Harita katmanlarını düzenle',
+    id: 'c-kar001',
+    title: 'Kuzey Rotası: harita katmanlarını düzenle',
     column: 'doing',
     project: 'p-kuzey1',
     topic: 'maps',
     priority: 'urgent',
     now: 'Kontur çizgileri yeniden ölçekleniyor',
     next: 'Bu satır pano kart yüzünde görünmemeli',
-    needs: 'Son baskı boyutunu onayla',
+    needs: 'Son baskı boyutunu onayla. ' + 'Haritanın kenar boşluklarını da kontrol et. '.repeat(9),
   });
   writeMd('cards/sera-sulama.md', {
     id: 'c-bah002',
@@ -142,7 +178,7 @@ function fixture(t) {
     id: 'c-gen003',
     title: 'Defter sayfalarını numarala',
     column: 'backlog',
-    tags: ['bekliyor'],
+    tags: ['bekliyor', 'waiting'],
   });
   writeMd('cards/ajan-karti.md', {
     id: 'c-agn004',
@@ -150,10 +186,19 @@ function fixture(t) {
     column: 'doing',
     project: 'p-agent1',
     now: 'Ajan tarafında sürdürülüyor',
+    assignee: 'worker',
+    claimed: '2026-11-10T11:30:00Z',
+    lease: '2099-11-10T13:00:00Z',
   });
+  writeMd('cards/lapsed.md', { id: 'c-agn005', title: 'Lapsed work', column: 'doing', project: 'p-agent1',
+    assignee: 'worker-of-the-long-night-shift', claimed: '2020-11-10T11:45:00Z', lease: '2020-11-10T12:00:00Z' });
+  writeMd('cards/finished.md', { id: 'c-agn006', title: 'Finished work', column: 'done', project: 'p-agent1',
+    assignee: 'worker', claimed: '2026-11-10T11:40:00Z', done: '2026-11-10T12:00:00Z' });
+  writeMd('cards/hidden.md', { id: 'c-agn007', title: 'Archived work', column: 'hidden-work', project: 'p-agent1' });
 
   const open = () => openContext({ mode: 'read', dataDir, home, env: {}, clock });
-  return { open, dataDir };
+  const openWrite = () => openContext({ mode: 'write', actor: 'web:owner', dataDir, home, env: {}, clock });
+  return { open, openWrite, dataDir };
 }
 
 async function inProcess(app, path, headers = {}) {
@@ -203,11 +248,11 @@ test('/board smoke: 200, search, project choice, priority pills and counter in H
   // Columns that share a role (doing, review) become one lane; the link shows every column again.
   assert.match(board.body,
     /<section class="board-column role-doing"[^>]*data-column-key="doing"[\s\S]*?<h2[^>]*>Sürüyor</u);
-  assert.match(board.body, /<span class="chip column-chip">Doing<\/span>/u);
+  assert.match(board.body, /<span class="card-column">Doing<\/span>/u);
   assert.match(board.body, /<a class="action-link board-columns-toggle" href="\/board\?columns=all">4 sütunu göster/u);
   const all = await inProcess(app, '/board?columns=all');
   assert.match(all.body, /data-board-summary[^>]*>\s*3 kart · 4 sütun\s*</u);
-  assert.doesNotMatch(all.body, /column-chip/u);
+  assert.doesNotMatch(all.body, /card-column"/u);
   assert.match(all.body, /href="\/board\?columns=lanes">Sütunları grupla/u);
   // The reader's choice sets the cookie; a prefetch (either header, either path spelling) shows the page but never
   // writes it.
@@ -224,15 +269,62 @@ test('/board smoke: 200, search, project choice, priority pills and counter in H
   assert.match(String((await inProcess(app, '/board/?columns=lanes')).headers['set-cookie']),
     /cairn-board-columns=lanes/u);
 
-  assert.match(board.body, /class="status-lines"/u);
+  assert.match(board.body, /class="card-line"/u);
   assert.match(board.body, /Kontur çizgileri yeniden ölçekleniyor/u);
   assert.match(board.body, /Son baskı boyutunu onayla/u);
   assert.doesNotMatch(board.body, /Bu satır pano kart yüzünde görünmemeli/u);
 
   const agents = await inProcess(app, '/agents');
   assert.equal(agents.status, 200);
-  assert.doesNotMatch(agents.body, /data-board-toolbar/u);
+  assert.doesNotMatch(agents.body, /data-board-toolbar|data-filter-needs/u);
   assert.doesNotMatch(agents.body, /Ajan tarafında sürdürülüyor/u);
+  const agentCard = (html, id) => html.match(new RegExp(`<li id="card-${id}"[^]*?</li>`, 'u'))?.[0] ?? '';
+  const lapsed = agentCard(agents.body, 'c-agn005');
+  const endedAt = relativeTime('2020-11-10T12:00:00Z').full;
+  assert.ok(lapsed.includes(`<span title="${endedAt}">, süresi doldu</span>`));
+  assert.match(lapsed, /<time datetime="PT0H15M">15 dk\. sürdü<\/time>/u);
+  const running = agentCard(agents.body, 'c-agn004');
+  assert.match(running, /<time datetime="PT0H30M">30 dk\. çalışıyor<\/time>/u);
+  const finished = agentCard(agents.body, 'c-agn006');
+  assert.match(finished, /<time datetime="PT0H20M">20 dk\. sürdü<\/time>/u);
+  assert.doesNotMatch(running + finished, /süresi doldu/u);
+
+  const archive = await inProcess(app, '/agents?archive');
+  assert.equal(archive.status, 200);
+  const archived = agentCard(archive.body, 'c-agn007');
+  assert.match(archived, /class="card-face card-finished"/u);
+  assert.deepEqual(archived.match(/<(?:a|button|form)\b/gu), ['<a']);
+  assert.doesNotMatch(archive.body, /data-filter-needs|column-add|class="card-quick"/u);
+});
+
+test('/board renders needs counts before scripts, limited to the topic, and none in the archive', async (t) => {
+  if (!existsSync(join(repo, 'dist/app/server/entry.mjs'))) {
+    return integrationUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
+  }
+  const { open, openWrite, dataDir } = fixture(t);
+  const other = join(dataDir, 'cards/genel-defter.md');
+  writeFileSync(other, readFileSync(other, 'utf8')
+    .replace('column: "backlog"', 'column: "backlog"\nproject: "p-kuzey1"'));
+  const { handler } = await import('../dist/app/server/entry.mjs');
+  const pool = createRenderPool();
+  t.after(() => pool.close());
+  const app = createApp({ root: repo, guard, handler, locals: { cairn: createRead({ open, render: pool.render }) } });
+  const buttons = (body) => [...body.matchAll(/<button[^>]*data-filter-needs[^>]*>[\s\S]*?<\/button>/gu)];
+  const counts = (body) => buttons(body).filter(([html]) => !/<button[^>]*\bhidden\b/u.test(html))
+    .map(([html]) => Number(html.match(/data-needs-count[^>]*>(\d+)</u)?.[1]));
+  const all = await inProcess(app, '/board?project=p-kuzey1');
+  assert.deepEqual(counts(all.body), [2, 1, 1]);
+  assert.deepEqual(buttons(all.body).map(([html]) => html.match(/\bid="([^"]+)"/u)?.[1]),
+    ['board-needs', 'board-needs-0', 'board-needs-1', 'board-needs-2']);
+  const topic = await inProcess(app, '/board?project=p-kuzey1&topic=maps');
+  assert.deepEqual(counts(topic.body), [1, 1]);
+  for (const [html] of buttons(topic.body)) {
+    assert.match(html, /aria-pressed="false"/u);
+    assert.match(html, /aria-label="Senden \d+[^"]*Yalnız senden beklenenleri göster"/u);
+  }
+  commentCard(openWrite(), 'c-kar001', 'Onaylandı', { answer: true });
+  assert.deepEqual(counts((await inProcess(app, '/board?project=p-kuzey1&topic=maps')).body), []);
+  assert.equal(buttons((await inProcess(app, '/board?archive')).body).length, 0);
 });
 
 test('summaryText picks the single template for one card', () => {
@@ -256,6 +348,7 @@ test('one card and one column read as singular in English on the board and Home'
   t.after(() => { process.env.CAIRN_LANGUAGE = 'tr'; });
 
   const board = await inProcess(app, '/board');
+  assert.match(board.body, /aria-label="Needs you 2\. Show only what needs you"/u);
   assert.match(board.body, /data-template="\{n\} cards · 3 columns"/u);
   assert.match(board.body, /data-template-single="1 card · 3 columns"/u);
   assert.match(board.body, /data-board-summary[^>]*>\s*3 cards · 3 columns\s*</u);
@@ -320,7 +413,7 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   }
   const port = server.address().port;
   let stream;
-  const { open } = fixture(t);
+  const { open, openWrite } = fixture(t);
   const pool = createRenderPool();
   t.after(() => pool.close());
   const { handler } = await import('../dist/app/server/entry.mjs');
@@ -356,9 +449,9 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
 
   const summary = page.locator('[data-board-summary]');
   assert.equal((await summary.innerText()).trim(), '3 kart · 3 sütun');
-  const clamp = await page.locator('#card-c-kuz001 .status-line-now dd')
+  const clamp = await page.locator('#card-c-kar001 .card-line')
     .evaluate((el) => getComputedStyle(el).webkitLineClamp);
-  assert.equal(clamp, '2');
+  assert.equal(clamp, '1');
 
   // `/` focuses the board's own search (not the global dialog).
   // A query matches titles, status values and project names.
@@ -369,7 +462,7 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   assert.equal(await page.locator('dialog[open]').count(), 0);
   await page.keyboard.type('KONTUR');
   assert.equal((await summary.innerText()).trim(), '1 kart · 3 sütun');
-  assert.equal(await page.locator('#card-c-kuz001').isVisible(), true);
+  assert.equal(await page.locator('#card-c-kar001').isVisible(), true);
   assert.equal(await page.locator('#card-c-bah002').isVisible(), false);
   const clear = page.getByRole('button', { name: 'Süzgeçleri temizle' });
   assert.equal(await clear.isVisible(), true);
@@ -380,17 +473,26 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   await search.fill('kış bahçesi');
   assert.equal((await summary.innerText()).trim(), '1 kart · 3 sütun', 'the project name is searched');
   assert.equal(await page.locator('#card-c-bah002').isVisible(), true);
+  for (const query of ['kuzey rotası: harita', 'son baskı', 'mmmm']) {
+    await search.fill(query);
+    assert.equal((await summary.innerText()).trim(), '1 kart · 3 sütun', query);
+    assert.equal(await page.locator('#card-c-kar001').isVisible(), true);
+  }
   await search.fill('şimdi');
   assert.equal((await summary.innerText()).trim(), '0 kart · 3 sütun', 'status labels are not searched');
+  for (const query of ['soru', 'kartta', 'gör']) {
+    await search.fill(query);
+    assert.equal(await page.locator('#card-c-gen003').isVisible(), false, query);
+  }
   await search.fill('BEKLİYOR');
   assert.equal((await summary.innerText()).trim(), '1 kart · 3 sütun', 'tags are searched, though not shown');
   assert.equal(await page.locator('#card-c-gen003').isVisible(), true);
   await search.fill('');
 
-  // Choose Kuzey Rotası: only c-kuz001 in doing remains visible; backlog becomes empty and shows board.empty.
+  // Choose Kuzey Rotası: only c-kar001 in doing remains visible; backlog becomes empty and shows board.emptyFiltered.
   await page.locator('#board-project').selectOption('p-kuzey1');
   assert.equal((await summary.innerText()).trim(), '1 kart · 3 sütun');
-  assert.equal(await page.locator('#card-c-kuz001').isVisible(), true);
+  assert.equal(await page.locator('#card-c-kar001').isVisible(), true);
   assert.equal(await page.locator('#card-c-bah002').isVisible(), false);
   assert.equal(await page.locator('#card-c-gen003').isVisible(), false);
   const backlogCol = page.locator('[data-column-key="backlog"]');
@@ -398,6 +500,7 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   assert.equal(await addCard.getAttribute('href'), '/cards/new?column=backlog&project=p-kuzey1');
   assert.equal((await backlogCol.locator('[data-column-count]').innerText()).trim(), '0');
   assert.equal(await backlogCol.locator('[data-column-empty]').isVisible(), true);
+  assert.equal(await backlogCol.locator('[data-column-empty]').innerText(), 'Süzgece uyan kart yok.');
   const importantPill = page.locator('[data-filter-priority="important"]');
   assert.equal((await importantPill.locator('[data-priority-count]').innerText()).trim(), '0',
     'priority counts follow the project choice');
@@ -422,6 +525,75 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   assert.equal(await backlogCol.locator('[data-column-empty]').isVisible(), false);
   assert.equal(await page.locator('#card-c-bah002').isVisible(), true);
 
+  const needs = page.locator('[data-board-toolbar] [data-filter-needs]');
+  const columnNeeds = backlogCol.locator('[data-filter-needs]');
+  const requestText = page.locator('#card-c-kar001 .card-ask p');
+  assert.equal(await needs.locator('[data-needs-count]').innerText(), '2');
+  assert.equal(await columnNeeds.locator('[data-needs-count]').innerText(), '1');
+  assert.equal(await requestText.evaluate((el) => getComputedStyle(el).webkitLineClamp), '5');
+  assert.ok(await requestText.evaluate((el) => el.scrollHeight > el.clientHeight));
+  const requestGap = () => requestText.evaluate((el) => {
+    const label = el.querySelector('strong').getBoundingClientRect();
+    const first = el.querySelector('.card-value').firstChild;
+    const range = document.createRange();
+    range.setStart(first, 0);
+    range.setEnd(first, 1);
+    return range.getBoundingClientRect().left - label.right;
+  });
+  const clampedGap = await requestGap();
+  assert.ok(clampedGap > 0);
+  await needs.press('Enter');
+  assert.equal(await needs.getAttribute('aria-pressed'), 'true');
+  assert.equal(await columnNeeds.getAttribute('aria-pressed'), 'true');
+  assert.equal((await summary.innerText()).trim(), '2 kart · 3 sütun');
+  assert.equal(await page.locator('#card-c-bah002').isVisible(), false);
+  assert.equal(await requestText.evaluate((el) => getComputedStyle(el).webkitLineClamp), 'none');
+  assert.ok(await requestText.evaluate((el) => el.scrollHeight <= el.clientHeight + 1));
+  assert.equal(await requestText.evaluate((el) => getComputedStyle(el).display), 'block');
+  assert.ok(await requestGap() >= clampedGap, 'unclamping preserves the space after the label');
+  assert.equal(await page.locator('[data-column-key="done"] [data-column-empty]').innerText(),
+    'Burada senden beklenen iş yok.');
+  await columnNeeds.press('Space');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'board-needs-0');
+  assert.equal(await needs.getAttribute('aria-pressed'), 'false');
+  assert.equal(await columnNeeds.getAttribute('aria-pressed'), 'false');
+  await columnNeeds.click();
+  assert.equal(await needs.getAttribute('aria-pressed'), 'true');
+  await search.fill('kuzey rotası: harita');
+  assert.equal(await needs.locator('[data-needs-count]').innerText(), '1');
+  assert.equal(await columnNeeds.isVisible(), false);
+  assert.equal(await page.locator('#card-c-kar001').isVisible(), true);
+  await clear.click();
+  assert.equal(await needs.getAttribute('aria-pressed'), 'false');
+  assert.equal(await page.locator('.board').getAttribute('data-needs-only'), null);
+  assert.equal(await page.locator('[data-column-key="done"] [data-column-empty]').innerText(),
+    'Bu sütunda kartın yok.');
+  assert.equal(await page.locator('#card-c-bah002').isVisible(), true);
+  await search.fill('no matching card');
+  assert.equal(await needs.isVisible(), true, 'the page still contains requests');
+  assert.equal(await needs.locator('[data-needs-count]').innerText(), '0');
+  assert.equal(await backlogCol.locator('[data-column-empty]').innerText(), 'Süzgece uyan kart yok.');
+  await clear.click();
+
+  // At phone widths the toolbar needs pill shares the search row, with the project choice below.
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    const layout = await page.evaluate(() => {
+      const toolbar = document.querySelector('[data-board-toolbar]');
+      const pill = document.querySelector('#board-needs').getBoundingClientRect();
+      const search = document.querySelector('.board-search').getBoundingClientRect();
+      const project = document.querySelector('.board-project').getBoundingClientRect();
+      const row = document.querySelector('#board-needs').parentElement.getBoundingClientRect();
+      return {
+        sameRow: pill.top < search.bottom && search.top < pill.bottom && search.left >= pill.right,
+        fillsRow: Math.abs(search.right - row.right) < 1,
+        projectBelow: project.top >= Math.max(pill.bottom, search.bottom) && Math.abs(project.width - row.width) < 1,
+        inside: toolbar.scrollWidth <= toolbar.clientWidth && row.right <= document.documentElement.clientWidth,
+      };
+    });
+    assert.deepEqual(layout, { sameRow: true, fillsRow: true, projectBelow: true, inside: true }, `${width}px`);
+  }
+
   // At 375px the pill group stays one row that scrolls sideways; the page itself never scrolls sideways.
   await page.setViewportSize({ width: 375, height: 800 });
   const narrow = await page.evaluate(() => {
@@ -442,6 +614,8 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   await noJsPage.goto(loginUrl(port, key, instance));
   await noJsPage.waitForURL(`${origin}/`, { timeout: 10_000 });
   await noJsPage.goto(`${origin}/board`);
+  assert.equal(await noJsPage.locator('[data-board-toolbar] [data-filter-needs]').isVisible(), false);
+  assert.equal(await noJsPage.locator('[data-column-key="doing"] [data-filter-needs]').isVisible(), false);
   await noJsPage.locator('[data-filter-priority="urgent"]').click();
   assert.equal(await noJsPage.locator('#card-c-bah002').isVisible(), true);
   assert.equal(await noJsPage.locator('#card-c-gen003').isVisible(), true);
@@ -452,21 +626,105 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   await maps.click();
   await noJsPage.waitForURL(`${origin}/board?project=p-kuzey1&topic=maps`);
   assert.equal(await maps.getAttribute('aria-pressed'), 'true');
-  for (const selector of ['html', '[data-board-topics] .board-filter-group', '.topic-chip']) {
+  for (const selector of ['html', '[data-board-topics] .board-filter-group', '.card-place']) {
     assert.ok(await noJsPage.locator(selector).evaluate((el) => el.scrollWidth <= el.clientWidth), selector);
   }
 
   await page.goto(`${origin}/board?project=p-kuzey1`);
   assert.equal(await addCard.getAttribute('href'), '/cards/new?column=backlog&project=p-kuzey1');
+  await needs.click();
+  assert.equal(await needs.getAttribute('aria-pressed'), 'true', 'the needs filter is on before choosing a topic');
   const connected = page.waitForResponse(`${origin}/api/events`);
-  await page.goto(`${origin}/board?project=p-kuzey1&topic=maps`);
+  await page.locator('[data-board-topics] button[value="maps"]').click();
+  await page.waitForURL(`${origin}/board?project=p-kuzey1&topic=maps`);
   await connected;
+  assert.equal(await needs.getAttribute('aria-pressed'), 'false', 'choosing a topic reloads the board');
   await checkBoardAxe(page);
   const selected = page.locator('[data-board-topics] button[value="maps"]');
+  const doingNeeds = page.locator('[data-column-key="doing"] [data-filter-needs]');
+  await doingNeeds.focus();
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'board-needs-1');
   await selected.evaluate((button) => button.setAttribute('data-before-refresh', ''));
   stream.write('event: change\ndata: {"kinds":["card"]}\n\n');
   await page.locator('[data-before-refresh]').waitFor({ state: 'detached' });
   assert.equal(await selected.getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'board-needs-1');
   assert.equal(await addCard.getAttribute('href'), '/cards/new?column=backlog&project=p-kuzey1&topic=maps');
+  // The last waiting card is answered elsewhere. The live swap must keep the pressed filter at zero.
+  await needs.click();
+  assert.equal(await needs.getAttribute('aria-pressed'), 'true');
+  await page.evaluate(() => {
+    document.addEventListener('live:updated', () => {
+      const board = document.querySelector('.board');
+      const pill = document.querySelector('[data-board-toolbar] [data-filter-needs]');
+      board.dataset.needsRestored = String(board.hasAttribute('data-needs-only')
+        && !pill.hidden && pill.getAttribute('aria-pressed') === 'true');
+    }, { once: true });
+  });
+  commentCard(openWrite(), 'c-kar001', 'Onaylandı', { answer: true });
+  stream.write('event: change\ndata: {"kinds":["card"]}\n\n');
+  await page.locator('#card-c-kar001[data-card-needs]').waitFor({ state: 'detached' });
+  assert.equal(await needs.isVisible(), true);
+  assert.equal(await needs.getAttribute('aria-pressed'), 'true');
+  assert.equal(await needs.locator('[data-needs-count]').innerText(), '0');
+  assert.equal(await page.locator('.board').getAttribute('data-needs-restored'), 'true');
+  assert.notEqual(await page.locator('.board').getAttribute('data-needs-only'), null);
+  assert.equal(await page.locator('#card-c-kar001').isVisible(), false);
+  assert.equal(await page.locator('[data-column-key="doing"] [data-column-empty]').innerText(),
+    'Burada senden beklenen iş yok.');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'board-needs');
+  await page.keyboard.press('Enter');
+  assert.equal(await needs.isVisible(), false);
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'board-search');
+  assert.equal(await page.locator('#card-c-kar001').isVisible(), true);
+
+  // After the answer, Backlog has a needs button and Doing has none. Both card lists start at the same height.
+  const assertAligned = async (boardPage, minHeight) => {
+    await boardPage.evaluate(() => document.fonts.ready.then(() => undefined));
+    const waiting = boardPage.locator('[data-column-key="backlog"]');
+    const answered = boardPage.locator('[data-column-key="doing"]');
+    assert.equal(await waiting.locator('[data-filter-needs]').isVisible(), true);
+    assert.equal(await answered.locator('[data-filter-needs]').isVisible(), false);
+    const waitingCard = await waiting.locator('[data-board-card]').first().boundingBox();
+    const answeredCard = await answered.locator('[data-board-card]').first().boundingBox();
+    assert.equal(waitingCard.y, answeredCard.y);
+    for (const selector of ['#board-needs', '#board-needs-0']) {
+      const box = await boardPage.locator(selector).boundingBox();
+      assert.ok(box.height >= minHeight, `${selector} is at least ${minHeight}px high`);
+    }
+  };
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${origin}/board`);
+  await assertAligned(page, 36);
+  const touch = await browser.newContext({
+    viewport: { width: 1440, height: 900 }, hasTouch: true, storageState: await context.storageState(),
+  });
+  cleanup(() => touch.close());
+  const touchPage = await touch.newPage();
+  const touchConnected = touchPage.waitForResponse(`${origin}/api/events`);
+  await touchPage.goto(`${origin}/board`);
+  await touchConnected;
+  await assertAligned(touchPage, 44);
+
+  // The last request in Backlog is answered while its button has focus.
+  const waitingPill = touchPage.locator('#board-needs-0');
+  await waitingPill.focus();
+  assert.equal(await touchPage.evaluate(() => document.activeElement?.id), 'board-needs-0');
+  commentCard(openWrite(), 'c-gen003', 'Onaylandı', { answer: true });
+  stream.write('event: change\ndata: {"kinds":["card"]}\n\n');
+  await waitingPill.waitFor({ state: 'hidden' });
+  assert.equal(await touchPage.evaluate(() => document.activeElement?.id), 'main');
+
+  await page.goto(`${origin}/board?archive`);
+  assert.equal(await page.locator('[data-filter-needs]').count(), 0);
+
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await page.goto(`${origin}/agents`);
+  assert.deepEqual(await page.locator('#card-c-agn005 .card-place').evaluate((place) => {
+    const name = place.querySelector('.card-project');
+    const ended = name.querySelector('[title]').getBoundingClientRect();
+    return { shortened: [name, ...name.children].some((part) => part.scrollWidth > part.clientWidth),
+      ended: ended.right <= name.getBoundingClientRect().right + 1 };
+  }), { shortened: true, ended: true }, 'a long agent name leaves room for the ended claim');
   assert.deepEqual(errors, [], 'no console or page errors');
 });

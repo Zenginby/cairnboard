@@ -3,7 +3,7 @@ import { pauseLive, resumeLive } from './live-pause.js';
 
 const BOARD = '[data-board-draggable]';
 const CARD = '[data-card-id]';
-const CONTROL = '.card-quick, input, select, textarea, button, [contenteditable], [role="button"]';
+const CONTROL = '.card-quick, .card-answers, input, select, textarea, button, [contenteditable], [role="button"]';
 let pointer = null, busy = false, suppressClick = false;
 const announcement = document.createElement('p');
 announcement.className = 'sr-only';
@@ -34,6 +34,7 @@ function refreshCounts(board, origin, target, delta) {
     column.querySelector('[data-column-list]').hidden = count === 0;
     column.querySelector('[data-column-empty]').hidden = count > 0;
   }
+  if (delta && origin !== target) document.dispatchEvent(new Event('board:changed'));
 }
 
 async function move(card, target, before = null, keyboard = false) {
@@ -59,7 +60,7 @@ async function move(card, target, before = null, keyboard = false) {
   const link = card.querySelector('a.board-card');
   if (keyboard) {
     link.focus({ preventScroll: true });
-    link.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    card.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
   } else if (!lessMotion()) {
     const box = card.getBoundingClientRect();
     card.animate([{ transform: `translate(${oldBox.left - box.left}px, ${oldBox.top - box.top}px)` },
@@ -77,8 +78,8 @@ async function move(card, target, before = null, keyboard = false) {
       const claimed = response.status === 409 && page.querySelector('h1')?.textContent === board.dataset.claimedTitle;
       throw new Error(claimed ? board.dataset.moveClaimed : board.dataset.moveFailed);
     }
-    announce(board.dataset.moveAnnouncement.replace('{title}', () => card.querySelector('h3').textContent)
-      .replace('{column}', () => target.querySelector('h2').textContent));
+    announce(board.dataset.moveAnnouncement.replace('{title}', () => card.dataset.cardTitle.trim())
+      .replace('{column}', () => target.querySelector('h2').textContent.trim()).trim());
     card.classList.add('board-card-moved');
     setTimeout(() => card.classList.remove('board-card-moved'),
       milliseconds(token(board, '--motion-duration-highlight')));
@@ -126,9 +127,15 @@ function start(state) {
   // Measured from where the card was grabbed, so the copy sits under the pointer as it was picked up.
   state.offsetX = state.startX - box.left;
   state.offsetY = state.startY - box.top;
-  state.ghost = state.card.querySelector('.board-card').cloneNode(true);
-  state.ghost.removeAttribute('href');
-  state.ghost.removeAttribute('aria-describedby');
+  state.ghost = state.card.querySelector('.card-face').cloneNode(true);
+  const attributes = ['href', 'id', 'aria-describedby', 'aria-controls', 'aria-labelledby'];
+  for (const attribute of attributes) {
+    state.ghost.removeAttribute(attribute);
+    for (const element of state.ghost.querySelectorAll(`[${attribute}]`)) element.removeAttribute(attribute);
+  }
+  state.ghost.toggleAttribute('data-card-needs', state.card.hasAttribute('data-card-needs'));
+  state.ghost.toggleAttribute('data-needs-only', state.board.hasAttribute('data-needs-only'));
+  state.ghost.inert = true;
   state.ghost.classList.add('board-drag-ghost');
   state.ghost.setAttribute('aria-hidden', 'true');
   state.ghost.style.width = `${box.width}px`;
@@ -216,6 +223,8 @@ document.addEventListener('click', (event) => {
   if (suppressClick) { event.preventDefault(); event.stopImmediatePropagation(); }
 }, true);
 document.addEventListener('keydown', (event) => {
+  // A cancelled drag blocks the click of the button still held down, not the next press of a link or button by key.
+  if (!pointer && !event.repeat && (event.key === 'Enter' || event.key === ' ')) suppressClick = false;
   if (event.key === 'Escape' && pointer) { event.preventDefault(); finish(true); return; }
   if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !event.key.startsWith('Arrow')) return;
   const link = event.target instanceof Element ? event.target.closest('a.board-card') : null;

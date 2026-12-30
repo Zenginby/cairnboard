@@ -281,7 +281,7 @@ function lastComment(ctx, card) {
 // The archive view (`comments: false`, every card, no cap) leaves the comment out to spare a file read per card.
 function agentActivity(ctx, card, finished, now, { comments = true } = {}) {
   const from = time(card.data.claimed);
-  // A claim whose lease ran out stops the clock at the lease end, as the "Claim ended" chip says.
+  // A claim whose lease ran out stops the clock at the lease end, shown in the "claim ended" tooltip.
   const ended = finished === null ? endedClaim(card.data, now) : null;
   const to = finished ?? (ended ? time(ended.lease) : now);
   const elapsed = Number.isNaN(from) || to < from ? null : { from: card.data.claimed,

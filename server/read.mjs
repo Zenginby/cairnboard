@@ -22,7 +22,7 @@ import { homeView, boardView, showView, projectsView, projectSummary, result, ag
 import { okEnvelope } from '../cli/output.mjs';
 import { createRenderPool } from './render-pool.mjs';
 import { searchView } from './search.mjs';
-import { awaySummary, waitingCards } from './away.mjs';
+import { awaySummary, ownerQuestions, waitingCards } from './away.mjs';
 import { hasToolSnapshots, mergeTools, readToolSnapshots } from '../core/tools.mjs';
 import { uiLanguage } from '../src/i18n/index.mjs';
 
@@ -113,7 +113,7 @@ export function awayResult(ctx, since) {
     awaySummary(ctx, { since, attention: attentionView(ctx), agents: agentProject(ctx) }), ctx.warnings));
 }
 
-export function projectMap(ctx, { includeRef = false } = {}) {
+export function projectMap(ctx, { includeRef = false, boardDetails = null } = {}) {
   const titles = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
   const projects = index.rows(ctx, 'project').sort((a, b) => titles.compare(a.title, b.title)
     || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
@@ -122,6 +122,13 @@ export function projectMap(ctx, { includeRef = false } = {}) {
     const tone = Number.isInteger(row.data.tone) && row.data.tone >= 1 && row.data.tone <= 8 ? row.data.tone : order % 8 + 1;
     const pathRef = `@${row.path.slice(0, -3)}`;
     const project = { id: row.id, title: row.title, tone, ...(includeRef ? { ref: pathRef } : {}) };
+    if (boardDetails) {
+      const aliases = [row.data.aliases].flat().filter((name) => typeof name === 'string' && name.trim());
+      boardDetails.set(project, {
+        project: { ...project, names: [row.title, ...aliases] },
+        topics: readTopics(row.data.topics),
+      });
+    }
     for (const ref of [row.id, pathRef, `@${row.path}`]) if (ref) refs.set(ref, project);
   }
   return refs;
@@ -215,11 +222,13 @@ function projectCover(ctx, view, projects, docs) {
   view.data.links = docs.tree.links;
 }
 
-function joinProjects(view, projects, names) {
+function joinProjects(view, projects, boardDetails, chosen) {
   for (const column of view.data.columns) {
     for (const card of column.cards) {
-      card.project = projects.get(card.content.project) ?? null;
-      if (names) card.topic = topicChip(names, card.content.topic);
+      const details = boardDetails.get(projects.get(card.content.project));
+      card.project = details?.project ?? null;
+      // A selected project still shows its unknown topics, even when its topic list is empty.
+      card.topic = details && (chosen || details.topics.length) ? topicChip(details.topics, card.content.topic) : null;
     }
   }
 }
@@ -289,17 +298,30 @@ export function createRead({ open, render = createRenderPool().render }) {
     async board({ scope, project, topic } = {}) {
       const ctx = await openRead();
       return index.withReadCache(ctx, () => {
-        const projects = projectMap(ctx, { includeRef: true });
+        const boardDetails = new Map();
+        const projects = projectMap(ctx, { includeRef: true, boardDetails });
         // An unknown project ref is not an error for the reader: the whole board is shown.
         const chosen = typeof project === 'string' ? projects.get(project) ?? null : null;
         const refs = chosen ? new Set([...projects].filter(([, value]) => value === chosen).map(([ref]) => ref)) : null;
         const selected = chosen ? entity.resolve(ctx, 'project', chosen.ref) : null;
-        const names = selected ? readTopics(selected.data.topics) : null;
+        const names = chosen ? boardDetails.get(chosen).topics : null;
         const topics = selected && scope !== 'owner-archive' && scope !== 'archive' ? projectTopics(ctx, selected) : [];
         const active = topics.some(({ key }) => key === topic) ? topic : null;
         const matches = active ? (card) => (cardTopic(names, card.data.topic)?.key ?? NO_TOPIC) === active : undefined;
         const view = boardView(ctx, {}, { scope, project: refs, topic: matches });
-        joinProjects(view, projects, names);
+        joinProjects(view, projects, boardDetails, chosen);
+        const cards = view.data.columns.flatMap((column) => column.cards);
+        const keyFor = (card) => JSON.stringify([card.id, stripHidden(card.path).text]);
+        const shown = new Set(cards.map(keyFor));
+        const questions = scope === undefined || scope === 'owner'
+          ? ownerQuestions(ctx, {
+            cards: entity.list(ctx, 'card').filter((card) => shown.has(keyFor(card))), keyFor })
+          : new Map();
+        for (const card of cards) {
+          const question = questions.get(keyFor(card));
+          card.question = question && !question.answer
+            ? { needs: question.needs, choices: question.choices, multiChoice: question.multiChoice } : null;
+        }
         if (chosen) Object.assign(view.data, { project: chosen, topics, topic: active });
         return okEnvelope(view.data, [...ctx.warnings, ...view.warnings]);
       });
@@ -383,8 +405,7 @@ export function createRead({ open, render = createRenderPool().render }) {
     },
     async waiting() {
       const ctx = await openRead();
-      return index.withReadCache(ctx, () => okEnvelope(
-        waitingCards(ctx, { attention: attentionView(ctx) }), ctx.warnings));
+      return index.withReadCache(ctx, () => okEnvelope(waitingCards(ctx), ctx.warnings));
     },
     async home() {
       let ctx;
@@ -421,7 +442,7 @@ export function homeOverview(ctx, today = null) {
     ? today.body : journal.show(ctx, latest.date).body;
   const latestDay = latest ? { date: latest.date,
     jobs: journal.sections(latestBody).map((job) => stripHidden(job.title).text) } : null;
-  const { waiting } = waitingCards(ctx, { attention: attentionView(ctx) });
+  const { waiting } = waitingCards(ctx);
   return { today: now, inProgress, upNext, latestDay, waiting: { total: waiting.length, items: waiting.slice(0, 3) },
     journalCount: new Set(days.map((day) => day.date)).size,
     calendar: { today: now, month, latest: latest?.date ?? null,

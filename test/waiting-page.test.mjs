@@ -26,7 +26,7 @@ const port = 4332, key = Buffer.alloc(32, 12), instance = 'run-cccccccccccccccc'
 const host = `${siteHost(key)}:${port}`;
 const skip = appBuildSkip();
 
-async function fixture(t) {
+async function fixture(t, { readOnly = false } = {}) {
   const { handler } = await import('../dist/app/server/entry.mjs');
   const dataDir = tempDir(t), home = tempDir(t), clock = fixedClock('2026-11-20T12:00:00Z');
   seedDataDir(dataDir, { home, register: false });
@@ -37,7 +37,7 @@ async function fixture(t) {
   const writes = createWrites({ key, port, routes: cards.routes });
   const cairn = createRead({ open, render: renderMarkdown });
   const app = createApp({ root: repo, handler, guard: createGuard({ key, port, instance, writable: writes.writable }),
-    locals: { cairn, cards }, writes: writes.handle });
+    locals: { cairn, cards: readOnly ? undefined : cards }, writes: writes.handle });
   const session = mintCookie(key, port), token = csrfToken(key, port, session, 'card');
   const page = async (path = '/waiting', fields) => {
     const req = new IncomingMessage(new Socket());
@@ -236,3 +236,61 @@ test('card panel handles open questions, waiting tags and saved replies', { skip
     assert.equal(Boolean(form((await f.page(`/cards/${tagged}`)).body, tagged)), expected);
   }
 });
+
+test('an answer number fills the current single-choice draft without writing anything', { skip }, async (t) => {
+  const f = await fixture(t);
+  const id = f.add({ needs: 'Pick a color', choices: ['Green', 'Blue & <white>'] });
+  const path = `/cards/${id}`;
+  const before = resolve(f.actor(), 'card', id);
+  const mark = await f.mark(id);
+  const selected = await f.page(`${path}?answer=2`);
+  assert.equal(selected.status, 200);
+  const answer = form(selected.body, id);
+  assert.match(answer, /data-choice="Green"[^>]*aria-pressed="false"/u);
+  assert.match(answer, /data-choice="Blue &amp; <white>"[^>]*aria-pressed="true"/u);
+  assert.match(answer, /<textarea[^>]*>\nBlue &amp; &lt;white&gt;<\/textarea>/u);
+  for (const query of ['', '0', '9', 'x', '01', '1.0', '%201', '1&answer=2', '2&answer=2']) {
+    const page = await f.page(`${path}?answer=${query}`);
+    assert.equal(page.status, 200, query);
+    const empty = form(page.body, id);
+    assert.match(empty, /<textarea[^>]*>\n<\/textarea>/u, query);
+    assert.doesNotMatch(empty, /aria-pressed="true"/u, query);
+  }
+  assert.deepEqual(resolve(f.actor(), 'card', id), before);
+  assert.equal(await f.mark(id), mark);
+  update(f.actor(), 'card', id, { choices: ['Green'] });
+  assert.match(form((await f.page(`${path}?answer=2`)).body, id), /<textarea[^>]*>\n<\/textarea>/u);
+  update(f.actor(), 'card', id, { choices: ['Green', 'Blue'], multiChoice: true });
+  assert.match(form((await f.page(`${path}?answer=2`)).body, id), /<textarea[^>]*>\n<\/textarea>/u);
+  const result = await f.page(`${path}/answer`, { text: 'Blue', mark: await f.mark(id), returnTo: 'card' });
+  assert.equal(result.status, 303);
+  assert.equal(form((await f.page(`${path}?answer=2`)).body, id), undefined);
+});
+
+test('board suggestions are links in stored order, outside the title link, for writable cards only', { skip },
+  async (t) => {
+    const f = await fixture(t);
+    const long = 'A much longer option '.repeat(7).trim();
+    const single = f.add({ needs: 'Pick a color', choices: ['Green', long] });
+    const multi = f.add({ needs: 'Pick rooms', choices: ['Hall', 'Office'], multiChoice: true });
+    const plain = f.add({ needs: 'Pick a day' });
+    const marked = (html, id) => html.match(new RegExp(`<li id="card-${id}"[^]*?</li>`, 'u'))?.[0];
+    const { body } = await f.page('/board');
+    const item = marked(body, single);
+    assert.match(item, /<\/a>[^]*class="card-answers"/u);
+    for (const id of [single, multi]) {
+      const card = marked(body, id);
+      assert.match(card, new RegExp(`<p id="card-ask-${id}">`, 'u'));
+      assert.match(card, new RegExp(`class="card-answers" role="group" aria-labelledby="card-ask-${id}"`, 'u'));
+    }
+    const links = [...item.matchAll(/<a class="card-answer-link"[^>]*href="([^"]+)"[^>]*>/gu)];
+    assert.deepEqual(links.map((link) => link[1]), [`/cards/${single}?answer=1`, `/cards/${single}?answer=2`]);
+    assert.ok(links[1][0].includes(`title="${long}"`));
+    assert.match(marked(body, multi), new RegExp(`href="/cards/${multi}"[^>]*>Seçenekleri gör</a>`, 'u'));
+    assert.doesNotMatch(marked(body, plain), /card-answer-link/u);
+    const readOnly = await fixture(t, { readOnly: true });
+    const readOnlyId = readOnly.add({ needs: 'Pick a color', choices: ['Green', 'Blue'] });
+    const readOnlyBoard = await readOnly.page('/board');
+    assert.match(marked(readOnlyBoard.body, readOnlyId), /data-card-needs/u);
+    assert.doesNotMatch(marked(readOnlyBoard.body, readOnlyId), /card-answer-link/u);
+  });

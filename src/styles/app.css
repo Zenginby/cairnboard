@@ -626,12 +626,6 @@ a, button { -webkit-tap-highlight-color: transparent; }
   cursor: pointer;
 }
 .card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md); }
-/* A claim whose lease ran out: a warning chip on the board, a notice with Release on the card page. */
-.claim-ended-chip {
-  display: inline-flex; align-items: center; gap: var(--space-xs);
-  background: var(--color-warning-bg); color: var(--color-warning);
-}
-.claim-ended-chip time, .elapsed-chip time { font-variant-numeric: tabular-nums; }
 .claim-ended-notice {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); margin-top: var(--space-md);
   padding: var(--space-sm) var(--space-md); border-radius: var(--radius-sm);
@@ -795,21 +789,6 @@ a, button { -webkit-tap-highlight-color: transparent; }
   border-radius: var(--radius-xs);
   background: var(--color-warning-bg); color: var(--color-warning); font-size: var(--font-caption-size);
 }
-.board-cards { display: grid; gap: var(--space-sm); list-style: none; margin: 0; padding: 0 var(--space-sm) var(--space-sm); }
-.board-card {
-  display: block;
-  scroll-margin-inline: var(--space-sm);
-  scroll-margin-block-end: calc(var(--space-xl) * 2 + var(--space-md));
-  padding: var(--space-md);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  color: var(--color-text);
-  box-shadow: var(--shadow-box);
-  text-decoration: none;
-  transition: background-color var(--motion-duration-fast) var(--motion-ease-out),
-    box-shadow var(--motion-duration-fast) var(--motion-ease-out);
-}
-.board-card h3 { font-size: var(--font-small-size); font-weight: var(--font-title-weight); line-height: var(--font-small-line-height); }
 .entity-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-sm); margin-top: var(--space-md); color: var(--color-text-3); font-size: var(--font-caption-size); overflow-wrap: anywhere; }
 .entity-meta > * { min-width: 0; max-width: 100%; }
 .entity-meta .chip { max-width: 100%; }
@@ -825,7 +804,7 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .status-doing { background: var(--color-doing-bg); color: var(--color-doing); }
 .status-done { background: var(--color-done-bg); color: var(--color-done); }
 .acceptance-count { font-variant-numeric: tabular-nums; }
-/* Board columns: the role (todo, doing, done) colours the heading dot and each card's "changed" time. */
+/* Board columns: the role (todo, doing, done) colours the heading dot. */
 .board-column { --role-color: var(--color-tone-3); }
 .board-column.role-doing { --role-color: var(--color-tone-4); }
 .board-column.role-done { --role-color: var(--color-done); }
@@ -837,49 +816,6 @@ a, button { -webkit-tap-highlight-color: transparent; }
   border-radius: var(--radius-full);
   background: var(--role-color);
 }
-.card-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-xs) var(--space-sm);
-  margin-top: var(--space-12);
-  color: var(--color-text-3);
-  font-size: var(--font-caption-size);
-}
-.card-foot > * { min-width: 0; max-width: 100%; }
-.card-foot .chip { max-width: 100%; }
-.card-time {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
-  margin-inline-start: auto;
-  color: var(--color-text-2);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.card-time::before {
-  content: "";
-  width: var(--space-6);
-  height: var(--space-6);
-  border-radius: var(--radius-full);
-  background: var(--role-color);
-}
-/* Archive / restore: a small pill in the card's top corner, next to (not inside) the card link. */
-.has-card-quick { position: relative; }
-.has-card-quick .board-card h3 { padding-inline-end: calc(var(--space-xl) * 2); }
-.card-quick { position: absolute; inset-block-start: var(--space-sm); inset-inline-end: var(--space-sm); margin: 0; }
-.card-quick-button {
-  padding: var(--space-2xs) var(--space-10);
-  border: 0;
-  border-radius: var(--radius-full);
-  background: var(--color-surface-inset);
-  color: var(--color-text-2);
-  font: inherit;
-  font-size: var(--font-caption-size);
-  font-weight: var(--font-caption-weight);
-  cursor: pointer;
-}
-.card-quick-button:hover { color: var(--color-text); }
 .column-empty { padding: 0 var(--space-md) var(--space-md); color: var(--color-text-3); font-size: var(--font-small-size); }
 .document-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-xl); align-items: start; }
 .document-layout.has-sidebar { grid-template-columns: var(--space-search-width) minmax(0, 1fr); }
@@ -1525,13 +1461,6 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
   gap: var(--space-md);
   flex-wrap: wrap;
 }
-/* Board face status clamp, filter pills and live card/column summary. */
-.board-card .status-line > dd {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
 .board-cards[hidden], .column-empty[hidden], [data-board-card][hidden], [data-column-recent][hidden] { display: none; }
 .board-toolbar {
   display: flex;
@@ -1596,6 +1525,41 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
     color var(--motion-duration-quick) var(--motion-ease-out),
     transform var(--motion-duration-press) var(--motion-ease-out);
 }
+.board-filter-pill.board-needs-toggle {
+  min-height: calc(var(--space-lg) + var(--space-12));
+  margin-inline-end: var(--space-sm);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  font-weight: var(--font-title-weight);
+}
+/* Reserve the button's row height even when a column has no waiting cards. */
+.column-heading:has(> .column-needs-toggle) {
+  align-items: center;
+  min-height: calc(var(--space-md) * 2 + var(--space-lg) + var(--space-xs));
+}
+.board-filter-pill.column-needs-toggle {
+  margin-block: calc(var(--space-xs) * -1);
+  margin-inline: auto 0;
+  padding: 0 var(--space-10);
+  font-size: var(--font-label-size);
+  font-variant-numeric: tabular-nums;
+}
+.board-filter-pill.board-needs-toggle[aria-pressed="true"] {
+  background: var(--color-warning);
+  color: var(--color-surface);
+}
+[data-theme="cam"] .board-filter-pill.board-needs-toggle[aria-pressed="true"] { color: var(--color-on-accent); }
+.board-needs-toggle:focus-visible { outline-offset: var(--space-2xs); }
+.board-needs-toggle[hidden] { display: none; }
+@media (hover: none), (pointer: coarse) {
+  .board-filter-pill.board-needs-toggle { min-height: calc(var(--space-xl) + var(--space-xs)); }
+  .column-heading:has(> .column-needs-toggle) {
+    min-height: calc(var(--space-md) * 2 + var(--space-xl) - var(--space-xs));
+  }
+}
+@media (scripting: none) {
+  .board-needs-toggle { display: none; }
+}
 [data-board-topics] .board-filter-group { flex-wrap: wrap; overflow: visible; }
 [data-board-topics] .board-filter-pill { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .board-filter-pill[aria-pressed="true"] { background: var(--color-text); color: var(--color-surface); }
@@ -1617,6 +1581,10 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
     background-color: var(--color-surface-inset-2);
     color: var(--color-text);
   }
+  .board-filter-pill.board-needs-toggle:not([aria-pressed="true"]):hover {
+    background: color-mix(in srgb, var(--color-warning) 8%, var(--color-warning-bg));
+    color: var(--color-warning);
+  }
 }
 @media (pointer: coarse) {
   .board-filter-pill { min-height: calc(var(--space-xl) + var(--space-xs)); }
@@ -1632,7 +1600,8 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
 /* On phones each filter group is one row that scrolls sideways instead of wrapping into a tall block of pills. */
 @media (max-width: 40rem) {
   .board-search, .board-search:focus-within,
-  .board-search:has(.board-search-input:not(:placeholder-shown)), .board-project { flex: 1 1 100%; }
+  .board-search:has(.board-search-input:not(:placeholder-shown)) { flex: 1 1 0; transition: none; }
+  .board-project { flex: 1 1 100%; }
   .board-search-key { display: none; }
   .board-controls-second .board-filter-group { flex: 1 1 100%; }
   .board-filter-group {
@@ -1681,6 +1650,12 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
 /* Script filters hide rows and empty notes with this class. */
 .hidden { display: none !important; }
 
+/* Scrolling covers the whole card, including its request. */
+.board-cards > li {
+  scroll-margin-inline: var(--space-sm);
+  scroll-margin-block-end: calc(var(--space-xl) * 2 + var(--space-md));
+}
+
 /* Pointer moves retain the source as a placeholder and mark the exact insertion point. */
 [data-board-draggable] .board-card { cursor: grab; }
 .board-dragging { user-select: none; }
@@ -1688,7 +1663,7 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
 .board-drag-source { opacity: 0.4; }
 .board-drop-target { outline: var(--space-2xs) solid var(--color-focus); outline-offset: var(--space-2xs); }
 .board-drop-marker { height: var(--space-2xs); background: var(--color-focus); pointer-events: none; }
-.board-drag-ghost {
+.card-face.board-drag-ghost {
   position: fixed;
   top: 0;
   left: 0;
@@ -1697,14 +1672,10 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
   box-shadow: var(--shadow-box-raised);
   transition: box-shadow var(--motion-duration-fast) var(--motion-ease-default);
 }
-.board-card-moved > .board-card,
-.board-card-added > .board-card { background: var(--color-focus-bg); }
-.board-card-added > .board-card { box-shadow: 0 0 0 var(--space-2xs) var(--color-focus), var(--shadow-box); }
 @media (prefers-reduced-motion: reduce) {
-  .board-drag-ghost, .board-card { transition: none; }
+  .card-face.board-drag-ghost { transition: none; }
 }
-[data-motion="less"] .board-drag-ghost,
-[data-motion="less"] .board-card { transition: none; }
+[data-motion="less"] .card-face.board-drag-ghost { transition: none; }
 
 /* Floating buttons (New card, Quick note): one group, clear of bottom notices and the open pinned rail, round icons
    on phones. */

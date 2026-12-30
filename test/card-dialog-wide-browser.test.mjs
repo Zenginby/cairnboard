@@ -70,22 +70,35 @@ test('the card dialog widens on request, remembers it and scrolls a wide table i
   const lamp = addCard(openWrite(), { title: 'Choose a lamp', needs: 'Which lamp?', choices: ['Tall', 'Short'] },
     '## Acceptance\n\n- [ ] Measure the desk\n').entity.id;
   const shade = addCard(openWrite(), { title: 'Choose a shade', needs: 'Which shade?' }).entity.id;
+  const fabric = addCard(openWrite(), { title: 'Choose fabric', needs: 'Which fabric?', choices: ['Linen'] }).entity.id;
   const rooms = addCard(openWrite(), { title: 'Paint the rooms', needs: 'Which ones?', choices: ['Kitchen', 'Hall'],
     multiChoice: true }).entity.id;
   const cord = addCard(openWrite(), { title: 'Choose a cord', needs: 'Which cord?' }).entity.id;
+  const switchId = addCard(openWrite(), { title: 'Choose a switch', needs: 'Which switch?',
+    choices: ['Round', 'Square'] }, '## Acceptance\n\n- [ ] Check the socket\n').entity.id;
+  const bulb = addCard(openWrite(), { title: 'Choose a bulb', needs: 'Which bulb?',
+    choices: ['Warm', 'Cool'] }).entity.id;
+  const wood = addCard(openWrite(), { title: 'Choose wood', needs: 'Which wood?',
+    choices: ['Oak', 'Pine'] }).entity.id;
+  const paint = addCard(openWrite(), { title: 'Choose paint', needs: 'Which paint?',
+    choices: ['Green', 'Blue'] }).entity.id;
   const cards = createCards({ key, port, open, openWrite });
   const writes = createWrites({ key, port, routes: cards.routes, limit: 100 });
   const pool = createRenderPool();
   cleanup(() => pool.close());
   const { handler } = await import('../dist/app/server/entry.mjs');
+  let stream, liveUpdates = true;
   server.on('request', createApp({ root: repo, handler,
     guard: createGuard({ key, port, instance, writable: writes.writable }), writes: writes.handle,
-    api: createApi({ open, events: { handle(_req, res) {
+    api: createApi({ open, events: { handle(_req, res, path) {
+      if (path === '/api/reconcile') { res.writeHead(204).end(); return true; }
+      if (path !== '/api/events') return false;
+      stream = res;
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       res.write('retry: 2000\n\n');
       return true;
     } } }),
-    locals: { cards, cairn: createRead({ open, render: pool.render }) },
+    locals: { cards, cairn: createRead({ open, render: pool.render }), settings: { liveUpdates: () => liveUpdates } },
   }));
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   cleanup(() => context.close());
@@ -210,6 +223,137 @@ test('the card dialog widens on request, remembers it and scrolls a wide table i
   await saved.waitFor({ timeout: 5000 });
   assert.equal(await comment.inputValue(), 'White');
 
+  // A board suggestion opens a clean draft. A held Enter must not send it as focus moves to Send.
+  await page.goto(`${origin}/board`);
+  const switchCard = page.locator(`#card-${switchId}`);
+  const suggestion = switchCard.getByRole('link', { name: 'Square' });
+  await suggestion.focus();
+  await page.keyboard.down('Enter');
+  await send.waitFor();
+  assert.equal(await answer.inputValue(), 'Square');
+  assert.equal(await form.getByRole('button', { name: 'Square' }).getAttribute('aria-pressed'), 'true');
+  const focusedSend = form.locator('button[type="submit"]:focus');
+  await focusedSend.waitFor();
+  const writesSeen = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith(`/cards/${switchId}/answer`)) writesSeen.push(request);
+  });
+  // A held key stays blocked even after the time guard has expired.
+  await page.waitForTimeout(650);
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  assert.equal(writesSeen.length, 0);
+  assert.equal(await answer.inputValue(), 'Square');
+  const prompts = [];
+  const dismiss = (prompt) => { prompts.push(prompt.message()); void prompt.dismiss(); };
+  page.on('dialog', dismiss);
+  await dialog.locator('[data-card-dialog-close]').click();
+  await dialog.waitFor({ state: 'hidden' });
+  await switchCard.locator('a.card-answer-link:focus', { hasText: 'Square' }).waitFor();
+  page.off('dialog', dismiss);
+  assert.deepEqual(prompts, []);
+
+  // A saved acceptance item keeps the suggestion as a clean default in the refreshed answer form.
+  page.on('dialog', dismiss);
+  await suggestion.click();
+  await focusedSend.waitFor();
+  await dialog.getByRole('checkbox', { name: /Check the socket/u }).click();
+  await dialog.getByRole('checkbox', { name: /Check the socket/u, checked: true }).waitFor();
+  assert.equal(await answer.inputValue(), 'Square');
+  assert.equal(await answer.evaluate((field) => field.defaultValue), 'Square');
+  assert.equal(await form.locator('[data-choice="Square"]').getAttribute('aria-pressed'), 'true');
+  await dialog.locator('[data-card-dialog-close]').click();
+  await dialog.waitFor({ state: 'hidden' });
+  assert.deepEqual(prompts, []);
+
+  // Posting a comment removes the answer form. The untouched suggestion must leave with it.
+  await page.locator(`#card-${fabric}`).getByRole('link', { name: 'Linen' }).click();
+  await focusedSend.waitFor();
+  assert.equal(await answer.inputValue(), 'Linen');
+  await comment.fill('Ask about delivery');
+  await dialog.getByRole('button', { name: 'Yorumu ekle' }).click();
+  await saved.filter({ hasText: 'Ask about delivery' }).waitFor();
+  assert.equal(await form.count(), 0);
+  assert.equal(await comment.inputValue(), '');
+  await dialog.locator('[data-card-dialog-close]').click();
+  await dialog.waitFor({ state: 'hidden' });
+  page.off('dialog', dismiss);
+  assert.deepEqual(prompts, []);
+
+  // An unchanged draft survives a real board redraw, and focus returns to the replacement answer link.
+  const originalSuggestion = await suggestion.elementHandle();
+  await suggestion.click();
+  await focusedSend.waitFor();
+  update(openWrite(), 'card', bulb, { title: 'Choose a reading bulb' });
+  stream.write('event: change\ndata: {"kinds":["card"]}\n\n');
+  await page.locator(`#card-${bulb} h3`, { hasText: 'Choose a reading bulb' }).waitFor();
+  assert.equal(await originalSuggestion.evaluate((link) => link.isConnected), false);
+  assert.equal(await answer.inputValue(), 'Square');
+  await dialog.locator('[data-card-dialog-close]').click();
+  await dialog.waitFor({ state: 'hidden' });
+  await switchCard.locator('a.card-answer-link:focus', { hasText: 'Square' }).waitFor();
+  assert.equal(writesSeen.length, 0);
+
+  // An old board link must never prefill the text that has taken its number in the stored suggestions.
+  const woodCard = page.locator(`#card-${wood}`);
+  const oak = woodCard.getByRole('link', { name: 'Oak' });
+  update(openWrite(), 'card', wood, { choices: ['Pine', 'Oak'] });
+  await oak.click();
+  await form.getByRole('button', { name: 'Pine' }).waitFor();
+  assert.equal(await answer.inputValue(), '');
+  assert.equal(await form.locator('[aria-pressed="true"]').count(), 0);
+  await dialog.locator('[data-card-panel-edit]:focus').waitFor();
+  await dialog.locator('[data-card-dialog-close]').click();
+  await dialog.waitFor({ state: 'hidden' });
+
+  // Use a controlled browser clock for two presses exactly 200 ms apart, even with a slow panel fetch.
+  const now = new Date('2026-12-18T12:00:00Z');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now.getTime() + 1000);
+  await page.goto(`${origin}/board`);
+  await suggestion.click();
+  await focusedSend.waitFor();
+  await page.clock.runFor(200);
+  await send.click();
+  assert.equal(await send.isEnabled(), true);
+  assert.equal(await writesSeen.length, 0);
+  assert.equal(await dialog.isVisible(), true);
+  assert.equal(await answer.inputValue(), 'Square');
+  // A quick press on the backdrop also leaves the reading view open.
+  await page.mouse.click(1, 1);
+  assert.equal(await dialog.isVisible(), true);
+  await send.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await send.isEnabled(), true);
+  assert.equal(await writesSeen.length, 0);
+  await page.clock.runFor(450);
+  await page.keyboard.press('Enter');
+  await saved.waitFor();
+  assert.match(await saved.innerText(), /Square/u);
+  assert.equal(writesSeen.length, 1);
+  assert.equal(await form.count(), 0);
+  await page.clock.resume();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  stream.write('event: change\ndata: {"kinds":["card"]}\n\n');
+  await switchCard.locator('.card-ask').waitFor({ state: 'detached' });
+  await dialog.locator('[data-card-dialog-close]').click();
+  await switchCard.locator('a.board-card:focus').waitFor();
+
+  // A live answer hides its card under Needs you. Focus must land on the board's main region on close.
+  await page.locator('[data-board-toolbar] [data-filter-needs]').click();
+  const paintCard = page.locator(`#card-${paint}`);
+  await paintCard.getByRole('link', { name: 'Blue' }).click();
+  await focusedSend.waitFor();
+  await page.waitForTimeout(650);
+  await send.click();
+  await saved.waitFor();
+  stream.write('event: change\ndata: {"kinds":["card"]}\n\n');
+  await page.locator(`#card-${paint}[hidden]`).waitFor({ state: 'attached' });
+  assert.equal(await paintCard.locator('a.board-card').evaluate((link) => link.checkVisibility()), false);
+  await dialog.locator('[data-card-dialog-close]').click();
+  await page.locator('main:focus').waitFor();
+
   // On the card's own page a second click cannot send the answer again while the first is on its way.
   await page.goto(`${origin}/cards/${cord}`);
   // The write itself is held back here, so the page stays and its button can be read.
@@ -232,5 +376,25 @@ test('the card dialog widens on request, remembers it and scrolls a wide table i
   const choices = plainPage.locator('.card-answer .waiting-multiple');
   assert.equal(await choices.getByText('Kitchen').isVisible(), true);
   assert.equal(await choices.locator('input').first().isVisible(), false);
+  await plainPage.goto(`${origin}/board`);
+  await plainPage.locator(`#card-${bulb}`).getByRole('link', { name: 'Cool' }).click();
+  assert.equal(plainPage.url(), `${origin}/cards/${bulb}?answer=2`);
+  const nativeAnswer = plainPage.locator('.card-answer [data-answer-form]');
+  assert.equal(await nativeAnswer.locator('textarea').inputValue(), 'Cool');
+  assert.equal(await nativeAnswer.locator('[data-choice="Cool"]').getAttribute('aria-pressed'), 'true');
+
+  // With live updates switched off, closing reloads the board and restores focus to the remaining title link.
+  liveUpdates = false;
+  await page.bringToFront();
+  await page.goto(`${origin}/board`);
+  const bulbCard = page.locator(`#card-${bulb}`);
+  await bulbCard.getByRole('link', { name: 'Warm' }).click();
+  await focusedSend.waitFor();
+  await page.waitForTimeout(650);
+  await send.click();
+  await saved.waitFor();
+  await dialog.locator('[data-card-dialog-close]').click();
+  await bulbCard.locator('.card-ask').waitFor({ state: 'detached' });
+  await bulbCard.locator('a.board-card:focus').waitFor();
   assert.deepEqual(errors, []);
 });

@@ -63,9 +63,9 @@ gibi yükler.
 `"hidden": true` taşıyan sütun (örneğin `{ "key": "archive", "label": "Arşiv", "role": "done", "hidden": true }`) iki
 panoda da görünmez: incelenen ajan kartlarını oraya taşıyın, panonun Arşiv bağlantısından açın. CLI ve API bütün
 sütunları ve kartları listelemeyi sürdürür.
-Süresi dolan bir kartta (sahiplenme kontrolündeki gibi 5 dakikalık saat payıyla) iki panoda da bitiş zamanıyla
-"Süresi doldu" etiketi görünür; kart sayfası kartı artık herkesin alabileceğini söyler ve ajanın adını kaldıran
-bir Bırak düğmesi sunar (`POST /cards/<id>/release`).
+Sahiplenme süresi dolduğunda (sahiplenme kontrolündeki gibi 5 dakikalık saat payıyla) iki panoda da ajanın
+adından sonra "süresi doldu" yazar. Bitiş zamanı araç ipucunda görünür. Kart sayfası kartı artık herkesin
+alabileceğini söyler ve ajanın adını kaldıran Bırak düğmesini sunar (`POST /cards/<id>/release`).
 
 **Kart konuları.** İlk konuyu eklemek için projeyi düzenle ve Konular bölümünü aç. Bir konunun adını
 değiştirdiğinde kartları aynı konuda kalır. Konuyu kaldırmak için adını sil. Önce açık kartlarını bitir ya da
@@ -79,6 +79,9 @@ tüm kartlarını görebilirsin. Kart eklerken seçtiğin konu hazır gelir. Yen
 **Kart penceresi.** Pano bir kartı pencerede açar. Kapat'ın yanındaki Geniş görünüm, uzun Markdown için pencereyi
 içerik genişliğinin tamamına açar; bu tarayıcı seçimi hatırlar. Geniş bir tablo kendi içinde yana kayar. Dar ekranda iki
 genişlik aynı olduğundan düğme gizlenir.
+
+**Senden.** Araç çubuğundaki ya da sütun başlığındaki Senden süzgeci cevabını bekleyen kartları gösterir.
+Önerilen bir cevabı seçince kart açılır ve cevap kutusu dolar. Göndermek için Cevabı gönder düğmesine bas.
 
 **Araçlar (isteğe bağlı).** Cairnboard makinenizi taramaz. Kendi tarayıcınız her makine için bir görüntüyü
 `.cairn/tools/<makine>.json` dosyasına yazabilir; en az biri varsa Araçlar sekmesi her aracı türü, hangi makinelerde

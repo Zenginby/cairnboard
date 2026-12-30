@@ -102,6 +102,34 @@ test('the agents project has no topic list even with declared topics and matchin
   assert.deepEqual((await read.board({ project })).data.topics, []);
 });
 
+test('all boards join topics from each card\'s own project', async (t) => {
+  const { read, dataDir } = fixture(t, 'p-000003');
+  writeFileSync(join(dataDir, 'projects/new.md'),
+    '---\nid: p-000003\ntitle: New\ntopics: { payments: Releases }\n---\n');
+  for (const [id, project, column] of [['c-000072', 'p-000003', 'doing'], ['c-000073', 'p-000003', 'archive'],
+    ['c-000074', 'p-000002', 'doing']]) {
+    writeFileSync(join(dataDir, 'cards', id + '.md'),
+      `---\nid: ${id}\ntitle: Work\nproject: ${project}\ncolumn: ${column}\ntopic: payments\n---\n`);
+  }
+  const cards = async (options) => new Map((await read.board(options)).data.columns
+    .flatMap((column) => column.cards).map((card) => [card.id, card]));
+  const owner = await cards({ scope: 'owner' });
+  assert.deepEqual(owner.get('c-000065').topic, { label: 'Payments', known: true });
+  assert.deepEqual(owner.get('c-000068').topic, { label: 'POS', known: false });
+  for (const id of ['c-000067', 'c-000069', 'c-000071', 'c-000074']) assert.equal(owner.get(id).topic, null);
+  const whole = await cards();
+  assert.deepEqual(whole.get('c-000065').topic, { label: 'Payments', known: true });
+  assert.deepEqual(whole.get('c-000072').topic, { label: 'Releases', known: true });
+  assert.deepEqual(whole.get('c-000072').project.names, ['New']);
+  assert.deepEqual((await cards({ scope: 'agents' })).get('c-000072').topic, { label: 'Releases', known: true });
+  assert.deepEqual((await cards({ scope: 'archive' })).get('c-000073').topic, { label: 'Releases', known: true });
+  assert.deepEqual((await cards({ scope: 'owner-archive' })).get('c-000064').topic, { label: 'Payments', known: true });
+  const selected = await cards({ scope: 'owner', project, topic: 'payments' });
+  assert.deepEqual(selected.get('c-000065').topic, owner.get('c-000065').topic);
+  const plain = await cards({ scope: 'owner', project: 'p-000002' });
+  assert.deepEqual(plain.get('c-000074').topic, { label: 'payments', known: false });
+});
+
 test('a project with topics but no cards only shows the filter for a selected topic', pageOptions, async (t) => {
   const get = await pages(fixture(t).read);
   const path = '/board?project=p-000003';
@@ -127,7 +155,7 @@ test('a row opens the board of that topic', pageOptions, async (t) => {
   assert.match(filtered, /value="payments"[^>]*aria-pressed="true"[^>]*>\s*Payments/u);
   assert.match(filtered, /name="columns" value="all"/u);
   assert.match(filtered, /Review invoice/u);
-  assert.match(filtered, /topic-chip[^>]*>\s*Payments/u);
+  assert.match(filtered, /card-topic[^>]*>\s*Payments/u);
   assert.doesNotMatch(filtered, /Read mail|Check terminal|Archived invoice|value="empty"/u);
   assert.match(filtered, /cards\/new\?column=[^"]+&amp;topic=payments/u);
   assert.match(filtered, /cards\/new\?project=p-000001&amp;topic=payments/u);
@@ -144,6 +172,7 @@ test('an unknown topic is listed under its own text', pageOptions, async (t) => 
   assert.match(await get(board + '&topic=A%26%3CB%2F%3E'), /Special card/u);
   const pos = await get(board + '&topic=POS');
   assert.match(pos, /Check terminal/u);
+  assert.match(pos, /class="card-topic" title="projede yok">POS<span class="sr-only"> projede yok/u);
   assert.doesNotMatch(pos, /Review invoice|cards\/new[^"]*topic=/u);
 });
 
@@ -161,9 +190,13 @@ test('finishing a card changes the count with no other write', async (t) => {
 
 test('a project without topics looks as today', pageOptions, async (t) => {
   const get = await pages(fixture(t).read);
-  for (const path of ['/projects/p-000002', '/board?project=p-000002', '/board', '/board?topic=payments',
-    '/cards/c-000069']) {
-    assert.doesNotMatch(await get(path), /data-project-topics|data-board-topics|topic-chip/u);
+  for (const path of ['/projects/p-000002', '/board?project=p-000002', '/cards/c-000069']) {
+    assert.doesNotMatch(await get(path), /data-project-topics|data-board-topics|topic-chip|card-topic/u);
+  }
+  for (const path of ['/board', '/board?topic=payments']) {
+    const html = await get(path);
+    assert.doesNotMatch(html, /data-project-topics|data-board-topics/u);
+    assert.match(html, /card-topic[^>]*>\s*Payments/u);
   }
 });
 

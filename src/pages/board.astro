@@ -46,7 +46,7 @@ const toggleHref = `${toggleUrl.pathname}${toggleUrl.search}`;
 // Archive and restore buttons post the card form; they need its token, as the card page does.
 const csrf = !state && Astro.locals.cards
   ? (await Astro.locals.cards.view(Astro.request.headers.get('cookie')))?.csrf : '';
-const cardAction = csrf && (archive || result.data.archive) ? { csrf, kind: archive ? 'restore' : 'archive' } : null;
+const quick = Boolean(csrf && (archive || result.data.archive));
 if (csrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
 const PRIORITY_ORDER = ['urgent', 'important', 'low'];
 const boardProject = result?.data.project;
@@ -59,6 +59,7 @@ const presentPriorities = new Set();
 // Counts of the cards on the page (a long Done column shows only its latest ones), as the filter script sees them.
 const priorityCounts = new Map();
 let totalShown = 0;
+let needsTotal = 0;
 for (const column of columns) {
   for (const card of column.cards) {
     if (card.project) {
@@ -72,12 +73,14 @@ for (const column of columns) {
       priorityCounts.set(card.meta.priority, (priorityCounts.get(card.meta.priority) ?? 0) + 1);
     }
     totalShown += 1;
+    if (card.question) needsTotal += 1;
   }
 }
 const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
 const projects = boardProject ? []
   : [...projectEntries.values()].sort((a, b) => collator.compare(a.title, b.title));
 const priorities = PRIORITY_ORDER.filter((priority) => presentPriorities.has(priority));
+const needsLabel = `${t('card.needs')} {n}. ${t('board.needsOnly')}`;
 const totalCards = columns.reduce((sum, column) => sum + column.total, 0);
 const columnText = t(columns.length === 1 ? 'board.columnCountSingle' : 'board.columnCount', { n: columns.length });
 // The filter lists only projects with visible cards. My Projects and the agent board cover the rest.
@@ -109,6 +112,12 @@ const showFirstSteps = agentBoard?.data.agentProject === null;
     {showFirstSteps && <FirstSteps />}
     <div class="board-toolbar" role="search" aria-label={t('board.filterLabel')} data-board-toolbar>
       <div class="board-controls">
+        {!archive && <button id="board-needs" type="button" class="board-filter-pill board-needs-toggle"
+          data-filter-needs aria-pressed="false" data-needs-label={needsLabel}
+          aria-label={needsLabel.replace('{n}', String(needsTotal))}
+          hidden={needsTotal === 0}>
+          {t('card.needs')} <span class="board-filter-count" data-needs-count>{needsTotal}</span>
+        </button>}
         <div class="board-search">
           <label class="sr-only" for="board-search">{t('board.searchLabel')}</label>
           <input id="board-search" class="research-input board-search-input" type="search" autocomplete="off"
@@ -165,8 +174,8 @@ const showFirstSteps = agentBoard?.data.agentProject === null;
           {t('board.archiveTitle')} <span class="panel-count">{result.data.archive.count}</span></a>}
       </div>
     </div>
-    <BoardColumns columns={columns} add={!archive} addProject={addProject} addTopic={addTopic} status filterable
-      lanes={!showAll} cardAction={cardAction} draggable={!archive} csrf={csrf} />
+    <BoardColumns columns={columns} add={!archive} addProject={addProject} addTopic={addTopic} filterable
+      lanes={!showAll} archive={archive} quick={quick} draggable={!archive} csrf={csrf} needsLabel={needsLabel} />
   </>}
   <script src="../scripts/board-drag.js"></script>
   <script src="../scripts/board-focus.js"></script>

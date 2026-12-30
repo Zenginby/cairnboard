@@ -94,7 +94,9 @@ if ((main || rail) && status) {
           if (typeof CustomEvent === 'function') document.dispatchEvent?.(new CustomEvent('live:updated'));
           const links = !focusId && href ? matchingLinks() : [];
           let focus = focusId ? document.getElementById(focusId) : links[hrefIndex] ?? links[0];
-          if (focus && !main.contains(focus)) focus = null;
+          if (focus && (!main.contains(focus) || focus.checkVisibility?.({ visibilityProperty: true }) === false)) {
+            focus = null;
+          }
           if (focus) {
             if (field?.text && isTextField(focus)) {
               try { focus.value = field.value; } catch { /* Keep the server's value. */ }

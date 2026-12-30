@@ -13,6 +13,8 @@ const dialog = document.querySelector('[data-card-dialog]');
 const CARD_ID = /^c-[0-9a-hjkmnp-tv-z]{6}$/u;
 // Carries "a card was added" over the reload of a page that has no live updates.
 const ADDED_KEY = 'cairn:card-added';
+const ANSWER_FOCUS_KEY = 'cairn:answer-focus';
+const ANSWER_GUARD_MS = 600;
 // Wide view of the dialog (#157), remembered in this browser.
 const WIDE_KEY = 'cairn:card-dialog-wide';
 const CARD = /^\/cards\/(c-[0-9a-hjkmnp-tv-z]{6})(\/edit)?$/u;
@@ -48,6 +50,7 @@ if (dialog) {
   let current = null;
   let again = false;
   let announce = 0;
+  let answerGuardUntil = 0;
   // Set from the moment the dialog is told to close until its close cleanup has run; a request to open waits.
   let closing = false;
   // Set while the dialog has been shown and its close cleanup has not run yet. Escape can close a modal dialog
@@ -58,6 +61,28 @@ if (dialog) {
   const fallbackHeading = heading.textContent;
   // The board reveals the added card itself; any other page only says so.
   const onBoard = dialog.hasAttribute('data-card-board');
+
+  // The live board (or a reload with live updates off) may replace the answer link while the dialog is open.
+  const answerOpener = (href) => {
+    const id = CARD.exec(new URL(href, location.href).pathname)?.[1];
+    const card = id && document.getElementById(`card-${id}`);
+    return card && ([...card.querySelectorAll('a.card-answer-link')].find((link) => link.href === href)
+      ?? card.querySelector('a.board-card'));
+  };
+  const restoreFocus = (target) => {
+    if (target?.checkVisibility?.({ visibilityProperty: true }) === false) {
+      document.querySelector('main')?.focus({ preventScroll: true });
+    } else target?.focus();
+  };
+  if (onBoard) {
+    try {
+      const href = sessionStorage.getItem(ANSWER_FOCUS_KEY);
+      if (href) {
+        sessionStorage.removeItem(ANSWER_FOCUS_KEY);
+        restoreFocus(answerOpener(href));
+      }
+    } catch { /* Storage may be unavailable. */ }
+  }
 
   try {
     const raw = sessionStorage.getItem(ADDED_KEY);
@@ -114,14 +139,15 @@ if (dialog) {
     field.style.height = `${field.scrollHeight}px`;
   };
 
-  // What the owner typed in the reading view's answer and comment boxes, by the form it belongs to.
+  // The reading view's filled fields, by form. A suggested default is separate from what the owner typed.
   const drafts = (except) => [...content.querySelectorAll('[data-card-panel-kind="read"] textarea[name="text"]')]
     .filter((field) => field.form !== except && field.value)
-    .map((field) => ({ action: field.form.getAttribute('action'), text: field.value }));
+    .map((field) => ({ action: field.form.getAttribute('action'), text: field.value,
+      suggested: field.value === field.defaultValue }));
   const draftField = (panel, { action }) =>
     [...panel.querySelectorAll('textarea[name="text"]')].find((field) => field.form?.getAttribute('action') === action);
 
-  // `keep` puts typed text back after the panel is drawn again. With `refused` (the message of a write that was not
+  // `keep` restores the fields after the panel is drawn again. With `refused` (the message of a write that was not
   // saved) the panel is only replaced when all of that text has a place in the new one.
   const load = async (url, { keep = [], refused = '' } = {}) => {
     const id = ++sequence;
@@ -133,7 +159,9 @@ if (dialog) {
       const html = await response.text();
       if (id !== sequence || !dialog.open) return;
       const panel = new DOMParser().parseFromString(html, 'text/html').querySelector('[data-card-panel]');
-      if (refused && (!response.ok || !panel || !keep.every((draft) => draftField(panel, draft)))) return;
+      if (refused && (!response.ok || !panel || !keep.every((draft) => draft.suggested || draftField(panel, draft)))) {
+        return;
+      }
       if (!response.ok || !panel) {
         content.replaceChildren();
         say(messageOf(html) || status.dataset.error);
@@ -141,19 +169,39 @@ if (dialog) {
       }
       const imported = document.importNode(panel, true);
       namespaceIds(imported);
+      const fromAnswer = answerGuardUntil === Infinity;
+      if (fromAnswer) {
+        // The number may now belong to a different suggestion than the one on the board.
+        const field = imported.querySelector('[data-answer-form] textarea');
+        if (field?.value && field.value !== opener.title) {
+          field.value = field.defaultValue = '';
+          for (const choice of field.form.querySelectorAll('[data-choice][aria-pressed="true"]')) {
+            choice.setAttribute('aria-pressed', 'false');
+          }
+        }
+      }
       heading.textContent = panel.dataset.cardPanelTitle || heading.textContent;
       // "Go to project" belongs to the reading view of a card that has a project.
       const project = panel.dataset.cardPanelKind === 'read' ? panel.dataset.cardProjectHref : '';
       projectLink.hidden = !project;
       if (project) projectLink.href = project;
       content.replaceChildren(imported);
+      if (fromAnswer) answerGuardUntil = performance.now() + ANSWER_GUARD_MS;
       body.scrollTop = 0;
       say(refused);
       dirty = false;
       for (const draft of keep) {
-        // An answer box that is gone (a comment answers the question too) leaves its text to the comment box.
-        const field = draftField(imported, draft) ?? imported.querySelector('#dialog-comments textarea');
+        // If the answer box is gone, only text the owner typed can move to the comment box.
+        const field = draftField(imported, draft)
+          ?? (!draft.suggested && imported.querySelector('#dialog-comments textarea'));
         if (!field || field.value) continue;
+        if (draft.suggested) {
+          field.value = field.defaultValue = draft.text;
+          for (const choice of field.form.querySelectorAll('[data-choice]')) {
+            choice.setAttribute('aria-pressed', String(choice.dataset.choice === draft.text));
+          }
+          continue;
+        }
         field.value = draft.text;
         field.dispatchEvent(new Event('input', { bubbles: true }));
       }
@@ -172,12 +220,18 @@ if (dialog) {
         field.focus();
         if (imported.dataset.cardPanelKind === 'edit') field.setSelectionRange(field.value.length, field.value.length);
       } else {
-        imported.querySelector('[data-card-panel-edit]')?.focus();
+        const send = new URL(url, location.href).searchParams.has('answer')
+          && imported.querySelector('[data-answer-form] textarea')?.value
+          && imported.querySelector('[data-answer-form] button[type="submit"]');
+        (send || imported.querySelector('[data-card-panel-edit]'))?.focus();
       }
     } catch {
       if (id === sequence && dialog.open) say(status.dataset.error);
     } finally {
-      if (id === sequence) body.setAttribute('aria-busy', 'false');
+      if (id === sequence) {
+        if (answerGuardUntil === Infinity) answerGuardUntil = 0;
+        body.setAttribute('aria-busy', 'false');
+      }
     }
   };
 
@@ -201,6 +255,8 @@ if (dialog) {
   const show = (control, url, options = {}) => {
     if (closing || (shown && !dialog.open)) { pendingOpen = [control, url, options]; return; }
     opener = control;
+    // While the answer panel loads, protect the backdrop too. Start the timed guard when it is drawn.
+    answerGuardUntil = control.matches('a.card-answer-link') ? Infinity : 0;
     returnTo = options.focus ?? null;
     changed = false;
     added = null;
@@ -222,10 +278,11 @@ if (dialog) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey
       || event.altKey) return;
     const link = event.target instanceof Element
-      ? event.target.closest('a.board-card, a.column-add, a[data-new-card-fab], a[data-card-new]') : null;
+      ? event.target.closest('a.board-card, a.card-answer-link, a.column-add, a[data-new-card-fab], a[data-card-new]')
+      : null;
     if (!link) return;
     // Card links and a column's "Add card" belong to the board; the other openers work on any page.
-    if (link.matches('a.board-card, a.column-add') && !link.closest('.board')) return;
+    if (link.matches('a.board-card, a.card-answer-link, a.column-add') && !link.closest('.board')) return;
     const url = urlOf(link.href);
     if (!url) return;
     event.preventDefault();
@@ -261,6 +318,8 @@ if (dialog) {
     }
   });
   content.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && event.repeat && event.target instanceof Element
+      && event.target.matches('[data-answer-form] button[type="submit"]')) event.preventDefault();
     // Shift+Enter in the new-card form saves the card and keeps the dialog open for the next one.
     // Safari can end an IME composition with a keydown that is no longer composing but still has keyCode 229.
     if (event.key === 'Enter' && event.shiftKey && !event.isComposing && event.keyCode !== 229 && kind() === 'new'
@@ -307,7 +366,9 @@ if (dialog) {
     if (!(form instanceof HTMLFormElement)) return;
     event.preventDefault();
     if (writing) return;
-    if (form.hasAttribute('data-answer-form') && !form.reportValidity()) return;
+    if (form.hasAttribute('data-answer-form') && (performance.now() < answerGuardUntil || !form.reportValidity())) {
+      return;
+    }
     const another = again;
     again = false;
     const panelKind = kind();
@@ -397,7 +458,7 @@ if (dialog) {
     else closing = true;
   });
   dialog.addEventListener('click', (event) => {
-    if (event.target !== dialog) return;
+    if (event.target !== dialog || performance.now() < answerGuardUntil) return;
     const { left, right, top, bottom } = dialog.getBoundingClientRect();
     if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) close();
   });
@@ -421,6 +482,9 @@ if (dialog) {
           next.hash = `card-${addedId}`;
           location.assign(next.href);
         } else {
+          if (opener?.matches('a.card-answer-link')) {
+            try { sessionStorage.setItem(ANSWER_FOCUS_KEY, opener.href); } catch { /* Storage may be unavailable. */ }
+          }
           location.reload();
         }
         return;
@@ -434,9 +498,9 @@ if (dialog) {
     }
     // The page may have been redrawn by live updates: its "Add card" link is then a new element.
     const back = returnTo?.isConnected ? returnTo : opener?.isConnected ? opener
+      : opener?.matches('a.card-answer-link') ? answerOpener(opener.href)
       : opener?.matches('a[data-card-new]') ? document.querySelector('a[data-card-new]') : null;
-    if (back) back.focus();
-    else document.getElementById(opener?.closest('li')?.id ?? '')?.querySelector('a')?.focus();
+    restoreFocus(back ?? document.getElementById(opener?.closest('li')?.id ?? '')?.querySelector('a'));
     // The close event runs after the dialog has closed: reveal the new card only now, so its focus wins over
     // the opener's.
     if (addedId) {

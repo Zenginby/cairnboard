@@ -37,6 +37,10 @@ const writable = !state && view?.state === 'ready';
 if (writable) Astro.response.headers.set('Referrer-Policy', 'same-origin');
 const id = result?.data.id;
 const items = writable ? view.items : [];
+const question = writable ? view.question : null;
+const answers = Astro.url.searchParams.getAll('answer');
+const draft = question && !question.answer && !question.multiChoice && answers.length === 1
+  ? question.choices.find((_, index) => String(index + 1) === answers[0]) : undefined;
 const columns = writable ? view.columns.filter((column) => column.key !== result.data.column.key) : [];
 // The card dialog shows "Go to project" beside Close when the card belongs to a known project.
 const projectId = result?.data.project?.id;
@@ -56,7 +60,7 @@ const endedAt = ended && relativeTime(ended.lease, { now: view.now, locale: uiLa
       {writable && view.question && <div slot="actions" class="card-answer">
         {view.question.answer
           ? <p class="waiting-answer-text"><strong>{t('waiting.answerLabel')}</strong> {view.question.answer.text}</p>
-          : <AnswerForm item={view.question} csrf={view.csrf} onCard />}
+          : <AnswerForm item={view.question} csrf={view.csrf} draft={draft} onCard />}
       </div>}
       {ended && <div slot="actions" class="claim-ended-notice">
         <p>{t('card.claimEndedBody', { agent: ended.assignee })}

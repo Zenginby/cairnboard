@@ -452,6 +452,33 @@ Every card also has a "Move…" menu (WCAG 2.5.7), and each move is announced in
 Boxes (`box`), wells (`inset`), pills, badges, the primary button, tone chips and status chips are defined in the
 front matter so their contrast is checked in every theme.
 
+### Board card
+
+- Keep the work above the request, in one card. Press the upper part or the request to open the card.
+- First line: project mark and name, then topic if present and it fits, then update time if known.
+  Keep the heading on one line and truncate long names. On the agent board use the assignee in place of the project
+  and show claim ended after the name when the lease lapses, with the lease end time in the tooltip.
+- Title at body size, preceded by Urgent or Important in its status color. Low stays in the priority filter.
+  Shorten a matching project or agent prefix only if a title remains. Show a trailing issue number quietly.
+- Show one status line when there is text: Now for Doing (two lines, one with a request), Next for other unfinished
+  cards without a request. Finished cards omit it and have quieter titles. Agent cards show the last comment instead.
+- Last line: grouped column name, assignee and ended claim, or agent elapsed time, then acceptance count, as available.
+  Agent elapsed time says took when the clock has stopped and running for while it runs.
+- The lower part appears only for an unanswered owner request, using the waiting page's rule.
+  Reserve `warning-bg` and `warning` on the board for Needs you and its filter. Use the waiting fallback for a missing
+  question. Keep the request text outside the card link in the markup, limited to five lines unless Needs you is active.
+- Suggested answers are links outside the card link, opening the card with an editable draft. Multiple-choice requests
+  offer See the options. Omit answers without choices, CSRF or a card ID. Only Send answer sends an answer.
+- The toolbar and column headers share one Needs you filter state, counts following search, project and priority.
+  Topic selection limits the board before filtering. Keep the toolbar toggle while active, even at zero.
+  Clear filters turns it off, live updates keep it, and empty columns explain the active filter.
+- Answer, archive, restore and Needs you controls are at least 36px high, 44px on touch. Smallest text is 12px.
+  Archive and Restore replace the time on hover or focus and remain visible below the card text on touch.
+- Drag the whole card, from either part, including both in the ghost. Answer and archive controls never start a drag.
+  Keep keyboard moves and the full-card focus ring. Keep forms outside the card link. Without scripts, card links,
+  answer links and archive forms still work.
+  The agent board and archive have no Needs you filter or request part.
+
 ## Do's and Don'ts
 
 - Do read colors, spacing, radii, durations and easings only from `tokens.css`; add a token here before using a new value.

@@ -412,10 +412,11 @@ test('built Board, Card and Note routes use injected data, safe states and exter
     assert.equal(response.status, 200, path);
     assert.match(response.body, /Joined project/u);
     assert.match(response.body, /tone-3/u);
-    assert.match(response.body, /priority-urgent[^>]*>Acil/u);
+    const board = method === 'board';
+    assert.match(response.body, board ? /card-urgent[^>]*>Acil/u : /priority-urgent[^>]*>Acil/u);
     assert.match(response.body, /Atanan: (?:<\/span>)?owner/u);
-    assert.match(response.body, /1\/2 ölçüt tamamlandı/u);
-    if (method === 'board') {
+    assert.match(response.body, board ? /1\/2 kabul/u : /1\/2 ölçüt tamamlandı/u);
+    if (board) {
       for (const title of ['Custom column', 'card title', 'Empty column', 'son 50']) assert.ok(response.body.includes(title), title);
       assert.match(response.body, /href="\/cards\/c-000001"/u);
       assert.ok(response.body.includes('Card without id'));
@@ -441,7 +442,7 @@ test('built Board, Card and Note routes use injected data, safe states and exter
     if (method === 'note') assert.match(response.body, /href="\/notes" aria-current="page"/u);
     else assert.match(response.body, /href="\/board" aria-current="page"/u);
 
-    const malicious = '<img src=x onerror=attack(1)>';
+    const malicious = '"><img src=x onerror=attack(1)>';
     const escaped = await render(path, { [method]: () => {
       const result = makeResult();
       const item = method === 'board' ? result.data.columns[0].cards[0] : result.data;
@@ -456,7 +457,10 @@ test('built Board, Card and Note routes use injected data, safe states and exter
     } });
     assert.equal(escaped.status, 200);
     assert.ok((escaped.body.match(/&lt;img src=x onerror=attack\(1\)&gt;/gu) ?? []).length >= 3);
-    assert.doesNotMatch(escaped.body, /<img\b/u);
+    // Only the board repeats the title in an attribute. Astro escapes its quote but keeps the angle brackets.
+    const attribute = 'data-card-title="&quot;><img src=x onerror=attack(1)>"';
+    if (board) assert.ok(escaped.body.includes(attribute));
+    assert.doesNotMatch(board ? escaped.body.replace(attribute, '') : escaped.body, /<img\b/u);
 
     const notReady = await render(path, createRead({ open: () => { throw new Error('/private/data missing'); } }));
     assert.equal(notReady.status, 409, path);

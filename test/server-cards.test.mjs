@@ -1123,11 +1123,11 @@ test('the built board marks ended claims only, and the card page offers Release'
   claimCard(agent(fixedClock(new Date().toISOString())), live);
   const board = await call(f.app, { path: '/board', headers });
   assert.equal(board.status, 200);
-  const chips = [...board.body.matchAll(/<li id="card-([^"]+)"[\s\S]*?<\/li>/gu)]
-    .filter((match) => match[0].includes('claim-ended-chip')).map((match) => match[1]);
-  assert.deepEqual(chips, [f.id]);
-  assert.match(board.body, /reader için süre doldu/u);
-  assert.match(board.body, /<time datetime="2026-11-08T11:00:00.000Z"/u);
+  const ended = [...board.body.matchAll(/<li id="card-([^"]+)"[\s\S]*?<\/li>/gu)]
+    .filter((match) => match[0].includes(', süresi doldu')).map((match) => match[1]);
+  assert.deepEqual(ended, [f.id]);
+  const lease = new Date('2026-11-08T11:00:00.000Z').toLocaleString('tr-TR', { dateStyle: 'long', timeStyle: 'short' });
+  assert.ok(board.body.includes(`reader<span title="${lease}">, süresi doldu</span>`));
 
   const page = await call(f.app, { path: `/cards/${f.id}`, headers });
   assert.match(page.body, /class="claim-ended-notice"/u);
@@ -1148,15 +1148,16 @@ test('the built agent board shows each card\'s time spent and last comment (#43)
   const file = join(f.dataDir, '.cairn', 'config.json');
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), agents: { project: agents } }));
   const agent = openContext({ mode: 'write', ...f.options, actor: 'agent:reader' });
-  const id = addCard(f.openWrite(), { title: 'Agent job', project: agents }).entity.id;
+  const id = addCard(f.openWrite(), { title: 'reader: agent job', project: agents, needs: 'Review' }).entity.id;
   claimCard(agent, id);
   commentCard(agent, id, 'halfway <there>');
   const board = await call(f.app, { path: '/agents', headers });
   assert.equal(board.status, 200);
   const card = board.body.match(new RegExp(`<li id="card-${id}"[\\s\\S]*?</li>`, 'u'))?.[0] ?? '';
-  assert.match(card, /class="chip elapsed-chip" title="Çalışma süresi"/u);
-  assert.match(card, /<time datetime="PT0H0M">0 dk\.<\/time>/u);
-  assert.match(card, /<dt>Son yorum<\/dt><dd>reader: halfway &lt;there&gt;<\/dd>/u);
+  assert.match(card, /class="card-project card-agent"[^>]*>.*reader.*<h3>\s*Agent job\s*<\/h3>/su);
+  assert.doesNotMatch(card, /card-ask|Agent work/u);
+  assert.match(card, /<time datetime="PT0H0M">0 dk\. çalışıyor<\/time>/u);
+  assert.match(card, /Son yorum.*reader: halfway &lt;there&gt;/u);
 });
 
 test('the card page links evidence and marks checked items without it (#142)', async (t) => {
