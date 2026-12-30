@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { openContext } from '../core/context.mjs';
 import { defaultConfig, loadConfig } from '../core/config.mjs';
+import { __setFsHooks } from '../core/fsx.mjs';
+import { refresh } from '../core/index.mjs';
 import { boardView, homeView } from '../cli/views.mjs';
 import { createRead } from '../server/read.mjs';
 import { tempDir, fixedClock, seedDataDir } from './support/env.mjs';
@@ -42,6 +44,44 @@ function fixture(t, agents = { project: 'p-000009' }) { // `null`: no agents set
 
 const ids = (view) => view.data.columns.flatMap((column) => column.cards.map((card) => card.id));
 const keys = (view) => view.data.columns.map((column) => column.key);
+
+test('board roles keep column totals while the default board includes done cards and their comments', (t) => {
+  const { open, data } = fixture(t);
+  const path = join(data, 'cards/agent-done.md');
+  const at = '2026-11-01T11:00:00Z';
+  writeFileSync(path, `${readFileSync(path, 'utf8')}\n## Comments\n\n- ${at} worker: Complete\n`);
+  const ctx = open();
+  const full = boardView(ctx, {}, { scope: 'agents' });
+  const done = full.data.columns.find(({ role }) => role === 'done');
+  assert.equal(done.total, 1);
+  assert.equal(done.cards[0].id, 'c-000005');
+  assert.deepEqual(done.cards[0].agent.lastComment, { at, actor: 'worker', text: 'Complete' });
+  const filtered = boardView(ctx, {}, { scope: 'agents', roles: ['doing'] });
+  assert.deepEqual(filtered, { ...full, data: { ...full.data,
+    columns: full.data.columns.map((column) => column.role === 'doing' ? column : { ...column, cards: [] }),
+  } });
+  assert.deepEqual(boardView(ctx, {}, { scope: 'agents', roles: ['todo', 'doing', 'done'] }), full);
+});
+
+test('warm Home opens doing agent cards for comments and leaves done agent files unopened', async (t) => {
+  const { open, data } = fixture(t);
+  const ctx = open();
+  refresh(ctx);
+  const reader = createRead({ open: () => ctx, render: () => ({ html: '' }) });
+  await reader.home();
+  const running = join(data, 'cards/agent-running.md');
+  const done = join(data, 'cards/agent-done.md');
+  const reads = [];
+  __setFsHooks({ openSync(path, ...args) {
+    if (path === running || path === done) reads.push(path);
+    return openSync(path, ...args);
+  } });
+  t.after(() => __setFsHooks());
+  const { data: home } = await reader.home();
+  assert.deepEqual(reads, [running]);
+  assert.equal(home.agents.find(({ role }) => role === 'done').count, 1);
+  assert.ok(home.agentJobs.some(({ id }) => id === 'c-000003'));
+});
 
 test('config accepts boolean hidden columns and an agents object, nothing else', (t) => {
   const root = tempDir(t, 'cairn-data-');

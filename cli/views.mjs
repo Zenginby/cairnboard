@@ -163,9 +163,9 @@ export function projectCardSummary(ctx, projects, cards, { asks } = {}) {
 
 // `scope: 'owner'` (web Home only): agent work and the agents project are left out and counted per column instead.
 // Without a scope the result is the same as before the setting existed (CLI `home`, `/api/home`).
-export function homeView(ctx, opts = {}, { scope, asks } = {}) {
+export function homeView(ctx, opts = {},
+  { scope, asks, agents = scope === 'owner' ? agentProject(ctx) : null } = {}) {
   const all = entity.list(ctx);
-  const agents = scope === 'owner' ? agentProject(ctx) : null;
   const isAgentCard = (card) => agents !== null && agents.refs.has(card.data.project);
   const isAgentItem = (item) => agents !== null && (item.id === agents.id
     || (item.type === 'card' && agents.refs.has(item.data.project)));
@@ -402,8 +402,10 @@ export function notificationsView(ctx, update = null, notes = null, { limit = NO
 // - `archive`: hidden columns with agent cards only;
 // - `owner-archive`: hidden columns without agent cards (the owner's archive).
 // `project` (web only): a set of project refs; only that project's cards are kept.
-export function boardView(ctx, opts = {}, { scope, project, topic } = {}) {
-  const agents = scope ? agentProject(ctx) : null;
+// `roles` limits card details to the selected column roles while keeping all column totals. `agents` is the agents
+// project when the caller has already looked it up.
+export function boardView(ctx, opts = {},
+  { scope, project, topic, roles, agents = scope ? agentProject(ctx) : null } = {}) {
   const isAgentCard = (card) => agents !== null && agents.refs.has(card.data.project);
   const ownerSide = scope === 'owner' || scope === 'owner-archive';
   const inScope = ownerSide ? (card) => !isAgentCard(card) : scope ? isAgentCard : () => true;
@@ -418,6 +420,8 @@ export function boardView(ctx, opts = {}, { scope, project, topic } = {}) {
   const now = ctx.clock.now().getTime();
   const columns = shownColumns.map(({ key, label, role, hidden }) => {
     const items = cards.filter((card) => effectiveColumn(ctx.config, card).key === key);
+    const column = { key, label, role, ...(hidden === true ? { hidden } : {}) };
+    if (roles && !roles.includes(role)) return { ...column, cards: [], total: items.length };
     // The archive view lists every archived card; everywhere else a done column shows its 50 newest.
     const recent = role === 'done' && !archiveScope ? new Set([...items].sort(newest).slice(0, 50)) : null;
     let kept = recent ? items.filter((item) => recent.has(item)) : items;
@@ -430,7 +434,7 @@ export function boardView(ctx, opts = {}, { scope, project, topic } = {}) {
       ? { ...item, agent: agentActivity(ctx, kept[i], finish.get(kept[i]) ?? null, now,
         { comments: !archiveScope }) } : item))
       : shown.data.items;
-    return { key, label, role, ...(hidden === true ? { hidden } : {}), cards: shownCards, total: items.length };
+    return { ...column, cards: shownCards, total: items.length };
   }).filter((column) => scope !== 'agents' || column.role !== 'todo' || column.total > 0);
   const data = { columns };
   const hiddenKeys = new Set(ctx.config.columns.filter((column) => column.hidden === true)

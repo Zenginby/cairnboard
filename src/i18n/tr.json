@@ -64,7 +64,7 @@
   "warnings.migration_pending": "Veri klasörü güncelleme bekliyor.",
   "warnings.tools_snapshot_invalid": "Bir araç görüntüsü okunamadı ya da biçimi tanınmadı; atlandı.",
   "warnings.pending_recovery": "Tamamlanmayı bekleyen bir işlem var.",
-  "warnings.journal_unreadable": "Bugünün günlüğü okunamadı.",
+  "warnings.journal_unreadable": "Günlükteki bir gün okunamadı.",
   "warnings.truncated": "Uzun içeriğin bir bölümü gösteriliyor.",
   "warnings.hidden_in_path": "Bir sayfanın dosya yolunda görünmeyen karakterler var.",
   "warnings.index_unavailable": "Dizin kullanılamıyor; veriler doğrudan dosyalardan okundu.",

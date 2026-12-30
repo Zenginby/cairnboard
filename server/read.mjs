@@ -8,6 +8,7 @@ import { normalizeId, isNoteKey } from '../core/ids.mjs';
 import * as journal from '../core/journal.mjs';
 import * as entity from '../core/entity.mjs';
 import { effectiveColumn, evidenceTarget } from '../core/card.mjs';
+import { endedClaim } from '../core/claim.mjs';
 import { acceptanceItems, parseFile } from '../core/frontmatter.mjs';
 import { extractProjectLinks, markdownCode, parseProjectMarkdown } from '../core/project-links.mjs';
 import { cardTopic, NO_TOPIC, readTopics } from '../core/topic-names.mjs';
@@ -23,15 +24,9 @@ import { okEnvelope } from '../cli/output.mjs';
 import { createRenderPool } from './render-pool.mjs';
 import { searchView } from './search.mjs';
 import { awaySummary, ownerQuestions, waitingCards } from './away.mjs';
+import { homeJournal, journalDate } from './home.mjs';
 import { hasToolSnapshots, mergeTools, readToolSnapshots } from '../core/tools.mjs';
 import { uiLanguage } from '../src/i18n/index.mjs';
-
-function journalDate(row) {
-  for (const date of [row.data.date, basename(row.path, '.md')]) {
-    try { validateDate(date); return date; } catch { /* Try the filename before giving up. */ }
-  }
-  return null;
-}
 
 const journalJobId = (order) => `job-${order + 1}`;
 const EVIDENCE_ROUTES = { card: 'cards', note: 'notes', research: 'research', journal: 'journal', project: 'projects' };
@@ -418,14 +413,17 @@ export function createRead({ open, render = createRenderPool().render }) {
       try { ctx = await open(); } catch (error) { throw new DataNotReadyError(error); }
       return index.withReadCache(ctx, async () => {
         const { waiting } = waitingCards(ctx);
-        const view = homeView(ctx, {}, { scope: 'owner', asks: waitingPaths(waiting) });
+        const agents = agentProject(ctx);
+        const view = homeView(ctx, {}, { scope: 'owner', asks: waitingPaths(waiting), agents });
         if (view.journalEntity) {
           const journal = { entity: view.journalEntity, data: view.data.journal, warnings: view.warnings };
           await renderView(ctx, journal, render);
         }
         const research = homeResearch(ctx);
         view.warnings.push(...research.warnings);
-        Object.assign(view.data, homeOverview(ctx, view.journalEntity, waiting), { research: research.research });
+        Object.assign(view.data,
+          homeOverview(ctx, view.journalEntity, { waiting, agents, warnings: view.warnings }),
+          { research: research.research });
         return homeResult(ctx, view);
       });
     },
@@ -434,8 +432,9 @@ export function createRead({ open, render = createRenderPool().render }) {
 
 // Home uses the first visible doing/todo column's key, so review columns and translated labels never select cards.
 // `today` is the journal entity Home already read: when it is the newest day its body is reused, not read again.
-export function homeOverview(ctx, today = null, waiting = waitingCards(ctx).waiting) {
-  const board = boardView(ctx, {}, { scope: 'owner' }).data.columns;
+export function homeOverview(ctx, today = null,
+  { waiting = waitingCards(ctx).waiting, agents = agentProject(ctx), warnings = [] } = {}) {
+  const board = boardView(ctx, {}, { scope: 'owner', roles: ['doing'], agents }).data.columns;
   const doingKey = board.find((column) => column.role === 'doing')?.key;
   const nextKey = board.find((column) => column.role === 'todo')?.key;
   const inProgress = board.find((column) => column.key === doingKey)?.cards ?? [];
@@ -453,11 +452,32 @@ export function homeOverview(ctx, today = null, waiting = waitingCards(ctx).wait
   const projects = waiting.length ? projectMap(ctx, { boardDetails }) : new Map();
   const items = waiting.map(({ path, projectRef, ...item }) =>
     ({ ...item, projectInfo: boardDetails.get(projects.get(projectRef))?.project ?? null }));
+  const { days: heat, recent: recentDays, warnings: journalWarnings } = homeJournal(ctx, now, days);
+  warnings.push(...journalWarnings);
+  const overall = { total: 0, done: 0, doing: 0, todo: 0 };
+  for (const { role, total } of board) {
+    overall.total += total;
+    overall[role] += total;
+  }
   return { today: now, inProgress, upNext, latestDay, waiting: { total: waiting.length, items },
     journalCount: new Set(days.map((day) => day.date)).size,
     calendar: { today: now, month, latest: latest?.date ?? null,
       days: [...new Set(days.filter((day) => day.date.startsWith(`${month}-`)).map((day) => day.date))] },
-    distribution: board.map(({ key, label, role, total }) => ({ key, label, role, total })) };
+    distribution: board.map(({ key, label, role, total }) => ({ key, label, role, total })),
+    heat, recentDays, overall, agentJobs: homeAgentJobs(ctx, agents) };
+}
+
+function homeAgentJobs(ctx, agents) {
+  if (!agents) return null;
+  const { data } = boardView(ctx, {}, { scope: 'agents', roles: ['doing'], agents });
+  const now = ctx.clock.now().getTime();
+  return data.columns.filter(({ role }) => role === 'doing').flatMap(({ cards }) =>
+    cards.map(({ id, content, meta, agent }) => ({
+      id, title: content.title, updated: meta.updated ?? null,
+      assignee: meta.assignee ?? (typeof content.assignee === 'string' ? content.assignee : null),
+      seconds: agent.elapsed?.seconds ?? null, lastComment: agent.lastComment,
+      claimEnded: endedClaim(meta, now) !== null, finished: agent.finished,
+    })));
 }
 
 // ---- Journal screens (/journal, /journal/<date>): read-only views over the journal days. ----

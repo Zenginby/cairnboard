@@ -63,7 +63,7 @@
   "warnings.migration_pending": "Your data folder is waiting for an update.",
   "warnings.tools_snapshot_invalid": "A tool snapshot could not be read or has an unknown format; it was skipped.",
   "warnings.pending_recovery": "An operation is waiting to be completed.",
-  "warnings.journal_unreadable": "Today's journal could not be read.",
+  "warnings.journal_unreadable": "A journal day could not be read.",
   "warnings.truncated": "Only part of a long text is shown.",
   "warnings.hidden_in_path": "A page's file path contains invisible characters.",
   "warnings.index_unavailable": "The index is unavailable; data was read directly from files.",

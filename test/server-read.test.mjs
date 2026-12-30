@@ -44,10 +44,10 @@ test('in-process Home returns the CLI envelope plus the overview and combines wa
   assert.equal(opens, 2, 'each request opens a fresh read context');
 });
 
-test('Home renders the journal from one full source read through the sanitized Markdown worker', async (t) => {
+test('warm Home renders the journal from one full source read through the sanitized Markdown worker', async (t) => {
   const body = '## Daily work\n\n**Finished** [[pinned|Pinned title]].\n\n<script>alert("journal attack")</script>';
   const { ctx, data } = fixture(t, body);
-  homeView(ctx);
+  homeOverview(ctx, homeView(ctx).journalEntity);
   const source = join(data, 'journal/2026-11-01.md');
   let reads = 0;
   __setFsHooks({ openSync(path, ...args) {
