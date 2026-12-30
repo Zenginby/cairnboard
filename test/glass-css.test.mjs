@@ -83,12 +83,12 @@ test('glass boxes draw their tint over the fixed frosted scene, placed like the 
   // One definition of the layer: the frost image, fixed to the window, drawn like .scene-stage, canvas under it.
   const layer = /--scene-frost-layer:\s*([^;]+);/u.exec(glass)[1].replace(/\s+/gu, ' ');
   assert.equal(layer,
-    'var(--scene-frost) 50% var(--scene-top) / max(100%, var(--scene-min-width), var(--scene-cover-width)) auto '
-      + 'no-repeat fixed var(--color-canvas)');
+    'var(--scene-frost) calc(100% * var(--scene-left)) var(--scene-top) '
+      + '/ max(100%, var(--scene-min-width), var(--scene-cover-width)) auto no-repeat fixed var(--color-canvas)');
   const stage = rules(glass).find(({ selectors }) => selectors.includes('[data-theme="cam"] .scene-stage')).body;
   const width = 'max(100%, var(--scene-min-width), var(--scene-cover-width))';
   assert.ok(stage.includes(`width: ${width};`));
-  assert.ok(stage.includes(`left: calc((100% - ${width}) / 2);`));
+  assert.ok(stage.includes(`left: calc((100% - ${width}) * var(--scene-left));`));
   assert.ok(stage.includes('top: var(--scene-top);'));
   // The layer only exists with glass on, so glass off, reduced transparency and more contrast stay opaque.
   const defined = rules(glass).filter(({ body }) => body.includes('--scene-frost-layer:'));
@@ -176,7 +176,9 @@ test('theme-boot marks the root only while a page-change transition runs', async
   listeners.pagereveal({ viewTransition: null });
   assert.equal(root.dataset.pageNav, undefined, 'a page restored without a transition drops a stale mark');
   let settle;
-  listeners.pagereveal({ viewTransition: { finished: new Promise((resolve) => { settle = resolve; }) } });
+  listeners.pagereveal({
+    viewTransition: { ready: Promise.resolve(), finished: new Promise((resolve) => { settle = resolve; }) },
+  });
   assert.equal(root.dataset.pageNav, '', 'the new page is marked while the transition runs');
   settle();
   await new Promise((resolve) => setImmediate(resolve));
@@ -187,7 +189,8 @@ test('theme-boot marks the root only while a page-change transition runs', async
   root.dataset.motion = 'less';
   listeners.pageswap({ viewTransition: { skipTransition: () => skipped.push('swap') } });
   listeners.pagereveal({
-    viewTransition: { skipTransition: () => skipped.push('reveal'), finished: new Promise(() => {}) },
+    viewTransition: { skipTransition: () => skipped.push('reveal'), ready: Promise.reject(new Error('skipped')),
+      finished: new Promise(() => {}) },
   });
   assert.deepEqual(skipped, ['swap', 'reveal']);
   assert.equal(root.dataset.pageNav, undefined);
@@ -244,4 +247,10 @@ test('the lake, stars, birds and fine steps move only where the frost is used, n
   assert.equal(moving(restCss).length, 2, 'touch screens drift the clouds and the mist');
   for (const rule of moving(restCss)) assert.doesNotMatch(rule, still);
   assert.equal(moving(frostCss).filter((rule) => still.test(rule)).length, 6);
+});
+
+test('Cam preserves the project-box heading treatment after Home adds a section heading', () => {
+  assert.match(glass, /\.project-box h3 > \.project-cover-link::before/u);
+  assert.ok(rules(app).some(({ selectors, body }) =>
+    selectors.includes('.panel .project-box-heading h3') && body.includes('var(--font-box-title-weight)')));
 });

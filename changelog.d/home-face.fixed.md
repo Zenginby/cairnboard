@@ -1,0 +1,4 @@
+- A journal file with an impossible date, such as `2026-02-30`, no longer breaks Home and Projects.
+- The agent board marks an ended claim also when the agent's name has a capital letter.
+- Ticks in Home's project picker are no longer lost when a card changes before you save them.
+- Changing **Background motion** in one tab now reaches the other open tabs.

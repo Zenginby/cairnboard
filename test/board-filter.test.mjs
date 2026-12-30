@@ -191,7 +191,7 @@ function fixture(t) {
     lease: '2099-11-10T13:00:00Z',
   });
   writeMd('cards/lapsed.md', { id: 'c-agn005', title: 'Lapsed work', column: 'doing', project: 'p-agent1',
-    assignee: 'worker-of-the-long-night-shift', claimed: '2020-11-10T11:45:00Z', lease: '2020-11-10T12:00:00Z' });
+    assignee: 'Worker-of-the-long-night-shift', claimed: '2020-11-10T11:45:00Z', lease: '2020-11-10T12:00:00Z' });
   writeMd('cards/finished.md', { id: 'c-agn006', title: 'Finished work', column: 'done', project: 'p-agent1',
     assignee: 'worker', claimed: '2026-11-10T11:40:00Z', done: '2026-11-10T12:00:00Z' });
   writeMd('cards/hidden.md', { id: 'c-agn007', title: 'Archived work', column: 'hidden-work', project: 'p-agent1' });
@@ -334,7 +334,7 @@ test('summaryText picks the single template for one card', () => {
   assert.equal(summaryText(templates, 2), '2 cards · 3 columns');
 });
 
-test('one card and one column read as singular in English on the board and Home', async (t) => {
+test('one card, one column and one day read as singular in English on the board and Home', async (t) => {
   if (!existsSync(join(repo, 'dist/app/server/entry.mjs'))) {
     integrationUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
     return;
@@ -361,7 +361,11 @@ test('one card and one column read as singular in English on the board and Home'
   for (const column of config.columns) if (column.key !== 'doing') column.hidden = true;
   writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
   assert.match((await inProcess(app, '/board')).body, /data-board-summary[^>]*>\s*1 card · 1 column\s*</u);
-  assert.match((await inProcess(app, '/')).body, /<p class="panel-subtitle">1 card<\/p>/u);
+  mkdirSync(join(dataDir, 'journal'), { recursive: true });
+  writeFileSync(join(dataDir, 'journal/2026-11-10.md'), '---\ndate: 2026-11-10\n---\n## Maps drawn\n\n- Done.\n');
+  const home = (await inProcess(app, '/')).body;
+  assert.match(home, /class="panel-count">[A-Z][a-z]+ · 1 day in all</u);
+  assert.match(home, /aria-label="[A-Z][a-z]+ \d+, 2026, 1 job"/u);
 });
 
 async function checkBoardAxe(page) {

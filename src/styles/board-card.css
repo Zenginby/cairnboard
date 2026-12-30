@@ -46,7 +46,7 @@
 /* At the same level as ::before, later link content can still receive tooltip and pointer events. */
 .card-face > a.board-card [title] { position: relative; z-index: 1; }
 .card-face > a.board-card:focus-visible { outline: none; }
-.card-face:has(> a:focus-visible), .card-quick-button:focus-visible, .card-answer-link:focus-visible {
+.card-face:has(> a:focus-visible), .card-quick-button:focus-visible {
   outline: var(--space-2xs) solid var(--color-focus);
   outline-offset: var(--space-2xs);
 }
@@ -87,14 +87,6 @@
   content: "/ ";
   content: "/ " / "";
 }
-.card-mark {
-  display: inline-block;
-  width: var(--space-12);
-  height: var(--space-sm);
-  margin-inline-end: var(--space-6);
-  border-radius: var(--radius-full);
-  background: var(--project-tone);
-}
 .card-time {
   flex: none;
   font-size: var(--font-caption-size);
@@ -111,8 +103,6 @@
   text-wrap: wrap;
 }
 .card-finished h3 { color: var(--color-text-2); font-weight: var(--font-label-weight); }
-.card-urgent { color: var(--color-urgent); }
-.card-important { color: var(--color-important); }
 .card-issue {
   color: var(--color-text-3);
   font-size: var(--font-label-size);
@@ -181,38 +171,6 @@
   color: var(--color-warning);
   font-weight: var(--font-hero-weight);
 }
-.card-answers {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-6);
-  margin-top: var(--space-10);
-}
-a.card-answer-link {
-  flex: 1 1 auto;
-  min-height: calc(var(--space-lg) + var(--space-12));
-  min-width: 0;
-  max-width: 100%;
-  padding: var(--space-6) var(--space-12);
-  border-radius: var(--radius-sm);
-  background: var(--color-pill-indicator);
-  color: var(--color-text);
-  box-shadow: var(--shadow-indicator);
-  font-size: var(--font-small-size);
-  font-weight: var(--font-title-weight);
-  line-height: var(--font-label-line-height);
-  text-align: center;
-  text-decoration: none;
-  align-content: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  transition: transform var(--motion-duration-press) var(--motion-ease-out),
-    background-color var(--motion-duration-quick) var(--motion-ease-out),
-    color var(--motion-duration-quick) var(--motion-ease-out);
-}
-a.card-answer-link:active { transform: scale(var(--motion-scale-press)); }
 .card-quick {
   position: absolute;
   inset-block-start: var(--space-2xs);
@@ -235,7 +193,6 @@ a.card-answer-link:active { transform: scale(var(--motion-scale-press)); }
   cursor: pointer;
 }
 @media (hover: hover) and (pointer: fine) {
-  a.card-answer-link:hover { background: var(--color-text); color: var(--color-surface); }
   .card-face:has(> a):hover { transform: translateY(calc(var(--motion-distance-lift-card) * -1)); }
   li:not(.board-card-added) > .card-face:has(> a):hover { box-shadow: var(--shadow-box-raised); }
   .card-face:has(.card-quick) .card-time { min-width: calc(var(--space-xl) + var(--space-28)); text-align: end; }
@@ -253,14 +210,13 @@ a.card-answer-link:active { transform: scale(var(--motion-scale-press)); }
     opacity: 1;
     pointer-events: auto;
   }
-  .card-quick-button, a.card-answer-link { min-height: calc(var(--space-xl) + var(--space-xs)); }
+  .card-quick-button { min-height: calc(var(--space-xl) + var(--space-xs)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .card-face:has(> a):hover, a.card-answer-link:active { transform: none; }
-  .card-face, .board-card, .card-ask, .card-time, .card-quick, a.card-answer-link { transition: none; }
+  .card-face:has(> a):hover { transform: none; }
+  .card-face, .board-card, .card-ask, .card-time, .card-quick { transition: none; }
 }
 [data-motion="less"] .card-face:has(> a):hover { transform: none; }
-[data-motion="less"] a.card-answer-link:active { transform: none; }
-[data-motion="less"] :is(.card-face, .board-card, .card-ask, .card-time, .card-quick, a.card-answer-link) {
+[data-motion="less"] :is(.card-face, .board-card, .card-ask, .card-time, .card-quick) {
   transition: none;
 }

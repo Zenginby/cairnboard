@@ -2,16 +2,14 @@
 import AppShell from '../layouts/AppShell.astro';
 import HomeList from '../components/HomeList.astro';
 import ProjectBox from '../components/ProjectBox.astro';
-import HomeOngoing from '../components/HomeOngoing.astro';
-import HomeColumns from '../components/HomeColumns.astro';
-import HomeLatestDay from '../components/HomeLatestDay.astro';
 import AgentsBox from '../components/AgentsBox.astro';
 import ResearchBox from '../components/ResearchBox.astro';
 import PageState from '../components/PageState.astro';
 import FirstSteps from '../components/FirstSteps.astro';
-import AwayBox from '../components/AwayBox.astro';
-import WaitingBox from '../components/WaitingBox.astro';
-import { homeSpans } from '../components/bento-pack.mjs';
+import HomeRequests from '../components/HomeRequests.astro';
+import HomeHeading from '../components/HomeHeading.astro';
+import HomeJournal from '../components/HomeJournal.astro';
+import { relativeTime } from '../components/relative-time.mjs';
 import { t, warningText, uiLanguage } from '../i18n/index.mjs';
 const language = uiLanguage();
 
@@ -32,28 +30,10 @@ const data = result?.data;
 // The project picker posts to the settings write layer; without a session or readable settings it only explains.
 const choices = (data?.projectChoices ?? []).filter((choice) => choice.id);
 const homeForm = choices.length ? pickerForm : null;
+const csrf = data?.waiting?.total ? Astro.locals.cards?.token(cookie) : null;
 if (homeForm) Astro.response.headers.set('Referrer-Policy', 'same-origin');
 const saved = Astro.url.searchParams.get('saved') === 'projects';
-const todayLabel = data?.today && new Intl.DateTimeFormat(language, { dateStyle: 'full', timeZone: 'UTC' })
-  .format(new Date(`${data.today}T12:00:00Z`));
 const shownCount = choices.filter((choice) => choice.shown).length;
-// Monday-first calendar of the newest recorded month's entries.
-const calendar = data?.calendar ? (() => {
-  const [year, month] = data.calendar.month.split('-').map(Number);
-  const first = new Date(Date.UTC(year, month - 1, 1));
-  const count = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  const days = new Set(data.calendar.days);
-  const long = new Intl.DateTimeFormat(language, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-  const weekdays = Array.from({ length: 7 }, (_, index) => new Intl.DateTimeFormat(language, { weekday: 'short',
-    timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, 1 + index))));
-  const cells = [...Array((first.getUTCDay() + 6) % 7).fill(null), ...Array.from({ length: count }, (_, index) => {
-    const date = `${data.calendar.month}-${String(index + 1).padStart(2, '0')}`;
-    return { day: index + 1, entry: days.has(date), latest: date === data.calendar.latest,
-      label: long.format(new Date(Date.UTC(year, month - 1, index + 1))) };
-  })];
-  return { cells, weekdays, days, monthName: new Intl.DateTimeFormat(language, { month: 'long', year: 'numeric',
-    timeZone: 'UTC' }).format(first) };
-})() : null;
 const noneChosen = (data?.hiddenProjects?.length ?? 0) > 0 && !data.projects.length && choices.length > 0;
 const warnings = [...new Set((result?.warnings ?? []).map(warningText))];
 const isFeatured = (project) => project.id !== null && project.id === data.featuredProject;
@@ -61,14 +41,13 @@ const projects = data ? [...data.projects].sort((a, b) => Number(isFeatured(b)) 
 // Home only lists active projects. Check the project list for paused or archived ones before showing the guide.
 const showFirstSteps = data && !projects.length && !data.projectChoices?.length && !data.agents
   && (await Astro.locals.cairn.projects?.().catch(() => null))?.data.projects.length === 0;
-// Spans that close the holes auto-placement would leave for the boxes that render (wide screens only).
 // The pinned rail lists notes only, so it replaces the Pinned box just when every pinned item is a note it shows.
 const railed = (data?.pinned?.length ?? 0) <= 30 && (data?.pinned ?? []).every((item) => item.type === 'note');
-const spans = data ? homeSpans({ calendar: Boolean(calendar), railed,
-  peeks: !showFirstSteps,
-  projects: projects.map((project) => ({ featured: isFeatured(project) })),
-  research: (Array.isArray(data.research?.items) ? data.research.items.length : 0) > 0,
-  pinned: (data.pinned?.length ?? 0) > 0, recent: (data.recentNotes?.length ?? 0) > 0 }) : {};
+const newest = !data?.waiting?.total && data?.newestJob;
+const newestJob = newest && !projects.some((project) =>
+  data.projectCards?.[project.path]?.job?.path === newest.path) ? newest : null;
+const updated = relativeTime(newestJob?.meta.updated, { locale: language });
+const notes = (data?.recentNotes ?? []).slice(0, 4);
 ---
 <AppShell live="card project note journal board research" current="/">
   {homeForm && <meta slot="head" name="referrer" content="same-origin" />}
@@ -76,73 +55,73 @@ const spans = data ? homeSpans({ calendar: Boolean(calendar), railed,
     {warnings.length > 0 && <aside class="warnings" aria-label={t('warnings.title')}>
       <details><summary>{t('warnings.title')}</summary><ul>{warnings.map((warning) => <li>{warning}</li>)}</ul></details>
     </aside>}
-    <div class="bento">
-      <section class:list={['panel', 'hero', spans.hero]}>
-        <p class="eyebrow"><time datetime={data.today}>{todayLabel}</time></p>
-        <h1>{t('home.title')}</h1>
-        <p class="hero-summary">{t('home.activitySummary',
-          { doing: data.inProgress?.length ?? 0, next: data.upNext ?? 0 })}</p>
-        <div class="hero-actions">
-          {data.latestDay && <a class="action-link" href={`/journal/${data.latestDay.date}`}>
-            {t('home.latestEntry')}</a>}
-          <a class="action-link" href="/board">{t('home.board')}</a>
-          <a class="action-link" href="/projects">{t('home.allProjects')}</a>
-          {choices.length > 0 && <details class="project-picker">
-            <summary class="action-link picker-trigger">{t('home.pickerButton')}
-              <span class="panel-count">{shownCount}/{choices.length}</span></summary>
-            {homeForm ? <form class="picker-form" method="post" action="/settings/home-projects">
-              <input type="hidden" name="csrf" value={homeForm.csrf} />
-              <input type="hidden" name="revision" value={homeForm.revision} />
-              <fieldset>
-                <legend>{t('home.pickerLegend')}</legend>
-                <div class="picker-tokens">{choices.map((choice) => <label
-                  class:list={['picker-token', `tone-${Number.isInteger(choice.tone) ? choice.tone : 1}`]}>
-                  <input type="hidden" name={`listed:${choice.id}`} value="1" />
-                  <input type="checkbox" name={`project:${choice.id}`} checked={choice.shown} />
-                  <span>{choice.title || t('home.untitled')}</span>
-                </label>)}</div>
-              </fieldset>
-              <button class="action-link picker-save" type="submit">{t('home.pickerSave')}</button>
-            </form> : <p class="empty-copy">{t('home.pickerUnavailable')}</p>}
-          </details>}
-        </div>
-        {saved && <p class="picker-saved" role="status">{t('home.pickerSaved')}</p>}
-      </section>
-      {calendar && <section class:list={['panel', 'calendar-box', spans.calendar]} aria-labelledby="calendar-title">
-        <header class="panel-header"><h2 id="calendar-title"><a href="/journal">{t('home.calendar')}</a></h2>
-          <span class="panel-count">{calendar.monthName}</span></header>
-        <p class="panel-subtitle">{t('home.calendarDays', { count: data.journalCount ?? 0 })}</p>
-        <div class="month-grid" role="group"
-          aria-label={`${calendar.monthName}: ${t('home.calendarDays', { count: data.journalCount ?? 0 })}`}>
-          {calendar.weekdays.map((day) => <span class="month-weekday" aria-hidden="true">{day}</span>)}
-          {calendar.cells.map((cell) => cell === null ? <span class="month-blank" aria-hidden="true"></span>
-            : cell.entry ? <a class:list={['month-day', 'has-entry', { 'is-latest': cell.latest }]}
-              href={`/journal/${data.calendar.month}-${String(cell.day).padStart(2, '0')}`}
-              aria-label={[cell.label, t('home.calendarEntry'), cell.latest && t('home.latestEntry')]
-                .filter(Boolean).join(', ')}>{cell.day}</a>
-              : <span class="month-day" aria-label={cell.label}>{cell.day}</span>)}
-        </div>
+    <div class="home-page">
+      <HomeHeading today={data.today} overall={data.overall} waiting={data.waiting?.total} showAway={!showFirstSteps} />
+      <HomeRequests waiting={data.waiting} csrf={csrf} />
+      {showFirstSteps && <FirstSteps />}
+      {newestJob && <section class="panel home-newest" aria-labelledby="home-newest-title">
+        <header class="panel-header home-section-heading">
+          <h2 id="home-newest-title">{t('home.inProgressNow')}</h2>
+          {(newestJob.project?.title || updated) && <p class="panel-count">
+            {newestJob.project?.title}{newestJob.project?.title && updated && ' · '}
+            {updated && <time datetime={updated.iso}>{updated.text}</time>}
+          </p>}
+        </header>
+        <h3>{newestJob.id ? <a href={`/cards/${encodeURIComponent(newestJob.id)}`}>
+          {newestJob.content.title || t('home.untitled')}</a> : newestJob.content.title || t('home.untitled')}</h3>
+        {['now', 'next'].map((key) => typeof newestJob.content[key] === 'string' && newestJob.content[key].trim()
+          && <p><strong>{t(`card.${key}`)}</strong>{' '}{newestJob.content[key]}</p>)}
       </section>}
-      {!showFirstSteps && <div class="home-peeks"><AwayBox /><WaitingBox waiting={data.waiting} /></div>}
-      {projects.length ? projects.map((project, index) =>
-        <ProjectBox project={project} index={index} featured={isFeatured(project)}
-          stats={data.projectCards?.[project.path]} span={spans[`project-${index}`]} />)
-        : showFirstSteps ? <FirstSteps /> : <section class="panel projects-empty">
-          <h2>{t('home.projects')}</h2>
-          <p class="empty-copy">{t(noneChosen ? 'home.noneChosen' : 'home.projectsEmpty')}</p>
-        </section>}
-      <HomeOngoing cards={data.inProgress ?? []} />
-      <div class="home-side">
-        <HomeColumns columns={data.distribution ?? []} />
-        <AgentsBox agents={data.agents} />
-      </div>
-      <HomeLatestDay latest={data.latestDay} span={spans['latest-day']} />
-      <ResearchBox research={data.research} span={spans.research} />
-      <HomeList items={data.pinned} title="home.pinned" subtitle="home.pinnedSubtitle"
-        className={railed ? 'pinned rail-hidden' : 'pinned'} span={spans.pinned} />
-      <HomeList items={(data.recentNotes ?? []).slice(0, 5)} title="home.notes" subtitle="home.notesSubtitle"
-        className="recent" span={spans.recent} link={{ href: '/notes', label: t('home.notesOpen') }} />
+      {(!showFirstSteps || data.recentDays?.length > 0) && <div class="home-columns">
+        {!showFirstSteps && <div class="home-projects-agents">
+          <section class="home-projects" aria-labelledby="home-projects-title">
+            <header class="panel home-projects-heading">
+              <h2 id="home-projects-title">{t('home.projects')}</h2>
+              {choices.length > 0 && <details id="home-picker" class="project-picker" data-live-open>
+                <summary id="home-picker-summary" class="action-link picker-trigger">
+                  <span>{t('home.pickerButton')}</span><span class="panel-count">{shownCount}/{choices.length}</span>
+                  <span class="request-chevron" aria-hidden="true"></span>
+                </summary>
+                {homeForm ? <form class="picker-form" method="post" action="/settings/home-projects">
+                  <input type="hidden" name="csrf" value={homeForm.csrf} />
+                  <input type="hidden" name="revision" value={homeForm.revision} />
+                  <fieldset>
+                    <legend>{t('home.pickerLegend')}</legend>
+                    <div class="picker-tokens">{choices.map((choice) => <label
+                      class:list={['picker-token', `tone-${Number.isInteger(choice.tone) ? choice.tone : 1}`]}>
+                      <input type="hidden" name={`listed:${choice.id}`} value="1" />
+                      <input id={`home-picker-${encodeURIComponent(choice.path)}`}
+                        type="checkbox" name={`project:${choice.id}`} checked={choice.shown} />
+                      <span>{choice.title || t('home.untitled')}</span>
+                    </label>)}</div>
+                  </fieldset>
+                  <button id="home-picker-save" class="action-link picker-save" type="submit">
+                    {t('home.pickerSave')}</button>
+                </form> : <p class="empty-copy">{t('home.pickerUnavailable')}</p>}
+              </details>}
+              <a class="quiet-link" href="/projects">{t('home.allProjects')}</a>
+              {saved && <p class="picker-saved" role="status">{t('home.pickerSaved')}</p>}
+              {!projects.length && <p class="empty-copy">{t(noneChosen ? 'home.noneChosen' : 'home.projectsEmpty')}</p>}
+            </header>
+            {projects.length > 0 && <div class="project-grid">
+              {projects.map((project) => <ProjectBox project={project}
+                stats={data.projectCards?.[project.path]} place="home" />)}
+            </div>}
+          </section>
+          <AgentsBox agents={data.agents} jobs={data.agentJobs} />
+        </div>}
+        <HomeJournal today={data.today} heat={data.heat} days={data.recentDays} count={data.journalCount} />
+      </div>}
+      {(data.research?.items?.length > 0 || notes.length > 0) && <div class="panel home-shelf">
+        <ResearchBox research={data.research} />
+        <HomeList items={notes} title="home.notes" className="home-notes"
+          link={{ href: '/notes', label: t('home.notesOpen') }} />
+      </div>}
+      <HomeList items={data.pinned ?? []} title="home.pinned" subtitle="home.pinnedSubtitle"
+        className={railed ? 'pinned rail-hidden' : 'pinned'} />
     </div>
   </>}
 </AppShell>
-<script src="../scripts/home-peeks.js"></script>
+<script src="../scripts/project-stones.js"></script>
+<script src="../scripts/home-requests.js"></script>
+<script src="../scripts/home-picker.js"></script>

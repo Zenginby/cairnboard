@@ -3,9 +3,8 @@ import { uiLanguage, t } from '../i18n/index.mjs';
 const language = uiLanguage();
 import { researchTypeLabel } from '../scripts/research-filter.js';
 
-const { research, span } = Astro.props;
+const { research } = Astro.props;
 const items = Array.isArray(research?.items) ? research.items : [];
-const total = Number.isInteger(research?.total) ? research.total : items.length;
 
 const dateFormat = new Intl.DateTimeFormat(language, {
   day: 'numeric',
@@ -27,10 +26,10 @@ const kindLabels = {
 };
 const untypedLabel = t('research.kind.unknown');
 ---
-{items.length > 0 && <section class:list={['panel', 'research-box', span]} aria-labelledby="research-box-title">
-  <header class="panel-header">
-    <h2 id="research-box-title"><a href="/research">{t('research.title')}</a></h2>
-    <span class="panel-count">{total}</span>
+{items.length > 0 && <section class="research-box" aria-labelledby="research-box-title">
+  <header class="panel-header home-section-heading">
+    <h2 id="research-box-title">{t('research.title')}</h2>
+    <a class="quiet-link" href="/research">{t('home.researchOpen')}</a>
   </header>
   <ul class="summary-list">
     {items.map((item) => {
@@ -43,16 +42,14 @@ const untypedLabel = t('research.kind.unknown');
         <div class="row-copy">
           {item.id ? <a class="row-title" href={`/research/${encodeURIComponent(item.id)}`}>{title}</a>
             : <span class="row-title">{title}</span>}
-          {(dateLabel || item.project || typeLabel) && <div class="row-meta research-box-meta">
-            {dateLabel && <time datetime={item.date}>{dateLabel}</time>}
-            {item.project && <span class={`chip project-chip tone-${tone}`}>
-              {item.project.title || t('home.untitled')}
-            </span>}
-            {typeLabel && <span>{typeLabel}</span>}
-          </div>}
+          <p class="home-shelf-meta home-cut">
+            {item.project && <><span aria-hidden="true" class={`card-mark tone-${tone}`}></span>
+              {item.project.title || t('home.untitled')}{' · '}</>}
+            {typeLabel}
+            {dateLabel && <> · <time datetime={item.date}>{dateLabel}</time></>}
+          </p>
         </div>
       </div></li>;
     })}
   </ul>
-  <a class="action-link" href="/research">{t('home.researchOpen')}</a>
 </section>}

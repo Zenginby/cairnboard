@@ -165,8 +165,9 @@ gösterir. Bkz. [CLI](cli.md).
 
 ## Ana sayfa projesi
 
-`home.featuredProject`, ana sayfanın öne çıkardığı projedir. "Otomatik" (değer yok) seçiliyken ana sayfa en çok açık
-kartı olan etkin projeyi öne çıkarır. Ajan projesi öne çıkarılamaz.
+`home.featuredProject`, ana sayfada ilk sırada, diğerleriyle aynı genişlikte bir kutuda gösterilen projedir.
+"Otomatik" (değer yok) seçiliyken ana sayfa en çok açık kartı olan etkin projeyi öne çıkarır.
+Ajan projesi öne çıkarılamaz.
 
 - **Web**: `/settings` sayfasındaki Genel bölümünden bir proje ya da "Otomatik" seçin. Ana
   sayfanın hangi projeleri listelediği ana sayfanın kendisinden seçilir.

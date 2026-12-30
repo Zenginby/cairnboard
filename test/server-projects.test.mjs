@@ -1,10 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
 import { Writable } from 'node:stream';
 import { createApp } from '../server/app.mjs';
 import { createGuard } from '../server/guard.mjs';
+import { createRead } from '../server/read.mjs';
 import { createProjects } from '../server/projects.mjs';
 import { createCards } from '../server/cards.mjs';
 import { createWrites } from '../server/writes.mjs';
@@ -58,7 +61,7 @@ function fixture(t) {
     return post(`/projects/${id}`, { title: current.title, body: current.body, status: current.data.status,
       tone: String(current.data.tone), revision: current.revision, ...fields });
   };
-  return { open, openWrite, projects, post, add, edit };
+  return { dataDir, open, openWrite, projects, post, add, edit };
 }
 
 test('add stores title, description, tone and status and records web:owner', async (t) => {
@@ -168,4 +171,19 @@ test('a missing topic key conflicts and a new project rejects topic fields', asy
   await f.add();
   const [item] = project.list(f.open());
   assert.equal((await f.edit(item.id, { 'topic:site': 'Docs' })).status, 409);
+});
+
+test('web project tones include earlier archived projects in board order', async (t) => {
+  const f = fixture(t);
+  mkdirSync(join(f.dataDir, 'projects'), { recursive: true });
+  writeFileSync(join(f.dataDir, 'projects/archived.md'), '---\nid: p-000001\ntitle: Alder\nstatus: archived\n---\n');
+  writeFileSync(join(f.dataDir, 'projects/active.md'), '---\nid: p-000002\ntitle: Birch\n---\n');
+  const reader = createRead({ open: f.open, render: () => ({ html: '' }) });
+  const { data: board } = await reader.board({ project: 'p-000002' });
+  const { data: home } = await reader.home();
+  const { data: projects } = await reader.projects();
+  assert.equal(board.project.tone, 2);
+  assert.equal(home.projectCards['projects/active.md'].tone, board.project.tone);
+  assert.equal(projects.projectCards['projects/active.md'].tone, board.project.tone);
+  assert.equal(home.projectChoices.find(({ id }) => id === 'p-000002').tone, board.project.tone);
 });

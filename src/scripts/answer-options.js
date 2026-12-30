@@ -1,4 +1,20 @@
 import { pauseLive, resumeLive } from './live-pause.js';
+import { ANSWER_GUARD_MS } from './answer-guard.js';
+
+const fromSuggestion = /^\/cards\/[^/]+$/u.test(location.pathname)
+  && new URLSearchParams(location.search).has('answer');
+const answerGuardUntil = fromSuggestion ? performance.now() + ANSWER_GUARD_MS : 0;
+if (fromSuggestion) {
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && event.repeat
+      && event.target.matches('.card-answer [data-answer-form] button[type="submit"]')) event.preventDefault();
+  });
+  document.addEventListener('submit', (event) => {
+    if (event.target.matches('.card-answer [data-answer-form]') && performance.now() < answerGuardUntil) {
+      event.preventDefault();
+    }
+  }, true);
+}
 
 // Suggestions only fill a draft. Keep the user's own text available when comparing options.
 const customDrafts = new WeakMap();

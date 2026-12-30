@@ -160,8 +160,9 @@ the lessons from notes they would offer an agent to `.cairn/lessons/usage.jsonl`
 
 ## Home project
 
-`home.featuredProject` is the project Home features. With "Automatic" (no value) Home features the active project
-with the most open cards. The agents project cannot be featured.
+`home.featuredProject` is the project shown first on Home, in a box the same width as the others.
+With "Automatic" (no value) Home features the active project with the most open cards.
+The agents project cannot be featured.
 
 - **Web**: pick a project, or "Automatic", for Home project under General on `/settings`. Which projects Home lists at
   all is chosen on Home itself.

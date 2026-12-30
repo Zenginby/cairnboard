@@ -29,14 +29,15 @@ function fixture(t, body) {
   return { ctx, data };
 }
 
-test('in-process Home returns the CLI envelope plus the overview and combines warnings', async (t) => {
+test('in-process Home returns its scoped overview and combines warnings', async (t) => {
   const { ctx } = fixture(t);
   ctx.warnings.push('pending_recovery', 'pending_recovery');
   const view = homeView(ctx, {}, { scope: 'owner' });
   let opens = 0;
   const reader = createRead({ open: () => { opens++; return ctx; } });
   const result = await reader.home();
-  assert.deepEqual(result, okEnvelope({ ...view.data, ...homeOverview(ctx, view.journalEntity),
+  view.data.recentNotes = view.data.recentNotes.map((note) => ({ ...note, project: null }));
+  assert.deepEqual(result, okEnvelope({ ...view.data, ...homeOverview(ctx),
     research: { total: 0, items: [] } }, [...ctx.warnings, ...view.warnings]));
   assert.equal(result.data.pinned[0].content.title, 'Pinned title');
   assert.equal(result.warnings.filter((code) => code === 'pending_recovery').length, 1);
@@ -44,10 +45,10 @@ test('in-process Home returns the CLI envelope plus the overview and combines wa
   assert.equal(opens, 2, 'each request opens a fresh read context');
 });
 
-test('Home renders the journal from one full source read through the sanitized Markdown worker', async (t) => {
-  const body = '## Daily work\n\n**Finished** [[pinned|Pinned title]].\n\n<script>alert("journal attack")</script>';
+test('warm Home uses cached journal titles without reading or rendering the body', async (t) => {
+  const body = `${'a'.repeat(70_000)}\n\n## End marker`;
   const { ctx, data } = fixture(t, body);
-  homeView(ctx);
+  homeOverview(ctx);
   const source = join(data, 'journal/2026-11-01.md');
   let reads = 0;
   __setFsHooks({ openSync(path, ...args) {
@@ -55,41 +56,14 @@ test('Home renders the journal from one full source read through the sanitized M
     return openSync(path, ...args);
   } });
   t.after(() => __setFsHooks());
-  const pool = createRenderPool();
-  t.after(() => pool.close());
-  const result = await createRead({ open: () => ctx, render: pool.render }).home();
-  assert.equal(reads, 1);
-  assert.equal(result.data.journal.content.body, body);
-  assert.match(result.data.journal.content.html, /<h2>Daily work<\/h2>/u);
-  assert.match(result.data.journal.content.html, /<strong>Finished<\/strong>/u);
-  assert.match(result.data.journal.content.html, /href="\/notes\/n-000001"/u);
-  assert.doesNotMatch(result.data.journal.content.html, /<script|alert\(|\[\[/u);
-});
-
-test('Home renders the full journal rather than its bounded plain-text content', async (t) => {
-  const body = `${'a'.repeat(70_000)}\n\n## End marker`;
-  const { ctx } = fixture(t, body);
-  const result = await createRead({ open: () => ctx, render: (markdown) => {
-    assert.equal(markdown, body);
-    return { html: '<h2>End marker</h2>' };
-  } }).home();
-  assert.equal(result.data.journal.content.body.length, 65536);
-  assert.equal(result.data.journal.content.html, '<h2>End marker</h2>');
-  assert.ok(result.warnings.includes('truncated'));
-});
-
-test('Home journal render limits and failures retain plain text with the API warning codes', async (t) => {
-  const { ctx } = fixture(t, '## Daily work');
-  for (const [flag, code] of [['tooLarge', 'too_large'], ['timedOut', 'render_timeout'], ['failed', 'render_failed']]) {
-    const result = await createRead({ open: () => ctx, render: () => ({ html: null, [flag]: true }) }).home();
-    assert.equal(result.data.journal.content.html, null);
-    assert.equal(result.data.journal.content.body, '## Daily work');
-    assert.ok(result.warnings.includes(code), code);
-  }
-  const oversized = fixture(t, 'x'.repeat(5 * 1024 * 1024 + 1));
-  const result = await createRead({ open: () => oversized.ctx, render: () => assert.fail('oversized journal must not reach the worker') }).home();
-  assert.equal(result.data.journal.content.html, null);
-  assert.ok(result.warnings.includes('too_large'));
+  const result = await createRead({
+    open: () => ctx, render: () => assert.fail('Home must not render the journal body'),
+  }).home();
+  assert.equal(reads, 0);
+  assert.equal(result.data.journal, undefined);
+  assert.deepEqual(result.data.recentDays, [{ date: '2026-11-01', jobs: ['End marker'], total: 1 }]);
+  assert.equal(homeView(ctx).data.journal.content.body.length, 65536);
+  assert.ok(homeView(ctx).warnings.includes('truncated'));
 });
 
 test('only context-open failures become data-not-ready errors', async () => {
@@ -208,6 +182,51 @@ test('Board and documents join all project reference forms without changing CLI 
   assert.deepEqual(projectMap(ctx, { includeRef: true }).get('p-000001'), { ...project, ref: '@projects/alpha' });
   assert.ok(boardView(ctx).data.columns.flatMap((column) => column.cards).every((item) => !Object.hasOwn(item, 'project')));
   assert.equal(showView(ctx, 'note', 'n-000001').data.content.project, '@projects/alpha.md');
+});
+
+test('Home requests reuse board project metadata and Projects counts Home-hidden requests', async (t) => {
+  const { open, put, data } = documentFixture(t);
+  const configPath = join(data, '.cairn/config.json');
+  const config = JSON.parse(readFileSync(configPath, 'utf8'));
+  config.home = { hiddenProjects: ['p-000002'] };
+  writeFileSync(configPath, JSON.stringify(config));
+  put('projects/alpha.md', { id: 'p-000001', title: 'Alpha', tone: 3, aliases: ['First', 'Alpha API'] });
+  for (const [i, project] of ['p-000001', '@projects/alpha', '@projects/alpha.md', 'p-000002', 'missing'].entries()) {
+    put(`cards/request-${i}.md`,
+      { id: `c-00001${i}`, title: `Request ${i}`, project, column: 'doing', needs: 'Decide' });
+  }
+  const reader = createRead({ open, render: () => ({ html: '' }) });
+  const { data: { waiting } } = await reader.waiting();
+  const { data: home } = await reader.home();
+  const { data: projects } = await reader.projects();
+  const board = (await reader.board()).data.columns.flatMap((column) => column.cards);
+  assert.equal(home.waiting.total, 5);
+  assert.deepEqual(home.waiting.items.map(({ projectInfo, ref, ...item }) => item), waiting);
+  for (const item of home.waiting.items) {
+    assert.equal(item.ref, `@cards/request-${Number(item.id.at(-1))}`);
+    const project = board.find((card) => card.id === item.id).project;
+    assert.deepEqual(item.projectInfo, project ?? null);
+  }
+  assert.equal(home.projectCards['projects/alpha.md'].waiting,
+    waiting.filter((item) => item.project === 'Alpha').length);
+  assert.deepEqual(projects.projectCards['projects/alpha.md'], home.projectCards['projects/alpha.md']);
+  assert.equal(projects.projectCards['projects/beta.md'].waiting,
+    waiting.filter((item) => item.project === 'Beta').length);
+});
+
+test('CLI and API Home keep their original envelope with waiting cards present', async (t) => {
+  const { open, put, data, home, clock } = documentFixture(t);
+  put('cards/work.md', { id: 'c-000001', title: 'Work', project: 'p-000001', column: 'doing', needs: 'Decide' });
+  let response;
+  const res = { setHeader() {}, end(body) { response = JSON.parse(body); } };
+  await createApi({ open })({ url: '/api/home', method: 'GET' }, res, '/api/home');
+  assert.equal(res.statusCode, 200);
+  const cli = await runCli(['home', '--json'], { home, data, clock });
+  assert.equal(cli.code, 0, cli.stderr);
+  assert.deepEqual(cli.json, response);
+  assert.deepEqual(Object.keys(response.data).sort(),
+    ['featuredProject', 'journal', 'journalCount', 'openCards', 'pinned', 'projects', 'recentNotes']);
+  assert.equal(response.data.openCards.find((card) => card.id === 'c-000001').content.needs, 'Decide');
 });
 
 test('the board API and CLI retain the original card fields with aliases and topics present', async (t) => {
@@ -374,7 +393,7 @@ test('in-process search returns the same envelope as the API and needs a ready d
     (error) => error instanceof DataNotReadyError);
 });
 
-test('Home includes research total and newest 5 items with only box fields', async (t) => {
+test('Home includes research total and newest four items with only box fields', async (t) => {
   const { open, put } = documentFixture(t);
   for (let i = 1; i <= 6; i++) {
     put(`research/r-${i}.md`, {
@@ -392,7 +411,7 @@ test('Home includes research total and newest 5 items with only box fields', asy
   const { data } = await createRead({ open, render: () => ({ html: '' }) }).home();
   assert.equal(data.research.total, 7);
   assert.deepEqual(data.research.items.map((item) => item.id),
-    ['r-000006', 'r-000005', 'r-000004', 'r-000003', 'r-000002']);
+    ['r-000006', 'r-000005', 'r-000004', 'r-000003']);
   assert.deepEqual(Object.keys(data.research.items[0]).sort(),
     ['category', 'date', 'id', 'kind', 'project', 'title']);
   assert.deepEqual(data.research.items[0], {

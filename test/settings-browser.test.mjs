@@ -218,6 +218,21 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   await motionGroup.getByRole('radio', { name: 'Sisteme uy', exact: true }).check();
   assert.deepEqual(await sceneMotion(), ['on', null, 'scene-drift', 'scene-frames']);
 
+  // The other tab changes the stored setting, and both the scene and its controls follow here.
+  const otherTab = await context.newPage();
+  await otherTab.goto(origin + '/settings');
+  await otherTab.locator('main input[data-scene-motion-value][value="off"]').check();
+  await page.bringToFront();
+  await page.waitForFunction(() => document.documentElement.dataset.sceneMotion === 'off');
+  assert.equal(await motionGroup.getByRole('radio', { name: 'Kapalı', exact: true }).isChecked(), true);
+  await otherTab.bringToFront();
+  await otherTab.locator('main input[data-scene-motion-value][value="system"]').check();
+  await page.bringToFront();
+  await page.waitForFunction(() => document.documentElement.dataset.sceneMotion === 'on');
+  assert.equal(await motionGroup.getByRole('radio', { name: 'Sisteme uy', exact: true }).isChecked(), true);
+  await otherTab.close();
+  await page.bringToFront();
+
   const writeRequest = page.waitForRequest((request) => request.method() === 'POST'
     && request.url() === `${origin}/settings/feature`);
   await dialogTab('Özellikler').click();

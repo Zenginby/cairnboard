@@ -1,0 +1,33 @@
+---
+import AwayBox from './AwayBox.astro';
+import { donePercent, percentText } from './progress.mjs';
+import { t, uiLanguage } from '../i18n/index.mjs';
+
+const { today, overall, waiting, showAway } = Astro.props;
+const language = uiLanguage();
+const date = new Date(`${today}T12:00:00Z`);
+const day = today && new Intl.DateTimeFormat(language, { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(date);
+const weekday = today && new Intl.DateTimeFormat(language, { weekday: 'long', timeZone: 'UTC' }).format(date);
+const percent = donePercent(overall?.done ?? 0, overall?.total ?? 0);
+---
+<header class="panel home-heading">
+  <div class="home-heading-line">
+    {today && <h1><time datetime={today}>{day}{' '}<span>{weekday}</span></time></h1>}
+    {(percent !== null || waiting > 0) && <p class="home-counts">
+      {waiting > 0 && <strong>{t('card.needs')} {waiting}</strong>}
+      {percent !== null && <>
+        {waiting > 0 && ' · '}
+        {t('home.boxDoing', { count: overall.doing })}{' · '}{t('home.boxTodo', { count: overall.todo })}{' · '}
+        <span class="home-share">
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <circle cx="10" cy="10" r="8" />
+            <circle cx="10" cy="10" r="8" pathLength="100" stroke-dasharray={`${percent} 100`} />
+          </svg>
+          {t('home.overallDone', { percent: percentText(percent, language) })}
+        </span>
+      </>}
+    </p>}
+    <a class="quiet-link" href="/board">{t('home.board')}</a>
+  </div>
+  {showAway && <AwayBox />}
+</header>

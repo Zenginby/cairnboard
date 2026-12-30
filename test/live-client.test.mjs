@@ -6,7 +6,7 @@ import { setImmediate } from 'node:timers/promises';
 import { pauseLive, resumeLive } from '../src/scripts/live-pause.js';
 
 function fixture(visibility = 'visible', {
-  notReady = false, delivery, dispatched, kept, disclosures = [], links = [], nextLinks = [],
+  notReady = false, delivery, dispatched, kept, disclosures = [], expanded = [], links = [], nextLinks = [],
 } = {}) {
   const documentEvents = {}, windowEvents = {}, requests = [], sources = [], timers = new Map();
   let now = 100_000, timerId = 0, html = 'new content', replacements = 0, probeStatus = 200, pageText;
@@ -18,6 +18,7 @@ function fixture(visibility = 'visible', {
     querySelectorAll: (selector) => {
       if (selector === '[data-live-keep][id]') return kept ? [kept] : [];
       if (selector === 'details[data-live-open][id]') return disclosures;
+      if (selector === '[data-live-expanded][id]') return expanded;
       if (selector === '[href]') return currentLinks;
       return [];
     },
@@ -49,9 +50,23 @@ function fixture(visibility = 'visible', {
                 `<details id="${id}"${value ? ' open' : ''}>`);
             },
           }));
+          if (selector === '[data-live-expanded][id]') return expanded.filter(({ id }) =>
+            text.includes(`id="${id}"`)).map(({ id, panel }) => ({
+            id,
+            getAttribute: () => panel,
+            setAttribute(name, value) {
+              assert.equal(name, 'aria-expanded');
+              next.innerHTML = next.innerHTML.replace(`id="${id}" aria-expanded="false"`,
+                `id="${id}" aria-expanded="${value}"`);
+            },
+          }));
           return [];
         } };
-      return { title: 'Updated board', querySelector: () => next };
+      return { title: 'Updated board', querySelector: () => next, getElementById: (id) =>
+        text.includes(`id="${id}"`) ? { set hidden(value) {
+          if (!value) next.innerHTML = next.innerHTML.replace(`id="${id}" hidden`, `id="${id}"`);
+        } } : null };
+
     }
   }
   const fetch = async (url, options) => {
@@ -350,7 +365,7 @@ test('a pause flag cleared from outside does not leave a stale owner holding the
 });
 
 test('client-rendered live content does not cause a swap until the server content changes', async () => {
-  const kept = { id: 'away-box', cloneNode(deep) {
+  const kept = { id: 'away-line', cloneNode(deep) {
     assert.equal(deep, true);
     return { innerHTML: 'drawn box' };
   } };
@@ -368,10 +383,10 @@ test('client-rendered live content does not cause a swap until the server conten
 
 
 test('live updates preserve both open and closed disclosures before deciding whether to swap', async () => {
-  const f = fixture('visible', { disclosures: [{ id: 'away-details', open: true },
-    { id: 'waiting-details', open: false }] });
-  const current = '<details id="away-details" open>away</details><details id="waiting-details">waiting</details>';
-  const server = '<details id="away-details">away</details><details id="waiting-details" open>waiting</details>';
+  const f = fixture('visible', { disclosures: [{ id: 'home-picker', open: true },
+    { id: 'second-details', open: false }] });
+  const current = '<details id="home-picker" open>picker</details><details id="second-details">waiting</details>';
+  const server = '<details id="home-picker">picker</details><details id="second-details" open>waiting</details>';
   f.region.innerHTML = current;
   f.setHTML(server);
   await f.emit('change', { kinds: ['card'] });
@@ -408,4 +423,41 @@ test('href focus keeps the first match fallback when visibility checks are unava
   await f.emit('change', { kinds: ['card'] });
   assert.equal(first.restored, true);
   assert.equal(second.restored, undefined);
+});
+
+test('live updates preserve expanded buttons and panels before comparing the page', async () => {
+  const id = 'request-%40cards%2Fa%20%5B%23%5D', panel = 'panel-a';
+  const f = fixture('visible', { expanded: [{ id, panel,
+    getAttribute: () => 'true' }] });
+  const closed = `<button id="${id}" aria-expanded="false"></button><div id="${panel}" hidden>question</div>`;
+  const open = closed.replace('expanded="false"', 'expanded="true"').replace(' hidden', '');
+  f.region.innerHTML = open;
+  f.setHTML(closed);
+  await f.emit('change', { kinds: ['card'] });
+  assert.equal(f.replacements(), 0);
+  f.setHTML(closed.replace('question', 'changed'));
+  await f.emit('change', { kinds: ['card'] });
+  assert.equal(f.region.innerHTML, open.replace('question', 'changed'));
+});
+
+test('a removed request leaves while another stays expanded and focus returns to the live region', async () => {
+  const f = fixture('visible', { expanded: [
+    { id: 'request-gone', panel: 'panel-gone', getAttribute: () => 'true' },
+    { id: 'request-stays', panel: 'panel-stays', getAttribute: () => 'true' },
+  ] });
+  f.focused.id = 'request-gone';
+  f.document.getElementById = () => null;
+  const replace = f.region.replaceChildren;
+  f.region.replaceChildren = (...nodes) => {
+    replace(...nodes);
+    f.focused.isConnected = false;
+  };
+  f.region.focus = () => { f.document.activeElement = f.region; };
+  f.region.innerHTML = '<button id="request-gone" aria-expanded="true"></button><div id="panel-gone"></div>'
+    + '<button id="request-stays" aria-expanded="true"></button><div id="panel-stays"></div>';
+  f.setHTML('<button id="request-stays" aria-expanded="false"></button><div id="panel-stays" hidden></div>');
+  await f.emit('change', { kinds: ['card'] });
+  assert.equal(f.region.innerHTML,
+    '<button id="request-stays" aria-expanded="true"></button><div id="panel-stays"></div>');
+  assert.equal(f.document.activeElement, f.region);
 });

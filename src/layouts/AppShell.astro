@@ -2,6 +2,8 @@
 import '../styles/tokens.css';
 import '../styles/fonts.css';
 import '../styles/app.css';
+import '../styles/card-request.css';
+import '../styles/home.css';
 import '../styles/glass.css';
 import '../styles/settings.css';
 import GlassChoice from '../components/GlassChoice.astro';
@@ -115,7 +117,7 @@ if (noteCsrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
             <rect x="1" y="15" width="14" height="1" fill="#6e6af0"/>
             <rect x="2" y="16" width="12" height="1" fill="#5551c9"/>
           </svg>
-          {t('app.name')}
+          <span class="brand-name">{t('app.name')}</span>
         </a>
         <div class="shell-actions">
         <a class="shell-search" href="/search" data-search-open aria-current={searchPage ? 'page' : undefined}>

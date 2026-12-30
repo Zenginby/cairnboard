@@ -1,3 +1,4 @@
+import { ANSWER_GUARD_MS } from './answer-guard.js';
 // Board cards and "Add card" open in a dialog instead of a new page, and so do the floating "New card" button, the
 // `C` key and a project page's "Add card" link, on every page that has the dialog. The card page, its edit page and
 // the new-card page stay the no-script fallback: the dialog fetches one, imports its `[data-card-panel]` and posts
@@ -14,7 +15,6 @@ const CARD_ID = /^c-[0-9a-hjkmnp-tv-z]{6}$/u;
 // Carries "a card was added" over the reload of a page that has no live updates.
 const ADDED_KEY = 'cairn:card-added';
 const ANSWER_FOCUS_KEY = 'cairn:answer-focus';
-const ANSWER_GUARD_MS = 600;
 // Wide view of the dialog (#157), remembered in this browser.
 const WIDE_KEY = 'cairn:card-dialog-wide';
 const CARD = /^\/cards\/(c-[0-9a-hjkmnp-tv-z]{6})(\/edit)?$/u;

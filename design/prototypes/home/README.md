@@ -1,5 +1,8 @@
 # Home A
 
+Since 2026-12-30 the app has moved on from this prototype: requests open in place, project boxes show stones,
+and the journal calendar shows daily activity. See [DESIGN.md](../../../DESIGN.md) for the current rules.
+
 The six-track dashboard follows the supplied reference's box structure, order and proportions, with Cairnboard's workspace, journal, project and note content. The grid is centered at `--space-content-max` (1080px), becomes two tracks at 64rem and one at 40rem.
 
 Owner change (2026-11-03): on screens 90rem (1440px) and wider, pinned notes live in a rail on the right of every page (`_shared/pinned-rail.js`, styles in `_shared/components.css`, data in `_shared/pinned.json`), under the top bar. It can be hidden; a pin tab at the right edge brings it back and the choice is remembered. While the rail is open the home page hides its own "Sabitlenenler" box; below 90rem there is no rail and the box shows as in the reference.

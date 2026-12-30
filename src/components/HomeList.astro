@@ -1,30 +1,43 @@
 ---
-import { t } from '../i18n/index.mjs';
-// With `link` the list is a shortened one: the link opens the rest, so the box shows no count of its own rows.
-const { items, title, subtitle, className, span, link } = Astro.props;
+import { noteKindLabel, t, uiLanguage } from '../i18n/index.mjs';
+
+const { items, title, subtitle, className, link } = Astro.props;
 const linkFor = (item) => {
   const ref = item.id ?? (item.type === 'note' ? item.ref : null);
   return ref && ['card', 'note'].includes(item.type)
     ? `/${item.type === 'card' ? 'cards' : 'notes'}/${encodeURIComponent(ref)}` : null;
 };
+const dateFormat = new Intl.DateTimeFormat(uiLanguage(), {
+  day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+});
 ---
-{items.length > 0 && <section class:list={['panel', className, span]} aria-label={t(title)}>
-  <header class="panel-header"><h2>{t(title)}</h2>
-    {!link && <span class="panel-count">{items.length}</span>}</header>
-  <p class="panel-subtitle">{t(subtitle)}</p>
+{items.length > 0 && <section class:list={[!link && 'panel', className]} aria-label={t(title)}>
+  <header class="panel-header home-section-heading">
+    <h2>{t(title)}</h2>
+    {link ? <a class="quiet-link" href={link.href}>{link.label}</a>
+      : <span class="panel-count">{items.length}</span>}
+  </header>
+  {subtitle && <p class="panel-subtitle">{t(subtitle)}</p>}
   <ul class="summary-list">
     {items.map((item) => {
       const href = linkFor(item);
       const type = ['card', 'note', 'project', 'journal', 'research'].includes(item.type) ? item.type : 'other';
+      const stamp = item.meta.updated ?? item.meta.created;
+      const date = stamp && new Date(stamp);
+      const dateLabel = date && !Number.isNaN(date.getTime()) ? dateFormat.format(date) : null;
       return <li><div class="summary-row">
         <div class="row-copy">
           {href ? <a class="row-title" href={href}>{item.content.title || t('home.untitled')}</a>
             : <span class="row-title">{item.content.title || t('home.untitled')}</span>}
-          {item.content.snippet && <p class="row-detail">{item.content.snippet}</p>}
+          {link ? <p class="home-shelf-meta home-cut">
+            {item.project && <><span aria-hidden="true" class={`card-mark tone-${item.project.tone}`}></span>
+              {item.project.title || t('home.untitled')}{' · '}</>}
+            {noteKindLabel(item.meta.kind)}
+            {dateLabel && <> · <time datetime={stamp}>{dateLabel}</time></>}
+          </p> : item.content.snippet && <p class="row-detail">{item.content.snippet}</p>}
         </div>
         {!link && <span class="chip">{t(`type.${type}`)}</span>}
       </div></li>;
     })}
   </ul>
-  {link && <a class="action-link" href={link.href}>{link.label}</a>}
 </section>}

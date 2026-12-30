@@ -5,6 +5,7 @@ import * as index from '../core/index.mjs';
 import { listCards, effectiveColumn, archiveColumn, cardAttentionTag } from '../core/card.mjs';
 import { normalizeId } from '../core/ids.mjs';
 import { endedClaim } from '../core/claim.mjs';
+import { validateDate } from '../core/dates.mjs';
 import { boardHealth } from '../core/board-health.mjs';
 import { toJson, compact, clean } from './output.mjs';
 import { readFile } from '../core/store.mjs';
@@ -82,7 +83,9 @@ function lastJobs(ctx, projects) {
   const found = {};
   if (!ids.size) return found;
   const days = entity.list(ctx, 'journal').map((item) => ({ item, date: String(item.data.date
-    ?? basename(item.path, '.md')) })).filter(({ date }) => /^\d{4}-\d{2}-\d{2}$/u.test(date))
+    ?? basename(item.path, '.md')) })).filter(({ date }) => {
+      try { validateDate(date); return true; } catch { return false; }
+    })
     .sort((a, b) => b.date.localeCompare(a.date) || a.item.path.localeCompare(b.item.path));
   for (const { item, date } of days) {
     if (Object.keys(found).length === ids.size) break;
@@ -103,14 +106,17 @@ function lastJobs(ctx, projects) {
 // Per project (keyed by path), the cards on the visible columns counted by role, the first open cards (the doing
 // ones first, then in board order), a status line and the newest linked journal job. Hidden (archive) columns are
 // not counted. The status line (K2): the first doing card's `now`; else the first open card's `now`, else its title.
+// With `asks`, the paths of the cards that wait for the owner, also how many of them wait and the one job to name:
+// the newest doing card that does not wait, else the first such todo card, else the newest journal job.
 const UPCOMING = 4;
-export function projectCardSummary(ctx, projects, cards) {
+export function projectCardSummary(ctx, projects, cards, { asks } = {}) {
   const columns = ctx.config.columns.filter((column) => column.hidden !== true);
   const order = new Map(columns.map((column, index) => [column.key, index]));
   const summary = {};
   const byRef = new Map();
   for (const project of projects) {
-    const entry = { total: 0, done: 0, doing: 0, todo: 0, upcoming: [], status: null, lastJob: null };
+    const entry = { total: 0, done: 0, doing: 0, todo: 0, upcoming: [], status: null, lastJob: null,
+      ...(asks ? { waiting: 0, job: null } : {}) };
     summary[project.path] = entry;
     for (const ref of entity.projectRefs(project)) byRef.set(ref, entry);
   }
@@ -127,15 +133,33 @@ export function projectCardSummary(ctx, projects, cards) {
   const sorted = open.sort((a, b) => rank(a) - rank(b));
   const status = (card, source) => ({ text: source === 'now' ? line(card.data.now) : line(card.title), source,
     card: card.id });
+  const jobUpdates = new Map();
   // Doing cards sort first, so a project's first open card is its first doing card when it has one.
-  for (const { entry, card } of sorted) {
+  for (const { entry, card, column } of sorted) {
     if (entry.status === null) entry.status = status(card, line(card.data.now) ? 'now' : 'title');
+    if (!asks) continue;
+    if (asks.has(card.path)) {
+      entry.waiting++;
+      continue;
+    }
+    const stamp = time(card.data.updated);
+    const updated = Number.isFinite(stamp) ? stamp : -Infinity;
+    // Keep the first card in board order unless a newer doing card replaces it.
+    if (entry.job === null || (column.role === 'doing' && updated > jobUpdates.get(entry))) {
+      entry.job = { kind: column.role, id: card.id, path: stripHidden(card.path).text,
+        title: line(card.title), date: null };
+      jobUpdates.set(entry, updated);
+    }
   }
   const jobs = lastJobs(ctx, projects);
-  for (const [path, job] of Object.entries(jobs)) summary[path].lastJob = job;
+  for (const [path, job] of Object.entries(jobs)) {
+    const entry = summary[path];
+    entry.lastJob = job;
+    if (asks && entry.job === null) entry.job = { kind: 'journal', id: null, title: job.title, date: job.date };
+  }
   for (const { entry, card, column } of sorted) {
     if (entry.upcoming.length >= UPCOMING) continue;
-    entry.upcoming.push({ id: card.id, title: oneLine(stripHidden(card.title ?? '').text).slice(0, 200),
+    entry.upcoming.push({ id: card.id, title: line(card.title),
       column: { key: column.key, label: column.label, role: column.role } });
   }
   return summary;
@@ -143,9 +167,9 @@ export function projectCardSummary(ctx, projects, cards) {
 
 // `scope: 'owner'` (web Home only): agent work and the agents project are left out and counted per column instead.
 // Without a scope the result is the same as before the setting existed (CLI `home`, `/api/home`).
-export function homeView(ctx, opts = {}, { scope } = {}) {
+export function homeView(ctx, opts = {},
+  { scope, asks, agents = scope === 'owner' ? agentProject(ctx) : null } = {}) {
   const all = entity.list(ctx);
-  const agents = scope === 'owner' ? agentProject(ctx) : null;
   const isAgentCard = (card) => agents !== null && agents.refs.has(card.data.project);
   const isAgentItem = (item) => agents !== null && (item.id === agents.id
     || (item.type === 'card' && agents.refs.has(item.data.project)));
@@ -184,8 +208,10 @@ export function homeView(ctx, opts = {}, { scope } = {}) {
   }
   const warnings = [];
   let today = null;
-  try { today = journal.show(ctx); } catch (error) {
-    if (error?.code !== 'not_found') warnings.push('journal_unreadable');
+  if (scope !== 'owner') {
+    try { today = journal.show(ctx); } catch (error) {
+      if (error?.code !== 'not_found') warnings.push('journal_unreadable');
+    }
   }
   const shape = (items) => {
     const shown = result(ctx, items, opts);
@@ -197,29 +223,18 @@ export function homeView(ctx, opts = {}, { scope } = {}) {
     recentNotes: shape(all.filter((item) => item.type === 'note' && item.kind === 'note').sort(newest).slice(0, 10)),
     // Stable sorting preserves listCards' position and path order within each priority.
     openCards: shape(cards.sort((a, b) => (priorities.get(a.data.priority) ?? 3) - (priorities.get(b.data.priority) ?? 3)).slice(0, 50)),
-    journal: today ? shape([today])[0] : null,
+    ...(scope === 'owner' ? {} : { journal: today ? shape([today])[0] : null }),
     projects: shape(projects), featuredProject,
-    // Additive: lets the Home page show the journal panel only when some journal entry exists.
     journalCount: all.filter((item) => item.type === 'journal').length,
     // Owner scope only: null when no agents project is configured; otherwise the visible columns holding agent cards.
-    ...(scope === 'owner' ? { agents: agentColumns, calendar: monthCalendar(ctx, all),
-      projectCards: projectCardSummary(ctx, projects, allCards.filter((card) => !isAgentCard(card))),
+    ...(scope === 'owner' ? { agents: agentColumns,
+      projectCards: projectCardSummary(ctx, projects, allCards.filter((card) => !isAgentCard(card)), { asks }),
       // The Home project picker: every active project, and whether Home shows it.
-      projectChoices: activeProjects.map((item, order) => ({ id: item.id,
+      projectChoices: activeProjects.map((item, order) => ({ id: item.id, path: item.path,
         title: oneLine(stripHidden(item.title ?? '').text).slice(0, 200), tone: toneOf(item, order),
         shown: isShown(item) })),
       hiddenProjects: [...hidden] } : {}),
-  }, warnings, journalEntity: today };
-}
-
-// Web Home only: today's month and its days that have a journal entry (`journal/YYYY-MM-DD.md`).
-function monthCalendar(ctx, all) {
-  const today = entity.localDate(ctx);
-  const month = today.slice(0, 7);
-  const days = all.filter((item) => item.type === 'journal')
-    .map((item) => String(item.data.date ?? basename(item.path, '.md')))
-    .filter((date) => /^\d{4}-\d{2}-\d{2}$/u.test(date) && date.startsWith(`${month}-`));
-  return { today, month, days: [...new Set(days)].sort() };
+  }, warnings };
 }
 
 // A project's tone: its own `tone` (1–8) or one by its place in title order, as on Home.
@@ -235,7 +250,7 @@ export function projectSummary(ctx, project) {
 }
 
 // Web "My projects" only: every project but the agents project, in title order, with the same card summary as Home.
-export function projectsView(ctx, opts = {}) {
+export function projectsView(ctx, opts = {}, { asks } = {}) {
   const all = entity.list(ctx);
   const agents = agentProject(ctx);
   const isAgentCard = (card) => agents !== null && agents.refs.has(card.data.project);
@@ -244,7 +259,7 @@ export function projectsView(ctx, opts = {}) {
   const cards = listCards(ctx, { includeDone: true }, all.filter((item) => item.type === 'card'))
     .filter((card) => !isAgentCard(card));
   const shown = result(ctx, projects, opts);
-  return { data: { projects: shown.data.items, projectCards: projectCardSummary(ctx, projects, cards) },
+  return { data: { projects: shown.data.items, projectCards: projectCardSummary(ctx, projects, cards, { asks }) },
     warnings: shown.warnings };
 }
 
@@ -382,8 +397,10 @@ export function notificationsView(ctx, update = null, notes = null, { limit = NO
 // - `archive`: hidden columns with agent cards only;
 // - `owner-archive`: hidden columns without agent cards (the owner's archive).
 // `project` (web only): a set of project refs; only that project's cards are kept.
-export function boardView(ctx, opts = {}, { scope, project, topic } = {}) {
-  const agents = scope ? agentProject(ctx) : null;
+// `roles` limits card details to the selected column roles while keeping all column totals. `agents` is the agents
+// project when the caller has already looked it up.
+export function boardView(ctx, opts = {},
+  { scope, project, topic, roles, agents = scope ? agentProject(ctx) : null } = {}) {
   const isAgentCard = (card) => agents !== null && agents.refs.has(card.data.project);
   const ownerSide = scope === 'owner' || scope === 'owner-archive';
   const inScope = ownerSide ? (card) => !isAgentCard(card) : scope ? isAgentCard : () => true;
@@ -398,6 +415,8 @@ export function boardView(ctx, opts = {}, { scope, project, topic } = {}) {
   const now = ctx.clock.now().getTime();
   const columns = shownColumns.map(({ key, label, role, hidden }) => {
     const items = cards.filter((card) => effectiveColumn(ctx.config, card).key === key);
+    const column = { key, label, role, ...(hidden === true ? { hidden } : {}) };
+    if (roles && !roles.includes(role)) return { ...column, cards: [], total: items.length };
     // The archive view lists every archived card; everywhere else a done column shows its 50 newest.
     const recent = role === 'done' && !archiveScope ? new Set([...items].sort(newest).slice(0, 50)) : null;
     let kept = recent ? items.filter((item) => recent.has(item)) : items;
@@ -410,7 +429,7 @@ export function boardView(ctx, opts = {}, { scope, project, topic } = {}) {
       ? { ...item, agent: agentActivity(ctx, kept[i], finish.get(kept[i]) ?? null, now,
         { comments: !archiveScope }) } : item))
       : shown.data.items;
-    return { key, label, role, ...(hidden === true ? { hidden } : {}), cards: shownCards, total: items.length };
+    return { ...column, cards: shownCards, total: items.length };
   }).filter((column) => scope !== 'agents' || column.role !== 'todo' || column.total > 0);
   const data = { columns };
   const hiddenKeys = new Set(ctx.config.columns.filter((column) => column.hidden === true)

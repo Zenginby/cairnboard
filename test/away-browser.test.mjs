@@ -85,11 +85,14 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   page.on('pageerror', (error) => errors.push(error.message));
   const origin = `http://${siteHost(key)}:${port}`;
   const box = page.locator('[data-away]');
-  const peeks = page.locator('.home-peeks');
-  const waiting = page.locator('.waiting-box');
-  const awayDetails = box.locator('details'), waitingDetails = waiting.locator('details');
-  const awaySummary = box.locator('summary'), waitingSummary = waiting.locator('summary');
-  const isOpen = (details) => details.evaluate((node) => node.open);
+  const waiting = page.locator('.home-requests');
+  const awaySummary = box.locator('#away-summary');
+  const dismiss = box.locator('#away-dismiss');
+  const activeId = () => page.evaluate(() => document.activeElement.id);
+  const loadingMessage = box.locator('[data-away-status]').filter({ hasText: /yükleniyor/iu });
+  const refreshAway = () => page.evaluate(() =>
+    document.dispatchEvent(new CustomEvent('live:change', { detail: { kinds: ['card'] } })));
+  const isOpen = async () => (await awaySummary.getAttribute('aria-expanded')) === 'true';
   const axeSource = await readFile(fileURLToPath(import.meta.resolve('axe-core/axe.min.js')), 'utf8');
   const checkLayout = async () => {
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -109,122 +112,105 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   await page.goto(loginUrl(port, key, instance));
   await page.waitForURL(`${origin}/`);
   await box.getByText('Bir sonraki gelişinde sen yokken olanları burada göreceksin.').waitFor();
-  assert.equal(await isOpen(awayDetails), false);
-  assert.equal(await isOpen(waitingDetails), false);
-  assert.equal(await peeks.locator('summary :is(a, button, input, select, textarea)').count(), 0);
-  assert.match(await waitingSummary.textContent(), /3 kart cevabını bekliyor/u);
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  const closedAway = await box.boundingBox(), closedWaiting = await waiting.boundingBox();
-  assert.equal(closedAway.y, closedWaiting.y);
-  assert.equal(closedAway.width, closedWaiting.width);
-  assert.equal(closedAway.height, closedWaiting.height);
-  await awaySummary.focus();
-  await page.keyboard.press('Enter');
-  assert.equal(await isOpen(awayDetails), true);
-  await box.locator('[data-away-about]').waitFor();
-  await box.getByRole('button', { name: 'Son 24 saati göster' }).click();
-  await box.getByText('Order chairs').waitFor();
+  assert.equal(await isOpen(), false);
+  assert.equal(await awaySummary.isHidden(), true);
+  const awayApi = /\/api\/away\?/u;
+  const recent = box.getByRole('button', { name: 'Son 24 saati göster' });
+  await page.waitForFunction(() => performance.getEntriesByType('resource').some((entry) =>
+    entry.name.endsWith('/api/reconcile')));
+  await recent.focus();
+  clock.advance(1000);
+  update(agent(), 'card', card, { needs: 'Pick a shade' });
+  watcher.emit('change', { kinds: ['card'] });
+  await waiting.locator(`#request-${card} .request-closed-copy`).filter({ hasText: 'Pick a shade' }).waitFor();
+  assert.equal(await recent.evaluate((node) => node === document.activeElement), true);
+  clock.advance(1000);
+  update(agent(), 'card', card, { needs: 'Pick a color' });
+  watcher.emit('change', { kinds: ['card'] });
+  await waiting.locator(`#request-${card} .request-closed-copy`).filter({ hasText: 'Pick a color' }).waitFor();
+  let release;
+  const lookbackHeld = new Promise((resolve) => { release = resolve; });
+  const hold = async (route) => { await lookbackHeld; await route.continue(); };
+  await page.route(awayApi, hold);
+  await recent.click();
+  await loadingMessage.waitFor();
+  assert.equal(await activeId(), 'away-message');
+  assert.equal(await box.isVisible(), true);
+  release();
+  await box.getByText(/1 kart taşındı/u).waitFor();
+  await page.unroute(awayApi, hold);
   assert.equal(await box.locator('[data-away-since]').innerText(), 'Son 24 saat');
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('cairn-away')).since), null);
-  assert.equal(await page.evaluate(() => document.activeElement.id), 'away-summary');
-  // An open card fills its row and the closed one moves below it at full width.
-  const row = await peeks.boundingBox();
-  const openedAway = await box.boundingBox(), movedWaiting = await waiting.boundingBox();
-  assert.equal(openedAway.width, row.width);
-  assert.equal(movedWaiting.width, row.width);
-  assert.ok(movedWaiting.y >= openedAway.y + openedAway.height);
-  await page.keyboard.press('Space');
-  assert.equal(await isOpen(awayDetails), false);
-  await waitingSummary.click();
-  assert.equal(await isOpen(waitingDetails), true);
-  const openedWaiting = await waiting.boundingBox();
-  assert.equal(openedWaiting.y, closedWaiting.y, 'the opened card stays on its row');
-  assert.equal(openedWaiting.width, row.width);
-  assert.ok((await box.boundingBox()).y >= openedWaiting.y + openedWaiting.height);
-  await waitingSummary.click();
-  assert.equal(await isOpen(waitingDetails), false);
-  // Opening the first card while the second is open changes their order: the pressed heading must not move.
-  const settle = () => page.evaluate(() => new Promise((resolve) =>
-    requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await waitingSummary.click();
-  await settle();
-  await awaySummary.evaluate((node) => window.scrollBy(0, node.getBoundingClientRect().top - 200));
-  const summaryTop = () => awaySummary.evaluate((node) => node.getBoundingClientRect().top);
   await awaySummary.focus();
-  await settle();
-  const pressedAt = await summaryTop(), scrolledTo = await page.evaluate(() => window.scrollY);
+  const scroll = await page.evaluate(() => scrollY);
   await page.keyboard.press('Enter');
-  await settle();
-  assert.ok(Math.abs(await summaryTop() - pressedAt) <= 1, 'the pressed heading stays in place');
-  assert.notEqual(await page.evaluate(() => window.scrollY), scrolledTo, 'the page scrolled to keep it there');
-  assert.equal(await page.evaluate(() => document.activeElement.id), 'away-summary');
-  await awaySummary.click();
-  await waitingSummary.click();
-  await page.evaluate(() => window.scrollTo(0, 0));
-  // "Seen" and the chevron share one line.
-  const [seenAt, chevronAt] = await box.evaluate((node) => {
-    const button = node.querySelector('[data-away-dismiss]').getBoundingClientRect();
-    const summary = node.querySelector('summary');
-    const style = getComputedStyle(summary, '::after');
-    return [button.top + button.height / 2, summary.getBoundingClientRect().top + parseFloat(style.marginTop)
-      + (parseFloat(style.height) + parseFloat(style.borderBottomWidth)) / 2];
-  });
-  assert.ok(Math.abs(seenAt - chevronAt) <= 3, `dismissal at ${seenAt}, chevron at ${chevronAt}`);
+  await box.getByText('Order chairs', { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => scrollY), scroll);
+  await page.keyboard.press('Space');
+  assert.equal(await isOpen(), false);
   await page.evaluate(() => localStorage.setItem('cairn-away', JSON.stringify({
     active: Date.now() - 31 * 60_000, since: null, shown: false, dismissed: false,
   })));
+  let finishAutomatic;
+  const automaticHeld = new Promise((resolve) => { finishAutomatic = resolve; });
+  const holdAutomatic = async (route) => { await automaticHeld; await route.continue(); };
+  await page.route(awayApi, holdAutomatic);
+  const automaticRequest = page.waitForRequest(awayApi);
   await page.reload();
+  await automaticRequest;
+  assert.equal(await box.isHidden(), true);
+  finishAutomatic();
   await page.waitForFunction(() => document.querySelector('[data-away-status]')
     ?.textContent.includes('1 kart taşındı'));
-  assert.equal(await isOpen(awayDetails), false);
-  assert.equal(await isOpen(waitingDetails), false);
+  await page.unroute(awayApi, holdAutomatic);
+  assert.equal(await isOpen(), false);
   await awaySummary.click();
   await box.getByText('Order chairs').waitFor();
   assert.match(await box.locator('[data-away-status]').innerText(), /1 kart taşındı/u);
-  // At every width the dismissal stays clear of the heading, the summary text and the chevron.
-  for (const width of [1280, 1025, 1024, 700, 390]) {
-    await page.setViewportSize({ width, height: 900 });
-    const overlaps = await box.evaluate((node) => {
-      const button = node.querySelector('[data-away-dismiss]').getBoundingClientRect();
-      const texts = [...node.querySelectorAll('summary > *')].flatMap((element) => {
-        const range = document.createRange();
-        range.selectNodeContents(element);
-        return [...range.getClientRects()];
-      });
-      const summary = node.querySelector('summary').getBoundingClientRect();
-      const chevron = { left: summary.right - 24, right: summary.right, top: summary.top, bottom: summary.bottom };
-      return [...texts, chevron].some((rect) => rect.left < button.right && rect.right > button.left
-        && rect.top < button.bottom && rect.bottom > button.top);
-    });
-    assert.equal(overlaps, false, `dismissal overlaps at ${width}px`);
-  }
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await waitingSummary.click();
-  const waitingLink = waiting.locator(`#waiting-card-${card}`);
-  await waitingLink.focus();
+  const waitingButton = waiting.locator(`#request-${card}`);
+  await waitingButton.click();
+  await waitingButton.focus();
   clock.advance(1000);
   update(agent(), 'card', card, { needs: 'Pick a shade', choices: ['Use blue', 'Use green'] });
   watcher.emit('change', { kinds: ['card'] });
-  await waiting.getByText('Pick a shade', { exact: false }).waitFor();
-  assert.equal(await isOpen(awayDetails), true);
-  assert.equal(await isOpen(waitingDetails), true);
-  assert.equal(await page.evaluate(() => document.activeElement.id), `waiting-card-${card}`);
+  await waiting.locator('.request-panel:not([hidden])').getByText('Pick a shade', { exact: true }).waitFor();
+  assert.equal(await isOpen(), true);
+  assert.equal(await waitingButton.getAttribute('aria-expanded'), 'true');
+  assert.equal(await page.evaluate(() => document.activeElement.id), `request-${card}`);
   await page.setViewportSize({ width: 390, height: 812 });
-  const narrowAway = await box.boundingBox(), narrowWaiting = await waiting.boundingBox();
-  assert.equal(narrowAway.x, narrowWaiting.x);
-  assert.equal(narrowAway.width, narrowWaiting.width);
-  assert.ok(narrowWaiting.y >= narrowAway.y + narrowAway.height);
+  const heading = await page.locator('.home-heading').boundingBox(), narrowWaiting = await waiting.boundingBox();
+  assert.equal(heading.x, narrowWaiting.x);
+  assert.equal(heading.width, narrowWaiting.width);
+  assert.ok(narrowWaiting.y >= heading.y + heading.height);
   await checkLayout();
-  assert.equal(await box.locator('h3').first().evaluate((heading) =>
-    parseFloat(getComputedStyle(heading).fontSize) < parseFloat(getComputedStyle(heading.closest('[data-away]')
-      .querySelector('h2')).fontSize)), true);
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 812 });
+    assert.equal((await awaySummary.boundingBox()).y, (await dismiss.boundingBox()).y, `${width}px`);
+  }
+  await page.setViewportSize({ width: 390, height: 812 });
+
+  // A failed automatic refresh leaves the existing disclosure and its focused link readable.
+  const failAway = (route) => route.fulfill({ json: { ok: false } });
+  const chair = box.getByRole('link', { name: 'Order chairs' });
+  await chair.focus();
+  await page.route(awayApi, failAway);
+  await refreshAway();
+  const loadError = box.getByText('Özet yüklenemedi.', { exact: false });
+  await loadError.waitFor();
+  assert.match(await box.locator('[data-away-status]').innerText(), /1 kart taşındı/u);
+  assert.equal(await isOpen(), true);
+  assert.equal(await chair.evaluate((link) => link === document.activeElement), true);
+  await page.unroute(awayApi, failAway);
+  await refreshAway();
+  await loadError.waitFor({ state: 'hidden' });
+
   // Refresh an identical page: the drawn box must survive without a live announcement.
   await page.waitForFunction(() => !document.querySelector('[data-live-status]').textContent);
   await box.evaluate((node) => { window.drawnBox = node; });
   const refreshed = page.waitForResponse((response) => response.url() === origin + '/');
   watcher.emit('change', { kinds: ['card'] });
   await refreshed;
-  await page.waitForTimeout(300);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   assert.equal(await box.evaluate((node) => node === window.drawnBox), true);
   assert.equal(await page.locator('[data-live-status]').textContent(), '');
 
@@ -239,28 +225,93 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   watcher.emit('change', { kinds: ['card'] });
   await box.getByText('Order tables').waitFor({ state: 'detached' });
 
-  // A group that vanishes while its link is focused returns focus to the summary.
+  // An automatic empty result hides the line and returns its current focus to main.
   await box.getByRole('link', { name: 'Order chairs' }).focus();
   moveCard(agent(), moved, { column: 'backlog' });
   watcher.emit('change', { kinds: ['card'] });
-  await page.waitForFunction(() => document.activeElement.id === 'away-summary');
-  assert.equal(await box.locator('[data-away-group="moved"]').isHidden(), true);
-  await box.locator('[data-away-about]').waitFor();
-  const awayApi = /\/api\/away\?/u;
-  await page.route(awayApi, (route) => route.fulfill({ json: { ok: false } }));
+  await box.waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'main');
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('cairn-away')).shown), true);
+
+  const empty = { trail: true, jobs: { failed: { count: 0 }, finished: { count: 0 } },
+    moved: { count: 0 }, decisions: { count: 0 } };
+  let response = { ok: false };
+  let retryRelease;
+  let retryHeld;
+  await page.route(awayApi, async (route) => {
+    if (retryHeld) await retryHeld;
+    await route.fulfill({ json: response });
+  });
   watcher.emit('change', { kinds: ['card'] });
   const retry = box.getByRole('button', { name: 'Yeniden dene' });
   await retry.waitFor();
-  await page.unroute(awayApi);
+  assert.equal(await awaySummary.isHidden(), true);
   await retry.focus();
-  await page.keyboard.press('Enter');
-  assert.equal(await retry.isHidden(), true);
-  assert.equal(await page.evaluate(() => document.activeElement.id), 'away-summary');
-  await awaySummary.click();
-  assert.equal(await isOpen(awayDetails), false);
+  clock.advance(1000);
+  update(agent(), 'card', card, { title: 'Choose a new lamp' });
+  watcher.emit('change', { kinds: ['card'] });
+  await waiting.locator(`#request-${card} .request-open-copy`)
+    .filter({ hasText: 'Choose a new lamp' }).waitFor({ state: 'attached' });
+  assert.equal(await retry.evaluate((node) => node === document.activeElement), true);
+  response = { ok: true, data: empty };
+  retryHeld = new Promise((resolve) => { retryRelease = resolve; });
+  await retry.click();
+  await loadingMessage.waitFor();
+  assert.equal(await activeId(), 'away-message');
+  retryRelease();
+  await box.getByText('Sen yokken bir şey değişmedi.', { exact: true }).waitFor();
+  assert.equal(await awaySummary.isHidden(), true);
+
+  // The acknowledgement confirms that the identical response was rendered.
+  await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('cairn-away'));
+    localStorage.setItem('cairn-away', JSON.stringify({ ...state, shown: false }));
+    window.awayAnnouncements = 0;
+    new MutationObserver((records) => { window.awayAnnouncements += records.length; })
+      .observe(document.getElementById('away-message'), { childList: true, characterData: true, subtree: true });
+  });
+  await refreshAway();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('cairn-away')).shown);
+  assert.equal(await box.isVisible(), true);
+  assert.equal(await activeId(), 'away-message');
+  assert.equal(await page.evaluate(() => window.awayAnnouncements), 0);
+
+  response = { ok: true, data: { ...empty, trail: false } };
+  watcher.emit('change', { kinds: ['journal'] });
+  await box.getByRole('link', { name: 'Ayarları aç' }).waitFor();
+  assert.equal(await awaySummary.isHidden(), true);
+
+  response = { ok: true, data: { ...empty, jobs: { ...empty.jobs, failed: { count: 3,
+    items: [{ card: { title: 'Index maps' } }, { card: { title: 'Check scales' } }, { card: { title: 'Pack maps' } }],
+  } } } };
+  watcher.emit('change', { kinds: ['card'] });
+  await box.locator('[data-away-status]').getByText(/Başarısız: Index maps.*Check scales/u).waitFor();
+  assert.doesNotMatch(await box.locator('[data-away-status]').innerText(), /Pack maps/u);
+  assert.equal(await isOpen(), false);
+  await dismiss.click();
+  assert.equal(await box.isHidden(), true);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'main');
 
   // A press after an idle gap starts a visit, but the click only acknowledges the previously drawn visit.
-  const dismiss = box.getByRole('button', { name: 'Gördüm' });
+  await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('cairn-away'));
+    localStorage.setItem('cairn-away', JSON.stringify({ ...state, dismissed: false }));
+  });
+  await page.reload();
+  await box.locator('[data-away-status]').getByText(/Başarısız: Index maps/u).waitFor();
+  await page.unroute(awayApi);
+  let releaseNewVisit;
+  const newVisitHeld = new Promise((resolve) => { releaseNewVisit = resolve; });
+  await page.route(awayApi, async (route) => {
+    await newVisitHeld;
+    await route.fulfill({ json: { ok: true, data: { ...empty, trail: false } } });
+  });
+  await box.evaluate((line) => {
+    window.awayWasHidden = false;
+    new MutationObserver((records) => {
+      window.awayWasHidden ||= line.hidden || records.some((record) => record.oldValue !== null);
+    }).observe(line, { attributeFilter: ['hidden'], attributeOldValue: true });
+  });
   await dismiss.evaluate((button) => {
     const state = JSON.parse(localStorage.getItem('cairn-away'));
     state.active = Date.now() - 31 * 60_000;
@@ -271,8 +322,14 @@ test('away visit, dismissal, and native answers with live draft protection', { t
     button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     button.click();
   });
-  assert.equal(await box.isHidden(), false);
+  await loadingMessage.waitFor();
+  assert.equal(await box.isVisible(), true);
+  assert.equal(await awaySummary.isHidden(), true);
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('cairn-away')).dismissed), false);
+  releaseNewVisit();
+  await box.getByRole('link', { name: 'Ayarları aç' }).waitFor();
+  assert.equal(await page.evaluate(() => window.awayWasHidden), false);
+  await page.unroute(awayApi);
   // Cleared storage can be acknowledged as a first visit.
   await dismiss.evaluate((button) => { localStorage.removeItem('cairn-away'); button.click(); });
   await box.getByText('Bir sonraki gelişinde sen yokken olanları burada göreceksin.').waitFor();
@@ -283,11 +340,8 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('cairn-away')).dismissed);
   assert.equal(await box.isHidden(), true);
   await page.setViewportSize({ width: 1280, height: 900 });
-  assert.equal((await waiting.boundingBox()).width, (await peeks.boundingBox()).width);
-  assert.equal(await isOpen(waitingDetails), false);
-  await waitingSummary.click();
   await page.setViewportSize({ width: 390, height: 812 });
-  await page.getByRole('link', { name: 'Tümünü gör (3)' }).click();
+  await page.getByRole('link', { name: 'Hepsi (3)' }).click();
   await page.waitForURL(`${origin}/waiting`);
   await checkLayout();
   const field = page.locator(`#answer-${card}`);
@@ -377,11 +431,12 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   await page.goto(origin + '/');
   await page.waitForFunction(() => document.querySelector('[data-away]')?.hidden);
   assert.equal(await waiting.count(), 0);
-  assert.equal(await peeks.evaluate((node) => getComputedStyle(node).display), 'none');
-  assert.equal(await peeks.boundingBox(), null);
   await page.evaluate(() => localStorage.removeItem('cairn-away'));
   await page.reload();
   await box.getByText('Bir sonraki gelişinde sen yokken olanları burada göreceksin.').waitFor();
   assert.equal(await waiting.count(), 0);
-  assert.equal((await box.boundingBox()).width, (await peeks.boundingBox()).width);
+  await page.route(awayApi, (route) => route.fulfill({ json: { ok: true, data: empty } }));
+  await recent.click();
+  await box.getByText('Son 24 saatte değişiklik yok.', { exact: true }).waitFor();
+  assert.equal(await awaySummary.isHidden(), true);
 });
