@@ -1,6 +1,6 @@
 # Home: requests in brief, projects in equal boxes, and a calendar that shows how busy each day was
 
-Status: draft, waiting for the owner · 2026-12-30
+Status: approved by the owner · 2026-12-30
 
 ## Why
 
