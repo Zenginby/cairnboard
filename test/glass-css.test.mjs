@@ -83,12 +83,12 @@ test('glass boxes draw their tint over the fixed frosted scene, placed like the 
   // One definition of the layer: the frost image, fixed to the window, drawn like .scene-stage, canvas under it.
   const layer = /--scene-frost-layer:\s*([^;]+);/u.exec(glass)[1].replace(/\s+/gu, ' ');
   assert.equal(layer,
-    'var(--scene-frost) 50% var(--scene-top) / max(100%, var(--scene-min-width), var(--scene-cover-width)) auto '
-      + 'no-repeat fixed var(--color-canvas)');
+    'var(--scene-frost) calc(100% * var(--scene-left)) var(--scene-top) '
+      + '/ max(100%, var(--scene-min-width), var(--scene-cover-width)) auto no-repeat fixed var(--color-canvas)');
   const stage = rules(glass).find(({ selectors }) => selectors.includes('[data-theme="cam"] .scene-stage')).body;
   const width = 'max(100%, var(--scene-min-width), var(--scene-cover-width))';
   assert.ok(stage.includes(`width: ${width};`));
-  assert.ok(stage.includes(`left: calc((100% - ${width}) / 2);`));
+  assert.ok(stage.includes(`left: calc((100% - ${width}) * var(--scene-left));`));
   assert.ok(stage.includes('top: var(--scene-top);'));
   // The layer only exists with glass on, so glass off, reduced transparency and more contrast stay opaque.
   const defined = rules(glass).filter(({ body }) => body.includes('--scene-frost-layer:'));

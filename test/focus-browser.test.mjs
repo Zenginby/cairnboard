@@ -594,7 +594,9 @@ test('the scene view hides the page and brings it back as it was', async (t) => 
     assert.equal(await focusedOn(page, field), true, key + ' on ' + path + ' reaches the field');
   }
   await page.setViewportSize({ width: 390, height: 800 });
-  assert.equal(await opener.isVisible(), false, 'a phone has no room for the button');
+  assert.equal(await opener.isVisible(), true, 'a phone has the button');
+  await page.setViewportSize({ width: 340, height: 800 });
+  assert.equal(await opener.isVisible(), false, 'the narrowest phone has no room for it');
   assert.deepEqual(env.errors, []);
 });
 
@@ -645,8 +647,9 @@ test('a running phase leaves only a small timer, which pausing, Escape or the se
   await page.clock.fastForward(25 * 60_000 + 1000);
   await only(null, 'the end of the phase brings the page back');
   assert.equal((await stored(page)).status, 'complete');
-  // A phone has no header button to return to, and a dialog keeps the page when another tab starts the timer.
-  await page.setViewportSize({ width: 390, height: 800 });
+  // The narrowest phone has no header button to return to, and a dialog keeps the page when another tab starts the
+  // timer.
+  await page.setViewportSize({ width: 340, height: 800 });
   await click(page, '[data-focus-start]');
   await only('timer', 'a phone opens it too');
   await page.locator('[data-scene-view-close]').focus();

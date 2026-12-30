@@ -136,18 +136,18 @@ güncelleme denetimi kapalıyken de görünür. Sunucu yeniden başlarken sekmey
 Bağlantı kurulamazsa `cairn open` komutunu çalıştır.
 
 **Pomodoro sayacı.** Varsayılan olarak kapalıdır; Ayarlar → Özellikler'den açılır. Açıkken Hızlı not düğmesinin
-üstünde bir sayaç düğmesi durur: sayaç kurulu değilken saati, kuruluyken aşamayı ve kalan süreyi gösterir.
-Tıklayınca açılan panel sayfayı kilitlemez; buradan süreleri (25/5, 50/10 ya da özel) seçer, Yapılacak ya da
-Sürüyor sütunundan bir kart bağlar, aşama bitince karta yorum, ses ya da masaüstü bildirimi seçersin. Küçült ya da
-Esc paneli kapatır. Mola kendiliğinden başlamaz. Sayaç tarayıcıda tutulur: sayfa yenilense ya da sekme değişse de
-sürer, bütün sekmeler aynı sayacı gösterir. Bütün Cairnboard sekmeleri kapalıyken hiçbir şey çalışmaz; bu arada
-biten aşama bir sekme açılınca gösterilir ve yorumu bir kez yazılır.
+üstünde (yan tutulan telefonda yanında) bir sayaç düğmesi durur: sayaç kurulu değilken saati, kuruluyken aşamayı ve
+kalan süreyi gösterir. Tıklayınca açılan panel sayfayı kilitlemez; buradan süreleri (25/5, 50/10 ya da özel) seçer,
+Yapılacak ya da Sürüyor sütunundan bir kart bağlar, aşama bitince karta yorum, ses ya da masaüstü bildirimi
+seçersin. Küçült ya da Esc paneli kapatır. Mola kendiliğinden başlamaz. Sayaç tarayıcıda tutulur: sayfa yenilense
+ya da sekme değişse de sürer, bütün sekmeler aynı sayacı gösterir. Bütün Cairnboard sekmeleri kapalıyken hiçbir şey
+çalışmaz; bu arada biten aşama bir sekme açılınca gösterilir ve yorumu bir kez yazılır.
 
 **Yalnız manzara.** Açık/koyu görünüm düğmesinin yanındaki dağ düğmesi, hareketli arka plan dışındaki her şeyi
 gizler. Dönmek için Esc'ye basın, ekrana tıklayın ya da **Geri dön**'ü seçin. Sayfa yeniden yüklenmez; yazdığınız
 metin ve kaldığınız yer korunur. Pomodoro sayfasında sayaç başlayınca bu görünüm kendiliğinden açılır ve ekranda
 yalnız küçük sayaç kalır; sayaç ayarlarındaki **Sayaç çalışırken yalnız sayacı göster** seçeneğiyle kapatabilirsiniz.
-Dar telefon ekranında düğmeye yer yoktur.
+360 pikselden dar telefon ekranında düğmeye yer yoktur.
 
 **Hızlı notlar ve sabitlenenler şeridi.** Herhangi bir sayfada (bir yazı alanında ya da başka bir pencerede değilken)
 `N` tuşuna basarak ya da yüzen Hızlı not düğmesine tıklayarak hızlı not penceresini açabilir, isteğe bağlı bir projeye

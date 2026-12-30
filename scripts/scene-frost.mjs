@@ -87,7 +87,8 @@ export function frostPng(base, { blur: blurPx, saturate: factor, minWidth }) {
   const { width, height, channels, pixels } = decodePng(base);
   const data = new Float32Array(width * height * 3);
   for (let i = 0; i < width * height; i++) for (let c = 0; c < 3; c++) data[i * 3 + c] = pixels[i * channels + c];
-  // The scene is drawn at least minWidth wide, so one scene pixel is minWidth / 1280 screen pixels or more.
+  // Except on a phone, the scene is drawn at least minWidth wide, so one scene pixel is minWidth / 1280 screen pixels
+  // or more.
   const frosted = saturate(blur({ width, height, data }, blurPx / (minWidth / SOURCE_WIDTH)), factor);
   // The blur leaves nothing finer than a few pixels, so half the size looks the same and is a quarter of the file.
   const [halfWidth, halfHeight] = [width / 2, height / 2];

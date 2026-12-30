@@ -324,6 +324,10 @@ tighter letter spacing. Numbers in tables and counters use tabular figures.
 A 16px base gap between boxes; 24px padding inside large boxes and 16px inside small ones. Content width for prose is
 46rem. At 375px the side gutter is 16px and nothing scrolls horizontally except the board.
 
+On a phone the app bar shows the mark without the name, so all its buttons fit beside it. A phone held sideways (at
+least 35rem wide and up to 30rem tall) gets one row: mark, tabs, buttons. Its floating buttons are round and sit at the
+bottom edge, in one row with the timer.
+
 ## Elevation & Depth
 
 Boxes sit on the canvas with a very soft two-layer shadow; a hovered or lifted box uses the raised shadow. In dark
@@ -379,7 +383,8 @@ the root, `clip-path` from radius 0 to the farthest corner, `duration-theme-reve
 transition support, with reduced motion or with "Motion: less" the theme changes instantly.
 
 The scene is drawn at two screen pixels per scene pixel, and a larger window shows more of it: more hills and lake to
-the sides, more sky and meadow above and below. It only grows past 2560px wide or 1920px tall.
+the sides, more sky and meadow above and below. It only grows past 2560px wide or 1920px tall. On a phone, upright or
+sideways, it is drawn at one screen pixel per scene pixel, so the mountains, the lake and the cairn are in view.
 
 The ambient scene behind a glass theme is one of two places where a finished page keeps repeating an animation. Its
 clouds and mist drift sideways in steps finer than a scene pixel (one full turn per `duration-scene-drift-near` for the

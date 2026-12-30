@@ -1443,7 +1443,8 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
 }
 
 /* Keep five top tabs scrollable inside the pill track on 375px screens without horizontal page overflow. */
-.app-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+/* `relative`: shell-tabs.js measures the current tab from the track. */
+.app-tabs { position: relative; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .app-tabs::-webkit-scrollbar { display: none; }
 .app-tabs a { flex: 0 0 auto; white-space: nowrap; }
 /* Five centred tabs leave less room beside them: the search field narrows so the two never overlap. */
@@ -1515,7 +1516,8 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
   align-items: center;
   gap: var(--space-sm);
 }
-/* With the Pomodoro timer on, one stack takes the group's place: the timer above, right-aligned over Quick note. */
+/* With the Pomodoro timer on, one stack takes the group's place: the timer above, right-aligned over Quick note (beside
+   the buttons on a phone held sideways, see below). */
 .quick-fabs-stack { flex-direction: column; align-items: flex-end; }
 .quick-fabs-stack > .quick-fabs { position: static; }
 .quick-fab {
@@ -1551,7 +1553,7 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
 @media (hover: hover) and (pointer: fine) {
   .quick-fab:hover { transform: translateY(calc(-1 * var(--motion-distance-micro))); }
 }
-@media (width < 40rem) {
+@media (width < 40rem), (width < 80rem) and (height <= 30rem) {
   .quick-fab {
     width: calc(var(--space-xl) + var(--space-md));
     padding: 0;
@@ -2222,7 +2224,7 @@ body:has([data-settings-dialog][open], [data-notify-panel]:not([hidden])) .updat
   /* Leave the right-hand panel's full width and a gutter at the narrowest desktop widths. */
   .update-card { max-width: calc(100% - var(--space-search-width) * 1.6 - var(--space-md)); }
 }
-/* One row for Quick add, two with the timer. The open timer panel rides above the measured notices. */
+/* Upright: one row for Quick add, two with the timer. The open timer panel rides above the measured notices. */
 @media (width < 40rem) {
   body:has(> .quick-fabs, > .quick-fabs-stack) > .bottom-notices {
     bottom: calc((var(--space-xl) + var(--space-md)) * 2 + var(--space-md) + env(safe-area-inset-bottom, 0px));
@@ -2494,9 +2496,75 @@ a.notify-link:hover { background: var(--color-surface-inset); }
   .shell-search { min-width: var(--space-xl); min-height: var(--space-xl); }
   .shell-top-row { gap: var(--space-xs); }
 }
-/* A sixth does not fit on a phone held upright, so the scene view has no button there. */
-@media (max-width: 30rem) {
+/* On a phone the mark stands for the name, which stays the link's accessible name: that makes room for a sixth
+   button beside it. */
+@media (width <= 30rem), (35rem <= width < 80rem) and (height <= 30rem) {
+  .brand { justify-content: center; width: calc(var(--space-xl) + var(--space-xs)); padding: 0; }
+  .brand-name {
+    position: absolute;
+    width: var(--space-hairline);
+    height: var(--space-hairline);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+/* The narrowest phones have no room for the sixth, so the scene view has no button there. */
+@media (width < 22.5rem) {
   [data-scene-view-open] { display: none; }
+}
+/* A phone held sideways is too short for two fixed rows: the tabs move between the mark and the buttons, and the
+   floating buttons become round and sit at the bottom edge, in one row with the timer. The timer's panel then opens
+   from the row's right end, and the notices ride above the row, so an open panel moves up for them as on a phone held
+   upright. */
+@media (35rem <= width < 80rem) and (height <= 30rem) {
+  :root { --shell-height: var(--space-header-height); }
+  .app-shell { display: flex; align-items: center; gap: var(--space-sm); padding-inline: var(--space-md); }
+  .app-shell::before { bottom: calc(-1 * var(--space-md)); }
+  .shell-top-row { display: contents; }
+  .app-navigation {
+    order: 1;
+    flex: 0 1 auto;
+    min-width: 0;
+    min-height: var(--space-header-height);
+    margin-inline: 0;
+    padding-block: 0;
+  }
+  .app-tabs a { padding-inline: var(--space-12); }
+  .brand, .shell-actions { flex: none; }
+  .shell-actions { order: 2; gap: var(--space-xs); }
+  .theme-toggle, .shell-icon { width: var(--space-xl); height: var(--space-xl); padding: var(--space-sm); }
+  .shell-search {
+    justify-content: center;
+    width: var(--space-xl);
+    min-height: var(--space-xl);
+    padding: var(--space-xs);
+  }
+  .search-key { display: none; }
+  .search-caption {
+    position: absolute;
+    width: var(--space-hairline);
+    height: var(--space-hairline);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .notify-panel { right: var(--space-md); }
+  .quick-fabs, .quick-fabs-stack { bottom: calc(var(--space-md) + env(safe-area-inset-bottom, 0px)); }
+  .quick-fabs-stack { flex-direction: row; align-items: flex-end; }
+  .pomodoro { position: static; }
+  .pomodoro-panel {
+    --pomodoro-room: calc(100dvh - (var(--space-xl) + var(--space-md)) - var(--space-md) * 2 - var(--space-sm)
+      - env(safe-area-inset-bottom, 0px));
+    bottom: calc(100% + var(--space-sm) + var(--pomodoro-lift, 0px));
+    max-height: max(min(var(--pomodoro-room), var(--space-xl) * 3),
+      calc(var(--pomodoro-room) - var(--pomodoro-lift, 0px)));
+  }
+  body:has(> .quick-fabs, > .quick-fabs-stack) > .bottom-notices,
+  body:has(> .quick-fabs-stack) > .bottom-notices {
+    bottom: calc(var(--space-xl) + var(--space-md) * 2 + var(--space-sm) + env(safe-area-inset-bottom, 0px));
+  }
+  .live-status { right: auto; left: calc(var(--space-md) + env(safe-area-inset-left, 0px)); }
 }
 
 .waiting-page { margin-top: var(--space-lg); overflow-wrap: anywhere; }

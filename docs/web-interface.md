@@ -139,17 +139,17 @@ Select **What's new** to open the notes in Settings. The notes appear even when 
 Keep the tab open while the server restarts. Use `cairn open` if it cannot reconnect.
 
 **Pomodoro timer.** Off by default; turn it on under Settings → Features. A timer button then sits above the Quick
-note button and shows the time of day, or the phase and time left while a timer is set. Clicking it opens a panel (not
-a dialog: the page stays usable) to pick the lengths (25/5, 50/10 or your own), link a card from a To do or Doing
-column, and choose a comment on that card, a sound or a desktop notification when a phase ends; Minimize or Esc closes
-it. Breaks never start by themselves. The timer lives in the browser, so it survives reloads and tab switches, and all
-tabs show the same one; with every Cairnboard tab closed nothing runs, and a phase that ended meanwhile is shown (and
-commented once) when a tab opens again.
+note button (beside it on a phone held sideways) and shows the time of day, or the phase and time left while a
+timer is set. Clicking it opens a panel (not a dialog: the page stays usable) to pick the lengths (25/5, 50/10 or
+your own), link a card from a To do or Doing column, and choose a comment on that card, a sound or a desktop
+notification when a phase ends; Minimize or Esc closes it. Breaks never start by themselves. The timer lives in the
+browser, so it survives reloads and tab switches, and all tabs show the same one; with every Cairnboard tab closed
+nothing runs, and a phase that ended meanwhile is shown (and commented once) when a tab opens again.
 
 **Scene only.** The mountain button beside the light and dark button hides everything except the moving background.
 Press Esc, click anywhere or choose **Back** to return; the page is not reloaded, so typed text and your place stay. On
-the [Pomodoro page](pomodoro-workspace.md) the same view opens by itself while the timer runs. A narrow phone screen has
-no room for the button.
+the [Pomodoro page](pomodoro-workspace.md) the same view opens by itself while the timer runs. A phone screen narrower
+than 360 pixels has no room for the button.
 
 **Quick notes and pinned rail.** Press `N` or click the floating Quick note button on any page (when not typing in a
 field or another dialog) to open the quick-note dialog and save a Markdown note (`kind: note`), optionally linked to a

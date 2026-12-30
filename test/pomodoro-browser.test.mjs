@@ -469,14 +469,22 @@ test('timer follows the floating buttons', async (t) => {
   if (!env) return;
   const { page, origin } = env;
   const box = (selector) => page.locator(selector).boundingBox();
-  for (const [width, height] of [[1600, 900], [1280, 800], [375, 700]]) {
+  // The last three are phones held sideways: the timer shares the row with the round buttons there.
+  for (const [width, height] of [[1600, 900], [1280, 800], [375, 700], [885, 340], [667, 320], [568, 300]]) {
     await page.setViewportSize({ width, height });
     await page.goto(`${origin}/board`);
-    const label = `${width}px`;
+    const label = `${width}px`, sideways = height < 400;
     const timer = await box('[data-pomodoro-toggle]');
     const note = await box('[data-quick-note-fab]');
-    assert.ok(timer.y + timer.height <= note.y + 1, `${label}: the timer is above Quick note`);
-    assert.ok(Math.abs(timer.x + timer.width - (note.x + note.width)) <= 1, `${label}: right-aligned with Quick note`);
+    if (sideways) {
+      const card = await box('[data-new-card-fab]');
+      assert.ok(Math.abs(timer.y + timer.height - (note.y + note.height)) <= 1, `${label}: one row`);
+      assert.ok(timer.x >= 0 && timer.x + timer.width <= card.x, `${label}: the timer is left of the buttons`);
+    } else {
+      assert.ok(timer.y + timer.height <= note.y + 1, `${label}: the timer is above Quick note`);
+      assert.ok(Math.abs(timer.x + timer.width - (note.x + note.width)) <= 1,
+        `${label}: right-aligned with Quick note`);
+    }
     if (width >= 1440) {
       const rail = await box('[data-pinned-panel]');
       assert.ok(note.x + note.width <= rail.x, `${label}: clear of the open pinned rail`);
@@ -508,8 +516,9 @@ const liftMatchesToast = () => {
   return root.style.getPropertyValue('--pomodoro-lift') === (height > 0 ? `${height + gap}px` : '0px');
 };
 
-test('the toast and the panel keep clear of the floating buttons at 375 px', async (t) => {
-  const env = await boot(t, 'tr', { width: 375, height: 700 });
+for (const [width, height] of [[375, 700], [885, 340], [667, 320], [568, 300]]) test(
+  `the toast and the panel keep clear of the floating buttons at ${width}×${height}`, async (t) => {
+  const env = await boot(t, 'tr', { width, height });
   if (!env) return;
   const { page, origin } = env;
   const box = (selector) => page.locator(selector).boundingBox();
@@ -539,7 +548,11 @@ test('the toast and the panel keep clear of the floating buttons at 375 px', asy
       assert.equal(overlap(toastBox, await box(selector)), false, `${selector} (panel ${open ? 'open' : 'closed'})`);
       assert.equal(await hit(selector), true, `${selector} takes taps (panel ${open ? 'open' : 'closed'})`);
     }
-    if (open) assert.equal(overlap(toastBox, await box('[data-pomodoro-panel]')), false, 'not over the open panel');
+    if (open) {
+      const panelBox = await box('[data-pomodoro-panel]');
+      assert.equal(overlap(toastBox, panelBox), false, 'not over the open panel');
+      assert.ok(panelBox.x >= 0 && panelBox.y >= 0 && panelBox.x + panelBox.width <= width, 'the panel is on screen');
+    }
   }
   assert.deepEqual(env.errors, []);
 });

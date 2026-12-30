@@ -16,6 +16,8 @@
      ones show more of the sky and the meadow together, so the lake stays near the middle. */
   --scene-top: min(0px, max(0px, (100lvh - 900px) * 0.4)
     - max(100vw, var(--scene-min-width), var(--scene-cover-width)) * 0.15625);
+  /* Which part of a picture wider than the window shows: 0 its left end, 1 its right end. */
+  --scene-left: 0.5;
   --glass-blur: 18px;
   --glass-saturate: 165%;
   --project-wash-strength: 14%;
@@ -51,6 +53,18 @@
   }
 }
 
+/* A phone, upright or sideways, draws the picture at half that size: at full size it would show a sixth of the place,
+   or only its sky. The cairn's side of the lake is in view, with the shore (row 440 of 960) in the middle as far as the
+   picture reaches. */
+@media (width < 40rem), (width < 80rem) and (height <= 30rem) {
+  [data-theme="cam"] {
+    --scene-min-width: 1280px;
+    --scene-left: 0.75;
+    --scene-top: max(100lvh - max(100vw, var(--scene-min-width), var(--scene-cover-width)) * 0.75,
+      min(0px, 50lvh - max(100vw, var(--scene-min-width), var(--scene-cover-width)) * 0.34375));
+  }
+}
+
 /* Fixed viewport scene (AppShell.astro's .scene); the picture always covers the window. */
 [data-theme="cam"] body,
 [data-theme="cam"] body.surface-page {
@@ -69,13 +83,13 @@
   background-color: var(--color-canvas);
 }
 
-/* The 1280x960 picture, 2560px wide and centred: a scene pixel is exactly two screen pixels, and a larger window shows
-   more of the place instead of larger pixels. Only past 2560px wide or 1920px tall does the picture grow. Layers are
-   placed in picture pixels (n / 960). */
+/* The 1280x960 picture, 2560px wide and centred (see above for a phone): a scene pixel is exactly two screen pixels,
+   and a larger window shows more of the place instead of larger pixels. Only past 2560px wide or 1920px tall does the
+   picture grow. Layers are placed in picture pixels (n / 960). */
 [data-theme="cam"] .scene-stage {
   position: absolute;
   top: var(--scene-top);
-  left: calc((100% - max(100%, var(--scene-min-width), var(--scene-cover-width))) / 2);
+  left: calc((100% - max(100%, var(--scene-min-width), var(--scene-cover-width))) * var(--scene-left));
   width: max(100%, var(--scene-min-width), var(--scene-cover-width));
   aspect-ratio: 4 / 3;
   overflow: hidden;
@@ -282,7 +296,7 @@
     --color-pill-indicator: var(--color-glass-pill-indicator);
     /* The frosted scene as a box background: the pre-blurred picture (npm run design:frost) placed exactly like
        .scene-stage but fixed to the viewport, so each box shows the part of the scene that sits behind it. */
-    --scene-frost-layer: var(--scene-frost) 50% var(--scene-top)
+    --scene-frost-layer: var(--scene-frost) calc(100% * var(--scene-left)) var(--scene-top)
       / max(100%, var(--scene-min-width), var(--scene-cover-width)) auto no-repeat fixed var(--color-canvas);
   }
 
