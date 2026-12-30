@@ -108,6 +108,33 @@ test('live client replaces only affected content, preserving focus and scroll wi
   assert.equal(f.status.textContent, 'Updated');
 });
 
+test('focus falls back to the region when the replacement with the same id is hidden', async () => {
+  const f = fixture();
+  const replacement = { checkVisibility: () => false, focus() {} };
+  const body = {};
+  const replace = f.region.replaceChildren;
+  f.region.replaceChildren = (...nodes) => {
+    replace(...nodes);
+    f.focused.isConnected = false;
+    f.document.activeElement = body;
+  };
+  f.document.getElementById = () => replacement;
+  f.region.focus = () => { f.document.activeElement = f.region; };
+  await f.emit('change', { kinds: ['card'] });
+  assert.equal(f.document.activeElement, f.region);
+});
+
+test('focus returns to a replacement made visible by live:updated', async () => {
+  const f = fixture('visible', { dispatched: [] });
+  let visible = false;
+  const replacement = { checkVisibility: () => visible,
+    focus() { if (visible) f.document.activeElement = this; } };
+  f.document.getElementById = () => replacement;
+  f.document.dispatchEvent = (event) => { if (event.type === 'live:updated') visible = true; };
+  await f.emit('change', { kinds: ['card'] });
+  assert.equal(f.document.activeElement, replacement);
+});
+
 test('every change is passed on to the page as live:change, whether or not it touches the region', async () => {
   const dispatched = [];
   const f = fixture('visible', { dispatched });

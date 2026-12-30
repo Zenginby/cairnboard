@@ -670,8 +670,19 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   });
   cleanup(() => touch.close());
   const touchPage = await touch.newPage();
+  const touchConnected = touchPage.waitForResponse(`${origin}/api/events`);
   await touchPage.goto(`${origin}/board`);
+  await touchConnected;
   await assertAligned(touchPage, 44);
+
+  // The last request in Backlog is answered while its button has focus.
+  const waitingPill = touchPage.locator('#board-needs-0');
+  await waitingPill.focus();
+  assert.equal(await touchPage.evaluate(() => document.activeElement?.id), 'board-needs-0');
+  commentCard(openWrite(), 'c-gen003', 'Onaylandı', { answer: true });
+  stream.write('event: change\ndata: {"kinds":["card"]}\n\n');
+  await waitingPill.waitFor({ state: 'hidden' });
+  assert.equal(await touchPage.evaluate(() => document.activeElement?.id), 'main');
 
   await page.goto(`${origin}/board?archive`);
   assert.equal(await page.locator('[data-filter-needs]').count(), 0);
