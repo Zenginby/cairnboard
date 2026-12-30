@@ -456,7 +456,6 @@
   "card.timeSpent": "{time} sürdü",
   "card.timeRunning": "{time} çalışıyor",
   "card.claimEnded": "süresi doldu",
-  "card.claimEndedLabel": "{agent} için süre doldu",
   "card.claimEndedBody":
 "Kartı {agent} tutuyordu, süresi doldu. Kartı artık herkes alabilir; adını kaldırmak için Bırak'a bas.",
   "card.release": "Bırak",

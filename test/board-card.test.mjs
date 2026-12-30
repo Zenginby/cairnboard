@@ -82,3 +82,10 @@ test('the request describes the link from outside it', options, async () => {
   assert.match(doing, /aria-describedby="board-move-hint card-ask-c-000003"/u);
   assert.match(doing, /<\/a>.*class="card-ask".*id="card-ask-c-000003".*Needs you.*Approve route/su);
 });
+
+test('status and request labels keep a space before their text', options, async () => {
+  const doing = (await board())[2];
+  const lines = [...doing.matchAll(/<p\b[^>]*>(.*?)<\/p>/gsu)]
+    .map(([, html]) => html.replace(/<[^>]*>/gu, '').replace(/\s+/gu, ' ').trim());
+  assert.deepEqual(lines, ['Now In progress', 'Needs you Approve route']);
+});

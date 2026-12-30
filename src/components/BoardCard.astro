@@ -48,9 +48,9 @@ const Face = id ? 'a' : 'div';
             <span class={`card-mark tone-${tone}`} aria-hidden="true"></span>{project.title || t('home.untitled')}
           </span>}
           {agent && assignee && <span class="card-project">{assignee}</span>}
-          {topic && <span class="card-topic" title={topic.known ? undefined : t('topic.unknown')}>{topic.label}{
+          {' '}{topic && <span class="card-topic" title={topic.known ? undefined : t('topic.unknown')}>{topic.label}{
             !topic.known && <span class="sr-only"> {t('topic.unknown')}</span>}</span>}
-        </div>
+        </div>{' '}
         {changed && <span class="card-time">
           <span class="sr-only">{t('document.updated')}: </span>
           <time datetime={changed.iso} title={changed.full}>{changed.text}</time>
@@ -58,19 +58,19 @@ const Face = id ? 'a' : 'div';
       </div>
       <h3>{priority && priority !== 'low' && <span class={`card-${priority}`}>{t(`priority.${priority}`)} · </span>}
         {shown.text}{shown.issue !== null && <span class="card-issue"> #{shown.issue}</span>}</h3>
-      {line && <p class="card-line"><span>{t(comment ? 'card.lastComment' : `card.${field}`)}</span>
+      {line && <p class="card-line"><span>{t(comment ? 'card.lastComment' : `card.${field}`)}</span>{' '}
         <span class="card-value">{line}</span></p>}
       {(card.columnLabel || (!agent && assignee) || spent || acceptance?.total > 0) && <div class="card-facts">
-        {card.columnLabel && <span class="card-column">{card.columnLabel}</span>}
+        {card.columnLabel && <span class="card-column">{card.columnLabel}</span>}{' '}
         {!agent && assignee && <span><span class="sr-only">{t('document.assignee')}: </span>{assignee}{
           endedAt && <time datetime={endedAt.iso} title={endedAt.full}>, {t('card.claimEnded')}</time>}</span>}
         {spent && <time datetime={spent.iso}>
           {t(agent.finished ? 'card.timeSpent' : 'card.timeRunning', { time: spent.text })}</time>}
-        {acceptance?.total > 0 && <span>{acceptance.done}/{acceptance.total} {t('card.criteria')}</span>}
+        {' '}{acceptance?.total > 0 && <span>{acceptance.done}/{acceptance.total} {t('card.criteria')}</span>}
       </div>}
     </Face>
     {question && <div class="card-ask">
-      <p id={requestId}><strong>{t('card.needs')}</strong>
+      <p id={requestId}><strong>{t('card.needs')}</strong>{' '}
         <span class="card-value">{question.needs || t('waiting.noQuestion')}</span></p>
     </div>}
     {action && <form class="card-quick" method="post" action={`/cards/${encodeURIComponent(id)}/${action}`}>
