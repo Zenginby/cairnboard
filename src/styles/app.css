@@ -1582,7 +1582,7 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
     color: var(--color-text);
   }
   .board-filter-pill.board-needs-toggle:not([aria-pressed="true"]):hover {
-    background: color-mix(in srgb, var(--color-warning) 18%, var(--color-warning-bg));
+    background: color-mix(in srgb, var(--color-warning) 8%, var(--color-warning-bg));
     color: var(--color-warning);
   }
 }

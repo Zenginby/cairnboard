@@ -223,6 +223,8 @@ document.addEventListener('click', (event) => {
   if (suppressClick) { event.preventDefault(); event.stopImmediatePropagation(); }
 }, true);
 document.addEventListener('keydown', (event) => {
+  // A cancelled drag blocks the click of the button still held down, not the next press of a link or button by key.
+  if (!pointer && !event.repeat && (event.key === 'Enter' || event.key === ' ')) suppressClick = false;
   if (event.key === 'Escape' && pointer) { event.preventDefault(); finish(true); return; }
   if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !event.key.startsWith('Arrow')) return;
   const link = event.target instanceof Element ? event.target.closest('a.board-card') : null;

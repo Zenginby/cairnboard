@@ -65,9 +65,9 @@ Each agent card shows its last comment under the title and, once claimed, the ti
 to when it finished, to now while it runs, or to the lease end once the claim ran out; renewing a claim keeps its
 start. Finished jobs come first in their column, the last finished on top; a card counts as finished in a done column,
 or elsewhere when `card done` stamped it after its last claim. The Archive view shows the time but not the comment.
-A card whose claim lease ran out (5 minutes of clock tolerance, as for the claim check) shows a "Claim ended" chip
-with the time it ended, on both boards; its page says anyone can claim it now and has a Release button that clears the
-agent's name (`POST /cards/<id>/release`).
+A card whose claim lease ran out (5 minutes of clock tolerance, as for the claim check) shows "claim ended" after the
+agent's name on either board. The tooltip shows when the claim ended. The card page says anyone can claim it now and
+offers a Release button that clears the agent's name (`POST /cards/<id>/release`).
 
 **Tools (optional).** Cairnboard does not scan your machine. A scanner of your own may write one snapshot per machine
 to `.cairn/tools/<machine>.json`; when at least one exists, a Tools tab lists every tool with its kind, the machines
@@ -95,6 +95,9 @@ project clears the previous topic unless you choose a topic in the new project.
 **Card dialog.** The board opens a card in a dialog. Wide view, beside Close, widens it to the full content width for
 long Markdown; this browser remembers the choice. A wide table scrolls sideways inside itself. On a narrow screen both
 widths are the same, so the button is hidden.
+
+**Needs you.** Use the filter in the board toolbar or at a column heading to show only cards awaiting your answer.
+Selecting a suggested answer on a card opens it with the answer filled in. Only Send answer sends it.
 
 **Notifications.** The bell beside the agent board button lists what waits for you: agent cards in the `review`
 column or finished in a done column (with an agents project set), and any card tagged `failed` or `waiting` (on your

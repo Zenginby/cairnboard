@@ -48,7 +48,8 @@ const Face = id ? 'a' : 'div';
           {project && <span class="card-project">
             <span class={`card-mark tone-${tone}`} aria-hidden="true"></span>{project.title || t('home.untitled')}
           </span>}
-          {agent && assignee && <span class="card-project">{assignee}</span>}
+          {agent && assignee && <span class="card-project card-agent"><span>{assignee}</span>{
+            endedAt && <span title={endedAt.full}>, {t('card.claimEnded')}</span>}</span>}
           {' '}{topic && <span class="card-topic" title={topic.known ? undefined : t('topic.unknown')}>{topic.label}{
             !topic.known && <span class="sr-only"> {t('topic.unknown')}</span>}</span>}
         </div>{' '}
@@ -66,13 +67,13 @@ const Face = id ? 'a' : 'div';
         {!agent && assignee && <span><span class="sr-only">{t('document.assignee')}: </span>{assignee}{
           endedAt && <span title={endedAt.full}>, {t('card.claimEnded')}</span>}</span>}
         {spent && <time datetime={spent.iso}>
-          {t(agent.finished ? 'card.timeSpent' : 'card.timeRunning', { time: spent.text })}</time>}
+          {t(agent.elapsed.to ? 'card.timeSpent' : 'card.timeRunning', { time: spent.text })}</time>}
         {' '}{acceptance?.total > 0 && <span>{acceptance.done}/{acceptance.total} {t('card.criteria')}</span>}
       </div>}
     </Face>
     {question && <div class="card-ask">
       <p id={requestId}><strong>{t('card.needs')}</strong>{' '}
-        <span class="card-value">{question.needs || t('waiting.noQuestion')}</span></p>
+        <span class={question.needs ? 'card-value' : undefined}>{question.needs || t('waiting.noQuestion')}</span></p>
       {choices?.length > 0 && <div class="card-answers" role="group" aria-labelledby={requestId}>
         {question.multiChoice
           ? <a class="card-answer-link" href={`/cards/${encodeURIComponent(id)}`}>{t('board.seeOptions')}</a>

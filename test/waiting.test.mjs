@@ -12,7 +12,6 @@ import { resolve, update } from '../core/entity.mjs';
 import { setFields } from '../core/frontmatter.mjs';
 import { reconcileExternal } from '../core/changes.mjs';
 import { CairnError } from '../core/errors.mjs';
-import { notificationsView } from '../cli/views.mjs';
 import { ownerQuestions, waitingCards } from '../server/away.mjs';
 import { createRead } from '../server/read.mjs';
 import { createCards, mark } from '../server/cards.mjs';
@@ -37,7 +36,7 @@ function fixture(t) {
   const open = () => openContext({ ...opts, mode: 'read' });
   const actor = (name = 'cli:worker') => openContext({ ...opts, mode: 'write', actor: name });
   const add = (title, fields = {}) => addCard(actor(), { title, column: 'backlog', ...fields }).entity.id;
-  const get = () => { const ctx = open(); return waitingCards(ctx, { attention: notificationsView(ctx) }); };
+  const get = () => waitingCards(open());
   const card = (id) => resolve(open(), 'card', id);
   const reader = createRead({ open, render: async () => ({ html: '' }) });
   let fail, beforeWrite;
@@ -102,7 +101,7 @@ test('waiting includes needs and notification-only cards, with priority order an
   assert.deepEqual((await f.reader.waiting()).data, { waiting, answered });
   assert.deepEqual((await f.reader.home()).data.waiting, { total: 5, items: waiting.slice(0, 3) });
   const ctx = f.open();
-  const questions = ownerQuestions(ctx, { attention: notificationsView(ctx) });
+  const questions = ownerQuestions(ctx);
   assert.deepEqual([...questions.keys()].sort(), [urgent, important, tagged, '@cards/no-id', low].sort());
   const board = await f.reader.board({ scope: 'owner' });
   for (const card of board.data.columns.flatMap((column) => column.cards)) {
@@ -124,7 +123,7 @@ test('board questions disappear after an answer and return after an agent update
   assert.equal(f.card(id).data.needs, 'Decide');
   assert.equal(await question(), null);
   const ctx = f.open();
-  assert.equal(ownerQuestions(ctx, { attention: notificationsView(ctx) }).get(id).answer.text, 'Green');
+  assert.equal(ownerQuestions(ctx).get(id).answer.text, 'Green');
   assert.deepEqual((await f.reader.waiting()).data.waiting, []);
   assert.equal((await f.reader.home()).data.waiting.total, 0);
   const updated = await runCli(['card', 'update', id, '--needs', 'Decide again', '--actor', 'worker', '--json'],
@@ -144,12 +143,15 @@ test('duplicate card ids leave each file with its own question until the ids are
   put('Second', 'column: backlog\nneeds: Second question');
   put('Done', 'column: done\nneeds: Finished');
   put('Other', 'column: backlog');
-  const expected = [['First', 'First question'], ['Second', 'Second question']];
+  put('Tagged', 'column: backlog\ntags: [waiting]');
+  const expected = [['First', 'First question'], ['Second', 'Second question'], ['Tagged', '']];
   assert.deepEqual(f.get().waiting.map((item) => [item.title, item.needs]), expected);
+  assert.deepEqual((await f.reader.waiting()).data.waiting.map((item) => [item.title, item.needs]), expected);
+  assert.equal((await f.reader.home()).data.waiting.total, 3);
   const board = await f.reader.board({ scope: 'owner' });
   assert.deepEqual(board.data.columns.flatMap((column) => column.cards)
     .map((card) => [card.content.title, card.question?.needs ?? null]),
-  [['First', 'First question'], ['Other', null], ['Second', 'Second question'], ['Done', null]]);
+  [['First', 'First question'], ['Other', null], ['Second', 'Second question'], ['Tagged', ''], ['Done', null]]);
 });
 
 test('board reads the event log lazily and once per request for multiple owner comments', async (t) => {

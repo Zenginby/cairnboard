@@ -314,7 +314,7 @@ export function createRead({ open, render = createRenderPool().render }) {
         const keyFor = (card) => JSON.stringify([card.id, stripHidden(card.path).text]);
         const shown = new Set(cards.map(keyFor));
         const questions = scope === undefined || scope === 'owner'
-          ? ownerQuestions(ctx, { attention: attentionView(ctx),
+          ? ownerQuestions(ctx, {
             cards: entity.list(ctx, 'card').filter((card) => shown.has(keyFor(card))), keyFor })
           : new Map();
         for (const card of cards) {
@@ -405,8 +405,7 @@ export function createRead({ open, render = createRenderPool().render }) {
     },
     async waiting() {
       const ctx = await openRead();
-      return index.withReadCache(ctx, () => okEnvelope(
-        waitingCards(ctx, { attention: attentionView(ctx) }), ctx.warnings));
+      return index.withReadCache(ctx, () => okEnvelope(waitingCards(ctx), ctx.warnings));
     },
     async home() {
       let ctx;
@@ -443,7 +442,7 @@ export function homeOverview(ctx, today = null) {
     ? today.body : journal.show(ctx, latest.date).body;
   const latestDay = latest ? { date: latest.date,
     jobs: journal.sections(latestBody).map((job) => stripHidden(job.title).text) } : null;
-  const { waiting } = waitingCards(ctx, { attention: attentionView(ctx) });
+  const { waiting } = waitingCards(ctx);
   return { today: now, inProgress, upNext, latestDay, waiting: { total: waiting.length, items: waiting.slice(0, 3) },
     journalCount: new Set(days.map((day) => day.date)).size,
     calendar: { today: now, month, latest: latest?.date ?? null,

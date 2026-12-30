@@ -79,6 +79,10 @@
   text-overflow: ellipsis;
 }
 .card-project { color: var(--color-text-2); font-weight: var(--font-label-weight); }
+/* A long agent name gives way to the words after it. */
+.card-agent { display: flex; }
+.card-agent > :first-child { overflow: hidden; text-overflow: ellipsis; }
+.card-agent > [title] { flex: none; }
 .card-project + .card-topic::before {
   content: "/ ";
   content: "/ " / "";

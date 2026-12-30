@@ -254,11 +254,10 @@ function answerFor(ctx, card, eventsFor) {
 // The board dialog imports the same card panel as the standalone page. Only read the event
 // log for cards with a prior owner comment, and share the event index across cards.
 export function cardQuestion(ctx, card, column = effectiveColumn(ctx.config, card),
-  tagged = cardAttentionTag(card) === 'waiting',
   eventsFor = (item) => cardEvents(ctx, eventsByTarget(ctx, readEvents(ctx)), item)) {
   if (column.role === 'done' || column.hidden === true) return null;
   const raw = typeof card.data.needs === 'string' ? card.data.needs : '';
-  if (!raw.trim() && !tagged) return null;
+  if (!raw.trim() && cardAttentionTag(card) !== 'waiting') return null;
   const answer = answerFor(ctx, card, eventsFor);
   const options = answerOptions(card.data);
   return { id: card.id, needs: plain(raw), ...options, choices: answer ? [] : options.choices, answer };
@@ -267,24 +266,22 @@ export function cardQuestion(ctx, card, column = effectiveColumn(ctx.config, car
 const priorityOrder = new Map(['urgent', 'important', 'normal', 'low'].map((value, index) => [value, index]));
 
 // Page readers can key by file so cards with duplicate ids retain their individual questions until repaired.
-export function ownerQuestions(ctx, { attention, cards = listCards(ctx, { includeDone: true }),
-  keyFor = (card) => card.id ?? card.ref }) {
-  const tagged = new Set(attention.items.filter((item) => item.kind === 'waiting').map((item) => item.key));
+export function ownerQuestions(ctx, { cards = listCards(ctx, { includeDone: true }),
+  keyFor = (card) => card.id ?? card.ref } = {}) {
   let byTarget;
   const eventsFor = (card) => cardEvents(ctx, byTarget ??= eventsByTarget(ctx, readEvents(ctx)), card);
   const questions = new Map();
   for (const card of cards) {
-    const ref = card.id ?? card.ref;
     const column = effectiveColumn(ctx.config, card);
-    const question = cardQuestion(ctx, card, column, tagged.has(`waiting:${ref}`), eventsFor);
+    const question = cardQuestion(ctx, card, column, eventsFor);
     if (question) questions.set(keyFor(card), question);
   }
   return questions;
 }
 
-export function waitingCards(ctx, { attention }) {
+export function waitingCards(ctx) {
   const cards = listCards(ctx, { includeDone: true });
-  const questions = ownerQuestions(ctx, { attention, cards, keyFor: (card) => card.path });
+  const questions = ownerQuestions(ctx, { cards, keyFor: (card) => card.path });
   const projects = new Map();
   for (const project of list(ctx, 'project')) {
     for (const ref of [project.id, `@${project.path.slice(0, -3)}`, `@${project.path}`]) {

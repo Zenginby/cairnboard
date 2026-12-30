@@ -454,17 +454,19 @@ front matter so their contrast is checked in every theme.
 
 ### Board card
 
-- Keep the work above the request, in one card. The upper part opens the card.
+- Keep the work above the request, in one card. Press the upper part or the request to open the card.
 - First line: project mark and name, then topic if present and it fits, then update time if known.
-  Keep the heading on one line and truncate long names. On the agent board use the assignee in place of the project.
+  Keep the heading on one line and truncate long names. On the agent board use the assignee in place of the project
+  and show claim ended after the name when the lease lapses, with the lease end time in the tooltip.
 - Title at body size, preceded by Urgent or Important in its status color. Low stays in the priority filter.
   Shorten a matching project or agent prefix only if a title remains. Show a trailing issue number quietly.
 - Show one status line when there is text: Now for Doing (two lines, one with a request), Next for other unfinished
   cards without a request. Finished cards omit it and have quieter titles. Agent cards show the last comment instead.
 - Last line: grouped column name, assignee and ended claim, or agent elapsed time, then acceptance count, as available.
+  Agent elapsed time says took when the clock has stopped and running for while it runs.
 - The lower part appears only for an unanswered owner request, using the waiting page's rule.
   Reserve `warning-bg` and `warning` on the board for Needs you and its filter. Use the waiting fallback for a missing
-  question. Keep the request as plain text outside the card link, limited to five lines unless Needs you is active.
+  question. Keep the request text outside the card link in the markup, limited to five lines unless Needs you is active.
 - Suggested answers are links outside the card link, opening the card with an editable draft. Multiple-choice requests
   offer See the options. Omit answers without choices, CSRF or a card ID. Only Send answer sends an answer.
 - The toolbar and column headers share one Needs you filter state, counts following search, project and priority.

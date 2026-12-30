@@ -1,6 +1,6 @@
 // A claim's lease is honoured for 5 minutes past its time, so a small clock difference between machines does not
-// end it early. The claim check and the board's "claim ended" badge share this rule, so the badge never shows while
-// the core still refuses other writers.
+// end it early. The claim check and the board's "claim ended" text share this rule, so the text appears only after
+// the claim stops blocking other writers.
 export const CLAIM_TOLERANCE_MS = 5 * 60 * 1000;
 
 const leaseTime = (data) => (data?.assignee && typeof data.lease === 'string' ? Date.parse(data.lease) : NaN);

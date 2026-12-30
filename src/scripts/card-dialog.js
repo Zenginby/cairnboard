@@ -139,14 +139,15 @@ if (dialog) {
     field.style.height = `${field.scrollHeight}px`;
   };
 
-  // What the owner typed in the reading view's answer and comment boxes, by the form it belongs to.
+  // The reading view's filled fields, by form. A suggested default is separate from what the owner typed.
   const drafts = (except) => [...content.querySelectorAll('[data-card-panel-kind="read"] textarea[name="text"]')]
     .filter((field) => field.form !== except && field.value)
-    .map((field) => ({ action: field.form.getAttribute('action'), text: field.value }));
+    .map((field) => ({ action: field.form.getAttribute('action'), text: field.value,
+      suggested: field.value === field.defaultValue }));
   const draftField = (panel, { action }) =>
     [...panel.querySelectorAll('textarea[name="text"]')].find((field) => field.form?.getAttribute('action') === action);
 
-  // `keep` puts typed text back after the panel is drawn again. With `refused` (the message of a write that was not
+  // `keep` restores the fields after the panel is drawn again. With `refused` (the message of a write that was not
   // saved) the panel is only replaced when all of that text has a place in the new one.
   const load = async (url, { keep = [], refused = '' } = {}) => {
     const id = ++sequence;
@@ -158,7 +159,9 @@ if (dialog) {
       const html = await response.text();
       if (id !== sequence || !dialog.open) return;
       const panel = new DOMParser().parseFromString(html, 'text/html').querySelector('[data-card-panel]');
-      if (refused && (!response.ok || !panel || !keep.every((draft) => draftField(panel, draft)))) return;
+      if (refused && (!response.ok || !panel || !keep.every((draft) => draft.suggested || draftField(panel, draft)))) {
+        return;
+      }
       if (!response.ok || !panel) {
         content.replaceChildren();
         say(messageOf(html) || status.dataset.error);
@@ -188,9 +191,17 @@ if (dialog) {
       say(refused);
       dirty = false;
       for (const draft of keep) {
-        // An answer box that is gone (a comment answers the question too) leaves its text to the comment box.
-        const field = draftField(imported, draft) ?? imported.querySelector('#dialog-comments textarea');
+        // If the answer box is gone, only text the owner typed can move to the comment box.
+        const field = draftField(imported, draft)
+          ?? (!draft.suggested && imported.querySelector('#dialog-comments textarea'));
         if (!field || field.value) continue;
+        if (draft.suggested) {
+          field.value = field.defaultValue = draft.text;
+          for (const choice of field.form.querySelectorAll('[data-choice]')) {
+            choice.setAttribute('aria-pressed', String(choice.dataset.choice === draft.text));
+          }
+          continue;
+        }
         field.value = draft.text;
         field.dispatchEvent(new Event('input', { bubbles: true }));
       }

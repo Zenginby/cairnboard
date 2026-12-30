@@ -15,6 +15,7 @@ import { createRenderPool } from '../server/render-pool.mjs';
 import { loginUrl, siteHost } from '../server/session.mjs';
 import { openContext } from '../core/context.mjs';
 import { commentCard } from '../core/card.mjs';
+import { relativeTime } from '../src/components/relative-time.mjs';
 import { APP_ALLOWLIST, filterAllowed } from '../scripts/lib/design-check/allowlist.mjs';
 import { resolveBrowser } from '../scripts/lib/design-check/config.mjs';
 import { cardAddHref, filterBoardCards, summaryText } from '../src/scripts/board-filter.js';
@@ -138,6 +139,7 @@ function fixture(t) {
   const configFile = join(dataDir, '.cairn/config.json');
   const config = JSON.parse(readFileSync(configFile, 'utf8'));
   config.agents = { project: 'p-agent1' };
+  config.columns.push({ key: 'hidden-work', label: 'Hidden work', role: 'doing', hidden: true });
   writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
 
   const writeMd = (relPath, fields, body = 'Not.\n') => {
@@ -184,7 +186,15 @@ function fixture(t) {
     column: 'doing',
     project: 'p-agent1',
     now: 'Ajan tarafında sürdürülüyor',
+    assignee: 'worker',
+    claimed: '2026-11-10T11:30:00Z',
+    lease: '2099-11-10T13:00:00Z',
   });
+  writeMd('cards/lapsed.md', { id: 'c-agn005', title: 'Lapsed work', column: 'doing', project: 'p-agent1',
+    assignee: 'worker-of-the-long-night-shift', claimed: '2020-11-10T11:45:00Z', lease: '2020-11-10T12:00:00Z' });
+  writeMd('cards/finished.md', { id: 'c-agn006', title: 'Finished work', column: 'done', project: 'p-agent1',
+    assignee: 'worker', claimed: '2026-11-10T11:40:00Z', done: '2026-11-10T12:00:00Z' });
+  writeMd('cards/hidden.md', { id: 'c-agn007', title: 'Archived work', column: 'hidden-work', project: 'p-agent1' });
 
   const open = () => openContext({ mode: 'read', dataDir, home, env: {}, clock });
   const openWrite = () => openContext({ mode: 'write', actor: 'web:owner', dataDir, home, env: {}, clock });
@@ -268,6 +278,23 @@ test('/board smoke: 200, search, project choice, priority pills and counter in H
   assert.equal(agents.status, 200);
   assert.doesNotMatch(agents.body, /data-board-toolbar|data-filter-needs/u);
   assert.doesNotMatch(agents.body, /Ajan tarafında sürdürülüyor/u);
+  const agentCard = (html, id) => html.match(new RegExp(`<li id="card-${id}"[^]*?</li>`, 'u'))?.[0] ?? '';
+  const lapsed = agentCard(agents.body, 'c-agn005');
+  const endedAt = relativeTime('2020-11-10T12:00:00Z').full;
+  assert.ok(lapsed.includes(`<span title="${endedAt}">, süresi doldu</span>`));
+  assert.match(lapsed, /<time datetime="PT0H15M">15 dk\. sürdü<\/time>/u);
+  const running = agentCard(agents.body, 'c-agn004');
+  assert.match(running, /<time datetime="PT0H30M">30 dk\. çalışıyor<\/time>/u);
+  const finished = agentCard(agents.body, 'c-agn006');
+  assert.match(finished, /<time datetime="PT0H20M">20 dk\. sürdü<\/time>/u);
+  assert.doesNotMatch(running + finished, /süresi doldu/u);
+
+  const archive = await inProcess(app, '/agents?archive');
+  assert.equal(archive.status, 200);
+  const archived = agentCard(archive.body, 'c-agn007');
+  assert.match(archived, /class="card-face card-finished"/u);
+  assert.deepEqual(archived.match(/<(?:a|button|form)\b/gu), ['<a']);
+  assert.doesNotMatch(archive.body, /data-filter-needs|column-add|class="card-quick"/u);
 });
 
 test('/board renders needs counts before scripts, limited to the topic, and none in the archive', async (t) => {
@@ -453,6 +480,10 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   }
   await search.fill('şimdi');
   assert.equal((await summary.innerText()).trim(), '0 kart · 3 sütun', 'status labels are not searched');
+  for (const query of ['soru', 'kartta', 'gör']) {
+    await search.fill(query);
+    assert.equal(await page.locator('#card-c-gen003').isVisible(), false, query);
+  }
   await search.fill('BEKLİYOR');
   assert.equal((await summary.innerText()).trim(), '1 kart · 3 sütun', 'tags are searched, though not shown');
   assert.equal(await page.locator('#card-c-gen003').isVisible(), true);
@@ -686,5 +717,14 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
 
   await page.goto(`${origin}/board?archive`);
   assert.equal(await page.locator('[data-filter-needs]').count(), 0);
+
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await page.goto(`${origin}/agents`);
+  assert.deepEqual(await page.locator('#card-c-agn005 .card-place').evaluate((place) => {
+    const name = place.querySelector('.card-project');
+    const ended = name.querySelector('[title]').getBoundingClientRect();
+    return { shortened: [name, ...name.children].some((part) => part.scrollWidth > part.clientWidth),
+      ended: ended.right <= name.getBoundingClientRect().right + 1 };
+  }), { shortened: true, ended: true }, 'a long agent name leaves room for the ended claim');
   assert.deepEqual(errors, [], 'no console or page errors');
 });

@@ -70,11 +70,12 @@ test('the card dialog widens on request, remembers it and scrolls a wide table i
   const lamp = addCard(openWrite(), { title: 'Choose a lamp', needs: 'Which lamp?', choices: ['Tall', 'Short'] },
     '## Acceptance\n\n- [ ] Measure the desk\n').entity.id;
   const shade = addCard(openWrite(), { title: 'Choose a shade', needs: 'Which shade?' }).entity.id;
+  const fabric = addCard(openWrite(), { title: 'Choose fabric', needs: 'Which fabric?', choices: ['Linen'] }).entity.id;
   const rooms = addCard(openWrite(), { title: 'Paint the rooms', needs: 'Which ones?', choices: ['Kitchen', 'Hall'],
     multiChoice: true }).entity.id;
   const cord = addCard(openWrite(), { title: 'Choose a cord', needs: 'Which cord?' }).entity.id;
   const switchId = addCard(openWrite(), { title: 'Choose a switch', needs: 'Which switch?',
-    choices: ['Round', 'Square'] }).entity.id;
+    choices: ['Round', 'Square'] }, '## Acceptance\n\n- [ ] Check the socket\n').entity.id;
   const bulb = addCard(openWrite(), { title: 'Choose a bulb', needs: 'Which bulb?',
     choices: ['Warm', 'Cool'] }).entity.id;
   const wood = addCard(openWrite(), { title: 'Choose wood', needs: 'Which wood?',
@@ -249,6 +250,33 @@ test('the card dialog widens on request, remembers it and scrolls a wide table i
   await dialog.locator('[data-card-dialog-close]').click();
   await dialog.waitFor({ state: 'hidden' });
   await switchCard.locator('a.card-answer-link:focus', { hasText: 'Square' }).waitFor();
+  page.off('dialog', dismiss);
+  assert.deepEqual(prompts, []);
+
+  // A saved acceptance item keeps the suggestion as a clean default in the refreshed answer form.
+  page.on('dialog', dismiss);
+  await suggestion.click();
+  await focusedSend.waitFor();
+  await dialog.getByRole('checkbox', { name: /Check the socket/u }).click();
+  await dialog.getByRole('checkbox', { name: /Check the socket/u, checked: true }).waitFor();
+  assert.equal(await answer.inputValue(), 'Square');
+  assert.equal(await answer.evaluate((field) => field.defaultValue), 'Square');
+  assert.equal(await form.locator('[data-choice="Square"]').getAttribute('aria-pressed'), 'true');
+  await dialog.locator('[data-card-dialog-close]').click();
+  await dialog.waitFor({ state: 'hidden' });
+  assert.deepEqual(prompts, []);
+
+  // Posting a comment removes the answer form. The untouched suggestion must leave with it.
+  await page.locator(`#card-${fabric}`).getByRole('link', { name: 'Linen' }).click();
+  await focusedSend.waitFor();
+  assert.equal(await answer.inputValue(), 'Linen');
+  await comment.fill('Ask about delivery');
+  await dialog.getByRole('button', { name: 'Yorumu ekle' }).click();
+  await saved.filter({ hasText: 'Ask about delivery' }).waitFor();
+  assert.equal(await form.count(), 0);
+  assert.equal(await comment.inputValue(), '');
+  await dialog.locator('[data-card-dialog-close]').click();
+  await dialog.waitFor({ state: 'hidden' });
   page.off('dialog', dismiss);
   assert.deepEqual(prompts, []);
 

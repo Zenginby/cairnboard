@@ -379,6 +379,35 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
     const hidden = addCard(openWrite(), { title: 'Fold the map', column: 'todo' }).entity.id;
     const other = addCard(openWrite(), { title: 'Fill the bottle', column: 'todo',
       needs: 'How much?', choices: ['Half', 'Full'] }).entity.id;
+    await page.setViewportSize({ width: 820, height: 900 });
+    await page.goto(`${origin}/board?columns=all`);
+    const answerLink = card(waiting).getByRole('link', { name: 'East' });
+    const clipped = await answerLink.evaluate((link) => {
+      const face = link.closest('.card-face');
+      const board = face.closest('.board');
+      board.scrollLeft += face.getBoundingClientRect().left - board.getBoundingClientRect().left + 4;
+      return face.getBoundingClientRect().left < board.getBoundingClientRect().left;
+    });
+    assert.equal(clipped, true);
+    await answerLink.evaluate((link) => link.focus({ preventScroll: true }));
+    assert.equal(await answerLink.evaluate((link) => {
+      const face = link.closest('.card-face');
+      return face.getBoundingClientRect().left >= face.closest('.board').getBoundingClientRect().left;
+    }), true, 'focusing a suggestion reveals the whole card');
+    // A mouse press also focuses the link. The card must stay under the pointer, or the click is lost.
+    const cut = await answerLink.evaluate((link) => {
+      const board = link.closest('.board');
+      const box = link.getBoundingClientRect();
+      board.scrollLeft += box.left + box.width * 0.8 - board.getBoundingClientRect().left;
+      const moved = link.getBoundingClientRect();
+      return { x: moved.right - 4, y: moved.top + moved.height / 2 };
+    });
+    await answerLink.evaluate((link) => link.blur());
+    await page.mouse.click(cut.x, cut.y);
+    await dialog.locator('[data-answer-form] textarea').waitFor();
+    await dialog.locator('[data-card-dialog-close]').click();
+    await dialog.waitFor({ state: 'hidden' });
+    await page.setViewportSize({ width: 1280, height: 900 });
     const connected = page.waitForResponse(`${origin}/api/events`);
     await page.goto(`${origin}/board?columns=lanes`);
     await connected;
@@ -446,8 +475,15 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
     });
     assert.deepEqual(await titleStyle(ghost), await titleStyle(face));
     await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
     await page.mouse.up();
     await idle();
+    assert.equal(await dialog.isVisible(), false, 'releasing the cancelled drag does not open the card');
+    await link(waiting).focus();
+    await page.keyboard.press('Enter');
+    await dialog.locator('[data-card-panel-edit]').waitFor();
+    await dialog.locator('[data-card-dialog-close]').click();
+    await dialog.waitFor({ state: 'hidden' });
   });
 
   await t.test('touch guards answer controls and sticky tabs cover a scrolled Archive button', async () => {

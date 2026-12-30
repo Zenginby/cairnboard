@@ -1154,7 +1154,7 @@ test('the built agent board shows each card\'s time spent and last comment (#43)
   const board = await call(f.app, { path: '/agents', headers });
   assert.equal(board.status, 200);
   const card = board.body.match(new RegExp(`<li id="card-${id}"[\\s\\S]*?</li>`, 'u'))?.[0] ?? '';
-  assert.match(card, /class="card-project"[^>]*>.*reader.*<h3>\s*Agent job\s*<\/h3>/su);
+  assert.match(card, /class="card-project card-agent"[^>]*>.*reader.*<h3>\s*Agent job\s*<\/h3>/su);
   assert.doesNotMatch(card, /card-ask|Agent work/u);
   assert.match(card, /<time datetime="PT0H0M">0 dk\. çalışıyor<\/time>/u);
   assert.match(card, /Son yorum.*reader: halfway &lt;there&gt;/u);

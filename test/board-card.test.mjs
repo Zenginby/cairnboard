@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
 import { Writable } from 'node:stream';
@@ -60,7 +61,7 @@ test('only an unblocked to-do shows next, doing shows now and done shows neither
   const [todo, tagged, doing, done] = await board();
   assert.match(todo, /Check map/u);
   assert.doesNotMatch(todo, /In progress|data-card-needs/u);
-  assert.match(tagged, /No question was written. Open the card to see what is needed\./u);
+  assert.match(tagged, /<span>No question was written\. Open the card to see what is needed\.<\/span>/u);
   assert.doesNotMatch(tagged, /Check map|In progress/u);
   assert.match(doing, /In progress/u);
   assert.doesNotMatch(doing, /Check map/u);
@@ -88,4 +89,22 @@ test('status and request labels keep a space before their text', options, async 
   const lines = [...doing.matchAll(/<p\b[^>]*>(.*?)<\/p>/gsu)]
     .map(([, html]) => html.replace(/<[^>]*>/gu, '').replace(/\s+/gu, ' ').trim());
   assert.deepEqual(lines, ['Now In progress', 'Needs you Approve route']);
+});
+
+test('the Needs you button keeps 4.5:1 contrast on hover in every palette', () => {
+  const css = readFileSync(new URL('../src/styles/app.css', import.meta.url), 'utf8');
+  const hover = css.split('.board-needs-toggle:not([aria-pressed="true"]):hover {')[1].split('}')[0];
+  const mix = Number(hover.match(/var\(--color-warning\) (\d+)%/u)[1]) / 100;
+  const tokens = readFileSync(new URL('../src/styles/tokens.css', import.meta.url), 'utf8');
+  const palettes = [...tokens.matchAll(/([^{}]+)\{[^{}]*--color-warning: (#\w+);\s*--color-warning-bg: (#\w+);/gu)];
+  assert.ok(palettes.length > 0);
+  const rgb = (hex) => hex.slice(1).match(/../gu).map((channel) => parseInt(channel, 16) / 255);
+  const luminance = (rgb) => rgb.map((c) => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, channel, i) => sum + channel * [0.2126, 0.7152, 0.0722][i], 0);
+  for (const [, selector, warning, background] of palettes) {
+    const fg = rgb(warning);
+    const bg = rgb(background).map((channel, i) => fg[i] * mix + channel * (1 - mix));
+    const [dark, light] = [luminance(fg), luminance(bg)].sort((a, b) => a - b);
+    assert.ok((light + 0.05) / (dark + 0.05) >= 4.5, selector.trim());
+  }
 });
