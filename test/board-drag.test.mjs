@@ -129,6 +129,7 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
     }
     const ghost = await copy.boundingBox();
     assert.ok(Math.abs(ghost.width - box.width) < 1);
+    if (fromRequest) assert.ok(Math.abs(ghost.height - box.height) < 1);
     const pointerX = target.x + target.width / 2;
     const pointerY = before ? before.y + 2 : target.y + target.height - 10;
     assert.ok(Math.abs(pointerX - ghost.x - (startX - box.x)) < 12
@@ -147,6 +148,28 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
   };
   await assertCounts('todo', 2, 1);
   await assertCounts('doing', 1, 0);
+
+  await t.test('both card parts stop transitioning with reduced motion', async () => {
+    const root = page.locator('html');
+    const motion = await root.getAttribute('data-motion');
+    const durations = () => card(second).locator('.board-card, .card-ask')
+      .evaluateAll((parts) => parts.map((part) => getComputedStyle(part).transitionDuration));
+    try {
+      await root.evaluate((element) => element.removeAttribute('data-motion'));
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const system = await durations();
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await root.evaluate((element) => { element.dataset.motion = 'less'; });
+      const setting = await durations();
+      assert.deepEqual({ system, setting }, { system: ['0s', '0s'], setting: ['0s', '0s'] });
+    } finally {
+      await page.emulateMedia({ reducedMotion: null });
+      await root.evaluate((element, motion) => {
+        if (motion === null) element.removeAttribute('data-motion');
+        else element.setAttribute('data-motion', motion);
+      }, motion);
+    }
+  });
 
   const dialog = page.locator('[data-card-dialog]');
   await t.test('the update time receives the pointer and opens the card', async () => {
@@ -205,16 +228,6 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
   assert.equal(await columnOf(first), 'doing');
   assert.match(readFileSync(join(dataDir, resolve(open(), 'card', first).path), 'utf8'), /^column: doing$/mu);
   await idle();
-  await card(second).evaluate((element) => { element.dataset.cardTitle = `  ${element.dataset.cardTitle}  `; });
-  await link(second).focus();
-  await page.keyboard.press('Alt+ArrowRight');
-  await idle();
-  assert.equal(resolve(open(), 'card', second).data.column, 'doing');
-  assert.equal(await link(second).evaluate((element) => document.activeElement === element), true);
-
-  assert.equal(await link(second).locator('h3').innerText(), 'Check the compass');
-  assert.equal(await page.locator('body > .sr-only[aria-live="polite"]').innerText(),
-    `Expedition: Check the compass → ${await page.locator('[data-move-column="doing"] h2').innerText()}`);
   const highlighted = (id, kind) => page.waitForFunction(({ id, kind }) => {
     const card = document.getElementById(`card-${id}`);
     if (!card.classList.contains(kind)) return false;
@@ -222,7 +235,16 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
     const lower = getComputedStyle(card.querySelector('.card-ask')).backgroundColor;
     return upper === lower;
   }, { id, kind });
-  await highlighted(second, 'board-card-moved');
+  await card(second).evaluate((element) => { element.dataset.cardTitle = `  ${element.dataset.cardTitle}  `; });
+  await link(second).focus();
+  await Promise.all([highlighted(second, 'board-card-moved'), page.keyboard.press('Alt+ArrowRight')]);
+  await idle();
+  assert.equal(resolve(open(), 'card', second).data.column, 'doing');
+  assert.equal(await link(second).evaluate((element) => document.activeElement === element), true);
+
+  assert.equal(await link(second).locator('h3').innerText(), 'Check the compass');
+  assert.equal(await page.locator('body > .sr-only[aria-live="polite"]').innerText(),
+    `Expedition: Check the compass → ${await page.locator('[data-move-column="doing"] h2').innerText()}`);
 
   await assertCounts('todo', 0, 0);
   await assertCounts('doing', 3, 1);
@@ -349,7 +371,11 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
 
   await t.test('filtered moves skip hidden cards and the server removes requests from Done', async () => {
     const waiting = addCard(openWrite(), { title: 'Survey the shore', column: 'todo',
-      needs: 'Choose a bearing', choices: ['East', 'West'] }).entity.id;
+      needs: 'Which bearing should we follow along the shore? Check the tide tables and the weather forecast, '
+        + 'compare the two routes against the chart, and consider how much daylight remains before we reach the '
+        + 'sheltered inlet. The eastern route crosses shallow water near the rocks, while the western route '
+        + 'takes longer and leaves fewer places to stop for supplies. Tell us which route to mark for tomorrow.',
+      choices: ['East', 'West'] }).entity.id;
     const hidden = addCard(openWrite(), { title: 'Fold the map', column: 'todo' }).entity.id;
     const other = addCard(openWrite(), { title: 'Fill the bottle', column: 'todo',
       needs: 'How much?', choices: ['Half', 'Full'] }).entity.id;
@@ -364,6 +390,10 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
     await page.keyboard.press('Alt+ArrowDown');
     assert.equal(new URLSearchParams((await request).postData()).get('after'), other);
     await idle();
+    assert.equal(await card(waiting).locator('.card-ask p').evaluate((element) => {
+      const lineHeight = parseFloat(getComputedStyle(element).lineHeight);
+      return element.getBoundingClientRect().height > 5 * lineHeight;
+    }), true);
     await drag(waiting, 'todo', other, true);
     assert.deepEqual(await page.locator('[data-move-column="todo"] [data-card-needs]:visible')
       .evaluateAll((cards) => cards.map((card) => card.dataset.cardId)), [waiting, other]);

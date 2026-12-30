@@ -149,8 +149,9 @@
   position: relative;
   padding: var(--space-10) var(--space-md) var(--space-14);
   border-radius: var(--radius-xs) var(--radius-xs) var(--radius-md) var(--radius-md);
-  background: var(--color-warning-bg);
+  background: var(--card-highlight, var(--color-warning-bg));
   color: var(--color-text);
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-out);
 }
 @media (forced-colors: active) {
   .card-ask { border: var(--space-hairline) solid currentColor; }
@@ -252,8 +253,10 @@ a.card-answer-link:active { transform: scale(var(--motion-scale-press)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .card-face:has(> a):hover, a.card-answer-link:active { transform: none; }
-  .card-face, .board-card, .card-time, .card-quick, a.card-answer-link { transition: none; }
+  .card-face, .board-card, .card-ask, .card-time, .card-quick, a.card-answer-link { transition: none; }
 }
 [data-motion="less"] .card-face:has(> a):hover { transform: none; }
 [data-motion="less"] a.card-answer-link:active { transform: none; }
-[data-motion="less"] :is(.card-face, .board-card, .card-time, .card-quick, a.card-answer-link) { transition: none; }
+[data-motion="less"] :is(.card-face, .board-card, .card-ask, .card-time, .card-quick, a.card-answer-link) {
+  transition: none;
+}

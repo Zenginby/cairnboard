@@ -1650,14 +1650,10 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
 /* Script filters hide rows and empty notes with this class. */
 .hidden { display: none !important; }
 
-/* Scrolling and highlights cover the whole card, including its request. */
+/* Scrolling covers the whole card, including its request. */
 .board-cards > li {
   scroll-margin-inline: var(--space-sm);
   scroll-margin-block-end: calc(var(--space-xl) * 2 + var(--space-md));
-}
-.card-face > .card-ask {
-  background: var(--card-highlight, var(--color-warning-bg));
-  transition: background-color var(--motion-duration-fast) var(--motion-ease-out);
 }
 
 /* Pointer moves retain the source as a placeholder and mark the exact insertion point. */
@@ -1677,9 +1673,9 @@ button.action-link:disabled { color: var(--color-text-3); cursor: not-allowed; }
   transition: box-shadow var(--motion-duration-fast) var(--motion-ease-default);
 }
 @media (prefers-reduced-motion: reduce) {
-  .card-ask, .card-face.board-drag-ghost { transition: none; }
+  .card-face.board-drag-ghost { transition: none; }
 }
-[data-motion="less"] :is(.card-ask, .card-face.board-drag-ghost) { transition: none; }
+[data-motion="less"] .card-face.board-drag-ghost { transition: none; }
 
 /* Floating buttons (New card, Quick note): one group, clear of bottom notices and the open pinned rail, round icons
    on phones. */
