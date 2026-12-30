@@ -787,8 +787,10 @@ test('the built Home shows the project picker with a home-projects token and the
   const project = (id, title, path) => ({ type: 'project', id, path, meta: {}, content: { title, snippet: '' } });
   const homeData = { pinned: [], recentNotes: [], openCards: [], journal: null, featuredProject: null,
     projects: [project('p-000002', 'Shown project', 'projects/shown.md')], projectCards: {},
-    projectChoices: [{ id: 'p-000001', title: '<b>Hidden</b>', tone: 2, shown: false },
-      { id: 'p-000002', title: 'Shown project', tone: 5, shown: true }], hiddenProjects: ['p-000001'] };
+    projectChoices: [{ id: 'p-000001', path: 'projects/hidden.md', title: '<b>Hidden</b>', tone: 2, shown: false },
+      { id: 'p-000002', path: 'projects/shown.md', title: 'Shown project', tone: 5, shown: true },
+      { id: 'p-000002', path: 'projects/duplicate.md', title: 'Duplicate id', tone: 5, shown: true }],
+    hiddenProjects: ['p-000001'] };
   const f = fixture(t, { handler, cairn: { home: async () => ({ data: structuredClone(homeData), warnings: [] }) } });
   const cookie = f.session();
   const headers = { cookie: `${cookieName(port)}=${cookie}` };
@@ -801,10 +803,14 @@ test('the built Home shows the project picker with a home-projects token and the
   assert.ok(verifyCsrf(key, port, cookie, token, 'home-projects'));
   assert.ok(home.body.includes(`name="revision" value="${f.revision()}"`));
   assert.match(home.body, /<input type="hidden" name="listed:p-000001" value="1">/u);
-  assert.match(home.body, /<input type="checkbox" name="project:p-000001">/u);
-  assert.match(home.body, /<input type="checkbox" name="project:p-000002" checked>/u);
+  assert.match(home.body, /<input id="home-picker-projects%2Fhidden.md" type="checkbox" name="project:p-000001">/u);
+  assert.match(home.body,
+    /<input id="home-picker-projects%2Fshown.md" type="checkbox" name="project:p-000002" checked>/u);
   assert.match(home.body, /&lt;b&gt;Hidden&lt;\/b&gt;/u);
-  assert.match(home.body, />1\/2</u);
+  assert.match(home.body, /id="home-picker-projects%2Fduplicate.md" type="checkbox"/u);
+  assert.match(home.body, /id="home-picker-summary"/u);
+  assert.match(home.body, /id="home-picker-save"/u);
+  assert.match(home.body, />2\/3</u);
   assert.match(home.body, /href="\/projects">Tüm projeler/u);
   assert.doesNotMatch(home.body, /picker-saved/u);
   assert.match((await call(f.app, { path: '/?saved=projects', headers })).body,

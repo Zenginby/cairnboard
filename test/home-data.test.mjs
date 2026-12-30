@@ -201,7 +201,7 @@ test('Home counts visible owner cards and matches agent board order and activity
   card(4, 'work', null);
   card(5, 'archive', 'p-000001');
   const claimed = '2027-01-02T09:00:00Z', updated = '2027-01-02T11:00:00Z';
-  card(6, 'work', '@projects/agents', { assignee: 'worker', claimed, lease: '2027-01-02T10:00:00Z', updated },
+  card(6, 'work', '@projects/agents', { assignee: 'Codex', claimed, lease: '2027-01-02T10:00:00Z', updated },
     '## Comments\n\n- 2027-01-02T10:00:00Z worker: First\n- 2027-01-02T11:00:00Z worker: Latest\n');
   card(7, 'work', 'p-000004', { claimed, done: '2027-01-02T10:00:00Z' });
   card(8, 'review', 'p-000004', { claimed, done: '2027-01-01T10:00:00Z' });
@@ -217,7 +217,7 @@ test('Home counts visible owner cards and matches agent board order and activity
   assert.deepEqual(data.agentJobs, [
     { id: 'c-000007', title: 'Card 7', assignee: null, seconds: 3600, lastComment: null,
       claimEnded: false, finished: true, updated: null },
-    { id: 'c-000006', title: 'Card 6', assignee: 'worker', seconds: 3600, claimEnded: true, finished: false,
+    { id: 'c-000006', title: 'Card 6', assignee: 'Codex', seconds: 3600, claimEnded: true, finished: false,
       lastComment: { at: updated, actor: 'worker', text: 'Latest' }, updated },
     { id: 'c-000012', title: 'Card 12', assignee: null, seconds: null, lastComment: null,
       claimEnded: false, finished: false, updated: null },

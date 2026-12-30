@@ -112,7 +112,8 @@ test('waiting lists cards with native answer forms and escapes titles, questions
   assert.doesNotMatch(home.body, /<meta name="referrer" content="same-origin"/u);
   assert.match(home.body, /id="away-line" data-live-keep data-away hidden/u);
   assert.match(home.body, /id="away-summary"[^>]*aria-expanded="false" hidden/u);
-  assert.match(home.body, /data-away-recent hidden>Son 24 saati göster/u);
+  assert.match(home.body, /id="away-recent"[^>]*data-away-recent hidden>\s*Son 24 saati göster/u);
+  assert.match(home.body, /id="away-retry"[^>]*data-away-retry hidden/u);
   const section = home.body.match(/<section class="panel home-requests"[^>]*>[^]*?<\/section>/u)[0];
   assert.equal((section.match(/class="request-tile"/gu) ?? []).length, 3);
   assert.equal((section.match(/class="request-row"/gu) ?? []).length, 1);
@@ -124,6 +125,7 @@ test('waiting lists cards with native answer forms and escapes titles, questions
   assert.ok(section.includes(`id="request-question-${key}"`));
   assert.match(section, /href="\/waiting">Hepsi \(4\)/u);
   assert.match(section, /Soru yazılmamış/u);
+  assert.match(section, /Kartın henüz kimliği yok/u);
   assert.match(section, /Choose &lt;lamp&gt;/u);
   assert.doesNotMatch(section, /<form/u);
 

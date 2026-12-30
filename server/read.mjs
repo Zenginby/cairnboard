@@ -476,12 +476,13 @@ function homeAgentJobs(ctx, agents) {
   if (!agents) return null;
   const { data } = boardView(ctx, {}, { scope: 'agents', roles: ['doing'], agents });
   const now = ctx.clock.now().getTime();
+  const cardsByPath = new Map(index.rows(ctx, 'card').map((card) => [stripHidden(card.path).text, card.data]));
   return data.columns.filter(({ role }) => role === 'doing').flatMap(({ cards }) =>
-    cards.map(({ id, content, meta, agent }) => ({
+    cards.map(({ id, path, content, meta, agent }) => ({
       id, title: content.title, updated: meta.updated ?? null,
       assignee: meta.assignee ?? (typeof content.assignee === 'string' ? content.assignee : null),
       seconds: agent.elapsed?.seconds ?? null, lastComment: agent.lastComment,
-      claimEnded: endedClaim(meta, now) !== null, finished: agent.finished,
+      claimEnded: endedClaim(cardsByPath.get(path), now) !== null, finished: agent.finished,
     })));
 }
 

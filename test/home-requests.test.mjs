@@ -119,6 +119,21 @@ test('a recently pressed tile demoted into a closed queue stays visible without 
   assert.equal(f.button('queue').panel.hidden, true, 'the last press explicitly closed the queue');
 });
 
+test('closing a row remembers the open tile if it moves to a closed queue', () => {
+  const f = disclosureFixture();
+  f.click('queue');
+  f.click('row');
+  f.click('third');
+  f.click('row');
+  f.focus(null);
+  f.place(['new', 'first', 'second'], ['third', 'row']);
+  f.button('queue').setAttribute('aria-expanded', 'false');
+  f.button('queue').panel.hidden = true;
+  f.live();
+  assert.equal(f.button('queue').panel.hidden, false);
+  assert.equal(f.button('third').panel.hidden, false);
+});
+
 test('a promoted row does not displace the recently pressed tile without focus', () => {
   const f = disclosureFixture();
   f.click('queue');

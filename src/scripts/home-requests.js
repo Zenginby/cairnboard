@@ -28,12 +28,12 @@ document.addEventListener('click', (event) => {
     ? event.target.closest('.home-requests [data-live-expanded]') : null;
   if (!button) return;
   button.focus({ preventScroll: true });
-  lastPressedId = button.id;
   const root = document.documentElement;
   const before = button.getBoundingClientRect().top;
   const anchor = root.style.overflowAnchor;
   root.style.overflowAnchor = 'none';
   const open = !isOpen(button);
+  if (open || button.id === 'request-queue') lastPressedId = button.id;
   if (open && button.matches(tileSelector)) {
     for (const tile of document.querySelectorAll(tileSelector)) {
       if (tile !== button && isOpen(tile)) setOpen(tile, false);

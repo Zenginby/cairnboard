@@ -13,6 +13,7 @@ import { createCards } from '../server/cards.mjs';
 import { createEvents } from '../server/events.mjs';
 import { createGuard } from '../server/guard.mjs';
 import { createRead } from '../server/read.mjs';
+import { createSettings } from '../server/settings.mjs';
 import { createWrites } from '../server/writes.mjs';
 import { loginUrl, siteHost } from '../server/session.mjs';
 import { openContext } from '../core/context.mjs';
@@ -33,7 +34,6 @@ test('Home requests expand, survive live changes and offer safe drafts', { timeo
   if (!existsSync(join(repo, 'dist/app/server/entry.mjs'))) {
     return integrationUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
   }
-  if (!process.env.CAIRN_BROWSER_PATH) return integrationUnavailable(t, 'Set CAIRN_BROWSER_PATH');
   let browser;
   try {
     const { executablePath } = resolveBrowser('chromium', { downloadedPath: chromium.executablePath() });
@@ -83,12 +83,13 @@ test('Home requests expand, survive live changes and offer safe drafts', { timeo
   const events = createEvents(watcher);
   cleanup(() => events.close());
   const cards = createCards({ key, port, open, openWrite });
-  const writes = createWrites({ key, port, routes: cards.routes });
+  const settings = createSettings({ key, port, open, openWrite });
+  const writes = createWrites({ key, port, routes: [...cards.routes, ...settings.routes] });
   const { handler } = await import('../dist/app/server/entry.mjs');
   server.on('request', createApp({ root: repo, handler,
     guard: createGuard({ port, key, instance, writable: writes.writable }), writes: writes.handle,
     api: createApi({ open, events, render: renderMarkdown }),
-    locals: { cards, cairn: createRead({ open, render: renderMarkdown }) } }));
+    locals: { cards, settings, cairn: createRead({ open, render: renderMarkdown }) } }));
 
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   cleanup(() => context.close());
@@ -100,6 +101,58 @@ test('Home requests expand, survive live changes and offer safe drafts', { timeo
   await page.goto(loginUrl(port, key, instance));
   await page.waitForURL(origin + '/');
   await page.waitForLoadState('load');
+  // A dirty picker holds the live redraw, and closing discards the choice before releasing it.
+  await page.waitForFunction(() => performance.getEntriesByType('resource').some((entry) =>
+    entry.name.endsWith('/api/reconcile')));
+  const picker = page.locator('#home-picker'), summary = picker.locator('summary');
+  const tick = picker.getByRole('checkbox', { name: 'Reading room' });
+  const pause = () => page.evaluate(() => document.documentElement.dataset.livePausedBy);
+  await summary.click();
+  await tick.uncheck();
+  assert.equal(await pause(), 'home-picker');
+  await tick.evaluate((node) => { window.pickerTick = node; });
+  await page.evaluate(() => {
+    window.pickerDelivered = false;
+    document.addEventListener('live:change', () => { window.pickerDelivered = true; }, { once: true });
+  });
+  clock.advance(1000);
+  update(agent(), 'card', queue[5], { title: 'Later changed' });
+  watcher.emit('change', { kinds: ['card'] });
+  await page.waitForFunction(() => window.pickerDelivered);
+  assert.equal(await tick.isChecked(), false);
+  assert.equal(await tick.evaluate((node) => node === window.pickerTick && node === document.activeElement), true);
+  await summary.click();
+  await page.waitForFunction(() => !document.documentElement.dataset.livePaused);
+  await page.waitForFunction(() => window.pickerTick && !window.pickerTick.isConnected);
+  await summary.click();
+  assert.equal(await tick.isChecked(), true);
+  await tick.focus();
+  const tickId = await tick.getAttribute('id');
+  await tick.evaluate((node) => { window.pickerTick = node; });
+  clock.advance(1000);
+  update(agent(), 'card', queue[5], { title: 'Later 5' });
+  watcher.emit('change', { kinds: ['card'] });
+  await page.waitForFunction(() => !window.pickerTick.isConnected);
+  assert.equal(await picker.getAttribute('open') !== null, true);
+  assert.equal(await tick.evaluate((node) => node === document.activeElement), true);
+  assert.equal(await tick.getAttribute('id'), tickId);
+  // Reverting a tick releases the pause; closing without any pending update resets the form too.
+  await tick.uncheck();
+  await tick.check();
+  assert.equal(await pause(), undefined);
+  await tick.uncheck();
+  await summary.click();
+  await page.waitForFunction(() => !document.documentElement.dataset.livePaused);
+  await summary.click();
+  assert.equal(await tick.isChecked(), true);
+  await tick.uncheck();
+  assert.equal(await pause(), 'home-picker');
+  await tick.evaluate((node) => {
+    node.checked = node.defaultChecked;
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  });
+  assert.equal(await pause(), undefined);
+  await summary.click();
   const section = page.locator('.home-requests');
   const tiles = section.locator('.request-tile button');
   const button = (id) => page.locator(`#request-${id}`);
@@ -357,5 +410,28 @@ test('Home requests expand, survive live changes and offer safe drafts', { timeo
   assert.equal((await button(fresh).locator('.request-cut').innerText()).trim(), 'Choose a date');
   await button(fresh).click();
   await (await panel(button(fresh))).waitFor();
+  // Closing a row must not replace the most recently opened tile in the disclosure memory.
+  const high = add({ title: 'High', priority: 'urgent', needs: 'High question' });
+  const higher = add({ title: 'Higher', priority: 'urgent', needs: 'Higher question' });
+  const low = add({ title: 'Low', priority: 'low', needs: 'Low question' });
+  watcher.emit('change', { kinds: ['card'] });
+  await section.locator(`.request-row #request-${low}`).waitFor({ state: 'attached' });
+  await queueButton.click();
+  await button(low).click();
+  assert.equal(await expanded(button(fresh)), 'true');
+  // Reopen the tile so it is the most recently pressed open request.
+  await button(fresh).click();
+  await button(fresh).click();
+  await button(low).click();
+  await blur();
+  moveCard(agent(), low, { column: 'done' });
+  watcher.emit('change', { kinds: ['card'] });
+  await queueButton.waitFor({ state: 'detached' });
+  const highest = add({ title: 'Highest', priority: 'urgent', needs: 'Highest question' });
+  watcher.emit('change', { kinds: ['card'] });
+  await section.locator(`.request-row #request-${fresh}`).waitFor({ state: 'attached' });
+  assert.equal(await expanded(queueButton), 'true');
+  assert.equal(await (await panel(button(fresh))).isVisible(), true);
+  for (const id of [high, higher, highest]) assert.equal(await button(id).count(), 1);
   assert.deepEqual(errors, []);
 });

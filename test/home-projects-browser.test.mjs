@@ -26,14 +26,13 @@ const repo = fileURLToPath(new URL('../', import.meta.url));
 const key = Buffer.alloc(32, 9), instance = 'run-bbbbbbbbbbbbbbbb';
 
 // Smoke check of the Home calendar, the agent work box and the My projects groups on the sample data, in a real
-// headless Chromium (CAIRN_BROWSER_PATH): each page answers 200, axe finds nothing outside the
+// headless Chromium (CAIRN_BROWSER_PATH, or the downloaded one): each page answers 200, axe finds nothing outside the
 // accepted list and the console stays clean. Not run in the Codex sandbox: it needs a browser and a loopback listener.
 test('Home calendar, agent box and My projects archive: 200, axe clean, console clean', async (t) => {
   const cleanup = liveCleanup(t);
   if (!existsSync(join(repo, 'dist/app/server/entry.mjs'))) {
     return integrationUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
   }
-  if (!process.env.CAIRN_BROWSER_PATH) return integrationUnavailable(t, 'Set CAIRN_BROWSER_PATH');
   let browser;
   try {
     const { executablePath } = resolveBrowser('chromium', { downloadedPath: chromium.executablePath() });

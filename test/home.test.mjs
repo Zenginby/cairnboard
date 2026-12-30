@@ -120,6 +120,28 @@ test('Home picks the newest doing job across columns and skips a card named in a
   assert.match(body, /Print the map/u);
 });
 
+test('Home distinguishes the newest job by file even with missing or repeated ids', { skip }, async (t) => {
+  const f = fixture(t);
+  f.put('cards/c.md', { title: 'Unnumbered job', project: 'p-000001', column: 'review',
+    updated: '2026-12-10T11:00:00Z' });
+  const reader = f.reader();
+  assert.doesNotMatch((await render(reader)).body, /Şimdi sürüyor/u);
+  f.put('cards/c.md', { id: 'c-000001', title: 'Hidden job', project: 'p-000002', column: 'review',
+    updated: '2026-12-10T11:00:00Z' });
+  f.config.home.hiddenProjects = ['p-000002'];
+  writeFileSync(f.path, JSON.stringify(f.config));
+  assert.match((await render(reader)).body, /Şimdi sürüyor[\s\S]*Hidden job/u);
+});
+
+test('Home shows agent requests even when the owner has no cards', { skip }, async (t) => {
+  const f = fixture(t);
+  f.config.agents = { project: 'p-000001' };
+  writeFileSync(f.path, JSON.stringify(f.config));
+  f.put('cards/a.md', { id: 'c-000001', project: 'p-000001', column: 'working', needs: 'Choose a map' });
+  const { body } = await render(f.reader());
+  assert.match(body, /<p class="home-counts">\s*<strong>Senden 1<\/strong>\s*<\/p>/u);
+});
+
 test('Home and Projects share stones and show their own project details', { skip }, async (t) => {
   const f = fixture(t);
   const longTitle = 'R'.repeat(90);

@@ -20,9 +20,10 @@ const counts = Object.fromEntries(groups.slice(1).map((kind) => [kind, t(`away.c
     <div class="away-controls">
       <button id="away-summary" class="away-button" type="button" aria-label={t('away.title')}
         aria-controls="away-groups" aria-expanded="false" hidden><span class="request-chevron"></span></button>
-      <button class="away-button" type="button" data-away-recent hidden>{t('away.showRecent')}</button>
+      <button id="away-recent" class="away-button" type="button"
+        data-away-recent hidden>{t('away.showRecent')}</button>
       <a class="quiet-link" href="/settings" data-away-settings hidden>{t('away.settings')}</a>
-      <button class="away-button" type="button" data-away-retry hidden>{t('away.retry')}</button>
+      <button id="away-retry" class="away-button" type="button" data-away-retry hidden>{t('away.retry')}</button>
       <button id="away-dismiss" class="away-button" type="button" data-away-dismiss>{t('away.dismiss')}</button>
     </div>
   </div>

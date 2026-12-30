@@ -34,10 +34,6 @@ let sharedBrowser = null;
 let browserUnavailable = null;
 
 before(async () => {
-  if (!process.env.CAIRN_BROWSER_PATH) {
-    browserUnavailable = 'Set CAIRN_BROWSER_PATH';
-    return;
-  }
   if (!existsSync(join(repo, 'dist/app/server/entry.mjs'))) {
     browserUnavailable = 'Astro output missing; run npm run build:app to enable browser coverage.';
     return;

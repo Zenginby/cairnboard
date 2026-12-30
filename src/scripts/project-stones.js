@@ -82,14 +82,14 @@ function count(state, old, timing) {
 
 function play(state, old, settle, boxIndex) {
   const { number, percent, stones } = state;
-  if (lessMotion()) {
-    if (!settle && old !== percent) state.motion.push(number.animate([{ opacity: 0 }, { opacity: 1 }], {
-      duration: duration('quick'), easing: token('ease-out'),
-    }));
+  if ((old ?? 0) === (percent ?? 0)) {
     shown(state, percent);
     return;
   }
-  if (old === percent) {
+  if (lessMotion()) {
+    if (!settle) state.motion.push(number.animate([{ opacity: 0 }, { opacity: 1 }], {
+      duration: duration('quick'), easing: token('ease-out'),
+    }));
     shown(state, percent);
     return;
   }
@@ -196,6 +196,9 @@ document.addEventListener('live:updated', () => update());
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopWaves(); });
 reduced.addEventListener('change', motionChanged);
 new MutationObserver(motionChanged).observe(root, { attributes: true, attributeFilter: ['data-motion'] });
+new MutationObserver(() => {
+  if (root.dataset.sceneMotion === 'off') stopWaves();
+}).observe(root, { attributes: true, attributeFilter: ['data-scene-motion'] });
 window.addEventListener('pagehide', () => {
   clearInterval(timer);
   timer = undefined;

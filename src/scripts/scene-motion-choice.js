@@ -10,8 +10,10 @@ function stored() {
   } catch { return 'system'; }
 }
 
-function apply() {
-  const choice = stored();
+function apply(choice = stored()) {
+  for (const input of document.querySelectorAll('input[data-scene-motion-value]')) {
+    input.checked = input.value === choice;
+  }
   root.dataset.sceneMotion = choice === 'system' ? (reduced.matches ? 'off' : 'on') : choice;
   for (const note of document.querySelectorAll('[data-scene-motion-system-note]')) {
     note.hidden = !(choice === 'system' && reduced.matches);
@@ -19,18 +21,17 @@ function apply() {
 }
 
 for (const input of document.querySelectorAll('input[data-scene-motion-value]')) {
-  input.checked = input.value === stored();
   input.addEventListener('change', () => {
     if (!input.checked) return;
     try {
       if (input.value === 'system') localStorage.removeItem('cairn-scene-motion');
       else localStorage.setItem('cairn-scene-motion', input.value);
     } catch { /* The current page still follows the choice. */ }
-    for (const other of document.querySelectorAll(`input[data-scene-motion-value][value="${input.value}"]`)) {
-      other.checked = true;
-    }
-    apply();
+    apply(input.value);
   });
 }
-reduced.addEventListener?.('change', apply);
+reduced.addEventListener?.('change', () => apply());
+addEventListener('storage', (event) => {
+  if (event.key === null || event.key === 'cairn-scene-motion') apply();
+});
 apply();

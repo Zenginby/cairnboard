@@ -191,7 +191,7 @@ function fixture(t) {
     lease: '2099-11-10T13:00:00Z',
   });
   writeMd('cards/lapsed.md', { id: 'c-agn005', title: 'Lapsed work', column: 'doing', project: 'p-agent1',
-    assignee: 'worker-of-the-long-night-shift', claimed: '2020-11-10T11:45:00Z', lease: '2020-11-10T12:00:00Z' });
+    assignee: 'Worker-of-the-long-night-shift', claimed: '2020-11-10T11:45:00Z', lease: '2020-11-10T12:00:00Z' });
   writeMd('cards/finished.md', { id: 'c-agn006', title: 'Finished work', column: 'done', project: 'p-agent1',
     assignee: 'worker', claimed: '2026-11-10T11:40:00Z', done: '2026-11-10T12:00:00Z' });
   writeMd('cards/hidden.md', { id: 'c-agn007', title: 'Archived work', column: 'hidden-work', project: 'p-agent1' });

@@ -44,8 +44,8 @@ const showFirstSteps = data && !projects.length && !data.projectChoices?.length 
 // The pinned rail lists notes only, so it replaces the Pinned box just when every pinned item is a note it shows.
 const railed = (data?.pinned?.length ?? 0) <= 30 && (data?.pinned ?? []).every((item) => item.type === 'note');
 const newest = !data?.waiting?.total && data?.newestJob;
-const newestJob = newest && !(newest.id && projects.some((project) =>
-  data.projectCards?.[project.path]?.job?.id === newest.id)) ? newest : null;
+const newestJob = newest && !projects.some((project) =>
+  data.projectCards?.[project.path]?.job?.path === newest.path) ? newest : null;
 const updated = relativeTime(newestJob?.meta.updated, { locale: language });
 const notes = (data?.recentNotes ?? []).slice(0, 4);
 ---
@@ -78,7 +78,7 @@ const notes = (data?.recentNotes ?? []).slice(0, 4);
             <header class="panel home-projects-heading">
               <h2 id="home-projects-title">{t('home.projects')}</h2>
               {choices.length > 0 && <details id="home-picker" class="project-picker" data-live-open>
-                <summary class="action-link picker-trigger">
+                <summary id="home-picker-summary" class="action-link picker-trigger">
                   <span>{t('home.pickerButton')}</span><span class="panel-count">{shownCount}/{choices.length}</span>
                   <span class="request-chevron" aria-hidden="true"></span>
                 </summary>
@@ -90,11 +90,13 @@ const notes = (data?.recentNotes ?? []).slice(0, 4);
                     <div class="picker-tokens">{choices.map((choice) => <label
                       class:list={['picker-token', `tone-${Number.isInteger(choice.tone) ? choice.tone : 1}`]}>
                       <input type="hidden" name={`listed:${choice.id}`} value="1" />
-                      <input type="checkbox" name={`project:${choice.id}`} checked={choice.shown} />
+                      <input id={`home-picker-${encodeURIComponent(choice.path)}`}
+                        type="checkbox" name={`project:${choice.id}`} checked={choice.shown} />
                       <span>{choice.title || t('home.untitled')}</span>
                     </label>)}</div>
                   </fieldset>
-                  <button class="action-link picker-save" type="submit">{t('home.pickerSave')}</button>
+                  <button id="home-picker-save" class="action-link picker-save" type="submit">
+                    {t('home.pickerSave')}</button>
                 </form> : <p class="empty-copy">{t('home.pickerUnavailable')}</p>}
               </details>}
               <a class="quiet-link" href="/projects">{t('home.allProjects')}</a>
@@ -122,3 +124,4 @@ const notes = (data?.recentNotes ?? []).slice(0, 4);
 </AppShell>
 <script src="../scripts/project-stones.js"></script>
 <script src="../scripts/home-requests.js"></script>
+<script src="../scripts/home-picker.js"></script>

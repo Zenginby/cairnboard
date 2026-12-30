@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
+import { launchLiveChromium } from './support/live-browser.mjs';
 import { createApp } from '../server/app.mjs';
 import { createApi } from '../server/api.mjs';
 import { createCards } from '../server/cards.mjs';
@@ -23,7 +23,7 @@ import { liveCleanup, liveUnavailable, integrationUnavailable, appBuildSkip } fr
 process.env.CAIRN_LANGUAGE = 'tr';
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const key = Buffer.alloc(32, 14), instance = 'run-bbbbbbbbbbbbbbbb';
-const skip = !process.env.CAIRN_BROWSER_PATH ? 'Set CAIRN_BROWSER_PATH to the headless shell.' : appBuildSkip();
+const skip = appBuildSkip();
 
 // Record actual Web Animations, even if the test runner cannot inspect the page during their short lifetimes.
 function observeStones() {
@@ -43,6 +43,7 @@ function observeStones() {
           : target.hasAttribute('data-stone-color') ? 'color' : 'laid',
         frames: animation.effect.getKeyframes(), timing: animation.effect.getTiming(),
       });
+      if (window.pauseWaves && animation.effect.getTiming().duration === 332) animation.pause();
       if (window.pauseCounts && target.hasAttribute('data-stones-count')
         && animation.effect.getTiming().duration === 500) {
         animation.pause();
@@ -74,13 +75,8 @@ function observeStones() {
 test('project stones settle, follow live changes, and wave only while work is in view', { skip, timeout: 150_000 },
   async (t) => {
     const cleanup = liveCleanup(t);
-    let browser;
-    try {
-      browser = await chromium.launch({ executablePath: process.env.CAIRN_BROWSER_PATH, headless: true,
-        args: ['--no-proxy-server', '--host-resolver-rules=MAP *.cairnboard.localhost 127.0.0.1'] });
-    } catch (error) {
-      return integrationUnavailable(t, `Browser unavailable: ${error.message.split('\n')[0]}`);
-    }
+    const { browser, unavailable } = await launchLiveChromium();
+    if (!browser) return integrationUnavailable(t, unavailable);
     cleanup(() => browser.close());
     const server = createServer();
     cleanup(() => { server.closeAllConnections(); return new Promise((resolve) => server.close(resolve)); });
@@ -246,6 +242,7 @@ test('project stones settle, follow live changes, and wave only while work is in
     assert.equal(await box.evaluate((node) => node === window.drawnBox), true);
 
     await stones.scrollIntoViewIfNeeded();
+    await page.evaluate(() => { window.pauseWaves = true; });
     await clearSamples();
     await page.waitForFunction((path) => window.stoneSamples.some((s) =>
       s.path === path && s.timing.duration === 332), path, { timeout: 10_000 });
@@ -257,11 +254,27 @@ test('project stones settle, follow live changes, and wave only while work is in
     assert.ok(waves[0].frames.slice(0, 3).every((f) => /^steps\(1(?:, jump-end)?\)$/u.test(f.easing)));
     assert.equal(await page.evaluate(() => window.waveIntervals.size), 1);
 
+    // Turning background motion off cancels even a wave that has already started.
+    const stopped = await page.evaluate(async () => {
+      window.pauseWaves = false;
+      const waves = document.getAnimations().filter((a) => a.effect.getTiming().duration === 332);
+      for (const wave of waves) wave.pause();
+      document.documentElement.dataset.sceneMotion = 'off';
+      await Promise.resolve();
+      return { before: waves.length, after: waves.filter((wave) => wave.playState !== 'idle').length };
+    });
+    assert.ok(stopped.before > 0);
+    assert.equal(stopped.after, 0);
+    await page.evaluate(() => { document.documentElement.dataset.sceneMotion = 'on'; });
+
     // A box whose number is still running is left out of the beat.
     await page.evaluate(() => { window.pauseCounts = true; });
     await change(ids[6], 'done', 70);
     await page.waitForFunction((path) => window.stoneSamples.some((s) =>
       s.path === path && s.share === '70' && s.target === 'count'), path);
+    await page.evaluate(() => { document.documentElement.dataset.sceneMotion = 'off'; });
+    assert.equal(await number.evaluate((node) => node.getAnimations().some((a) => a.playState === 'paused')), true);
+    await page.evaluate(() => { document.documentElement.dataset.sceneMotion = 'on'; });
     await clearSamples();
     await nextBeat();
     assert.equal((await samples()).filter((s) => s.timing.duration === 332).length, 0);
@@ -342,6 +355,21 @@ test('project stones settle, follow live changes, and wave only while work is in
     await page.getByRole('heading', { name: 'Library' }).waitFor();
     assert.equal(await page.evaluate((path) => window.stoneSamples.some((s) => s.path === path),
       newProject.path), false);
+
+    const zero = addCard(agent(), { title: 'Find tools', project: empty.id }).entity.id;
+    const emptyBox = page.locator('.project-box').filter({ has: page.getByRole('heading', { name: 'Workshop' }) });
+    watcher.emit('change', { kinds: ['card'] });
+    await page.waitForFunction((path) => [...document.querySelectorAll('[data-stones]')]
+      .some((s) => s.dataset.stones === path && s.dataset.percent === '0'), empty.path);
+    await page.evaluate(() => { window.pauseCounts = true; });
+    update(agent(), 'card', zero, { project: null });
+    watcher.emit('change', { kinds: ['card'] });
+    await page.waitForFunction((path) => [...document.querySelectorAll('[data-stones]')]
+      .some((s) => s.dataset.stones === path && s.dataset.percent === ''), empty.path);
+    assert.equal(await emptyBox.locator('[data-stones-count]').textContent(), '–');
+    assert.equal(await page.evaluate((path) => JSON.parse(sessionStorage.getItem('cairn-stones'))[path],
+      empty.path), null);
+    await page.evaluate(() => { window.pauseCounts = false; });
 
     // A project with no cards starts from zero when its first card is completed.
     const first = addCard(agent(), { title: 'Find tools', project: empty.id }).entity.id;

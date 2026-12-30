@@ -165,7 +165,8 @@ test('duplicate card ids leave each file with its own question until the ids are
   assert.deepEqual(home.waiting.items.map(({ ref }) => ref), ['@cards/First', '@cards/Second', '@cards/Tagged']);
   for (const { projectCards } of [home, (await f.reader.projects()).data]) {
     assert.equal(projectCards[project].waiting, expected.length);
-    assert.deepEqual(projectCards[project].job, { kind: 'todo', id: 'c-000001', title: 'Other', date: null });
+    assert.deepEqual(projectCards[project].job, { kind: 'todo', id: 'c-000001', path: 'cards/Other.md',
+      title: 'Other', date: null });
   }
   const board = await f.reader.board({ scope: 'owner' });
   assert.deepEqual(board.data.columns.flatMap((column) => column.cards)

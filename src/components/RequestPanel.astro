@@ -19,7 +19,7 @@ const facts = item.now || item.next || item.assignee || acceptance?.total > 0;
           href={`${href}?answer=${index + 1}`} title={choice}>{choice}</a>)}
     </div>}
   </div>
-  {(facts || href) && <div class="request-panel-lower">
+  <div class="request-panel-lower">
     {facts && <dl class="request-facts">
       {item.now && <><dt>{t('card.now')}</dt><dd>{item.now}</dd></>}
       {item.next && <><dt>{t('card.next')}</dt><dd>{item.next}</dd></>}
@@ -27,7 +27,7 @@ const facts = item.now || item.next || item.assignee || acceptance?.total > 0;
         item.claimEnded && `, ${t('card.claimEnded')}`}</dd></>}
       {acceptance?.total > 0 && <><dt>{t('card.acceptance')}</dt><dd>{acceptance.done}/{acceptance.total}</dd></>}
     </dl>}
-    {href && <a class="quiet-link request-open-card" id={`request-link-${requestKey}`}
-      href={href}>{t('home.openCard')}</a>}
-  </div>}
+    {href ? <a class="quiet-link request-open-card" id={`request-link-${requestKey}`}
+      href={href}>{t('home.openCard')}</a> : <p>{t('waiting.noId')}</p>}
+  </div>
 </div>

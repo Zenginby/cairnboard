@@ -5,6 +5,7 @@ import * as index from '../core/index.mjs';
 import { listCards, effectiveColumn, archiveColumn, cardAttentionTag } from '../core/card.mjs';
 import { normalizeId } from '../core/ids.mjs';
 import { endedClaim } from '../core/claim.mjs';
+import { validateDate } from '../core/dates.mjs';
 import { boardHealth } from '../core/board-health.mjs';
 import { toJson, compact, clean } from './output.mjs';
 import { readFile } from '../core/store.mjs';
@@ -82,7 +83,9 @@ function lastJobs(ctx, projects) {
   const found = {};
   if (!ids.size) return found;
   const days = entity.list(ctx, 'journal').map((item) => ({ item, date: String(item.data.date
-    ?? basename(item.path, '.md')) })).filter(({ date }) => /^\d{4}-\d{2}-\d{2}$/u.test(date))
+    ?? basename(item.path, '.md')) })).filter(({ date }) => {
+      try { validateDate(date); return true; } catch { return false; }
+    })
     .sort((a, b) => b.date.localeCompare(a.date) || a.item.path.localeCompare(b.item.path));
   for (const { item, date } of days) {
     if (Object.keys(found).length === ids.size) break;
@@ -143,7 +146,8 @@ export function projectCardSummary(ctx, projects, cards, { asks } = {}) {
     const updated = Number.isFinite(stamp) ? stamp : -Infinity;
     // Keep the first card in board order unless a newer doing card replaces it.
     if (entry.job === null || (column.role === 'doing' && updated > jobUpdates.get(entry))) {
-      entry.job = { kind: column.role, id: card.id, title: line(card.title), date: null };
+      entry.job = { kind: column.role, id: card.id, path: stripHidden(card.path).text,
+        title: line(card.title), date: null };
       jobUpdates.set(entry, updated);
     }
   }
@@ -226,7 +230,7 @@ export function homeView(ctx, opts = {},
     ...(scope === 'owner' ? { agents: agentColumns,
       projectCards: projectCardSummary(ctx, projects, allCards.filter((card) => !isAgentCard(card)), { asks }),
       // The Home project picker: every active project, and whether Home shows it.
-      projectChoices: activeProjects.map((item, order) => ({ id: item.id,
+      projectChoices: activeProjects.map((item, order) => ({ id: item.id, path: item.path,
         title: oneLine(stripHidden(item.title ?? '').text).slice(0, 200), tone: toneOf(item, order),
         shown: isShown(item) })),
       hiddenProjects: [...hidden] } : {}),

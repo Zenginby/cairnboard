@@ -49,7 +49,7 @@ const roleOf = (column) => (ROLES.has(column.role) ? column.role : 'todo');
     {(draggable || column.cards.length > 0) && <ul class="board-cards"
       data-column-list={filterable ? '' : undefined}>
       {column.cards.map((card) => <BoardCard card={card} column={column} now={now} archive={archive}
-        ended={archive || column.role === 'done' ? null : endedClaim(card.meta, now)}
+        ended={archive || column.role === 'done' ? null : endedClaim({ ...card.content, ...card.meta }, now)}
         quick={quick} csrf={csrf} draggable={draggable} filterable={filterable} />)}
     </ul>}
     {(filterable || column.cards.length === 0) && (

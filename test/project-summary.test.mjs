@@ -74,6 +74,22 @@ test('the project summary gives counts, a status line and the newest linked jour
   assert.deepEqual([gamma.total, gamma.done, gamma.status, gamma.lastJob], [1, 1, null, null]);
 });
 
+test('project summaries skip journal jobs on impossible dates', async (t) => {
+  const f = fixture(t);
+  f.put('projects/alpha.md', { id: 'p-000001', title: 'Alpha' });
+  f.put('projects/beta.md', { id: 'p-000002', title: 'Beta' });
+  for (const [date, id] of [['2026-13-01', 'p-000001'], ['2026-02-30', 'p-000002']]) {
+    f.put(`journal/${date}.md`, { date }, `## Invalid day\n\n${mark(id)}`);
+  }
+  const reader = createRead({ open: f.open });
+  for (const result of [await reader.home(), await reader.projects()]) {
+    for (const stats of Object.values(result.data.projectCards)) {
+      assert.equal(stats.lastJob, null);
+      assert.equal(stats.job, null);
+    }
+  }
+});
+
 test('Home, My projects and the project cover read the same summary', async (t) => {
   const f = sampleData(t);
   const home = homeView(f.open(), {}, { scope: 'owner' }).data.projectCards;
@@ -101,18 +117,22 @@ test('project jobs prefer recent doing work, then board order, then the latest j
   const summaries = () => projectCardSummary(ctx, projects, cards, { asks });
   const alpha = () => summaries()['projects/alpha.md'];
   assert.deepEqual(alpha().job, {
-    kind: 'doing', id: 'c-000010', title: 'New work ' + 'x'.repeat(191), date: null,
+    kind: 'doing', id: 'c-000010', path: 'cards/a5.md', title: 'New work ' + 'x'.repeat(191), date: null,
   });
   assert.equal(alpha().waiting, 0);
   asks.add('cards/a5.md');
-  assert.deepEqual(alpha().job, { kind: 'doing', id: 'c-000009', title: 'Other doing', date: null });
+  assert.deepEqual(alpha().job, { kind: 'doing', id: 'c-000009', path: 'cards/a4.md',
+    title: 'Other doing', date: null });
   asks.add('cards/a4.md');
-  assert.deepEqual(alpha().job, { kind: 'doing', id: 'c-000002', title: 'Alpha build', date: null });
+  assert.deepEqual(alpha().job, { kind: 'doing', id: 'c-000002', path: 'cards/a2.md',
+    title: 'Alpha build', date: null });
   asks.add('cards/a2.md');
   asks.add('cards/a6.md');
-  assert.deepEqual(alpha().job, { kind: 'todo', id: 'c-000001', title: 'Alpha plan', date: null });
+  assert.deepEqual(alpha().job, { kind: 'todo', id: 'c-000001', path: 'cards/a1.md',
+    title: 'Alpha plan', date: null });
   asks.add('cards/a1.md');
-  assert.deepEqual(alpha().job, { kind: 'todo', id: 'c-000012', title: 'New todo', date: null });
+  assert.deepEqual(alpha().job, { kind: 'todo', id: 'c-000012', path: 'cards/a7.md',
+    title: 'New todo', date: null });
   asks.add('cards/a7.md');
   assert.deepEqual(alpha().job, { kind: 'journal', id: null, title: 'Alpha: second', date: '2026-11-09' });
   assert.equal(alpha().waiting, 6);

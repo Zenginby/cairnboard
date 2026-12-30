@@ -34,7 +34,6 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   if (!existsSync(join(repo, 'dist/app/server/entry.mjs'))) {
     return integrationUnavailable(t, 'Astro output missing; run npm run build:app to enable integration coverage.');
   }
-  if (!process.env.CAIRN_BROWSER_PATH) return integrationUnavailable(t, 'Set CAIRN_BROWSER_PATH');
   let browser;
   try {
     const { executablePath } = resolveBrowser('chromium', { downloadedPath: chromium.executablePath() });
@@ -117,6 +116,18 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   assert.equal(await awaySummary.isHidden(), true);
   const awayApi = /\/api\/away\?/u;
   const recent = box.getByRole('button', { name: 'Son 24 saati göster' });
+  await page.waitForFunction(() => performance.getEntriesByType('resource').some((entry) =>
+    entry.name.endsWith('/api/reconcile')));
+  await recent.focus();
+  clock.advance(1000);
+  update(agent(), 'card', card, { needs: 'Pick a shade' });
+  watcher.emit('change', { kinds: ['card'] });
+  await waiting.locator(`#request-${card} .request-closed-copy`).filter({ hasText: 'Pick a shade' }).waitFor();
+  assert.equal(await recent.evaluate((node) => node === document.activeElement), true);
+  clock.advance(1000);
+  update(agent(), 'card', card, { needs: 'Pick a color' });
+  watcher.emit('change', { kinds: ['card'] });
+  await waiting.locator(`#request-${card} .request-closed-copy`).filter({ hasText: 'Pick a color' }).waitFor();
   let release;
   const lookbackHeld = new Promise((resolve) => { release = resolve; });
   const hold = async (route) => { await lookbackHeld; await route.continue(); };
@@ -235,6 +246,13 @@ test('away visit, dismissal, and native answers with live draft protection', { t
   const retry = box.getByRole('button', { name: 'Yeniden dene' });
   await retry.waitFor();
   assert.equal(await awaySummary.isHidden(), true);
+  await retry.focus();
+  clock.advance(1000);
+  update(agent(), 'card', card, { title: 'Choose a new lamp' });
+  watcher.emit('change', { kinds: ['card'] });
+  await waiting.locator(`#request-${card} .request-open-copy`)
+    .filter({ hasText: 'Choose a new lamp' }).waitFor({ state: 'attached' });
+  assert.equal(await retry.evaluate((node) => node === document.activeElement), true);
   response = { ok: true, data: empty };
   retryHeld = new Promise((resolve) => { retryRelease = resolve; });
   await retry.click();
