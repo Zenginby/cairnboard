@@ -172,6 +172,11 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
   });
 
   const dialog = page.locator('[data-card-dialog]');
+  // A closing dialog still shows its card until its exit animation ends.
+  const closeDialog = async () => {
+    await dialog.locator('[data-card-dialog-close]').click();
+    await dialog.waitFor({ state: 'hidden' });
+  };
   await t.test('the update time receives the pointer and opens the card', async () => {
     const time = link(first).locator('.card-time time[title]');
     assert.equal(await time.evaluate((element) => {
@@ -184,14 +189,14 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
     assert.equal(await dialog.locator('.document-heading h1').innerText(), 'Chart the route');
     assert.equal(await dialog.locator('.card-move').isVisible(), false);
     assert.equal(new URL(page.url()).pathname, '/board');
-    await dialog.locator('[data-card-dialog-close]').click();
+    await closeDialog();
     assert.equal(await dialog.evaluate((element) => element.open), false);
   });
   await t.test('the request opens the same card dialog and answer presses never drag or send', async () => {
     await card(second).locator('.card-ask p').click({ force: true });
     await dialog.locator('[data-card-panel-edit]').waitFor();
     assert.equal(await dialog.locator('.document-heading h1').innerText(), 'Expedition: Check the compass');
-    await dialog.locator('[data-card-dialog-close]').click();
+    await closeDialog();
 
     const posts = [];
     const record = (request) => { if (request.method() === 'POST') posts.push(request.url()); };
@@ -210,9 +215,7 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
         assert.equal(await page.locator('.board-drag-ghost').count(), 0);
         assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-live-paused')), false);
         await page.mouse.up();
-        if (await dialog.evaluate((element) => element.open)) {
-          await dialog.locator('[data-card-dialog-close]').click();
-        }
+        if (await dialog.evaluate((element) => element.open)) await closeDialog();
       }
       assert.deepEqual(posts, []);
       assert.equal(await columnOf(second), 'todo');
@@ -405,8 +408,7 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
     await answerLink.evaluate((link) => link.blur());
     await page.mouse.click(cut.x, cut.y);
     await dialog.locator('[data-answer-form] textarea').waitFor();
-    await dialog.locator('[data-card-dialog-close]').click();
-    await dialog.waitFor({ state: 'hidden' });
+    await closeDialog();
     await page.setViewportSize({ width: 1280, height: 900 });
     const connected = page.waitForResponse(`${origin}/api/events`);
     await page.goto(`${origin}/board?columns=lanes`);
@@ -482,8 +484,7 @@ test('/board pointer and keyboard moves persist, preserve clicks and revert a cl
     await link(waiting).focus();
     await page.keyboard.press('Enter');
     await dialog.locator('[data-card-panel-edit]').waitFor();
-    await dialog.locator('[data-card-dialog-close]').click();
-    await dialog.waitFor({ state: 'hidden' });
+    await closeDialog();
   });
 
   await t.test('touch guards answer controls and sticky tabs cover a scrolled Archive button', async () => {
