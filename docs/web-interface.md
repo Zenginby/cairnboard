@@ -84,6 +84,14 @@ project's Add card link. Only the dialog's Close button (or Esc) closes it, an e
 field, and the card is announced in a toast (a page with live updates off reloads first). Without scripts the button is
 a link to `/cards/new`.
 
+**Card topics.** Edit a project and expand Topics to add the first topic. Rename a topic in place or clear its
+name to remove it. Renaming keeps its cards together. To remove a topic, first finish or reassign its open cards.
+
+The Topics box on the project page shows how many cards are open and how many are in progress. Select a row to
+open the filtered board. Use the topic buttons to switch topics or show all cards in the project. Add card starts
+with the selected topic. On a new or existing card, choose a project and then a topic or No topic. Changing the
+project clears the previous topic unless you choose a topic in the new project.
+
 **Card dialog.** The board opens a card in a dialog. Wide view, beside Close, widens it to the full content width for
 long Markdown; this browser remembers the choice. A wide table scrolls sideways inside itself. On a narrow screen both
 widths are the same, so the button is hidden.

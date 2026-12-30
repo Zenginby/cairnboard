@@ -3,6 +3,7 @@ import AppShell from '../../layouts/AppShell.astro';
 import PageState from '../../components/PageState.astro';
 import ReadWarnings from '../../components/ReadWarnings.astro';
 import EntityMeta from '../../components/EntityMeta.astro';
+import ProjectTopics from '../../components/ProjectTopics.astro';
 import ProjectOpen from '../../components/ProjectOpen.astro';
 import ProjectJobs from '../../components/ProjectJobs.astro';
 import ProjectLinks from '../../components/ProjectLinks.astro';
@@ -56,6 +57,7 @@ const newCardHref = item?.id ? `/cards/new?${new URLSearchParams({ project: item
       </header>
       <div class="project-columns">
         <div class="project-stack">
+          {item.topics?.length > 0 && <ProjectTopics project={item.id} topics={item.topics} />}
           <ProjectOpen openCards={item.openCards} doneCount={item.doneCount}
             summaryTotal={item.summary?.total} boardHref={boardHref} newCardHref={newCardHref} />
           <ProjectJobs jobs={item.jobs ?? []} total={item.jobsTotal ?? 0} />

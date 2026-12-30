@@ -16,7 +16,8 @@ let result, state;
 try {
   // The owner's board leaves out the agents project's cards (they live on /agents) and hidden columns, which
   // `?archive` shows instead.
-  result = await Astro.locals.cairn.board({ scope: archive ? 'owner-archive' : 'owner', project: projectRef });
+  result = await Astro.locals.cairn.board({ scope: archive ? 'owner-archive' : 'owner', project: projectRef,
+    topic: Astro.url.searchParams.get('topic') ?? undefined });
 } catch (error) {
   state = error?.code === 'data_not_ready' ? 'notReady' : 'error';
   Astro.response.status = state === 'notReady' ? 409 : 500;
@@ -50,6 +51,9 @@ if (csrf) Astro.response.headers.set('Referrer-Policy', 'same-origin');
 const PRIORITY_ORDER = ['urgent', 'important', 'low'];
 const boardProject = result?.data.project;
 const addProject = boardProject?.id ?? boardProject?.ref;
+const activeTopic = result?.data.topic ?? null;
+const topics = (result?.data.topics ?? []).filter(({ total, key }) => total > 0 || key === activeTopic);
+const addTopic = topics.find(({ key, known, label }) => known && label && key === activeTopic)?.key;
 const projectEntries = new Map();
 const presentPriorities = new Set();
 // Counts of the cards on the page (a long Done column shows only its latest ones), as the filter script sees them.
@@ -84,7 +88,7 @@ const agentBoard = projectList?.data.projects.length === 0
 const showFirstSteps = agentBoard?.data.agentProject === null;
 ---
 <AppShell live="card project board" title={t(archive ? 'board.archiveTitle' : 'shell.board')} current="/board" surface
-  cardDialog newCardProject={addProject ?? ''}>
+  cardDialog newCardProject={addProject ?? ''} newCardTopic={addTopic}>
   {csrf && <meta slot="head" name="referrer" content="same-origin" />}
   {state ? <PageState title={state === 'notReady' ? 'state.notReadyTitle' : 'board.errorTitle'}
     message={state === 'notReady' ? 'state.notReadyBody' : 'error.serverBody'} init={state === 'notReady'} /> : <>
@@ -121,6 +125,18 @@ const showFirstSteps = agentBoard?.data.agentProject === null;
           </div>
         )}
       </div>
+      {topics.length > 0 && <form method="get" action="/board" data-board-topics>
+        <input type="hidden" name="project" value={addProject} />
+        {columnsChoice && <input type="hidden" name="columns" value={columnsChoice} />}
+        <div class="board-filter-group" role="group" aria-label={t('board.filterTopic')}>
+          <button type="submit" class="board-filter-pill" name="topic" value=""
+            aria-pressed={String(!activeTopic)}>{t('board.filterAll')}</button>
+          {topics.map(({ key, label, known }) =>
+            <button type="submit" class="board-filter-pill" name="topic" value={key}
+              aria-pressed={String(activeTopic === key)}>{label || t('topic.none')}
+              {!known && ` · ${t('topic.unknown')}`}</button>)}
+        </div>
+      </form>}
       <div class="board-controls board-controls-second">
         {priorities.length > 0 && (
           <div class="board-filter-group" role="group" aria-label={t('board.filterPriority')}>
@@ -149,8 +165,8 @@ const showFirstSteps = agentBoard?.data.agentProject === null;
           {t('board.archiveTitle')} <span class="panel-count">{result.data.archive.count}</span></a>}
       </div>
     </div>
-    <BoardColumns columns={columns} add={!archive} addProject={addProject} status filterable lanes={!showAll}
-      cardAction={cardAction} draggable={!archive} csrf={csrf} />
+    <BoardColumns columns={columns} add={!archive} addProject={addProject} addTopic={addTopic} status filterable
+      lanes={!showAll} cardAction={cardAction} draggable={!archive} csrf={csrf} />
   </>}
   <script src="../scripts/board-drag.js"></script>
   <script src="../scripts/board-focus.js"></script>

@@ -30,6 +30,9 @@ dizin işletim sisteminin durum klasöründe durur; kasada `.cairn` oluşmaz. Ya
 klasörü gerekir. Yeni bir Türkçe wiki oluşturmak için [CLI](cli.md) belgesindeki çağrıyla
 `init "./new-wiki" --preset tr-wiki --language tr --actor owner` çalıştırın.
 
+Yeni klasörlerde `tr-wiki` projenin konularını `konular`, kartın konusunu `konu` alanında saklar. Mevcut Türkçe
+klasörlerde klasör sahibi `init --detect` çalıştırana kadar `topics` ve `topic` alanları kullanılır.
+
 Önce yakala, sonra derle. Başlatılmış veri klasöründe UTF-8 `.md` ya da `.txt` kaynağını içe aktarın:
 
 ```sh

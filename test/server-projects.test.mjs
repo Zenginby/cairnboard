@@ -161,3 +161,11 @@ test('the form view carries a token, tone and status; unknown ids are not found'
   assert.equal(f.projects.view(cookie, 'p-zzzzzz').state, 'notFound');
   assert.equal(f.projects.view(cookie, '../x').state, 'notFound');
 });
+
+test('a missing topic key conflicts and a new project rejects topic fields', async (t) => {
+  const f = fixture(t);
+  assert.equal((await f.add({ topicNew: 'Site' })).status, 400);
+  await f.add();
+  const [item] = project.list(f.open());
+  assert.equal((await f.edit(item.id, { 'topic:site': 'Docs' })).status, 409);
+});

@@ -336,3 +336,11 @@ test('card mutations keep external ids and project references keep their stored 
   put(ctx, 'cards/alpha.md', '---\nid: c-abc123\ntitle: Alpha work\ncolumn: planned\nproject: P-ABC123\n---\n');
   assert.deepEqual(listCards(ctx, { project: 'Project Alpha' }).map((card) => card.id), ['c-abc123']);
 });
+
+test('a now update preserves a hand-written unknown topic', (t) => {
+  const ctx = fixture(t);
+  const project = entity.create(ctx, 'project', { title: 'Acme' }).entity;
+  put(ctx, 'cards/manual.md', `---\nid: c-000001\ntitle: Manual\nproject: ${project.id}\ntopic: POS\n---\n`);
+  entity.update(ctx, 'card', 'c-000001', { now: 'Review' });
+  assert.equal(show(ctx, 'c-000001').data.topic, 'POS');
+});

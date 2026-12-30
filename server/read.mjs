@@ -10,6 +10,8 @@ import * as entity from '../core/entity.mjs';
 import { effectiveColumn, evidenceTarget } from '../core/card.mjs';
 import { acceptanceItems, parseFile } from '../core/frontmatter.mjs';
 import { extractProjectLinks, markdownCode, parseProjectMarkdown } from '../core/project-links.mjs';
+import { cardTopic, NO_TOPIC, readTopics } from '../core/topic-names.mjs';
+import { topicCounts } from '../core/topic.mjs';
 import { documentRoots } from '../core/documents.mjs';
 import { docLinkResolutions, markCurrent, projectDocTree, readDoc, sourceHref, wikiResolutions }
   from '../core/project-docs.mjs';
@@ -173,11 +175,27 @@ export function withoutDocLines(body, hrefs) {
   }).join('\n');
 }
 
+function projectTopics(ctx, project) {
+  if (project.id && project.id === agentProject(ctx)?.id) return [];
+  const { topics, none } = topicCounts(ctx, project);
+  if (!topics.length) return [];
+  // Only the no-topic row has an empty label. The page supplies its translated name.
+  if (none.todo + none.doing + none.done) topics.push({ key: NO_TOPIC, label: '', known: true, ...none });
+  return topics.map(({ key, label, known, todo, doing, done }) =>
+    ({ key, label, known, open: todo + doing, doing, total: todo + doing + done }));
+}
+
+function topicChip(names, value) {
+  const topic = cardTopic(names, value);
+  return topic ? { label: topic.label, known: topic.known } : null;
+}
+
 function projectCover(ctx, view, projects, docs) {
   const self = projects.get(`@${view.entity.path}`) ?? null;
   const refs = new Set([...projects].filter(([, value]) => value === self).map(([ref]) => ref));
   const board = boardView(ctx, {}, { scope: 'owner', project: refs });
   view.warnings.push(...board.warnings);
+  view.data.topics = projectTopics(ctx, view.entity);
   view.data.tone = self?.tone ?? 1;
   view.data.openCards = board.data.columns.filter((column) => column.role !== 'done').flatMap((column) => column.cards
     .map((card) => ({ ...card, column: { key: column.key, label: column.label, role: column.role } })));
@@ -197,9 +215,12 @@ function projectCover(ctx, view, projects, docs) {
   view.data.links = docs.tree.links;
 }
 
-function joinProjects(view, projects) {
+function joinProjects(view, projects, names) {
   for (const column of view.data.columns) {
-    for (const card of column.cards) card.project = projects.get(card.content.project) ?? null;
+    for (const card of column.cards) {
+      card.project = projects.get(card.content.project) ?? null;
+      if (names) card.topic = topicChip(names, card.content.topic);
+    }
   }
 }
 
@@ -223,16 +244,18 @@ export function createRead({ open, render = createRenderPool().render }) {
     const shown = consumed.size
       ? { ...view, entity: { ...view.entity, body: withoutDocLines(view.entity.body, consumed) } } : view;
     const rendered = await renderView(ctx, shown, render, type === 'research' ? { headings: true } : undefined);
-    const projects = projectMap(ctx);
+    const projects = projectMap(ctx, { includeRef: type === 'card' });
     if (type === 'project') {
       projectCover(ctx, view, projects, docs);
       return okEnvelope(view.data, [...ctx.warnings, ...view.warnings]);
     }
     const project = projects.get(view.data.content.project) ?? null;
-    view.data.project = project;
+    view.data.project = project ? { id: project.id, title: project.title, tone: project.tone } : null;
     if (type === 'card') {
       const { key, label, role } = effectiveColumn(ctx.config, view.entity);
       view.data.column = { key, label, role };
+      const names = project ? readTopics(entity.resolve(ctx, 'project', project.ref).data.topics) : null;
+      view.data.topic = names ? topicChip(names, view.entity.data.topic) : null;
       const board = boardView(ctx);
       view.warnings.push(...board.warnings);
       view.data.relatedCards = project ? board.data.columns.filter((column) => column.role !== 'done')
@@ -260,17 +283,26 @@ export function createRead({ open, render = createRenderPool().render }) {
     return index.withReadCache(ctx, () => loadDocument(ctx, type, ref));
   };
   return {
-    /** @param {{ scope?: 'owner' | 'owner-archive' | 'agents' | 'archive', project?: string }} [options] */
-    async board({ scope, project } = {}) {
+    /**
+     * @param {{ scope?: 'owner' | 'owner-archive' | 'agents' | 'archive', project?: string, topic?: string }} [options]
+     */
+    async board({ scope, project, topic } = {}) {
       const ctx = await openRead();
-      const projects = projectMap(ctx, { includeRef: true });
-      // An unknown project ref is not an error for the reader: the whole board is shown.
-      const chosen = typeof project === 'string' ? projects.get(project) ?? null : null;
-      const refs = chosen ? new Set([...projects].filter(([, value]) => value === chosen).map(([ref]) => ref)) : null;
-      const view = boardView(ctx, {}, { scope, project: refs });
-      joinProjects(view, projects);
-      if (chosen) view.data.project = chosen;
-      return okEnvelope(view.data, [...ctx.warnings, ...view.warnings]);
+      return index.withReadCache(ctx, () => {
+        const projects = projectMap(ctx, { includeRef: true });
+        // An unknown project ref is not an error for the reader: the whole board is shown.
+        const chosen = typeof project === 'string' ? projects.get(project) ?? null : null;
+        const refs = chosen ? new Set([...projects].filter(([, value]) => value === chosen).map(([ref]) => ref)) : null;
+        const selected = chosen ? entity.resolve(ctx, 'project', chosen.ref) : null;
+        const names = selected ? readTopics(selected.data.topics) : null;
+        const topics = selected && scope !== 'owner-archive' && scope !== 'archive' ? projectTopics(ctx, selected) : [];
+        const active = topics.some(({ key }) => key === topic) ? topic : null;
+        const matches = active ? (card) => (cardTopic(names, card.data.topic)?.key ?? NO_TOPIC) === active : undefined;
+        const view = boardView(ctx, {}, { scope, project: refs, topic: matches });
+        joinProjects(view, projects, names);
+        if (chosen) Object.assign(view.data, { project: chosen, topics, topic: active });
+        return okEnvelope(view.data, [...ctx.warnings, ...view.warnings]);
+      });
     },
     card(id) { return document('card', id); },
     /** @param {{ q: string, type?: string, limit?: number }} params */

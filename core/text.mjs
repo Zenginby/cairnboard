@@ -76,6 +76,12 @@ export function stripHidden(s) {
   return { text, removed };
 }
 
+export function quote(value, force = false) {
+  // The output envelope strips hidden characters. Reject selectors that would be changed there or span lines.
+  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value) || stripHidden(value).removed) return null;
+  return !force && /^[A-Za-z0-9@_./-]+$/u.test(value) ? value : "'" + value.replaceAll("'", "'\\''") + "'";
+}
+
 export function oneLine(s) {
   if (typeof s !== 'string') return '';
   return s.replace(/\r\n|[\t\r\n\u0085\u2028\u2029]/g, ' ');

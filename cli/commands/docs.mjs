@@ -7,7 +7,7 @@ import { docSnippet } from '../../core/excerpt.mjs';
 import { extractProjectLinks } from '../../core/project-links.mjs';
 import { locateLink, projectDocTree, readDoc, sourceHref } from '../../core/project-docs.mjs';
 import { foldTr, oneLine, stripHidden } from '../../core/text.mjs';
-import { editDistance } from '../edit-distance.mjs';
+import { editDistance } from '../../core/edit-distance.mjs';
 import { boolean, string } from '../options.mjs';
 import { bounded, clean } from '../output.mjs';
 

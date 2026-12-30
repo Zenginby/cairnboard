@@ -8,6 +8,7 @@ import { addCard, listCards, moveCard, checkCard, commentCard, releaseCard, arch
 import { endedClaim } from '../core/claim.mjs';
 import * as entity from '../core/entity.mjs';
 import { acceptanceItems, appendToSection } from '../core/frontmatter.mjs';
+import { cardTopic, readTopics, topicKey } from '../core/topic-names.mjs';
 import * as project from '../core/project.mjs';
 import { CairnError } from '../core/errors.mjs';
 import { stripHidden } from '../core/text.mjs';
@@ -90,11 +91,57 @@ function newBody(details, items) {
   return acceptanceItems(out).length === acceptanceItems(body).length + items.length ? out : null;
 }
 
+function topicRefusal(values, id) {
+  const url = id ? `/cards/${id}/edit` : '/cards/new';
+  return { ...bad('card.invalidTopic'), view: { url, values, message: 'card.invalidTopic' } };
+}
+
+// A topic can disappear between checking the form and acquiring the write lock.
+function topicFailure(error, { values, params }) {
+  if (error.details?.reason === 'topic_unknown') return topicRefusal(values, params.id);
+}
+
+function resolveCardProject(ctx, ref) {
+  const item = project.list(ctx).find((project) => entity.projectRefs(project).has(ref));
+  return project.resolve(ctx, item ? `@${item.path}` : ref);
+}
+
+// An unchanged choice belongs to the old project. Leave it out so the core handles a move.
+function applyTopic(ctx, values, patch, card) {
+  const { topic } = values;
+  if (topic === undefined || (card && topic === '?')) return;
+  const original = cardTopic([], card?.data.topic);
+  if (!topic) {
+    if (original) patch.topic = undefined;
+    return;
+  }
+  try {
+    const slash = topic.indexOf('/');
+    const key = topic.slice(0, slash);
+    const ref = topic.slice(slash + 1);
+    // The project's list may have changed since the form opened, without changing the card's revision.
+    if (slash > 0 && original && ref === card.data.project) {
+      if (key === original.key || key === topicKey(original.key)) return;
+    }
+    if (slash > 0 && values.project) {
+      const chosen = resolveCardProject(ctx, values.project);
+      if (entity.projectRefs(chosen).has(ref) && readTopics(chosen.data.topics).some((item) => item.key === key)) {
+        patch.topic = key;
+        return;
+      }
+    }
+  } catch (error) {
+    if (!(error instanceof CairnError) || !['not_found', 'validation', 'unsafe_path'].includes(error.code)) throw error;
+  }
+  return topicRefusal(values, card?.id);
+}
+
 /** `openWrite` supplies the web:owner actor, just as the CLI supplies its write context. */
 export function createCards({ key, port, open, openWrite }) {
-  const NEW_FIELDS = ['title', 'column', 'position', 'project', 'priority', 'now', 'body', 'acceptance', 'again'];
+  const NEW_FIELDS = ['title', 'column', 'position', 'project', 'topic', 'priority', 'now', 'body',
+    'acceptance', 'again'];
   const routes = [{ path: '/cards', form: 'card', back: { href: '/board', label: 'card.back' },
-    bodyLimit: NEW_BODY_LIMIT,
+    bodyLimit: NEW_BODY_LIMIT, failure: topicFailure,
     run({ values }) {
       if (Object.keys(values).some((name) => !NEW_FIELDS.includes(name))) return bad('card.invalidFields');
       const title = values.title?.trim();
@@ -124,7 +171,7 @@ export function createCards({ key, port, open, openWrite }) {
       const fields = { title, column: values.column };
       if (values.project) {
         try {
-          const resolved = project.resolve(ctx, values.project);
+          const resolved = resolveCardProject(ctx, values.project);
           fields.project = resolved.id ?? resolved.ref;
         } catch (error) {
           if (error instanceof CairnError && ['not_found', 'validation'].includes(error.code)) {
@@ -133,6 +180,8 @@ export function createCards({ key, port, open, openWrite }) {
           throw error;
         }
       }
+      const invalid = applyTopic(ctx, values, fields);
+      if (invalid) return invalid;
       if (values.priority) fields.priority = values.priority;
       const now = statusLine(values.now ?? '');
       if (now) fields.now = now;
@@ -143,6 +192,7 @@ export function createCards({ key, port, open, openWrite }) {
       if (values.again === '1') {
         const next = new URLSearchParams({ column: values.column });
         if (fields.project) next.set('project', fields.project);
+        if (fields.topic) next.set('topic', fields.topic);
         next.set('added', changed.entity.id);
         return `/cards/new?${next}`;
       }
@@ -170,7 +220,8 @@ export function createCards({ key, port, open, openWrite }) {
   // Each action checks its fields, then plans against the card as it is now: `plan` returns a refusal page,
   // nothing when the card is already as asked, or the write to run with a write context.
   const actions = [
-    { suffix: '', fields: ['title', 'priority', 'project', 'now', 'next', 'needs', 'body', 'revision'],
+    { suffix: '', fields: (values) => ['title', 'priority', 'project', 'now', 'next', 'needs', 'body', 'revision',
+      ...(Object.hasOwn(values, 'topic') ? ['topic'] : [])],
       bodyLimit: BODY_LIMIT,
       validate(values) {
         if (titleInvalid(values.title)) return bad('card.invalidTitle');
@@ -192,7 +243,7 @@ export function createCards({ key, port, open, openWrite }) {
           patch.project = undefined;
           if (values.project) {
             try {
-              const resolved = project.resolve(ctx, values.project);
+              const resolved = resolveCardProject(ctx, values.project);
               patch.project = resolved.id ?? resolved.ref;
             } catch (error) {
               if (error instanceof CairnError && ['not_found', 'validation'].includes(error.code)) {
@@ -202,6 +253,8 @@ export function createCards({ key, port, open, openWrite }) {
             }
           }
         }
+        const invalid = applyTopic(ctx, values, patch, current);
+        if (invalid) return invalid;
         for (const name of STATUS_LINES) {
           const value = statusLine(values[name]);
           if (value !== stored(current.data[name]).trim()) patch[name] = value || undefined;
@@ -311,7 +364,7 @@ export function createCards({ key, port, open, openWrite }) {
         : error.code === 'not_found' ? { status: 404, title: 'write.notFoundTitle', message: 'waiting.missing' }
           : failure(error);
       return result ? action.refuse(result, input) : undefined;
-    } : failure,
+    } : (error, input) => topicFailure(error, input) ?? failure(error),
     ...(action.bodyLimit ? { bodyLimit: action.bodyLimit } : {}),
     run(input) {
       const { values, params: { id } } = input;
@@ -370,7 +423,13 @@ export function createCards({ key, port, open, openWrite }) {
     // A project file without a status counts as active, as everywhere else.
     const active = ({ data }) => data.status === undefined || data.status === 'active';
     const chosen = stored(card?.data.project);
-    const projects = project.list(ctx).filter((item) => active(item) || item.id === chosen || item.ref === chosen);
+    const projects = project.list(ctx).filter((item) => active(item) || entity.projectRefs(item).has(chosen))
+      .map((item) => ({ ...item, value: entity.projectRefs(item).has(chosen) ? chosen : item.id ?? item.ref }));
+    const topicGroups = projects.map(({ value, title, data }) =>
+      ({ project: value, title, topics: readTopics(data.topics) })).filter((group) => group.topics.length);
+    const names = topicGroups.find((group) => group.project === chosen)?.topics ?? [];
+    const current = cardTopic(names, card?.data.topic);
+    const topic = current?.known ? `${current.key}/${chosen}` : current ? '?' : '';
     const accepted = card ? acceptanceItems(card.body) : [];
     // Evidence (#142): a checked item without it is marked when the project requires it or another item has some.
     const marking = accepted.some((item) => hasEvidence(item.evidence)) || (card ? evidenceRequired(ctx, card) : false);
@@ -383,7 +442,7 @@ export function createCards({ key, port, open, openWrite }) {
     const claimEnded = card && !done ? endedClaim(card.data, now) : null;
     return { state: 'ready', csrf, columns: ctx.config.columns, projects, card, items, claimEnded, now,
       question: card ? cardQuestion(ctx, card) : null,
-      project: chosen, priority: stored(card?.data.priority),
+      topicGroups, topic, topicLabel: current?.label, project: chosen, priority: stored(card?.data.priority),
       status: Object.fromEntries(STATUS_LINES.map((name) => [name, stored(card?.data[name])])) };
   }
 

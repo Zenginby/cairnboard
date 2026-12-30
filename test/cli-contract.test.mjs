@@ -96,6 +96,14 @@ test('schema needs no data and matches the public snapshot', async (t) => {
         outline: { type: 'boolean', summary: 'List document sections and job counts.' },
         section: { type: 'string', summary: 'Read a section by anchor or unique heading.' } },
       mode: 'read', needsData: true, dangerous: false });
+  const topic = { options: common, mode: 'write', needsData: true, dangerous: false };
+  expected.commands.splice(expected.commands.findIndex(({ name }) => name === 'home'), 0,
+    { ...topic, name: 'topic list', summary: 'List topics and card counts.', args: [], mode: 'read' },
+    { ...topic, name: 'topic add', summary: 'Add a project topic.', args: ['<label>'] },
+    { ...topic, name: 'topic rename', summary: 'Rename a project topic.', args: ['<topic>', '<label>'] },
+    { ...topic, name: 'topic rm', summary: 'Remove a project topic.', args: ['<topic>'] });
+  expected.commands.find(({ name }) => name === 'card list').options.topic = {
+    type: 'string', summary: 'Filter by topic key, label or none.' };
   // Additive: the command that archives finished agent cards.
   expected.commands.splice(expected.commands.findIndex(({ name }) => name === 'agent print') + 1, 0, {
     name: 'agent archive', summary: 'Move finished agent cards older than N days to the archive column.', args: [],
@@ -111,6 +119,7 @@ test('schema needs no data and matches the public snapshot', async (t) => {
   expected.fields.card.push('now', 'next', 'needs', 'choices', 'multiChoice');
   for (const name of ['card add', 'card update']) {
     Object.assign(expected.commands.find((item) => item.name === name).options, {
+      topic: { type: 'string', summary: 'Set a topic by key or label, or use none to clear it.' },
       now: { type: 'string', summary: 'Set the one-line "now" status; an empty value removes it.' },
       next: { type: 'string', summary: 'Set the one-line "next" status; an empty value removes it.' },
       needs: { type: 'string', summary: 'Set what the owner is needed for, one line; an empty value removes it.' },
@@ -159,6 +168,8 @@ test('schema needs no data and matches the public snapshot', async (t) => {
   });
   // Additive: acceptance evidence (#142), a project field and options on project add/update and card check.
   expected.fields.project.push('evidence');
+  expected.fields.project.push('topics');
+  expected.fields.card.push('topic');
   for (const name of ['project add', 'project update']) {
     expected.commands.find((item) => item.name === name).options.evidence = { type: 'string',
       summary: 'Require evidence on checked acceptance items before card done: required or off.' };
@@ -241,6 +252,8 @@ test('help lists registry commands before initialization and supports text and J
   assert.deepEqual(titles, HELP_GROUPS.map(([title]) => title),
     'every visible command belongs to a help group, so there is no Other group');
   const names = text.split('\n').map((line) => line.trim().split(/ {2,}/u)[0]);
+  const start = names.indexOf('project doc');
+  assert.deepEqual(names.slice(start + 1, start + 5), ['topic list', 'topic add', 'topic rename', 'topic rm']);
   for (const command of visible) assert.equal(names.filter((name) => name === command.name).length, 1, command.name);
   assert.match(text, /^Usage: cairn <command> \[options\]\n\nGetting started:\n  start +Start/u);
   const starters = ['start', 'setup', 'init', 'doctor', 'agent install'].map((name) => text.indexOf(`\n  ${name} `));
@@ -268,6 +281,9 @@ test('command help skips required arguments, actors, data and confirmation and f
   const text = await f.run(['project', 'rm', '--help', '--assignee', 'me']);
   assert.equal(text.code, 0);
   assert.match(text.stdout, /--actor/u);
+  const topic = await f.run(['help', 'topic', 'add']);
+  assert.match(topic.stdout, /--project <value>/u);
+  assert.match(topic.stdout, /--if-revision <value>/u);
   const options = await f.run(['help', 'card', 'add']);
   assert.match(options.stdout, /--title <value>/u);
   for (const args of [['card', 'update', 'c-000001', '--body', '-', '--help', '--json'], ['help', 'card', 'add', '--help', '--json']]) {

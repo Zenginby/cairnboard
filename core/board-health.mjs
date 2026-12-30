@@ -1,21 +1,16 @@
 import { archiveAgentCards } from './agent-archive.mjs';
 import { archiveColumn, effectiveColumn, listCards } from './card.mjs';
-import { list, liveClaim, resolve } from './entity.mjs';
+import { list, liveClaim, projectRefs, resolve } from './entity.mjs';
 import { normalizeId } from './ids.mjs';
 import { keyBetween } from './position.mjs';
 import { archiveDays, staleDays } from './settings.mjs';
-import { stripHidden } from './text.mjs';
+import { cardTopic, readTopics, TOPIC_LABEL_MAX } from './topic-names.mjs';
+import { quote } from './text.mjs';
 
 const DAY = 86_400_000;
 const timeOf = (value) => typeof value === 'string' ? Date.parse(value) : NaN;
 const duplicateId = (item) => item.card.warnings.includes('duplicate_id');
 const duplicateDetail = 'duplicate id must be fixed first';
-
-function quote(value, force = false) {
-  // The output envelope strips hidden characters. Reject selectors that would be changed there or span lines.
-  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value) || stripHidden(value).removed) return null;
-  return !force && /^[A-Za-z0-9@_./-]+$/u.test(value) ? value : "'" + value.replaceAll("'", "'\\''") + "'";
-}
 
 export function doingStatus(ctx, data, days = staleDays(ctx.config)) {
   const assignee = typeof data.assignee === 'string' && data.assignee.trim() ? data.assignee : null;
@@ -93,9 +88,6 @@ function positionFindings(ctx, items, finding) {
   return findings.filter(Boolean);
 }
 
-const projectRefs = (project) =>
-  new Set([project.id, `@${project.path.slice(0, -3)}`, `@${project.path}`].filter((ref) => ref !== null));
-
 function archiveFindings(ctx, cards, add) {
   const days = archiveDays(ctx.config), projectId = normalizeId(ctx.config.agents?.project);
   if (!days || !projectId) return;
@@ -133,6 +125,11 @@ function archiveFindings(ctx, cards, add) {
  *   includeMaintenance?: boolean }} [options]
  */
 export function boardHealth(ctx, { project, cards = list(ctx, 'card'), includeMaintenance = true } = {}) {
+  const topicsByProject = new Map();
+  for (const entry of list(ctx, 'project')) {
+    const topics = readTopics(entry.data.topics);
+    for (const ref of projectRefs(entry)) topicsByProject.set(ref, topics);
+  }
   const findings = new Map(), workingColumns = new Map();
   const items = cards.map((card) => ({
     card, column: effectiveColumn(ctx.config, card),
@@ -182,6 +179,14 @@ export function boardHealth(ctx, { project, cards = list(ctx, 'card'), includeMa
       add('state_mismatch', item, 'done card still has a live claim', `card release ${ref}`);
     }
 
+    const topics = topicsByProject.get(card.data.project);
+    if (topics && !column.hidden && ['todo', 'doing'].includes(column.role)) {
+      const topic = cardTopic(topics, card.data.topic);
+      if (topic && !topic.known) {
+        const name = [...topic.key].slice(0, TOPIC_LABEL_MAX).join('');
+        add('topic_unknown', item, `topic ${name} is not in its project`, `card update ${ref} --topic '<topic>'`);
+      }
+    }
     if (includeMaintenance && column.role !== 'done' && !column.hidden) {
       if (!workingColumns.has(column.key)) workingColumns.set(column.key, []);
       workingColumns.get(column.key).push(item);

@@ -9,6 +9,7 @@ import { classify, readCanonical, physicalPatch, destination, isRawPath } from '
 import { extract } from './extract.mjs';
 import { foldTr, oneLine, stripHidden } from './text.mjs';
 import { dayOf, localDate, validateDate } from './dates.mjs';
+import { cardTopic, findTopic, readTopics, unknownTopic } from './topic-names.mjs';
 import { claimLive } from './claim.mjs';
 
 import { ensureFresh, rows, rowsWithDuplicates, findById } from './index.mjs';
@@ -24,7 +25,8 @@ import { assertRules, checkPage, ruleWarnings } from './check.mjs';
 const prefixes = { project: 'p', note: 'n', research: 'r', card: 'c' };
 export { dayOf, localDate, validateDate };
 const invalid = (message, hint) => new CairnError('validation', message, hint ? { hint } : {});
-const missing = (ref) => new CairnError('not_found', 'Entity was not found.',
+const missing = (ref, type = '') => new CairnError('not_found',
+  type === 'project' ? 'Project was not found. Enter a project id or name.' : 'Entity was not found.',
   typeof ref === 'string' && ref ? { ref } : {});
 
 // Only a valid, unexpired lease protects a claim (5 minutes of clock tolerance, see claim.mjs). A finished card or a
@@ -82,6 +84,44 @@ export function cardChoicePatch(current, patch) {
     return { choices: undefined, multiChoice: undefined };
   }
   return {};
+}
+
+export const projectRefs = (project) =>
+  new Set([project.id, `@${project.path.slice(0, -3)}`, `@${project.path}`].filter((ref) => ref !== null));
+
+function cardProject(ctx, ref) {
+  return list(ctx, 'project').find((project) => projectRefs(project).has(ref));
+}
+
+function sameProject(ctx, before, after) {
+  if (before === after) return true;
+  if (!before || !after) return false;
+  const project = cardProject(ctx, before);
+  return !!project && projectRefs(project).has(after);
+}
+
+export function cardTopicPatch(ctx, current, patch) {
+  const changes = {}, warnings = [];
+  if (Object.hasOwn(patch, 'topic')) {
+    if (!cardTopic([], patch.topic)) changes.topic = undefined;
+    else {
+      const ref = Object.hasOwn(patch, 'project') ? patch.project : current.project;
+      if (!ref) {
+        throw new CairnError('validation', 'A topic requires a project.', { reason: 'topic_no_project' });
+      }
+      const project = cardProject(ctx, ref);
+      if (!project) throw missing(ref, 'project');
+      const topics = readTopics(resolve(ctx, 'project', `@${project.path}`).data.topics);
+      const topic = findTopic(topics, patch.topic);
+      if (!topic) throw unknownTopic(topics, patch.topic);
+      changes.topic = topic.key;
+    }
+  } else if (Object.hasOwn(patch, 'project') && cardTopic([], current.topic)
+    && !sameProject(ctx, current.project, patch.project)) {
+    changes.topic = undefined;
+    warnings.push('topic_removed');
+  }
+  return { changes, warnings };
 }
 
 // Only a patch is checked here: a page of another type may already carry its own `category` key.
@@ -147,9 +187,7 @@ function fromText(ctx, type, path, text, ref) {
 }
 
 export function resolve(ctx, type, ref) {
-  const refDetails = typeof ref === 'string' && ref ? { ref } : {};
-  const notFound = () => type === 'project'
-    ? new CairnError('not_found', 'Project was not found. Enter a project id or name.', refDetails) : missing(ref);
+  const notFound = () => missing(ref, type);
   if (typeof ref !== 'string') throw notFound();
   ensureFresh(ctx);
   let path, file;
@@ -254,6 +292,7 @@ export function draft(ctx, type, fields, body = '') {
     : { kind: 'source', date: localDate(ctx) };
   const data = { ...defaults, ...fields, ...(type === 'card' ? cardChoicePatch({}, fields) : {}),
     id: freshId(ctx, type), created: now, updated: now };
+  if (type === 'card') Object.assign(data, cardTopicPatch(ctx, {}, fields).changes);
   validate(type, data);
   checkOverview(ctx, type, data.kind);
   const fixed = type === 'note' && /\.md$/iu.test(ctx.schema.kindFolders[data.kind] ?? '');
@@ -285,16 +324,21 @@ function checkRawRef(ctx, ref) {
   }
 }
 
-export function update(ctx, type, ref, patch, opts = {}) {
+function checkPatch(type, patch) {
   if (Object.hasOwn(patch, 'id') || Object.hasOwn(patch, 'created')) throw invalid('Id and creation time are fixed.');
   rejectForeignCategory(type, patch);
+}
+
+export function update(ctx, type, ref, patch, opts = {}) {
+  checkPatch(type, patch);
   checkRawRef(ctx, ref);
   const entity = resolve(ctx, type, ref);
   writable(ctx, entity);
-  const { body, ...options } = opts;
+  const { body, derive, ...options } = opts;
   if (body !== undefined && typeof body !== 'string') throw invalid('Body must be text.');
-  let warnings = [];
-  const result = write(ctx, { ...options, path: entity.path, target: entity.ref, op: `${type}.update`, apply: (text) => {
+  let warnings = [], preview;
+  const apply = (state) => (text) => {
+    state.entered = true;
     if (text === null) throw missing(ref);
     const current = fromText(ctx, type, entity.path, text, ref);
     writable(ctx, current);
@@ -304,7 +348,10 @@ export function update(ctx, type, ref, patch, opts = {}) {
     if (type !== 'note' && current.id === null && Object.hasOwn(data, 'id')) {
       throw invalid('Invalid entity id; repair it before updating.');
     }
-    const changes = { ...patch, ...(type === 'card' ? cardChoicePatch(data, patch) : {}),
+    const fields = derive ? { ...patch, ...derive(data) } : patch;
+    if (derive) checkPatch(type, fields);
+    const topic = type === 'card' ? cardTopicPatch(ctx, data, fields) : null;
+    const changes = { ...fields, ...(type === 'card' ? cardChoicePatch(data, fields) : {}), ...topic?.changes,
       ...(type !== 'note' && current.id === null ? { id: freshId(ctx, type) } : {}),
       updated: ctx.clock.now().toISOString() };
     const kind = current.kind ?? (type === 'research' ? 'source' : undefined);
@@ -314,8 +361,16 @@ export function update(ctx, type, ref, patch, opts = {}) {
     let updated = setFields(text, physicalPatch(ctx.schema, file.data, changes));
     if (body !== undefined) updated = replaceBody(updated, body);
     warnings = enforce(ctx, type, entity.path, updated);
+    // A derived patch is only known inside apply, so keep the resulting text for dry-run summaries.
+    if (derive) preview = updated;
+    if (topic) warnings.push(...topic.warnings);
     return updated;
-  } });
+  };
+  const attempt = (state) => write(ctx, {
+    ...options, path: entity.path, target: entity.ref, op: `${type}.update`, apply: apply(state),
+  });
+  const result = derive ? retryWhileLocked(attempt) : attempt({ entered: false });
+  if (derive && result.dryRun) result.entity = fromText(ctx, type, entity.path, preview, ref);
   return { ...result, warnings: [...result.warnings, ...warnings] };
 }
 

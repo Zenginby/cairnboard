@@ -14,11 +14,12 @@ const language = uiLanguage();
 // card (the archive view). The form sits next to the card link, since a form cannot live inside a link.
 // Agent board cards carry `agent` (boardView): its last comment shows under the title and the time spent (claim to
 // finish, or to now while the job runs) as a chip in the footer.
-const { columns, add = true, addProject, status = false, filterable = false, lanes = false,
+const { columns, add = true, addProject, addTopic, status = false, filterable = false, lanes = false,
   cardAction = null, draggable = false, csrf = '' } = Astro.props;
 const PRIORITIES = new Set(['urgent', 'important', 'low']);
 const ROLES = new Set(['todo', 'doing', 'done']);
 const now = Date.now();
+const topicQuery = addTopic ? `&topic=${encodeURIComponent(addTopic)}` : '';
 const projectQuery = addProject ? `&project=${encodeURIComponent(addProject)}` : '';
 const cardPriority = (card) => (PRIORITIES.has(card.meta?.priority) ? card.meta.priority : '');
 const roleOf = (column) => (ROLES.has(column.role) ? column.role : 'todo');
@@ -50,7 +51,7 @@ const assigneeOf = (card) => card.meta?.assignee
         && <span class="panel-count" data-column-recent={filterable ? '' : undefined}>{t('board.recent')}</span>}
     </header>
     {add && <a class="action-link column-add"
-      href={`/cards/new?column=${encodeURIComponent(column.addKey ?? column.key)}${projectQuery}`}
+      href={`/cards/new?column=${encodeURIComponent(column.addKey ?? column.key)}${projectQuery}${topicQuery}`}
       aria-label={`${t('card.add')}: ${column.label}`}>
       {t('card.add')}
     </a>}
@@ -89,6 +90,8 @@ const assigneeOf = (card) => card.meta?.assignee
             {card.columnLabel && <span class="chip column-chip">{card.columnLabel}</span>}
             {card.project && <span class:list={['chip', 'project-chip', `tone-${toneOf(card.project)}`]}>
               {card.project.title || t('home.untitled')}</span>}
+            {card.topic && <span class="chip topic-chip">{card.topic.label}
+              {!card.topic.known && ` · ${t('topic.unknown')}`}</span>}
             {priority && <span class:list={['chip', `priority-${priority}`]}>{t(`priority.${priority}`)}</span>}
             {assignee && <span class="card-assignee">
               <span class="sr-only">{t('document.assignee')}: </span>{assignee}</span>}

@@ -1,7 +1,8 @@
 # Project topics: read a long plan by topic, count work from cards, start a project with a summary
 
-Status: approved by the owner · 2026-12-29. Plan for step 1:
-`docs/superpowers/plans/2026-12-29-project-topics-reading.md`
+Status: approved by the owner · 2026-12-29. Plans: step 1 (done),
+`docs/superpowers/plans/2026-12-29-project-topics-reading.md`; step 2,
+`docs/superpowers/plans/2026-12-30-project-topics-cards.md`
 
 ## Why
 
@@ -140,7 +141,8 @@ topic: payments
   `payments`); anything else is an unknown topic, shown under its raw text and never dropped.
 - **Names cannot become ambiguous.** `add` and `rename` refuse a label that matches another topic's label or key after
   `slugify`. So after `payments` is renamed to "Billing", a new "Payments" is refused with that reason. `none` is
-  reserved. A label without a Latin letter or digit gets a numbered key (`topic-2`).
+  reserved. A label gets a numbered key (`topic-2`) if, after `foldTr`, it has no letters or digits or any
+  letter or digit falls outside `a-z` and `0-9`.
 - A hand-written list (`topics: [Payments, Site]`) is also read, with the key derived from each name. The next topic
   command writes the map.
 - A label is one line of at most 60 characters. A project has at most 50 topics.
@@ -186,7 +188,8 @@ cairn card list --project <project> --topic <topic|none> --compact --json
   comes back with an error. Both work without JavaScript.
 - **Project form:** one text field per topic to rename it, one to add a topic, and an emptied field removes it under the
   same rule as `topic rm`.
-- **A project without topics shows none of this.**
+- **A project without topics shows none of this,** except a closed "Topics" part on its edit form, where the first topic
+  can be added.
 
 ### Health
 

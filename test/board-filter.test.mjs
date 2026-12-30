@@ -113,7 +113,8 @@ function fixture(t) {
     writeFileSync(join(dataDir, relPath), `---\n${lines.join('\n')}\n---\n${body}`);
   };
 
-  writeMd('projects/kuzey.md', { id: 'p-kuzey1', title: 'Kuzey Rotası', tone: 1, status: 'active' });
+  writeMd('projects/kuzey.md', { id: 'p-kuzey1', title: 'Kuzey Rotası', tone: 1, status: 'active',
+    topics: { maps: 'M'.repeat(60) } });
   writeMd('projects/bahce.md', { id: 'p-bahce2', title: 'Kış Bahçesi', tone: 4, status: 'active' });
   writeMd('projects/bos.md', { id: 'p-bos003', title: 'Boş Proje', tone: 2, status: 'active' });
   writeMd('projects/ajan.md', { id: 'p-agent1', title: 'Ajan İşleri', tone: 6, status: 'active' });
@@ -123,6 +124,7 @@ function fixture(t) {
     title: 'Harita katmanlarını düzenle',
     column: 'doing',
     project: 'p-kuzey1',
+    topic: 'maps',
     priority: 'urgent',
     now: 'Kontur çizgileri yeniden ölçekleniyor',
     next: 'Bu satır pano kart yüzünde görünmemeli',
@@ -269,6 +271,26 @@ test('one card and one column read as singular in English on the board and Home'
   assert.match((await inProcess(app, '/')).body, /<p class="panel-subtitle">1 card<\/p>/u);
 });
 
+async function checkBoardAxe(page) {
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+  const axeSource = readFileSync(fileURLToPath(import.meta.resolve('axe-core/axe.min.js')), 'utf8');
+  await page.evaluate(axeSource);
+  const regions = [...new Set(APP_ALLOWLIST.map((item) => item.within))];
+  const found = await page.evaluate(async (withinRegions) => {
+    const result = await window.axe.run(document, { resultTypes: ['violations'] });
+    return result.violations.map(({ id, impact, nodes }) => ({
+      id,
+      impact,
+      nodes: nodes.map((node) => {
+        const element = document.querySelector(node.target[0]);
+        return { within: withinRegions.filter((region) => element?.closest(region)) };
+      }),
+    }));
+  }, regions);
+  assert.deepEqual(filterAllowed(found, APP_ALLOWLIST), [], `${page.url()}: no axe findings`);
+}
+
 test('/board interactive browser smoke: search, project choice, pills, keyboard, empty state and axe', async (t) => {
   const cleanup = liveCleanup(t);
   if (!existsSync(join(repo, 'dist/app/server/entry.mjs'))) {
@@ -297,6 +319,7 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
     return liveUnavailable(t, 'Loopback listen unavailable');
   }
   const port = server.address().port;
+  let stream;
   const { open } = fixture(t);
   const pool = createRenderPool();
   t.after(() => pool.close());
@@ -305,8 +328,11 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
     root: repo,
     handler,
     guard: createGuard({ port, key, instance }),
-    api: createApi({ open, events: { handle(_req, res) {
+    api: createApi({ open, events: { handle(_req, res, path) {
+      if (path === '/api/reconcile') { res.writeHead(204).end(); return true; }
+      if (path !== '/api/events') return false;
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      stream = res;
       res.write('retry: 2000\n\n');
       return true;
     } } }),
@@ -326,23 +352,7 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   await page.waitForURL(`${origin}/`, { timeout: 10_000 });
   const response = await page.goto(`${origin}/board`);
   assert.equal(response?.status(), 200);
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
-
-  const axeSource = readFileSync(fileURLToPath(import.meta.resolve('axe-core/axe.min.js')), 'utf8');
-  await page.evaluate(axeSource);
-  const regions = [...new Set(APP_ALLOWLIST.map((item) => item.within))];
-  const found = await page.evaluate(async (withinRegions) => {
-    const result = await window.axe.run(document, { resultTypes: ['violations'] });
-    return result.violations.map(({ id, impact, nodes }) => ({
-      id,
-      impact,
-      nodes: nodes.map((node) => {
-        const element = document.querySelector(node.target[0]);
-        return { within: withinRegions.filter((region) => element?.closest(region)) };
-      }),
-    }));
-  }, regions);
-  assert.deepEqual(filterAllowed(found, APP_ALLOWLIST), [], '/board: no axe findings');
+  await checkBoardAxe(page);
 
   const summary = page.locator('[data-board-summary]');
   assert.equal((await summary.innerText()).trim(), '3 kart · 3 sütun');
@@ -436,7 +446,27 @@ test('/board interactive browser smoke: search, project choice, pills, keyboard,
   assert.equal(await noJsPage.locator('#card-c-bah002').isVisible(), true);
   assert.equal(await noJsPage.locator('#card-c-gen003').isVisible(), true);
 
+  await noJsPage.setViewportSize({ width: 390, height: 800 });
+  await noJsPage.goto(`${origin}/board?project=p-kuzey1`);
+  const maps = noJsPage.locator('[data-board-topics] button[value="maps"]');
+  await maps.click();
+  await noJsPage.waitForURL(`${origin}/board?project=p-kuzey1&topic=maps`);
+  assert.equal(await maps.getAttribute('aria-pressed'), 'true');
+  for (const selector of ['html', '[data-board-topics] .board-filter-group', '.topic-chip']) {
+    assert.ok(await noJsPage.locator(selector).evaluate((el) => el.scrollWidth <= el.clientWidth), selector);
+  }
+
   await page.goto(`${origin}/board?project=p-kuzey1`);
   assert.equal(await addCard.getAttribute('href'), '/cards/new?column=backlog&project=p-kuzey1');
+  const connected = page.waitForResponse(`${origin}/api/events`);
+  await page.goto(`${origin}/board?project=p-kuzey1&topic=maps`);
+  await connected;
+  await checkBoardAxe(page);
+  const selected = page.locator('[data-board-topics] button[value="maps"]');
+  await selected.evaluate((button) => button.setAttribute('data-before-refresh', ''));
+  stream.write('event: change\ndata: {"kinds":["card"]}\n\n');
+  await page.locator('[data-before-refresh]').waitFor({ state: 'detached' });
+  assert.equal(await selected.getAttribute('aria-pressed'), 'true');
+  assert.equal(await addCard.getAttribute('href'), '/cards/new?column=backlog&project=p-kuzey1&topic=maps');
   assert.deepEqual(errors, [], 'no console or page errors');
 });

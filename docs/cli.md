@@ -410,6 +410,7 @@ see [settings](settings.md)).
 for archive, and done cards with live claims. It checks missing and tied positions in visible working columns
 only. Doing cards with neither a live nor an expired claim appear last under Info as `doing_unclaimed`. The
 report suggests claiming a card only in the first doing column, since claiming moves the card there.
+An open card with a topic missing from its project triggers `topic_unknown`.
 
 With `--json`, `data` has `checks`, `findings`, `counts` by kind and `total`. Each finding names the card and
 has a `severity` of `warning` or `info`. Findings return exit 0 when the regular doctor checks pass. Failed doctor
@@ -456,6 +457,35 @@ behind them is in [Who may do what](settings.md#who-may-do-what). `init` records
 data folder only once; `--set-default` replaces it. Reads do not modify Markdown.
 External edits are checked immediately before rename; a very short race window remains between
 that check and rename.
+
+### Topics
+
+```sh
+cairn topic list --project <project> --json
+cairn topic add '<label>' --project <project> --actor <actor> --json
+cairn topic rename <topic> '<label>' --project <project> --actor <actor> --json
+cairn topic rm <topic> --project <project> --actor <actor> --json
+cairn card add --title '<text>' --project <project> --topic <topic> --actor <actor> --json
+cairn card list --project <project> --topic <topic|none> --compact --json
+```
+
+Use `--project` or run these commands in a linked repository. Each project can have up to 50 topics. Give each
+topic a one-line label of up to 60 characters. Cairnboard makes a key from the first label, for example
+`new-site` from “New site”. Cards store the key, so renaming a topic leaves its cards unchanged.
+`none` is reserved. “2026” gets the key `topic-2026`. A name with a letter that has no `a-z` form, such as “支付” or
+“Øre”, gets a numbered key such as `topic-3`; accents are no problem (“Café” becomes `cafe`). In a hand-written list
+that number is the name's place in the list, so run a command that writes the keys (such as `topic add`) once before
+filing cards.
+
+Use a key or a label. A key takes precedence. An unknown topic returns exit 5 with suggestions. If a card already
+has an unknown topic, filter by its exact text. Use `none` for cards without a topic and `--all` to include done
+cards. `topic list` counts cards by column role, including cards without a topic. Hidden columns are excluded.
+
+Use `card update <ref> --topic <topic> --actor <actor>` to set a topic. Pass `''` or `none` to clear it. Moving a
+card to another project clears its topic and reports `topic_removed` unless you set a topic in the same command.
+
+`topic rm` refuses to remove a topic while an open card uses it. Done cards keep the key. Adding the same key
+again includes those cards in the counts. Topic writes support `--if-revision`, `--dry-run` and single-step `undo`.
 
 ## Backup and restore
 

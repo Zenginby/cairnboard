@@ -30,7 +30,8 @@ import { prepareChanges, runChanges } from './commands/changes.mjs';
 import { runLessonMatch, runLessons } from './commands/lessons.mjs';
 import { shadowContext } from '../core/lessons.mjs';
 import { configCommands, readConfiguredFeatures } from './commands/config.mjs';
-import { editDistance } from './edit-distance.mjs';
+import { editDistance } from '../core/edit-distance.mjs';
+import { topicCommands, topicFilter } from './commands/topic.mjs';
 import { docsCommands, searchDocItems } from './commands/docs.mjs';
 import { prepareSetup, runSetup } from './commands/setup.mjs';
 import { runStart, serverHome } from './commands/start.mjs';
@@ -47,9 +48,9 @@ import { boolean, commonOptions, contextOptions, isSessionHook, readOptions, str
  * }} Command */
 
 const fields = {
-  project: ['id', 'title', 'created', 'updated', 'status', 'tone', 'aliases', 'evidence'],
+  project: ['id', 'title', 'created', 'updated', 'status', 'tone', 'aliases', 'evidence', 'topics'],
   card: ['id', 'title', 'created', 'updated', 'project', 'column', 'position', 'priority', 'tags', 'assignee',
-    'claimed', 'lease', 'done', 'now', 'next', 'needs', 'choices', 'multiChoice'],
+    'claimed', 'lease', 'done', 'now', 'next', 'needs', 'choices', 'multiChoice', 'topic'],
   note: ['id', 'title', 'created', 'updated', 'kind', 'project', 'tags', 'pinned', 'source', 'superseded_by', 'valid_from', 'valid_until', 'code'],
   research: ['id', 'title', 'created', 'updated', 'project', 'kind', 'date', 'tags', 'source', 'raw',
     'raw_sha256', 'input_sha256', 'sourceDate', 'processed', 'superseded_by', 'valid_from', 'valid_until', 'category'],
@@ -71,8 +72,8 @@ function listProject(ctx, opts) {
 function projectFilter(ctx, items, project) {
   if (project === undefined) return items;
   const selected = entity.resolve(ctx, 'project', project);
-  const refs = [selected.id, `@${selected.path.slice(0, -3)}`, `@${selected.path}`].filter((ref) => ref !== null);
-  return items.filter((item) => refs.includes(item.data.project));
+  const refs = entity.projectRefs(selected);
+  return items.filter((item) => refs.has(item.data.project));
 }
 
 /** @type {Command[]} */
@@ -154,7 +155,8 @@ export const HELP_GROUPS = [
   ['Getting started', ['start', 'setup', 'init', 'doctor', 'agent install', 'open', 'status', 'help']],
   ['Board', ['home', 'board', 'card list', 'card show', 'card add', 'card update', 'card move', 'card claim',
     'card release', 'card done', 'card comment', 'card check', 'card rm', 'project list', 'project show',
-    'project add', 'project update', 'project rm', 'project docs', 'project doc', 'link', 'export board']],
+    'project add', 'project update', 'project rm', 'project docs', 'project doc',
+    'topic list', 'topic add', 'topic rename', 'topic rm', 'link', 'export board']],
   ['Wiki and research', ['wiki index', 'wiki lint', 'wiki check', 'note list', 'note show', 'note add',
     'note update', 'note rm', 'research list', 'research show', 'research add', 'research update', 'research rm',
     'ingest', 'search', 'mentions']],
@@ -230,13 +232,14 @@ function generalOptions({ name, mode, options, writeOption, needsData, ...comman
     : Object.hasOwn(options, 'assignee') || name === 'context';
   if (!usesActor) hide('actor');
   if ((!writes && !['context', 'changes', 'journal export'].includes(name)) || name === 'restore') hide('dry-run');
-  // A new record has no revision yet; `journal add` appends to a day that may exist.
-  if (!writes || (name.endsWith(' add') && name !== 'journal add')
+  // Journal and topic additions can change an existing file.
+  if (!writes || (name.endsWith(' add') && !['journal add', 'topic add'].includes(name))
     || ['ingest', 'undo', 'restore', 'setup', 'agent install', 'agent archive', 'post-update', 'export board',
       'config clear-shadow'].includes(name)) {
     hide('if-revision');
   }
-  if (!/^(?:(?:card|note|research) (?:list|add|update)|journal add|ingest|context|lesson list)$/u.test(name)) {
+  if (!name.startsWith('topic ')
+    && !/^(?:(?:card|note|research) (?:list|add|update)|journal add|ingest|context|lesson list)$/u.test(name)) {
     hide('project');
   }
   if (!needsData) hide('compact', 'max-bytes', ...(name === 'doctor' ? [] : ['raw']));
@@ -257,6 +260,7 @@ function helpList(list, table) {
 
 for (const type of ['project', 'card', 'note', 'research']) {
   const filters = type === 'card' ? {
+    topic: string('Filter by topic key, label or none.'),
     column: string('Filter by column key.'), 'column-role': string('Filter by column role.'),
     assignee: string('Filter by owner, or me.'), unassigned: boolean('Only unowned cards.'),
     priority: string('Filter by priority.'), tag: string('Filter by tag.'), all: boolean('Include done cards.'),
@@ -271,7 +275,9 @@ for (const type of ['project', 'card', 'note', 'research']) {
       && !ctx.config.columns.some((column) => column[field] === value))) {
       throw unknownColumn(ctx.config);
     }
-    const items = type === 'card' ? listCards(ctx, { project: listProject(ctx, opts), column: opts.column,
+    const items = type === 'card' ? listCards(ctx, {
+      ...(opts.topic === undefined ? { project: listProject(ctx, opts) } : topicFilter(ctx, opts)),
+      column: opts.column,
       columnRole: opts['column-role'], assignee: opts.assignee, unassigned: opts.unassigned,
       priority: opts.priority, tag: opts.tag, includeDone: opts.all })
       : projectFilter(ctx, entity.list(ctx, type, { kind: opts.kind, all: opts.all }), type === 'project' ? undefined : listProject(ctx, opts));
@@ -285,6 +291,7 @@ for (const type of ['project', 'card', 'note', 'research']) {
 }
 
 commands.push(...docsCommands());
+commands.push(...topicCommands({ string }));
 
 read('home', 'Show the home overview.', [], {}, (ctx, args, opts) => ({ ...homeView(ctx, opts), human: homeHuman }));
 read('board', 'Show board columns and cards.', [], {}, (ctx, args, opts) => ({ ...boardView(ctx, opts),

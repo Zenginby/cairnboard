@@ -1,33 +1,50 @@
 ---
 import { t } from '../i18n/index.mjs';
 // One form for adding and editing a project; the page decides the action and the starting values.
-const { view, action, submit, backHref } = Astro.props;
+const { view, failed, action, submit, backHref } = Astro.props;
 const item = view.item;
+const values = failed?.values ?? {};
+const tone = values.tone === undefined ? view.tone : Number(values.tone);
+const status = values.status ?? view.status;
 ---
 <form class="card-form" method="post" action={action}>
+  {failed && <p class="card-title-error" role="alert" data-form-error>{t(failed.message)}</p>}
   <input type="hidden" name="csrf" value={view.csrf} />
-  {item && <input type="hidden" name="revision" value={item.revision} />}
+  {item && <input type="hidden" name="revision" value={values.revision ?? item.revision} />}
   <label class="card-field" for="project-title">{t('projectForm.title')}
-    <input id="project-title" name="title" type="text" required maxlength="200" value={item?.title ?? ''} />
+    <input id="project-title" name="title" type="text" required maxlength="200"
+      value={values.title ?? item?.title ?? ''} />
   </label>
   <label class="card-field" for="project-body">{t('projectForm.body')}
-    <textarea id="project-body" name="body" rows="10">{`\n${item?.body ?? ''}`}</textarea>
+    <textarea id="project-body" name="body" rows="10">{`\n${values.body ?? item?.body ?? ''}`}</textarea>
   </label>
   <fieldset class="project-tones">
     <legend>{t('projectForm.tone')}</legend>
     {view.tones.map((n) => <label class={`project-tone tone-${n}`}>
-      <input type="radio" name="tone" value={String(n)} checked={view.tone === n}
+      <input type="radio" name="tone" value={String(n)} checked={tone === n}
         aria-label={t('projectForm.toneLabel', { n })} />
       <span></span>
     </label>)}
   </fieldset>
   <label class="card-field" for="project-status">{t('projectForm.status')}
     <select id="project-status" name="status">
-      {!view.statuses.includes(view.status) && <option value={view.status} selected>{view.status}</option>}
-      {view.statuses.map((value) => <option value={value} selected={view.status === value}>
+      {!view.statuses.includes(status) && <option value={status} selected>{status}</option>}
+      {view.statuses.map((value) => <option value={value} selected={status === value}>
         {t(`projectForm.status.${value}`)}</option>)}
     </select>
   </label>
+  {item && <details class="card-details" open={!!failed || view.topics.length > 0}>
+    <summary>{t('topic.title')}</summary>
+    <div class="card-details-fields">
+      <p class="card-field-hint">{t('projectForm.topicsHint')}</p>
+      {view.topics.map(({ key, label }) => <label class="card-field">{t('projectForm.topicName')}
+        <input type="text" name={`topic:${key}`} value={values[`topic:${key}`] ?? label} />
+      </label>)}
+      <label class="card-field">{t('projectForm.topicNew')}
+        <input type="text" name="topicNew" value={values.topicNew} />
+      </label>
+    </div>
+  </details>}
   <div class="card-actions">
     <button class="action-link" type="submit">{submit}</button>
     <a href={backHref}>{t('projectForm.back')}</a>

@@ -87,6 +87,7 @@ function commandLine(command, invocation, actor) {
     if (arg === '<project>') return '<project-id>';
     if (arg === '<id>') return '<trash-id>';
     if (arg === '[column]') return '<column>';
+    if (arg === '<topic>' || arg === '<label>') return `'${arg}'`;
     if (arg === '<text>' || arg === '[text]') return "'<text>'";
     if (arg === '[path]') return '"<path>"';
     if (arg === '[command...]') return 'card list';
@@ -94,7 +95,8 @@ function commandLine(command, invocation, actor) {
     if (arg === '<path|link>') return "'<doc-path>'";
     return arg;
   });
-  if (/ (?:add|update)$/u.test(command.name) && type !== 'journal') args.push('--title', "'<text>'");
+  if (type === 'topic') args.push('--project', '<project-id>');
+  else if (/ (?:add|update)$/u.test(command.name) && type !== 'journal') args.push('--title', "'<text>'");
   if (command.name === 'journal add') args.push('--title', "'<text>'", '--label', "'<text>'", '--date', '<date>', '--item', "'<text>'");
   if (command.name === 'ingest') args.push('--title', "'<text>'", '--body', '-');
   if (command.name === 'card done') args.push('--if-revision', '<revision>');

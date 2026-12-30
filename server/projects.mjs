@@ -1,4 +1,6 @@
 // Project forms use the same write layer as the card forms: one table of routes handed to `createWrites`.
+import { readTopics, topicsField, withLabel, withoutTopic, withTopic } from '../core/topic-names.mjs';
+import { openCardsOf, usedKeys } from '../core/topic.mjs';
 import * as project from '../core/project.mjs';
 import { CairnError } from '../core/errors.mjs';
 import { stripHidden } from '../core/text.mjs';
@@ -25,17 +27,61 @@ function checkCommon(values) {
   return undefined;
 }
 
+function topicChanges(values, data) {
+  const topics = readTopics(data.topics);
+  const changes = [];
+  for (const [name, label] of Object.entries(values)) {
+    if (!name.startsWith('topic:')) continue;
+    const key = name.slice('topic:'.length);
+    const current = topics.find((topic) => topic.key === key);
+    if (!current) throw new CairnError('conflict', 'Topic no longer exists.');
+    if (label !== current.label) changes.push({ key, label });
+  }
+  return { topics, changes };
+}
+
+function editTopics(ctx, current, values, data) {
+  const { topics, changes } = topicChanges(values, data);
+  let result = topics;
+  for (const { key, label } of changes) {
+    if (label.trim()) continue;
+    if (openCardsOf(ctx, current, key).length) {
+      throw new CairnError('validation', 'Open cards still use this topic.', { reason: 'topic_in_use' });
+    }
+    result = withoutTopic(result, key);
+  }
+  // Stage every rename before checking any of them, so two labels can trade places.
+  const renamed = new Map(changes.filter(({ label }) => label.trim()).map(({ key, label }) => [key, label]));
+  result = result.map((topic) => ({ key: topic.key, label: renamed.get(topic.key) ?? topic.label }));
+  for (const [key, label] of renamed) result = withLabel(result, key, label);
+  if (values.topicNew?.trim()) result = withTopic(result, values.topicNew, usedKeys(ctx, current)).topics;
+  return { topics: topicsField(result) };
+}
+
 export function createProjects({ key, port, open, openWrite }) {
   const back = { href: '/projects', label: 'projectForm.back' };
   const editBack = ({ id }) => ({ href: `/projects/${id}`, label: 'projectForm.backToProject' });
   const bodyLimit = 4 * MAX_BODY + 4096;
   const CONFLICT = Object.freeze({ status: 409, title: 'projectForm.conflictTitle', message: 'projectForm.conflict' });
-  const failure = (error) => error.code === 'conflict' ? CONFLICT
-    : ['duplicate_id', 'unsupported_frontmatter'].includes(error.code)
-      ? { status: 409, title: 'projectForm.blockedTitle', message: 'projectForm.blocked' }
-      : error.code === 'validation' ? bad('projectForm.invalidWrite') : undefined;
-  const exact = (values, names, optional = []) => names.every((name) => Object.hasOwn(values, name))
-    && Object.keys(values).every((name) => [...names, ...optional].includes(name));
+  const failure = (error, { values, params }) => {
+    const topicError = (message) => ({
+      ...bad(message), view: { url: `/projects/${params.id}/edit`, values, message },
+    });
+    const reason = error.details?.reason;
+    if (reason === 'topic_in_use') return topicError('projectForm.topicInUse');
+    if (reason === 'topic_taken') return topicError('projectForm.topicTaken');
+    if (['topic_label', 'topic_reserved', 'topics_full'].includes(reason)) {
+      return topicError('projectForm.invalidTopic');
+    }
+    return error.code === 'conflict' ? CONFLICT
+      : ['duplicate_id', 'unsupported_frontmatter'].includes(error.code)
+        ? { status: 409, title: 'projectForm.blockedTitle', message: 'projectForm.blocked' }
+        : error.code === 'validation' ? bad('projectForm.invalidWrite') : undefined;
+  };
+  const exact = (values, names, optional = []) => {
+    const allowed = new Set([...names, ...optional]);
+    return names.every((name) => Object.hasOwn(values, name)) && Object.keys(values).every((name) => allowed.has(name));
+  };
   const opened = () => {
     try { return { ctx: open() }; } catch (error) {
       if (notReady(error)) return { refusal: NOT_READY };
@@ -56,9 +102,13 @@ export function createProjects({ key, port, open, openWrite }) {
         const changed = project.create(openWrite(), fields, lines(values.body), {});
         return `/projects/${changed.entity.id}`;
       } },
-    { path: new RegExp(`^/projects/(?<id>${ID})$`, 'u'), form: 'project', back: editBack, failure, bodyLimit,
+    { path: new RegExp(`^/projects/(?<id>${ID})$`, 'u'), form: 'project', back: editBack, failure,
+      bodyLimit: bodyLimit + 64 * 1024,
       run({ values, params: { id } }) {
-        if (!exact(values, ['title', 'body', 'status', 'revision'], ['tone'])) return bad('projectForm.invalidFields');
+        const fields = Object.keys(values).filter((name) => name.startsWith('topic:'));
+        if (!exact(values, ['title', 'body', 'status', 'revision'], ['tone', 'topicNew', ...fields])) {
+          return bad('projectForm.invalidFields');
+        }
         const invalid = checkCommon(values);
         if (invalid) return invalid;
         if (!/^[0-9a-f]{16}$/iu.test(values.revision)) return bad('projectForm.invalidRevision');
@@ -72,9 +122,12 @@ export function createProjects({ key, port, open, openWrite }) {
         if (values.tone !== undefined && values.tone !== stored(current.data.tone)) patch.tone = Number(values.tone);
         const text = lines(values.body);
         const same = text === lines(current.body);
-        if (same && !Object.keys(patch).length) return `/projects/${id}`;
+        const topicsChanged = values.topicNew?.trim() || topicChanges(values, current.data).changes.length;
+        if (!topicsChanged && same && !Object.keys(patch).length) return `/projects/${id}`;
         const body = same ? {} : { body: current.body.includes('\r\n') ? text.replace(/\n/gu, '\r\n') : text };
-        project.update(openWrite(), id, patch, { ...body, ifRevision: values.revision });
+        const write = openWrite();
+        const derive = topicsChanged ? (data) => editTopics(write, current, values, data) : undefined;
+        project.update(write, id, patch, { ...body, ifRevision: values.revision, derive });
         return `/projects/${id}`;
       } },
   ];
@@ -97,7 +150,8 @@ export function createProjects({ key, port, open, openWrite }) {
     const tone = Number.isInteger(item?.data.tone) && item.data.tone >= 1 && item.data.tone <= 8
       ? item.data.tone : item ? undefined : project.list(ctx).length % 8 + 1;
     const status = item ? stored(item.data.status) || 'active' : 'active';
-    return { state: 'ready', csrf, item, tones: TONES, tone, status, statuses: STATUSES };
+    const topics = readTopics(item?.data.topics);
+    return { state: 'ready', csrf, item, topics, tones: TONES, tone, status, statuses: STATUSES };
   }
 
   return { routes, view };

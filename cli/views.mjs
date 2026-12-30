@@ -71,13 +71,8 @@ export function agentProject(ctx) {
   if (!configured) return null;
   let project;
   try { project = entity.resolve(ctx, 'project', configured); } catch { return null; }
-  const refs = [project.id, `@${project.path.slice(0, -3)}`, `@${project.path}`].filter((ref) => ref !== null);
-  return { id: project.id, refs: new Set(refs) };
+  return { id: project.id, refs: entity.projectRefs(project) };
 }
-
-// Every ref a card may use for a project.
-const projectRefs = (project) => [project.id, `@${project.path.slice(0, -3)}`, `@${project.path}`]
-  .filter((ref) => ref !== null);
 
 const line = (value) => oneLine(stripHidden(typeof value === 'string' ? value : '').text).slice(0, 200);
 
@@ -117,7 +112,7 @@ export function projectCardSummary(ctx, projects, cards) {
   for (const project of projects) {
     const entry = { total: 0, done: 0, doing: 0, todo: 0, upcoming: [], status: null, lastJob: null };
     summary[project.path] = entry;
-    for (const ref of projectRefs(project)) byRef.set(ref, entry);
+    for (const ref of entity.projectRefs(project)) byRef.set(ref, entry);
   }
   const open = [];
   for (const card of cards) {
@@ -183,8 +178,8 @@ export function homeView(ctx, opts = {}, { scope } = {}) {
   if (featuredProject === null && projects.length) {
     const counts = new Map();
     for (const card of cards) counts.set(card.data.project, (counts.get(card.data.project) ?? 0) + 1);
-    const count = (project) => [project.id, `@${project.path.slice(0, -3)}`, `@${project.path}`]
-      .filter((ref) => ref !== null).reduce((total, ref) => total + (counts.get(ref) ?? 0), 0);
+    const count = (project) => [...entity.projectRefs(project)]
+      .reduce((total, ref) => total + (counts.get(ref) ?? 0), 0);
     featuredProject = [...projects].sort((a, b) => count(b) - count(a) || titleOrder(a, b))[0].id;
   }
   const warnings = [];
@@ -347,7 +342,7 @@ export function notificationsView(ctx, update = null, notes = null, { limit = NO
   const agents = agentProject(ctx);
   const projects = new Map();
   for (const project of entity.list(ctx, 'project')) {
-    for (const ref of projectRefs(project)) projects.set(ref, project.title);
+    for (const ref of entity.projectRefs(project)) projects.set(ref, project.title);
   }
   const items = [];
   const cards = listCards(ctx, { includeDone: true });
@@ -387,14 +382,15 @@ export function notificationsView(ctx, update = null, notes = null, { limit = NO
 // - `archive`: hidden columns with agent cards only;
 // - `owner-archive`: hidden columns without agent cards (the owner's archive).
 // `project` (web only): a set of project refs; only that project's cards are kept.
-export function boardView(ctx, opts = {}, { scope, project } = {}) {
+export function boardView(ctx, opts = {}, { scope, project, topic } = {}) {
   const agents = scope ? agentProject(ctx) : null;
   const isAgentCard = (card) => agents !== null && agents.refs.has(card.data.project);
   const ownerSide = scope === 'owner' || scope === 'owner-archive';
   const inScope = ownerSide ? (card) => !isAgentCard(card) : scope ? isAgentCard : () => true;
   const archiveScope = scope === 'archive' || scope === 'owner-archive';
   const keep = project ? (card) => inScope(card) && project.has(card.data.project) : inScope;
-  const cards = listCards(ctx, { includeDone: true }).filter(keep);
+  const scoped = listCards(ctx, { includeDone: true }).filter(keep);
+  const cards = topic && !archiveScope ? scoped.filter(topic) : scoped;
   const warnings = [];
   const shownColumns = scope === undefined ? ctx.config.columns
     : ctx.config.columns.filter((column) => (column.hidden === true) === archiveScope);
@@ -419,7 +415,7 @@ export function boardView(ctx, opts = {}, { scope, project } = {}) {
   const data = { columns };
   const hiddenKeys = new Set(ctx.config.columns.filter((column) => column.hidden === true)
     .map((column) => column.key));
-  const archivedCount = () => cards.filter((card) => hiddenKeys.has(effectiveColumn(ctx.config, card).key)).length;
+  const archivedCount = () => scoped.filter((card) => hiddenKeys.has(effectiveColumn(ctx.config, card).key)).length;
   if (scope === 'agents' || scope === 'archive') {
     data.agentProject = agents?.id ?? null;
     data.archived = scope === 'agents' ? archivedCount() : null;
