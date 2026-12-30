@@ -180,6 +180,8 @@
   --motion-duration-highlight: 700ms;
   --motion-duration-theme-reveal: 800ms;
   --motion-duration-pulse: 2400ms;
+  --motion-duration-wave: 4800ms;
+  --motion-duration-wave-step: 83ms;
   --motion-duration-scene-water: 2000ms;
   --motion-duration-scene-stars: 6000ms;
   --motion-duration-scene-birds: 200000ms;
@@ -201,6 +203,7 @@
   --motion-ease-scene-mist: steps(4800);
   --motion-ease-scene-birds: steps(1200);
   --motion-ease-scene-frames: steps(8, jump-none);
+  --motion-ease-wave-step: steps(1, jump-end);
   --motion-distance-lift-card: 2px;
   --motion-distance-lift: 3px;
   --motion-distance-micro: 4px;

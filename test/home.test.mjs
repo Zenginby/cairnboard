@@ -118,12 +118,18 @@ test('Home and Projects share stones and show their own project details', { skip
     .map(([box]) => box);
   const homeBoxes = boxes((await render(cairn)).body);
   const projectBoxes = boxes((await render(cairn, '/projects')).body);
+  const clips = (box) => [...box.matchAll(/<clipPath id="([^"]+)"/gu)].map(([, id]) => id);
+  assert.deepEqual(clips(homeBoxes[0]), clips(projectBoxes[0]));
+  assert.equal(new Set(projectBoxes.flatMap(clips)).size, projectBoxes.length * 10);
   for (const box of [homeBoxes[0], projectBoxes[0]]) {
     assert.match(box, /data-stones-count[^>]*aria-hidden="true"[^>]*>%88<\/span>/u);
     assert.match(box, /role="img"[^>]*aria-label="43 karttan 38 tanesi bitti, %88"/u);
     assert.match(box, /data-stones="projects\/field.md" data-percent="88" data-working/u);
     assert.equal((box.match(/<g data-stone[\s>]/gu) ?? []).length, 10);
-    assert.match(box, /<svg x="213" y="2" width="20.8" height="20">\s*<rect class="stone-fill" width="26"/u);
+    assert.match(box, /<clipPath id="[^"]+-8">\s*<rect x="213" y="2" width="26" height="20" rx=/u);
+    const offsets = [...box.matchAll(/data-stone-color transform="translate\((-?[\d.]+) 0\)"/gu)]
+      .map(([, x]) => Number(x));
+    assert.ok(Math.abs(offsets[8] + 5.2) < 1e-9);
     assert.match(box, /38\/43 kart · 3 sürüyor/u);
     assert.match(box, /<span class="project-box-waiting">Senden 3<\/span>/u);
     assert.doesNotMatch(box, /2 sırada|<(?:button|form)\b/u);
@@ -137,7 +143,9 @@ test('Home and Projects share stones and show their own project details', { skip
   assert.match(homeBoxes[1], /<svg class="project-stones"[^>]*aria-hidden="true"/u);
   assert.match(homeBoxes[1], /data-stones-count[^>]*>–<\/span>/u);
   assert.match(projectBoxes.at(-1), new RegExp(`href="/board\\?project=[^"]+">${longTitle}</a>`, 'u'));
-  assert.doesNotMatch(homeBoxes[1], /project-box-waiting|project-box-job|stone-fill/u);
+  assert.doesNotMatch(homeBoxes[1], /project-box-waiting|project-box-job/u);
+  assert.deepEqual([...homeBoxes[1].matchAll(/data-stone-color transform="translate\((-?[\d.]+) 0\)"/gu)]
+    .map(([, x]) => Number(x)), [-26, -23, -25, -22, -27, -23, -25, -22, -26, -24]);
 
   const stats = home.data.projectCards[path];
   Object.assign(stats, { doing: 0, waiting: 0, job: null });

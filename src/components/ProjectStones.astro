@@ -1,9 +1,12 @@
 ---
+import { createHash } from 'node:crypto';
 import { stoneFills } from './progress.mjs';
 
 const { path, percent, working, label } = Astro.props;
 const pebbles = [[26, 17], [23, 20], [25, 16], [22, 19], [27, 17], [23, 21], [25, 18], [22, 16], [26, 20], [24, 18]];
 const fills = stoneFills(percent);
+// The same on every render, so an unchanged page stays equal to the server's; short, because each stone names it twice.
+const clipPrefix = `stone-${createHash('sha256').update(path).digest('hex').slice(0, 12)}`;
 let left = 0;
 const stones = pebbles.map(([width, height], index) => {
   const stone = { x: left, y: 22 - height, width, height, rx: height / 2.1, filled: width * fills[index] };
@@ -14,10 +17,17 @@ const stones = pebbles.map(([width, height], index) => {
 <svg class="project-stones" viewBox="0 0 265.5 22" role={label ? 'img' : undefined}
   aria-label={label} aria-hidden={label ? undefined : 'true'}
   data-stones={path} data-percent={percent ?? ''} data-working={working ? '' : undefined}>
-  {stones.map(({ x, y, width, height, rx, filled }) => <g data-stone>
+  {stones.map(({ x, y, width, height, rx, filled }, index) => <g data-stone>
     <rect class="stone-track" {x} {y} {width} {height} {rx} />
-    {filled > 0 && <svg {x} {y} width={filled} {height}>
-      <rect class="stone-fill" {width} {height} {rx} />
-    </svg>}
+    <clipPath id={`${clipPrefix}-${index}`}>
+      <rect {x} {y} {width} {height} {rx} />
+    </clipPath>
+    <g data-stone-laid>
+      <g clip-path={`url(#${clipPrefix}-${index})`}>
+        <g data-stone-color transform={`translate(${filled - width} 0)`}>
+          <rect class="stone-fill" {x} {y} {width} {height} />
+        </g>
+      </g>
+    </g>
   </g>)}
 </svg>

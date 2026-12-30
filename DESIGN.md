@@ -358,12 +358,13 @@ uses only `transform` and `opacity`. Besides those, these properties may transit
 
 Layout properties (`width`, `height`, `top`, `left`, `margin`, `padding`, `inset`, `font-size`) never animate. The
 header material's `blur-material` and `saturate-material` stay a static backdrop filter. Every animation can be
-interrupted (transitions, not keyframes, for state changes).
+interrupted (transitions, not keyframes, for state changes; the project stones below are scripted instead, and a new
+change starts from the number on screen).
 Closing is one step shorter than opening and uses `ease-out`. Things opened by keyboard shortcut appear without
-animation. Stagger is used only on first load, at most `stagger-max-items` items. With `prefers-reduced-motion:
-reduce` or the "Motion: less" setting, movement (`transform`, `grid-template-rows`, `background-size`,
-`stroke-dashoffset`, `clip-path`) is removed; only short opacity and colour fades remain, and blur is dropped. `ease-spring` and `ease-spring-bouncy`
-fall back to `ease-spring-fallback` where `linear()` is not supported.
+animation. Stagger is used only on first load, at most `stagger-max-items` items, and in the wave
+below. With `prefers-reduced-motion: reduce` or the "Motion: less" setting, movement (`transform`, `grid-template-rows`,
+`background-size`, `stroke-dashoffset`, `clip-path`) is removed; only short opacity and colour fades remain, and blur is
+dropped. `ease-spring` and `ease-spring-bouncy` fall back to `ease-spring-fallback` where `linear()` is not supported.
 Opening a page fades the new page in over the old one with `duration-quick` and `ease-out`
 (a cross-document view transition: opacity only, the app bar is the one named element and only while it runs, so it
 stays still); with reduced motion or "Motion: less" content swaps instantly. Besides that, only the tab pill slides
@@ -380,11 +381,12 @@ transition support, with reduced motion or with "Motion: less" the theme changes
 The scene is drawn at two screen pixels per scene pixel, and a larger window shows more of it: more hills and lake to
 the sides, more sky and meadow above and below. It only grows past 2560px wide or 1920px tall.
 
-The ambient scene behind a glass theme is the one place that loops with keyframes. Its clouds and mist drift sideways
-in steps finer than a scene pixel (one full turn per `duration-scene-drift-near` for the near clouds and
-`duration-scene-drift` for the rest; `ease-scene-drift-near`, `-far` and `ease-scene-mist` take 12, 6 and 4 steps a
-second), and the lake and the night stars each play eight drawn frames (`duration-scene-water`, `duration-scene-stars`,
-`ease-scene-frames`, no fade). By day a few far birds cross once per `duration-scene-birds`. Everything slides
+The ambient scene behind a glass theme is one of two places where a finished page keeps repeating an animation. Its
+clouds and mist drift sideways in steps finer than a scene pixel (one full turn per `duration-scene-drift-near` for the
+near clouds and `duration-scene-drift` for the rest; `ease-scene-drift-near`, `-far` and `ease-scene-mist` take 12, 6
+and 4 steps a second), and the lake and the night stars each play eight drawn frames (`duration-scene-water`,
+`duration-scene-stars`, `ease-scene-frames`, no fade). By day a few far birds cross once per `duration-scene-birds`.
+Everything slides
 `background-position`: a transform would land between pixels and blur the picture. All steps fall on the same twelfth
 of a second, so the layers repaint together, and each duration divides one hour, so `--scene-clock` (set from the time
 by `theme-boot.js`) lets a new page pick the scene up where the last one left it. On touch screens, where every large
@@ -393,6 +395,12 @@ second (`ease-scene-drift`). Apart from the birds nothing slides faster than 3 s
 and nothing in front of the scene moves with it. It runs only with `data-scene-motion="on"`: the reader's "Background
 motion" choice in Settings, which follows the system's reduced motion unless they pick on or off. "Motion: less" always
 stops it. When it is off the scene is the same picture, standing still.
+
+The second is the wave along project stones on Home and Projects: a project whose stones move is being worked on.
+Every `duration-wave` one timer starts a short lift along the laid stones, in the scene's beat of twelve steps a
+second (`duration-wave-step`). Only boxes in view with a card in progress take part, and the page rests between waves.
+A box settling on arrival or showing a change skips the wave. It stops while the tab is hidden, with reduced motion
+or with "Motion: less".
 
 ```yaml
 duration-stagger: 40ms
@@ -405,6 +413,8 @@ duration-very-slow: 500ms
 duration-highlight: 700ms
 duration-theme-reveal: 800ms
 duration-pulse: 2400ms
+duration-wave: 4800ms
+duration-wave-step: 83ms
 duration-scene-water: 2000ms
 duration-scene-stars: 6000ms
 duration-scene-birds: 200000ms
@@ -426,6 +436,7 @@ ease-scene-drift-far: steps(7200)
 ease-scene-mist: steps(4800)
 ease-scene-birds: steps(1200)
 ease-scene-frames: steps(8, jump-none)
+ease-wave-step: steps(1, jump-end)
 distance-lift-card: 2px
 distance-lift: 3px
 distance-micro: 4px
