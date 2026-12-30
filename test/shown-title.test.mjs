@@ -13,7 +13,7 @@ test('shown titles remove the project or alias and separate a trailing issue num
   assert.equal(show('Atlas: ').text, 'Atlas:');
   assert.equal(show('(#12)').text, '(#12)');
   assert.equal(show('A: b', ['A']).text, 'B');
-  assert.equal(show('İLA: site', ['ila']).text, 'Site');
+  assert.equal(show('İDA: site', ['ida']).text, 'Site');
 });
 
 test('shown titles respect delimiters, locale and the longest matching name', () => {
@@ -24,8 +24,8 @@ test('shown titles respect delimiters, locale and the longest matching name', ()
   assert.equal(show('Atlas -site').text, 'Atlas -site');
   assert.equal(show('Aboard: keys', ['A']).text, 'Aboard: keys');
   assert.equal(show('Atlas').text, 'Atlas');
-  assert.equal(show('i̇la: site', ['ila']).text, 'Site');
-  assert.equal(show('İ̇la   · site', ['ila']).text, 'Site');
+  assert.equal(show('i̇da: site', ['ida']).text, 'Site');
+  assert.equal(show('İ̇da   · site', ['ida']).text, 'Site');
   assert.equal(show('Atlas: first', undefined, 'en').text, 'First');
   assert.deepEqual(show('  ilk adım (#7) sonra  ', []), { text: 'ilk adım (#7) sonra', issue: null });
   assert.deepEqual(show('(#12)'), { text: '(#12)', issue: null });

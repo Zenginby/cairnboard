@@ -67,7 +67,7 @@ assert.equal(show('Atlas-API: keys').text, 'Keys');                  // the long
 assert.equal(show('Atlas: ').text, 'Atlas:');                        // nothing would be left
 assert.equal(show('(#12)').text, '(#12)');
 assert.equal(show('A: b', ['A']).text, 'B');
-assert.equal(show('İLA: site', ['ila']).text, 'Site');               // Turkish İ and i match
+assert.equal(show('İDA: site', ['ida']).text, 'Site');               // Turkish İ and i match
 ```
 
 - [ ] **Step 2: Run** `node --test test/shown-title.test.mjs`. Expected: FAIL, module not found.
