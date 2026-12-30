@@ -17,8 +17,10 @@ const invalid = (message) => new CairnError('validation', message);
 const position = (card) => card.data.position ?? 'a0';
 const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 
+/** The first visible column with the role; a hidden one only when no other has it. */
 export function columnFor(config, role) {
-  const column = config.columns.find((column) => column.role === role);
+  const matching = config.columns.filter((column) => column.role === role);
+  const column = matching.find((item) => item.hidden !== true) ?? matching[0];
   if (!column) throw new CairnError('no_role_column', 'No column has the requested role.');
   return column;
 }

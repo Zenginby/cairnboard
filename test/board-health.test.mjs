@@ -371,3 +371,13 @@ test('only an open card with an unknown project topic needs a fix', (t) => {
     fix: "cairn card update c-000001 --topic '<topic>'",
   }]);
 });
+
+test('the claim suggestion names the visible doing column that card claim uses', (t) => {
+  const f = fixture(t);
+  f.card('000001', { column: 'doing', position: 'a0' });
+  const ctx = f.ctx();
+  ctx.config = { ...ctx.config, columns: [{ key: 'parked', label: 'Parked', role: 'doing', hidden: true },
+    ...ctx.config.columns] };
+  const [finding] = boardHealth(ctx).filter(({ kind }) => kind === 'doing_unclaimed');
+  assert.equal(finding.fix, 'cairn card claim c-000001');
+});

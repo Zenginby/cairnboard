@@ -1,6 +1,6 @@
 # Handing a card to an agent (#219)
 
-Status: approved · 2026-12-25, after three independent reviews
+Status: approved, step 1 not built yet (#269) · 2026-12-25, after three independent reviews
 
 ## Decision
 
@@ -102,4 +102,4 @@ Step 1:
 Step 2 adds tests for link encoding (spaces, `&`, `#`, non-ASCII and Windows paths) and a check by hand on macOS,
 Windows and Linux, with and without a handler.
 
-The decision is recorded on #219; step 1 gets its own issue.
+The decision is recorded on #219; step 1 is #269.

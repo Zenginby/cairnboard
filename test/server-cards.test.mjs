@@ -19,6 +19,7 @@ import { openContext } from '../core/context.mjs';
 import { readEvents } from '../core/events.mjs';
 import { renderMarkdown } from '../core/render.mjs';
 import { acceptanceItems } from '../core/frontmatter.mjs';
+import { mark } from '../server/card-marks.mjs';
 import { cardControls } from '../server/card-controls.mjs';
 import { createHmac } from 'node:crypto';
 import { readSettings, setConfig } from '../core/settings.mjs';
@@ -995,6 +996,32 @@ test('a done card is archived to the hidden done column and restored to Done; bo
     assert.equal(restored.headers.location, '/board?archive');
     assert.equal(f.current().data.column, done);
   });
+
+test('a card whose column was removed can be archived when the board shows it as done', async (t) => {
+  const f = actionFixture(t);
+  const file = join(f.dataDir, '.cairn/config.json');
+  const config = JSON.parse(readFileSync(file, 'utf8'));
+  config.columns = [...config.columns.filter(({ role }) => role === 'done'),
+    ...config.columns.filter(({ role }) => role !== 'done' && role !== 'doing'),
+    { key: 'archive', label: 'Archive', role: 'done', hidden: true }];
+  writeFileSync(file, JSON.stringify(config));
+  const card = join(f.dataDir, f.current().path);
+  writeFileSync(card, readFileSync(card, 'utf8').replace(/^column: .*$/mu, 'column: old-column'));
+  assert.equal((await f.send('/archive', {})).status, 303);
+  assert.equal(f.current().data.column, 'archive');
+});
+
+test('an answer is refused once the card no longer asks, even when its mark still matches', async (t) => {
+  const f = actionFixture(t);
+  const stale = { text: 'Blue', mark: mark('') };
+  const before = f.current().revision;
+  assert.equal((await f.send('/answer', stale)).status, 409);
+  assert.equal(f.current().revision, before);
+  const file = join(f.dataDir, f.current().path);
+  const text = readFileSync(file, 'utf8').replace(/^tags: .*\n/mu, '');
+  writeFileSync(file, text.replace(/^column: /mu, 'tags: [waiting]\ncolumn: '));
+  assert.equal((await f.send('/answer', stale)).status, 303);
+});
 
 test('without a hidden column there is nothing to archive to', async (t) => {
   const f = actionFixture(t);

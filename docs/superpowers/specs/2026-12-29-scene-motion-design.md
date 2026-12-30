@@ -1,7 +1,7 @@
 # Cam scene: smoother motion and a richer drawing
 
-Status: approach approved 2026-12-29. Part 1 (motion) was built first; part 2 (drawing) was shown as an animated sample
-in both modes and approved the same day, with one change: both modes keep one layout.
+Status: shipped (#279, #282); approach approved 2026-12-29. Part 1 (motion) was built first; part 2 (drawing) was
+shown as an animated sample in both modes and approved the same day, with one change: both modes keep one layout.
 
 ## Why
 

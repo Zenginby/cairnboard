@@ -33,8 +33,9 @@ Open them with `npm run design:serve` → `http://127.0.0.1:4391/prototypes/`.
 
 Read-only screens (Search, Graph, Setup, 404, 500) have no locked or 409 conflict state on purpose: they never write.
 
-**v1 keeps one theme family (Bento, light and dark).** Paper and Graphite stay in `design/themes/` and the prototypes
-for v1.1; the B/C code reads only the Bento tokens until then.
+**The app uses one theme family, Cam (light and dark):** `design/themes/cam.md`, `cam-dark.md` and
+`src/styles/glass.css`, on top of the Bento tokens the prototypes were drawn with. Paper and Graphite stay in
+`design/themes/` and the prototypes only.
 
 ## Known limits
 

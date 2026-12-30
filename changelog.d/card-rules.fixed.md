@@ -1,0 +1,4 @@
+- An answer sent from an old page is refused when the card no longer asks anything.
+- A card whose column was removed from the settings can be archived, restored and completed like the board shows it.
+- `card done` and `card claim` pick a visible column before a hidden one with the same role.
+- `card list --topic` ignores spaces around a topic that only done cards still have.

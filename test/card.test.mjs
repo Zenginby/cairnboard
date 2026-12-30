@@ -10,6 +10,7 @@ import { readEvents } from '../core/events.mjs';
 import { refresh } from '../core/index.mjs';
 import * as entity from '../core/entity.mjs';
 import { keyBetween } from '../core/position.mjs';
+import { endedClaim } from '../core/claim.mjs';
 import { columnFor, effectiveColumn, listCards, addCard, moveCard, claimCard,
   releaseCard, commentCard, checkCard, doneCard } from '../core/card.mjs';
 import { fixedClock, seedDataDir, tempDir } from './support/env.mjs';
@@ -90,6 +91,21 @@ test('missing roles fail with exit 5 and no write', (t) => {
   assert.throws(() => claimCard(ctx, card.id, {}), { code: 'no_role_column' });
   assert.throws(() => doneCard(ctx, card.id), { code: 'no_role_column' });
   assert.equal(show(ctx, card.id).revision, card.revision);
+});
+
+test('done and claim pick a visible column before a hidden one with the same role', (t) => {
+  const ctx = fixture(t);
+  const [first, ...rest] = ctx.config.columns;
+  const archive = { key: 'archive', label: 'Archive', role: 'done', hidden: true };
+  ctx.config = { ...ctx.config, columns: [first, archive, ...rest] };
+  assert.equal(columnFor(ctx.config, 'done').key, 'done');
+  assert.equal(columnFor({ columns: [first, archive] }, 'done').key, 'archive', 'the only one is still used');
+});
+
+test('a blank or numeric assignee has no claim that could end', () => {
+  const now = Date.parse('2026-01-02T00:00:00Z'), lease = '2026-01-01T00:00:00Z';
+  assert.deepEqual(endedClaim({ assignee: 'agy', lease }, now), { assignee: 'agy', lease });
+  for (const assignee of ['  ', 123, null]) assert.equal(endedClaim({ assignee, lease }, now), null);
 });
 
 test('effective columns govern every list filter and manual cards retain body bytes on claim', (t) => {

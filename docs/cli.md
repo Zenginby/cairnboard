@@ -56,7 +56,8 @@ Overlapping roots warn and are skipped. Observed kind spellings are stored as ex
 Data discovery order is `--data` > `CAIRN_DATA` > the path registered by `init` in the platform's
 `state.json` > `~/Cairn`. Initialization registers the folder; it does not change your shell's environment.
 The examples below use `--data` explicitly. Reads need no actor; writes take it from `--actor` or
-`CAIRN_ACTOR` (except `setup` and `agent install`). Events record `cli:owner`, while card ownership stores `owner`.
+`CAIRN_ACTOR` (except `setup`, `agent install` and `post-update`). Events record `cli:owner`, while card ownership
+stores `owner`.
 
 In your own terminal the actor defaults to `owner`, so `cairn card add --title "Next step"` works as it is. Set
 `CAIRN_ACTOR` to use another name. Scripts, redirected or `--json` output and coding agents' shells get no default: a
@@ -429,11 +430,11 @@ the full column.
 | Exit | Meaning |
 | --- | --- |
 | 0 | Completed |
-| 1 | Internal error |
-| 2 | Usage error or missing actor (`usage`, `actor_required`) |
+| 1 | Internal error (`internal`, `index_unavailable`) |
+| 2 | Usage error, missing actor, or an action that is off or belongs to the owner (`usage`, `actor_required`, `feature_disabled`, `owner_only`) |
 | 3 | Not found (`not_found`, `nothing_to_undo`) |
 | 4 | Conflict (`conflict`, `claimed`) |
-| 5 | Validation failed (`validation`, `unsafe_path`, `no_role_column`, `duplicate_id`, `format_too_new`, `unsupported_frontmatter`, `runtime_unsupported`) |
+| 5 | Validation failed (`validation`, `unsafe_path`, `no_role_column`, `duplicate_id`, `format_too_new`, `unsupported_frontmatter`, `bad_encoding`, `runtime_unsupported`) |
 | 6 | Locked; back off and retry |
 | 7 | Confirmation required or declined |
 

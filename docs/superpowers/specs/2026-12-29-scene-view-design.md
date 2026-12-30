@@ -1,6 +1,6 @@
 # Scene view: only the background, or only the timer
 
-Status: approved 2026-12-29, with a smaller timer than in the first trial.
+Status: shipped (#280); approved 2026-12-29, with a smaller timer than in the first trial.
 
 ## Why
 

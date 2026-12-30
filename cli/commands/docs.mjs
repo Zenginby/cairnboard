@@ -8,7 +8,7 @@ import { extractProjectLinks } from '../../core/project-links.mjs';
 import { locateLink, projectDocTree, readDoc, sourceHref } from '../../core/project-docs.mjs';
 import { foldTr, oneLine, stripHidden } from '../../core/text.mjs';
 import { editDistance } from '../../core/edit-distance.mjs';
-import { boolean, string } from '../options.mjs';
+import { boolean, readOptions, string } from '../options.mjs';
 import { bounded, clean } from '../output.mjs';
 
 // Read-only access to a project's documents (the `documents` setting): the same tree and the same path checks as the
@@ -248,9 +248,10 @@ export function docsCommands() {
   const base = { mode: 'read', needsData: true, dangerous: false };
   return [
     { ...base, name: 'project docs', summary: "List a project's documents from configured vaults and repositories.",
-      args: ['<ref>'], options: {}, run: runTree },
+      args: ['<ref>'], options: readOptions, run: runTree },
     { ...base, name: 'project doc', summary: "Read one of a project's documents or folders, read-only.",
       args: ['<ref>', '<path|link>'], options: {
+        ...readOptions,
         outline: boolean('List document sections and job counts.'),
         section: string('Read a section by anchor or unique heading.'),
       }, run: runDoc },

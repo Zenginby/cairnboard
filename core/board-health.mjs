@@ -1,5 +1,5 @@
 import { archiveAgentCards } from './agent-archive.mjs';
-import { archiveColumn, effectiveColumn, listCards } from './card.mjs';
+import { archiveColumn, columnFor, effectiveColumn, listCards } from './card.mjs';
 import { list, liveClaim, projectRefs, resolve } from './entity.mjs';
 import { normalizeId } from './ids.mjs';
 import { keyBetween } from './position.mjs';
@@ -137,7 +137,6 @@ export function boardHealth(ctx, { project, cards = list(ctx, 'card'), includeMa
       ? card.id : `@${card.path}`),
   }));
   const days = staleDays(ctx.config);
-  const firstDoing = ctx.config.columns.find((column) => column.role === 'doing');
   const refs = project && projectRefs(project);
   // A registered folder is the CLI default. Pin overrides to the inspected absolute root.
   const data = ctx.dataSource && !['default', 'state'].includes(ctx.dataSource) ? quote(ctx.root, true) : '';
@@ -170,9 +169,10 @@ export function boardHealth(ctx, { project, cards = list(ctx, 'card'), includeMa
         add('stale_doing', item, staleDetail(staleAge), `card update ${ref} --now '<current status>'`);
       }
       if (!live && !ended) {
-        const canClaim = column.key === firstDoing.key;
+        const claimTarget = columnFor(ctx.config, 'doing');
+        const canClaim = column.key === claimTarget.key;
         const detail = canClaim ? 'claim it or leave it if this is intentional'
-          : `claiming would move it to ${firstDoing.key}`;
+          : `claiming would move it to ${claimTarget.key}`;
         add('doing_unclaimed', item, `doing card has no claim; ${detail}`, canClaim ? `card claim ${ref}` : null);
       }
     } else if (column.role === 'done' && liveClaim(ctx, card.data)) {

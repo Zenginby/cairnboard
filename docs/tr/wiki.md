@@ -8,7 +8,18 @@ Pano ya da wiki işine `context` ile başlayın; sayfa özetleri ve bağlantı s
 node dist/cairn.mjs context --data "./cairn-data" --budget 1200 --json
 node dist/cairn.mjs wiki index --data "./cairn-data" --json
 node dist/cairn.mjs wiki index --format markdown --data "./cairn-data"
+node dist/cairn.mjs changes --since 0 --actor owner:external --diff --limit 20 --data "./cairn-data" --json
 ```
+
+`changes` kaydedilen yazmaları listeler; `--since <sıra|ISO>`, `--target <kimlik|yol>` ya da `--actor <ad>` ile
+süzün. `--diff` olay başına en çok 200 satır ve 16 KiB gösterir. Varsayılan sınır 20, en yüksek sınır 200 olaydır.
+Dışarıdan yapılan düzenlemeler, sunucu izlerken beş sessiz saniyeden sonra ya da CLI yazmalarından, `changes` ve
+`context` komutlarından önce kaydedilir. Sıradan okuma komutları ve `--dry-run` bunu yapmaz. İlk tarama başlangıç
+durumunu sessizce kaydeder. Salt okunur ya da kilitli veri klasöründe `reconcile_skipped` döner, okumalar sürer.
+
+`context --actor <ad>`, o aktörün son bağlam okumasından beri olan `owner_changes` kayıtlarını verir; aktör
+verilmezse son 24 saati gösterir. Çıkış 4 ile dönen revision çakışmasında `changes --target <ref> --diff`
+çalıştırın, notu yeniden okuyun ve güncel revision ile yeniden deneyin. Çakışma son kayıtlı aktörü ve zamanı bildirir.
 
 `note list` varsayılan olarak hızlı notları listeler; wiki sayfalarını katmak için `--all`, tür seçmek
 için `--kind concept` ekleyin. `note show` giden bağlantıları ve geri bağlantıları da verir. Bağlam
