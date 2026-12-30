@@ -26,6 +26,20 @@ test('shown titles respect delimiters, locale and the longest matching name', ()
   assert.equal(show('Atlas').text, 'Atlas');
   assert.equal(show('i̇la: site', ['ila']).text, 'Site');
   assert.equal(show('Atlas: first', undefined, 'en').text, 'First');
-  assert.deepEqual(show('  ilk adım (#7) sonra  ', []), { text: 'İlk adım (#7) sonra', issue: null });
+  assert.deepEqual(show('  ilk adım (#7) sonra  ', []), { text: 'ilk adım (#7) sonra', issue: null });
   assert.deepEqual(show('(#12)'), { text: '(#12)', issue: null });
+});
+
+test('capitalisation applies only to a leading letter after a removed name', () => {
+  assert.equal(show('iPhone ayarları').text, 'iPhone ayarları');
+  assert.equal(show('Atlas: 2. sürüm').text, '2. sürüm');
+  assert.equal(show('Atlas: `npm` ayarı').text, '`npm` ayarı');
+  assert.equal(show('Atlas: ').text, 'Atlas:');
+});
+
+test('spaced en and em dashes separate a name from the title', () => {
+  assert.equal(show('Atlas – keys').text, 'Keys');
+  assert.equal(show('Atlas — keys').text, 'Keys');
+  assert.equal(show('Atlas–keys').text, 'Atlas–keys');
+  assert.equal(show('Atlas —keys').text, 'Atlas —keys');
 });

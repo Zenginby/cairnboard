@@ -18,11 +18,12 @@ export function shownTitle(title, names, locale) {
   const matches = (prefix) => names.some((name) => normalizeSearch(name, locale) === normalizeSearch(prefix, locale)
     || normalizeSearch(name, 'en') === normalizeSearch(prefix, 'en'));
   // Match whole prefixes in the original text, longest first, even if normalization changes their length.
-  for (const separator of [...text.matchAll(/:|(?<=\s)·|(?<=\s)-(?=\s)/gu)].reverse()) {
+  for (const separator of [...text.matchAll(/:|(?<=\s)·|(?<=\s)[–—-](?=\s)/gu)].reverse()) {
     const prefix = text.slice(0, separator.index);
     if (!prefix.trim() || !matches(prefix)) continue;
-    text = text.slice(separator.index + 1).trim() || text;
+    const remaining = text.slice(separator.index + 1).trim();
+    if (remaining) text = remaining.replace(/^\p{L}/u, (letter) => letter.toLocaleUpperCase(locale));
     break;
   }
-  return { text: text.replace(/\p{L}/u, (letter) => letter.toLocaleUpperCase(locale)), issue };
+  return { text, issue };
 }
