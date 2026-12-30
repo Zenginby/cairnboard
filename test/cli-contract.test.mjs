@@ -206,6 +206,15 @@ test('schema needs no data and matches the public snapshot', async (t) => {
         replace: { type: 'boolean',
           summary: 'Replace the data folder with the snapshot; saves its current state first. Needs confirmation.' } },
       mode: 'read', needsData: false, dangerous: { option: 'replace' }, agentVisible: false, writeOption: 'replace' });
+  // Additive: these reads take `--preset` like every other read, and `sources` is a canonical field.
+  const preset = { type: 'string', summary: 'Read an uninitialized directory with default or tr-wiki schema.' };
+  for (const name of ['config', 'config get', 'project docs', 'project doc', 'topic list']) {
+    const command = expected.commands.find((item) => item.name === name);
+    command.options = { ...command.options, preset };
+  }
+  for (const type of ['note', 'research']) {
+    expected.fields[type].splice(expected.fields[type].indexOf('source') + 1, 0, 'sources');
+  }
   assert.deepEqual(response.json.data, expected);
   assert.deepEqual(response.json.data.errors, Object.entries(ERRORS).map(([code, exit]) => ({ code, exit })));
   const commands = response.json.data.commands;
@@ -398,6 +407,20 @@ test('ephemeral wiki reads leave all source files unchanged and split quick note
   assert.equal(all.json.data.items.find((item) => item.path.includes('kavramlar')).meta.kind, 'concept');
   const concepts = await f.run(['note', 'list', '--kind', 'concept', '--preset', 'tr-wiki', '--json']);
   assert.equal(concepts.json.data.items.length, 1);
+  assert.deepEqual(tree(f.data), before);
+});
+
+test('settings, topics and project documents of an uninitialized wiki can be read with --preset', async (t) => {
+  const f = fixture(t, false);
+  f.put('wiki/projeler/acme.md', '---\ntitle: Acme\nkonular:\n  - key: site\n    label: Site\n---\n# Acme\n');
+  const before = tree(f.data);
+  for (const args of [['config'], ['config', 'get', 'language'], ['topic', 'list', '--project', 'Acme'],
+    ['project', 'docs', 'Acme']]) {
+    const response = await f.run([...args, '--preset', 'tr-wiki', '--json']);
+    assert.equal(response.code, 0, `${args.join(' ')}: ${response.stdout}${response.stderr}`);
+  }
+  const doc = await f.run(['project', 'doc', 'Acme', 'missing.md', '--preset', 'tr-wiki', '--json']);
+  assert.equal(doc.json.error.code, 'not_found');
   assert.deepEqual(tree(f.data), before);
 });
 

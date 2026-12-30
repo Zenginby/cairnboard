@@ -3,7 +3,8 @@
 // the claim stops blocking other writers.
 export const CLAIM_TOLERANCE_MS = 5 * 60 * 1000;
 
-const leaseTime = (data) => (data?.assignee && typeof data.lease === 'string' ? Date.parse(data.lease) : NaN);
+const leaseTime = (data) => (typeof data?.assignee === 'string' && data.assignee.trim()
+  && typeof data.lease === 'string' ? Date.parse(data.lease) : NaN);
 
 /** True while the card's lease (with tolerance) still protects its claim at `now` (milliseconds). */
 export const claimLive = (data, now) => {

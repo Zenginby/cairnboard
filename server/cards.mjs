@@ -1,6 +1,6 @@
 // Card forms use the same write checks as Settings; only card fields are validated here.
 import { extensions } from '../core/config.mjs';
-import { answerOptions, mark } from './card-marks.mjs';
+import { mark } from './card-marks.mjs';
 import { cardQuestion } from './away.mjs';
 import { createHmac } from 'node:crypto';
 import { addCard, listCards, moveCard, checkCard, commentCard, releaseCard, archiveColumn, evidenceRequired,
@@ -288,22 +288,22 @@ export function createCards({ key, port, open, openWrite }) {
     { suffix: '/complete', fields: ['scope'], plan(ctx, current) {
       const target = ctx.config.columns.find((column) => column.role === 'done' && column.hidden !== true);
       if (!target) return bad('card.invalidColumn');
-      if (ctx.config.columns.find((column) => column.key === current.data.column)?.role === 'done') return null;
+      if (effectiveColumn(ctx.config, current).role === 'done') return null;
       return (write) => moveCard(write, current.id, { column: target.key });
     } },
     // Board buttons: a done card goes to the archive column, an archived one back to the first visible done column.
     // Both return to the board they were pressed on.
     { suffix: '/archive', fields: [], next: () => '/board', plan(ctx, current) {
       const target = archiveColumn(ctx.config);
-      const column = ctx.config.columns.find(({ key }) => key === current.data.column);
-      if (!target || column?.role !== 'done') return bad('card.invalidColumn');
+      const column = effectiveColumn(ctx.config, current);
+      if (!target || column.role !== 'done') return bad('card.invalidColumn');
       if (column.key === target.key) return null;
       return (write) => moveCard(write, current.id, { column: target.key });
     } },
     { suffix: '/restore', fields: [], next: () => '/board?archive', plan(ctx, current) {
-      const column = ctx.config.columns.find(({ key }) => key === current.data.column);
+      const column = effectiveColumn(ctx.config, current);
       const target = ctx.config.columns.find((item) => item.role === 'done' && item.hidden !== true);
-      if (!target || column?.hidden !== true) return bad('card.invalidColumn');
+      if (!target || column.hidden !== true) return bad('card.invalidColumn');
       return (write) => moveCard(write, current.id, { column: target.key });
     } },
     // A claim whose lease ran out still names its agent; Release clears it so the card reads as free. The form names
@@ -348,10 +348,8 @@ export function createCards({ key, port, open, openWrite }) {
         const text = lines(values.text).trim();
         if (!text || text.length > 2000) return bad('waiting.invalidAnswer');
       }, plan(ctx, current, values) {
-        const column = effectiveColumn(ctx.config, current);
-        if (column.role === 'done' || column.hidden === true || answerOptions(current.data).mark !== values.mark) {
-          return CONFLICT;
-        }
+        // The form may be stale: the card can be done, or no longer ask, even when its marks still match.
+        if (cardQuestion(ctx, current)?.mark !== values.mark) return CONFLICT;
         return (write) => commentCard(write, current.id, lines(values.text).trim(),
           { ifRevision: current.revision, answer: true });
       } },
@@ -438,7 +436,7 @@ export function createCards({ key, port, open, openWrite }) {
     // `claimEnded`: the agent and lease time of a claim that ran out, which the card page offers to release (not on a
     // done card); `now` is the time it was judged at, for the page's "ago" text.
     const now = ctx.clock.now().getTime();
-    const done = ctx.config.columns.find(({ key }) => key === card?.data.column)?.role === 'done';
+    const done = card ? effectiveColumn(ctx.config, card).role === 'done' : false;
     const claimEnded = card && !done ? endedClaim(card.data, now) : null;
     return { state: 'ready', csrf, columns: ctx.config.columns, projects, card, items, claimEnded, now,
       question: card ? cardQuestion(ctx, card) : null,

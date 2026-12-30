@@ -1,6 +1,6 @@
 # Board cards: what you owe stands apart, and a filter for it
 
-Status: approved · 2026-12-30
+Status: shipped (#284); approved · 2026-12-30
 
 ## Why
 
@@ -84,7 +84,7 @@ answered yet.
 
 - "Needs you {n}" is the first button of the toolbar, in the lower part's colours. Each column with such cards has the
   same button with its own count beside its title. Both turn the one filter on and off (`aria-pressed`).
-- It combines with search, project, priority and, later, topic. Its count follows the other filters, as the priority
+- It combines with search, project, priority and topic. Its count follows the other filters, as the priority
   counts do. "Clear filters" turns it off too.
 - While it is on, requests are not cut. An empty column says that nothing needs you there.
 - The toolbar button is hidden when no card on the page waits and the filter is off. Live updates keep the filter.
@@ -96,7 +96,7 @@ answered yet.
    suggestion only fills a draft. An agent may act on an answer at once, and a press meant to drag or scroll must not
    send one. The button is a link, `/cards/<id>?answer=<n>`, so it also works without scripts. An `answer` that is not
    one of the card's suggestions is ignored.
-2. **Topics come first.** Topics on cards are being built and change the same component. This face shows the topic
+2. **Topics come first.** Topics on cards (#283) changed the same component first. This face shows the topic
    beside the project on every board, in place of the chip planned there.
 
 ## Must keep working

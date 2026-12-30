@@ -44,6 +44,16 @@ test('an agent adds a topic, files a card and reads the counts', async (t) => {
   for (const name of ['none', 'None', 'NONE', '']) assert.deepEqual(await titles(name), ['B']);
 });
 
+test('spaces around a topic that only a done card still has do not matter', async (t) => {
+  const { ok, topic, titles, add } = await fixture(t);
+  await topic('add', 'Payments');
+  const card = await add('A', '--topic', 'payments');
+  await ok('card', 'done', card.id);
+  await topic('rm', 'payments');
+  assert.deepEqual(await titles('payments', '--all'), ['A']);
+  assert.deepEqual(await titles(' payments ', '--all'), ['A']);
+});
+
 test('a wrong topic exits 5, a missing project exits 2', async (t) => {
   const { run, topic, acme } = await fixture(t);
   await topic('add', 'Payments');

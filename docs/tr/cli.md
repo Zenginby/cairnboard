@@ -57,7 +57,7 @@ Başlatılmış kasalarda tespit yalnız eksik şema girdilerini ekler; mevcut k
 Veri keşif sırası: `--data` > `CAIRN_DATA` > `init` ile platformun `state.json` dosyasına kaydedilen yol
 > `~/Cairn`. Başlatma klasörü kaydeder; kabuğun ortam değişkenlerini değiştirmez. Aşağıdaki örnekler
 `--data` kullanır. Okumalarda aktör gerekmez; yazmalar onu `--actor` ya da `CAIRN_ACTOR` ile alır
-(`setup` ve `agent install` hariç). Olaylarda `cli:owner`, kartın sahip alanında `owner` tutulur.
+(`setup`, `agent install` ve `post-update` hariç). Olaylarda `cli:owner`, kartın sahip alanında `owner` tutulur.
 
 Kendi terminalinizde aktör varsayılan olarak `owner` olur; `cairn card add --title "Sonraki adım"` olduğu gibi
 çalışır. Başka bir ad için `CAIRN_ACTOR` ayarlayın. Betiklerde, yönlendirilen ya da `--json` çıktıda ve kod
@@ -110,6 +110,22 @@ cairn journal add --label acme --title zorblax --item "Completed both checks" \
 
 `card add` kartı sütununun sonuna ekler (`--column` verilmezse ilk sütun); `--before <ref>` ve `--after <ref>`
 `card move` gibi kartı o sütundaki bir kartın önüne ya da arkasına koyar.
+
+Sahibe soru sormak için `card add` ya da `card update` komutunda `--needs` kullanın. İsterseniz `--choice`
+seçeneğini yineleyerek, önerdiğiniz başta olmak üzere 1-5 farklı cevap önerin.
+
+```sh
+cairn card update <ref> --needs 'Hangi renk?' --choice 'Mavi' --choice 'Yeşil' --actor agent --json
+cairn card update <card-id> --needs 'Hayvanlar?' --choice 'Kedi' --choice 'Köpek' --multi-choice --actor agent --json
+```
+
+`--multi-choice` seçeneğini yalnız sahip birden çok cevabı birlikte seçebilecekse, en az iki cevapla kullanın.
+Yeni verilen cevaplarda varsayılan tek seçimdir.
+
+Her cevap en çok 200 karakterlik, boş olmayan tek satır düz metindir; baştaki ve sondaki boşluklar silinir. Cevaplar
+sırasıyla frontmatter'da `choices` altında saklanır, kart JSON'unda `content.choices` olarak döner. Yeni cevaplar
+listenin yerine geçer ve kartta bir soru ister. Soruyu yeni cevap vermeden değiştirmek, `--needs ''` ile silmek ya da
+cevaplamak eski önerileri kaldırır. Öneriler sahibin kararı için isteğe bağlı metindir, işlem yetkisi vermez.
 
 `claim` kartı ilk `doing` rollü sütuna taşır; varsayılan süre 120 dakikadır. Uzun işlerde
 `card claim <ref> --renew`, bırakmak için `card release <ref>` kullanın (aktör ve veri seçenekleriyle).
@@ -419,11 +435,11 @@ sayar ve eşit konumları sütunun tamamında denetler.
 | Çıkış | Anlamı |
 | --- | --- |
 | 0 | Tamamlandı |
-| 1 | İç hata |
-| 2 | Kullanım hatası veya eksik aktör (`usage`, `actor_required`) |
+| 1 | İç hata (`internal`, `index_unavailable`) |
+| 2 | Kullanım hatası, eksik aktör, kapalı özellik veya yalnız sahibin yapabileceği işlem (`usage`, `actor_required`, `feature_disabled`, `owner_only`) |
 | 3 | Bulunamadı (`not_found`, `nothing_to_undo`) |
 | 4 | Çakışma (`conflict`, `claimed`) |
-| 5 | Doğrulama başarısız (`validation`, `unsafe_path`, `no_role_column`, `duplicate_id`, `format_too_new`, `unsupported_frontmatter`, `runtime_unsupported`) |
+| 5 | Doğrulama başarısız (`validation`, `unsafe_path`, `no_role_column`, `duplicate_id`, `format_too_new`, `unsupported_frontmatter`, `bad_encoding`, `runtime_unsupported`) |
 | 6 | Kilitli; bekleyip yeniden deneyin |
 | 7 | Onay gerekli veya reddedildi |
 

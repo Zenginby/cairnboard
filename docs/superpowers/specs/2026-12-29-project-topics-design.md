@@ -1,8 +1,8 @@
 # Project topics: read a long plan by topic, count work from cards, start a project with a summary
 
 Status: approved by the owner · 2026-12-29. Plans: step 1 (done),
-`docs/superpowers/plans/2026-12-29-project-topics-reading.md`; step 2,
-`docs/superpowers/plans/2026-12-30-project-topics-cards.md`
+`docs/superpowers/plans/2026-12-29-project-topics-reading.md`; step 2 (done, #283),
+`docs/superpowers/plans/2026-12-30-project-topics-cards.md`; step 3 has no plan yet.
 
 ## Why
 
@@ -181,8 +181,8 @@ cairn card list --project <project> --topic <topic|none> --compact --json
 
 - **Project page:** a Topics box above the open cards: label, open count, how many are in progress, and "No topic" when
   there are such cards. A row opens the board for that project and topic. The open cards box stays as it is.
-- **Board:** `?project=…&topic=…`, and a topic choice in the toolbar when the board shows one project. Cards on that
-  board show their topic.
+- **Board:** `?project=…&topic=…`, and a topic choice in the toolbar when the board shows one project. Cards
+  show their topic on every board (changed by the board card design, #284).
 - **Card form and page:** a Topic choice with the chosen project's topics. If the project changes and the topic does
   not, the topic is removed, as in the CLI. If the user picked a topic that the chosen project does not have, the form
   comes back with an error. Both work without JavaScript.

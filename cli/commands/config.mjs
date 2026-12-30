@@ -15,6 +15,7 @@ import { shadowStats } from '../../core/shadow.mjs';
 import { revision } from '../../core/store.mjs';
 import { oneLine, stripHidden } from '../../core/text.mjs';
 import { inAgentShell } from '../confirm.mjs';
+import { readOptions } from '../options.mjs';
 import { actorPattern } from '../output.mjs';
 
 const FEATURES = [
@@ -272,7 +273,7 @@ export function configCommands() {
       name: 'config',
       summary: 'Show feature settings, shadow size and last change.',
       args: [],
-      options: {},
+      options: readOptions,
       mode: 'read',
       needsData: true,
       dangerous: false,
@@ -286,7 +287,7 @@ export function configCommands() {
       summary: 'Get one setting: a feature, the language, the claim lease, the board columns, a project, '
         + 'archive days, wiki checks or document sources.',
       args: ['<feature>'],
-      options: {},
+      options: readOptions,
       mode: 'read',
       needsData: true,
       dangerous: false,

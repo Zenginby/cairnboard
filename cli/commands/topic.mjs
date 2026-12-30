@@ -3,6 +3,7 @@ import { resolve } from '../../core/entity.mjs';
 import { CairnError } from '../../core/errors.mjs';
 import { cardTopic, findTopic, NO_TOPIC, readTopics, unknownTopic } from '../../core/topic-names.mjs';
 import { addTopic, removeTopic, renameTopic, topicCounts } from '../../core/topic.mjs';
+import { readOptions } from '../options.mjs';
 import { table } from '../output.mjs';
 import { mutation, mutationOptions, selectedProject } from './write.mjs';
 
@@ -16,10 +17,11 @@ export function topicFilter(ctx, opts) {
   const selected = resolve(ctx, 'project', projectRef(opts));
   const project = `@${selected.path}`;
   const topics = readTopics(selected.data.topics);
-  if (!cardTopic([], opts.topic)) return { project, topic: NO_TOPIC };
+  const wanted = cardTopic([], opts.topic);
+  if (!wanted) return { project, topic: NO_TOPIC };
   const match = findTopic(topics, opts.topic);
   if (match) return { project, topic: match.key };
-  const topic = opts.topic;
+  const topic = wanted.key;
   // An unknown key can survive on finished cards even after it disappears from topic list.
   if (!listCards(ctx, { project, topic, includeDone: true }).length) {
     throw unknownTopic(topics, topic);
@@ -55,7 +57,8 @@ function edit(change) {
 export function topicCommands({ string }) {
   const base = { mode: 'write', needsData: true, dangerous: false, options: {} };
   return [
-    { ...base, name: 'topic list', summary: 'List topics and card counts.', args: [], mode: 'read', run: list },
+    { ...base, name: 'topic list', summary: 'List topics and card counts.', args: [], mode: 'read',
+      options: readOptions, run: list },
     { ...base, name: 'topic add', summary: 'Add a project topic.', args: ['<label>'], run: edit(addTopic) },
     { ...base, name: 'topic rename', summary: 'Rename a project topic.',
       args: ['<topic>', '<label>'], run: edit(renameTopic) },
