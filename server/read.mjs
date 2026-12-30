@@ -107,6 +107,7 @@ export function homeResult(ctx, view = homeView(ctx)) {
 
 // The bell's own classification without its cap, so counts are exact and an older failed card is not left out.
 const attentionView = (ctx) => notificationsView(ctx, null, null, { limit: Infinity });
+const waitingPaths = (waiting) => new Set(waiting.map((item) => item.path));
 
 export function awayResult(ctx, since) {
   return index.withReadCache(ctx, () => okEnvelope(
@@ -399,26 +400,32 @@ export function createRead({ open, render = createRenderPool().render }) {
     async projects() {
       const ctx = await openRead();
       return index.withReadCache(ctx, () => {
-        const view = projectsView(ctx);
+        const { waiting } = waitingCards(ctx);
+        const view = projectsView(ctx, {}, { asks: waitingPaths(waiting) });
         return okEnvelope(view.data, [...ctx.warnings, ...view.warnings]);
       });
     },
     async waiting() {
       const ctx = await openRead();
-      return index.withReadCache(ctx, () => okEnvelope(waitingCards(ctx), ctx.warnings));
+      return index.withReadCache(ctx, () => {
+        const { waiting, answered } = waitingCards(ctx);
+        const itemData = ({ path, projectRef, ...item }) => item;
+        return okEnvelope({ waiting: waiting.map(itemData), answered: answered.map(itemData) }, ctx.warnings);
+      });
     },
     async home() {
       let ctx;
       try { ctx = await open(); } catch (error) { throw new DataNotReadyError(error); }
       return index.withReadCache(ctx, async () => {
-        const view = homeView(ctx, {}, { scope: 'owner' });
+        const { waiting } = waitingCards(ctx);
+        const view = homeView(ctx, {}, { scope: 'owner', asks: waitingPaths(waiting) });
         if (view.journalEntity) {
           const journal = { entity: view.journalEntity, data: view.data.journal, warnings: view.warnings };
           await renderView(ctx, journal, render);
         }
         const research = homeResearch(ctx);
         view.warnings.push(...research.warnings);
-        Object.assign(view.data, homeOverview(ctx, view.journalEntity), { research: research.research });
+        Object.assign(view.data, homeOverview(ctx, view.journalEntity, waiting), { research: research.research });
         return homeResult(ctx, view);
       });
     },
@@ -427,7 +434,7 @@ export function createRead({ open, render = createRenderPool().render }) {
 
 // Home uses the first visible doing/todo column's key, so review columns and translated labels never select cards.
 // `today` is the journal entity Home already read: when it is the newest day its body is reused, not read again.
-export function homeOverview(ctx, today = null) {
+export function homeOverview(ctx, today = null, waiting = waitingCards(ctx).waiting) {
   const board = boardView(ctx, {}, { scope: 'owner' }).data.columns;
   const doingKey = board.find((column) => column.role === 'doing')?.key;
   const nextKey = board.find((column) => column.role === 'todo')?.key;
@@ -442,8 +449,11 @@ export function homeOverview(ctx, today = null) {
     ? today.body : journal.show(ctx, latest.date).body;
   const latestDay = latest ? { date: latest.date,
     jobs: journal.sections(latestBody).map((job) => stripHidden(job.title).text) } : null;
-  const { waiting } = waitingCards(ctx);
-  return { today: now, inProgress, upNext, latestDay, waiting: { total: waiting.length, items: waiting.slice(0, 3) },
+  const boardDetails = new Map();
+  const projects = waiting.length ? projectMap(ctx, { boardDetails }) : new Map();
+  const items = waiting.map(({ path, projectRef, ...item }) =>
+    ({ ...item, projectInfo: boardDetails.get(projects.get(projectRef))?.project ?? null }));
+  return { today: now, inProgress, upNext, latestDay, waiting: { total: waiting.length, items },
     journalCount: new Set(days.map((day) => day.date)).size,
     calendar: { today: now, month, latest: latest?.date ?? null,
       days: [...new Set(days.filter((day) => day.date.startsWith(`${month}-`)).map((day) => day.date))] },

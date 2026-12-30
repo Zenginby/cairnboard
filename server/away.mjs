@@ -4,6 +4,7 @@ import { readEvents } from '../core/events.mjs';
 import { changeSince, historyBefore } from '../core/changes.mjs';
 import { dayOf } from '../core/dates.mjs';
 import { listCards, effectiveColumn, timerComment, cardAttentionTag } from '../core/card.mjs';
+import { endedClaim } from '../core/claim.mjs';
 import { list } from '../core/entity.mjs';
 import { normalizeId } from '../core/ids.mjs';
 import { filesystemPathKey } from '../core/paths.mjs';
@@ -282,6 +283,7 @@ export function ownerQuestions(ctx, { cards = listCards(ctx, { includeDone: true
 export function waitingCards(ctx) {
   const cards = listCards(ctx, { includeDone: true });
   const questions = ownerQuestions(ctx, { cards, keyFor: (card) => card.path });
+  const now = ctx.clock.now().getTime();
   const projects = new Map();
   for (const project of list(ctx, 'project')) {
     for (const ref of [project.id, `@${project.path.slice(0, -3)}`, `@${project.path}`]) {
@@ -293,9 +295,13 @@ export function waitingCards(ctx) {
     const question = questions.get(card.path);
     if (!question) continue;
     const column = effectiveColumn(ctx.config, card);
-    const item = { ...question, title: plain(card.title), project: projects.get(card.data.project) ?? null,
+    const assignee = plain(card.data.assignee) || null;
+    const item = { ...question, path: card.path, projectRef: card.data.project,
+      title: plain(card.title), project: projects.get(card.data.project) ?? null,
       column: plain(column.label), priority: priorityOrder.has(card.data.priority) ? card.data.priority : 'normal',
-      updated: typeof card.data.updated === 'string' ? card.data.updated : null };
+      updated: typeof card.data.updated === 'string' ? card.data.updated : null,
+      now: plain(card.data.now), next: plain(card.data.next), assignee,
+      claimEnded: assignee !== null && endedClaim(card.data, now) !== null, acceptance: card.acceptance };
     (question.answer ? answered : waiting).push(item);
   }
   waiting.sort((a, b) => priorityOrder.get(a.priority) - priorityOrder.get(b.priority)

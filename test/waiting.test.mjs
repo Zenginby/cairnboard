@@ -98,8 +98,10 @@ test('waiting includes needs and notification-only cards, with priority order an
   assert.equal(waiting[2].needs, '');
   assert.equal(waiting[2].mark, mark(''));
   assert.ok(waiting.every((item) => Array.isArray(item.choices) && item.choices.length === 0));
-  assert.deepEqual((await f.reader.waiting()).data, { waiting, answered });
-  assert.deepEqual((await f.reader.home()).data.waiting, { total: 5, items: waiting.slice(0, 3) });
+  const items = waiting.map(({ path, projectRef, ...item }) => item);
+  assert.deepEqual((await f.reader.waiting()).data, { waiting: items, answered });
+  assert.deepEqual((await f.reader.home()).data.waiting,
+    { total: 5, items: items.map((item) => ({ ...item, projectInfo: null })) });
   const ctx = f.open();
   const questions = ownerQuestions(ctx);
   assert.deepEqual([...questions.keys()].sort(), [urgent, important, tagged, '@cards/no-id', low].sort());
@@ -114,18 +116,25 @@ test('waiting includes needs and notification-only cards, with priority order an
 
 test('board questions disappear after an answer and return after an agent updates needs', async (t) => {
   const f = fixture(t);
-  const id = f.add('Question', { needs: 'Decide', choices: ['Green', 'Blue'], multiChoice: true });
+  mkdirSync(join(f.opts.dataDir, 'projects'), { recursive: true });
+  const project = 'projects/alpha.md';
+  writeFileSync(join(f.opts.dataDir, project), '---\nid: p-000001\ntitle: Alpha\n---\n');
+  const id = f.add('Question', { project: 'p-000001', needs: 'Decide', choices: ['Green', 'Blue'], multiChoice: true });
   const question = async () => (await f.reader.board({ scope: 'owner' })).data.columns
     .flatMap((column) => column.cards).find((card) => card.id === id).question;
   assert.deepEqual(await question(), { needs: 'Decide', choices: ['Green', 'Blue'], multiChoice: true });
-  assert.equal((await f.reader.home()).data.waiting.total, 1);
+  const before = (await f.reader.home()).data;
+  assert.equal(before.waiting.total, 1);
+  assert.equal(before.projectCards[project].waiting, 1);
   assert.equal((await f.post(id, { text: 'Green', mark: f.get().waiting[0].mark })).status, 303);
   assert.equal(f.card(id).data.needs, 'Decide');
   assert.equal(await question(), null);
   const ctx = f.open();
   assert.equal(ownerQuestions(ctx).get(id).answer.text, 'Green');
   assert.deepEqual((await f.reader.waiting()).data.waiting, []);
-  assert.equal((await f.reader.home()).data.waiting.total, 0);
+  const after = (await f.reader.home()).data;
+  assert.deepEqual(after.waiting, { total: 0, items: [] });
+  assert.equal(after.projectCards[project].waiting, before.projectCards[project].waiting - 1);
   const updated = await runCli(['card', 'update', id, '--needs', 'Decide again', '--actor', 'worker', '--json'],
     { home: f.opts.home, data: f.opts.dataDir, clock: f.clock });
   assert.equal(updated.code, 0, updated.stderr);
@@ -136,9 +145,12 @@ test('board questions disappear after an answer and return after an agent update
 
 test('duplicate card ids leave each file with its own question until the ids are repaired', async (t) => {
   const f = fixture(t);
+  const project = 'projects/alpha.md';
+  mkdirSync(join(f.opts.dataDir, 'projects'), { recursive: true });
+  writeFileSync(join(f.opts.dataDir, project), '---\nid: p-000001\ntitle: Alpha\n---\n');
   mkdirSync(join(f.opts.dataDir, 'cards'), { recursive: true });
   const put = (name, fields) => writeFileSync(join(f.opts.dataDir, 'cards', `${name}.md`),
-    `---\nid: c-000001\ntitle: ${name}\n${fields}\n---\n`);
+    `---\nid: c-000001\ntitle: ${name}\nproject: p-000001\n${fields}\n---\n`);
   put('First', 'column: backlog\nneeds: First question');
   put('Second', 'column: backlog\nneeds: Second question');
   put('Done', 'column: done\nneeds: Finished');
@@ -147,11 +159,39 @@ test('duplicate card ids leave each file with its own question until the ids are
   const expected = [['First', 'First question'], ['Second', 'Second question'], ['Tagged', '']];
   assert.deepEqual(f.get().waiting.map((item) => [item.title, item.needs]), expected);
   assert.deepEqual((await f.reader.waiting()).data.waiting.map((item) => [item.title, item.needs]), expected);
-  assert.equal((await f.reader.home()).data.waiting.total, 3);
+  const home = (await f.reader.home()).data;
+  assert.equal(home.waiting.total, 3);
+  for (const { projectCards } of [home, (await f.reader.projects()).data]) {
+    assert.equal(projectCards[project].waiting, expected.length);
+    assert.deepEqual(projectCards[project].job, { kind: 'todo', id: 'c-000001', title: 'Other', date: null });
+  }
   const board = await f.reader.board({ scope: 'owner' });
   assert.deepEqual(board.data.columns.flatMap((column) => column.cards)
     .map((card) => [card.content.title, card.question?.needs ?? null]),
   [['First', 'First question'], ['Other', null], ['Second', 'Second question'], ['Tagged', ''], ['Done', null]]);
+});
+
+test('waiting adds cleaned card details and claim expiry at the context time', (t) => {
+  const f = fixture(t);
+  mkdirSync(join(f.opts.dataDir, 'cards'), { recursive: true });
+  const put = (name, fields, body = '') => {
+    const lines = Object.entries({ title: name, tags: ['waiting'], ...fields })
+      .map(([key, value]) => `${key}: ${JSON.stringify(value)}`);
+    writeFileSync(join(f.opts.dataDir, 'cards', `${name}.md`), `---\n${lines.join('\n')}\n---\n${body}`);
+  };
+  put('Expired', { now: ' Draft\u200b\ntext ', next: ' Check\ncopy ', assignee: ' worker\u200b\nteam ',
+    lease: '2026-11-20T09:54:59Z' }, '## Acceptance\n\n- [x] First\n- [ ] Second\n');
+  put('Live', { assignee: 'worker', lease: '2026-11-20T09:55:00Z' });
+  put('Manual', { assignee: 'worker' });
+  put('Malformed', { now: 7, next: ['later'], assignee: { name: 'worker' }, lease: '2026-11-20T09:54:59Z' });
+  const details = ({ title, now, next, assignee, claimEnded, acceptance }) =>
+    [title, now, next, assignee, claimEnded, acceptance];
+  assert.deepEqual(f.get().waiting.map(details), [
+    ['Expired', 'Draft text', 'Check copy', 'worker team', true, { done: 1, total: 2 }],
+    ['Live', '', '', 'worker', false, { done: 0, total: 0 }],
+    ['Malformed', '', '', null, false, { done: 0, total: 0 }],
+    ['Manual', '', '', 'worker', false, { done: 0, total: 0 }],
+  ]);
 });
 
 test('board reads the event log lazily and once per request for multiple owner comments', async (t) => {

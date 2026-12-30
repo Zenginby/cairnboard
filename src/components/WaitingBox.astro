@@ -8,7 +8,7 @@ const { waiting } = Astro.props;
       <h2 id="waiting-title">{t('waiting.title')}</h2>
       <span class="panel-subtitle">{t('waiting.count', { count: waiting.total })}</span>
     </summary>
-    <ul class="summary-list">{waiting.items.map((item) => <li class="summary-row">
+    <ul class="summary-list">{waiting.items.slice(0, 3).map((item) => <li class="summary-row">
       <div class="row-copy">
         {item.id ? <a id={`waiting-card-${item.id}`} class="row-title"
           href={`/cards/${encodeURIComponent(item.id)}`}>{item.title}</a>

@@ -4,7 +4,9 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { initDataDir } from '../core/roots.mjs';
 import { openContext } from '../core/context.mjs';
-import { homeView, projectsView, projectSummary } from '../cli/views.mjs';
+import { listCards } from '../core/card.mjs';
+import { list } from '../core/entity.mjs';
+import { homeView, projectsView, projectCardSummary, projectSummary } from '../cli/views.mjs';
 import { createRead } from '../server/read.mjs';
 import { human } from '../cli/output.mjs';
 import { tempDir, fixedClock } from './support/env.mjs';
@@ -81,6 +83,42 @@ test('Home, My projects and the project cover read the same summary', async (t) 
     assert.deepEqual(all[path], home[path], path);
   }
   assert.deepEqual(cover, home['projects/alpha.md']);
+});
+
+test('project jobs prefer recent doing work, then board order, then the latest journal job', (t) => {
+  const f = sampleData(t);
+  const project = 'p-000001';
+  const updated = '2026-11-10T12:00:00Z';
+  const title = 'New\u200b\nwork ' + 'x'.repeat(200);
+  f.put('cards/a4.md', { id: 'c-000009', title: 'Other doing', column: 'doing', project, position: 'a2', updated });
+  f.put('cards/a5.md', { id: 'c-000010', title, column: 'doing', project, position: 'a1', updated });
+  f.put('cards/a6.md', { id: 'c-000011', title: 'Other undated', column: 'doing', project });
+  f.put('cards/a7.md', { id: 'c-000012', title: 'New todo', column: 'backlog', project, position: 'a1', updated });
+  const ctx = f.open();
+  const cards = listCards(ctx, { includeDone: true });
+  const projects = list(ctx, 'project');
+  const asks = new Set();
+  const summaries = () => projectCardSummary(ctx, projects, cards, { asks });
+  const alpha = () => summaries()['projects/alpha.md'];
+  assert.deepEqual(alpha().job, {
+    kind: 'doing', id: 'c-000010', title: 'New work ' + 'x'.repeat(191), date: null,
+  });
+  assert.equal(alpha().waiting, 0);
+  asks.add('cards/a5.md');
+  assert.deepEqual(alpha().job, { kind: 'doing', id: 'c-000009', title: 'Other doing', date: null });
+  asks.add('cards/a4.md');
+  assert.deepEqual(alpha().job, { kind: 'doing', id: 'c-000002', title: 'Alpha build', date: null });
+  asks.add('cards/a2.md');
+  asks.add('cards/a6.md');
+  assert.deepEqual(alpha().job, { kind: 'todo', id: 'c-000001', title: 'Alpha plan', date: null });
+  asks.add('cards/a1.md');
+  assert.deepEqual(alpha().job, { kind: 'todo', id: 'c-000012', title: 'New todo', date: null });
+  asks.add('cards/a7.md');
+  assert.deepEqual(alpha().job, { kind: 'journal', id: null, title: 'Alpha: second', date: '2026-11-09' });
+  assert.equal(alpha().waiting, 6);
+  assert.equal(summaries()['projects/gamma.md'].job, null);
+  const original = projectCardSummary(ctx, projects, cards)['projects/alpha.md'];
+  assert.deepEqual(Object.keys(original), ['total', 'done', 'doing', 'todo', 'upcoming', 'status', 'lastJob']);
 });
 
 test('card show prints now, next and needs on their own lines', () => {

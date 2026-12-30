@@ -210,6 +210,51 @@ test('Board and documents join all project reference forms without changing CLI 
   assert.equal(showView(ctx, 'note', 'n-000001').data.content.project, '@projects/alpha.md');
 });
 
+test('Home requests reuse board project metadata and Projects counts Home-hidden requests', async (t) => {
+  const { open, put, data } = documentFixture(t);
+  const configPath = join(data, '.cairn/config.json');
+  const config = JSON.parse(readFileSync(configPath, 'utf8'));
+  config.home = { hiddenProjects: ['p-000002'] };
+  writeFileSync(configPath, JSON.stringify(config));
+  put('projects/alpha.md', { id: 'p-000001', title: 'Alpha', tone: 3, aliases: ['First', 'Alpha API'] });
+  for (const [i, project] of ['p-000001', '@projects/alpha', '@projects/alpha.md', 'p-000002', 'missing'].entries()) {
+    put(`cards/request-${i}.md`,
+      { id: `c-00001${i}`, title: `Request ${i}`, project, column: 'doing', needs: 'Decide' });
+  }
+  const reader = createRead({ open, render: () => ({ html: '' }) });
+  const { data: { waiting } } = await reader.waiting();
+  const { data: home } = await reader.home();
+  const { data: projects } = await reader.projects();
+  const board = (await reader.board()).data.columns.flatMap((column) => column.cards);
+  assert.equal(home.waiting.total, 5);
+  assert.deepEqual(home.waiting.items.map(({ projectInfo, ...item }) => item), waiting);
+  for (const item of home.waiting.items) {
+    const project = board.find((card) => card.id === item.id).project;
+    const { id, title, tone, names } = project ?? {};
+    assert.deepEqual(item.projectInfo, project ? { id, title, tone, names } : null);
+  }
+  assert.equal(home.projectCards['projects/alpha.md'].waiting,
+    waiting.filter((item) => item.project === 'Alpha').length);
+  assert.deepEqual(projects.projectCards['projects/alpha.md'], home.projectCards['projects/alpha.md']);
+  assert.equal(projects.projectCards['projects/beta.md'].waiting,
+    waiting.filter((item) => item.project === 'Beta').length);
+});
+
+test('CLI and API Home keep their original envelope with waiting cards present', async (t) => {
+  const { open, put, data, home, clock } = documentFixture(t);
+  put('cards/work.md', { id: 'c-000001', title: 'Work', project: 'p-000001', column: 'doing', needs: 'Decide' });
+  let response;
+  const res = { setHeader() {}, end(body) { response = JSON.parse(body); } };
+  await createApi({ open })({ url: '/api/home', method: 'GET' }, res, '/api/home');
+  assert.equal(res.statusCode, 200);
+  const cli = await runCli(['home', '--json'], { home, data, clock });
+  assert.equal(cli.code, 0, cli.stderr);
+  assert.deepEqual(cli.json, response);
+  assert.deepEqual(Object.keys(response.data).sort(),
+    ['featuredProject', 'journal', 'journalCount', 'openCards', 'pinned', 'projects', 'recentNotes']);
+  assert.equal(response.data.openCards.find((card) => card.id === 'c-000001').content.needs, 'Decide');
+});
+
 test('the board API and CLI retain the original card fields with aliases and topics present', async (t) => {
   const { open, put, data, home, clock } = documentFixture(t);
   put('projects/alpha.md', { id: 'p-000001', title: 'Alpha', aliases: ['First'], topics: { site: 'Site' } });
