@@ -14,6 +14,7 @@ const CARD_ID = /^c-[0-9a-hjkmnp-tv-z]{6}$/u;
 // Carries "a card was added" over the reload of a page that has no live updates.
 const ADDED_KEY = 'cairn:card-added';
 const ANSWER_FOCUS_KEY = 'cairn:answer-focus';
+const ANSWER_GUARD_MS = 600;
 // Wide view of the dialog (#157), remembered in this browser.
 const WIDE_KEY = 'cairn:card-dialog-wide';
 const CARD = /^\/cards\/(c-[0-9a-hjkmnp-tv-z]{6})(\/edit)?$/u;
@@ -49,6 +50,7 @@ if (dialog) {
   let current = null;
   let again = false;
   let announce = 0;
+  let answerGuardUntil = 0;
   // Set from the moment the dialog is told to close until its close cleanup has run; a request to open waits.
   let closing = false;
   // Set while the dialog has been shown and its close cleanup has not run yet. Escape can close a modal dialog
@@ -67,12 +69,17 @@ if (dialog) {
     return card && ([...card.querySelectorAll('a.card-answer-link')].find((link) => link.href === href)
       ?? card.querySelector('a.board-card'));
   };
+  const restoreFocus = (target) => {
+    if (target?.checkVisibility?.({ visibilityProperty: true }) === false) {
+      document.querySelector('main')?.focus({ preventScroll: true });
+    } else target?.focus();
+  };
   if (onBoard) {
     try {
       const href = sessionStorage.getItem(ANSWER_FOCUS_KEY);
       if (href) {
         sessionStorage.removeItem(ANSWER_FOCUS_KEY);
-        answerOpener(href)?.focus();
+        restoreFocus(answerOpener(href));
       }
     } catch { /* Storage may be unavailable. */ }
   }
@@ -159,12 +166,24 @@ if (dialog) {
       }
       const imported = document.importNode(panel, true);
       namespaceIds(imported);
+      const fromAnswer = answerGuardUntil === Infinity;
+      if (fromAnswer) {
+        // The number may now belong to a different suggestion than the one on the board.
+        const field = imported.querySelector('[data-answer-form] textarea');
+        if (field?.value && field.value !== opener.title) {
+          field.value = field.defaultValue = '';
+          for (const choice of field.form.querySelectorAll('[data-choice][aria-pressed="true"]')) {
+            choice.setAttribute('aria-pressed', 'false');
+          }
+        }
+      }
       heading.textContent = panel.dataset.cardPanelTitle || heading.textContent;
       // "Go to project" belongs to the reading view of a card that has a project.
       const project = panel.dataset.cardPanelKind === 'read' ? panel.dataset.cardProjectHref : '';
       projectLink.hidden = !project;
       if (project) projectLink.href = project;
       content.replaceChildren(imported);
+      if (fromAnswer) answerGuardUntil = performance.now() + ANSWER_GUARD_MS;
       body.scrollTop = 0;
       say(refused);
       dirty = false;
@@ -198,7 +217,10 @@ if (dialog) {
     } catch {
       if (id === sequence && dialog.open) say(status.dataset.error);
     } finally {
-      if (id === sequence) body.setAttribute('aria-busy', 'false');
+      if (id === sequence) {
+        if (answerGuardUntil === Infinity) answerGuardUntil = 0;
+        body.setAttribute('aria-busy', 'false');
+      }
     }
   };
 
@@ -222,6 +244,8 @@ if (dialog) {
   const show = (control, url, options = {}) => {
     if (closing || (shown && !dialog.open)) { pendingOpen = [control, url, options]; return; }
     opener = control;
+    // While the answer panel loads, protect the backdrop too. Start the timed guard when it is drawn.
+    answerGuardUntil = control.matches('a.card-answer-link') ? Infinity : 0;
     returnTo = options.focus ?? null;
     changed = false;
     added = null;
@@ -331,7 +355,9 @@ if (dialog) {
     if (!(form instanceof HTMLFormElement)) return;
     event.preventDefault();
     if (writing) return;
-    if (form.hasAttribute('data-answer-form') && !form.reportValidity()) return;
+    if (form.hasAttribute('data-answer-form') && (performance.now() < answerGuardUntil || !form.reportValidity())) {
+      return;
+    }
     const another = again;
     again = false;
     const panelKind = kind();
@@ -421,7 +447,7 @@ if (dialog) {
     else closing = true;
   });
   dialog.addEventListener('click', (event) => {
-    if (event.target !== dialog) return;
+    if (event.target !== dialog || performance.now() < answerGuardUntil) return;
     const { left, right, top, bottom } = dialog.getBoundingClientRect();
     if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) close();
   });
@@ -463,8 +489,7 @@ if (dialog) {
     const back = returnTo?.isConnected ? returnTo : opener?.isConnected ? opener
       : opener?.matches('a.card-answer-link') ? answerOpener(opener.href)
       : opener?.matches('a[data-card-new]') ? document.querySelector('a[data-card-new]') : null;
-    if (back) back.focus();
-    else document.getElementById(opener?.closest('li')?.id ?? '')?.querySelector('a')?.focus();
+    restoreFocus(back ?? document.getElementById(opener?.closest('li')?.id ?? '')?.querySelector('a'));
     // The close event runs after the dialog has closed: reveal the new card only now, so its focus wins over
     // the opener's.
     if (addedId) {

@@ -278,6 +278,11 @@ test('board suggestions are links in stored order, outside the title link, for w
     const { body } = await f.page('/board');
     const item = marked(body, single);
     assert.match(item, /<\/a>[^]*class="card-answers"/u);
+    for (const id of [single, multi]) {
+      const card = marked(body, id);
+      assert.match(card, new RegExp(`<p id="card-ask-${id}">`, 'u'));
+      assert.match(card, new RegExp(`class="card-answers" role="group" aria-labelledby="card-ask-${id}"`, 'u'));
+    }
     const links = [...item.matchAll(/<a class="card-answer-link"[^>]*href="([^"]+)"[^>]*>/gu)];
     assert.deepEqual(links.map((link) => link[1]), [`/cards/${single}?answer=1`, `/cards/${single}?answer=2`]);
     assert.ok(links[1][0].includes(`title="${long}"`));

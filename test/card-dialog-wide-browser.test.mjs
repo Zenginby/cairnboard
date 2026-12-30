@@ -77,6 +77,10 @@ test('the card dialog widens on request, remembers it and scrolls a wide table i
     choices: ['Round', 'Square'] }).entity.id;
   const bulb = addCard(openWrite(), { title: 'Choose a bulb', needs: 'Which bulb?',
     choices: ['Warm', 'Cool'] }).entity.id;
+  const wood = addCard(openWrite(), { title: 'Choose wood', needs: 'Which wood?',
+    choices: ['Oak', 'Pine'] }).entity.id;
+  const paint = addCard(openWrite(), { title: 'Choose paint', needs: 'Which paint?',
+    choices: ['Green', 'Blue'] }).entity.id;
   const cards = createCards({ key, port, open, openWrite });
   const writes = createWrites({ key, port, routes: cards.routes, limit: 100 });
   const pool = createRenderPool();
@@ -233,6 +237,8 @@ test('the card dialog widens on request, remembers it and scrolls a wide table i
   page.on('request', (request) => {
     if (request.method() === 'POST' && request.url().endsWith(`/cards/${switchId}/answer`)) writesSeen.push(request);
   });
+  // A held key stays blocked even after the time guard has expired.
+  await page.waitForTimeout(650);
   await page.keyboard.down('Enter');
   await page.keyboard.up('Enter');
   assert.equal(writesSeen.length, 0);
@@ -245,17 +251,80 @@ test('the card dialog widens on request, remembers it and scrolls a wide table i
   await switchCard.locator('a.card-answer-link:focus', { hasText: 'Square' }).waitFor();
   page.off('dialog', dismiss);
   assert.deepEqual(prompts, []);
+
+  // An unchanged draft survives a real board redraw, and focus returns to the replacement answer link.
+  const originalSuggestion = await suggestion.elementHandle();
   await suggestion.click();
   await focusedSend.waitFor();
+  update(openWrite(), 'card', bulb, { title: 'Choose a reading bulb' });
+  stream.write('event: change\ndata: {"kinds":["card"]}\n\n');
+  await page.locator(`#card-${bulb} h3`, { hasText: 'Choose a reading bulb' }).waitFor();
+  assert.equal(await originalSuggestion.evaluate((link) => link.isConnected), false);
+  assert.equal(await answer.inputValue(), 'Square');
+  await dialog.locator('[data-card-dialog-close]').click();
+  await dialog.waitFor({ state: 'hidden' });
+  await switchCard.locator('a.card-answer-link:focus', { hasText: 'Square' }).waitFor();
+  assert.equal(writesSeen.length, 0);
+
+  // An old board link must never prefill the text that has taken its number in the stored suggestions.
+  const woodCard = page.locator(`#card-${wood}`);
+  const oak = woodCard.getByRole('link', { name: 'Oak' });
+  update(openWrite(), 'card', wood, { choices: ['Pine', 'Oak'] });
+  await oak.click();
+  await form.getByRole('button', { name: 'Pine' }).waitFor();
+  assert.equal(await answer.inputValue(), '');
+  assert.equal(await form.locator('[aria-pressed="true"]').count(), 0);
+  await dialog.locator('[data-card-panel-edit]:focus').waitFor();
+  await dialog.locator('[data-card-dialog-close]').click();
+  await dialog.waitFor({ state: 'hidden' });
+
+  // Use a controlled browser clock for two presses exactly 200 ms apart, even with a slow panel fetch.
+  const now = new Date('2026-12-18T12:00:00Z');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now.getTime() + 1000);
+  await page.goto(`${origin}/board`);
+  await suggestion.click();
+  await focusedSend.waitFor();
+  await page.clock.runFor(200);
+  await send.click();
+  assert.equal(await send.isEnabled(), true);
+  assert.equal(await writesSeen.length, 0);
+  assert.equal(await dialog.isVisible(), true);
+  assert.equal(await answer.inputValue(), 'Square');
+  // A quick press on the backdrop also leaves the reading view open.
+  await page.mouse.click(1, 1);
+  assert.equal(await dialog.isVisible(), true);
+  await send.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await send.isEnabled(), true);
+  assert.equal(await writesSeen.length, 0);
+  await page.clock.runFor(450);
   await page.keyboard.press('Enter');
   await saved.waitFor();
   assert.match(await saved.innerText(), /Square/u);
   assert.equal(writesSeen.length, 1);
   assert.equal(await form.count(), 0);
+  await page.clock.resume();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   stream.write('event: change\ndata: {"kinds":["card"]}\n\n');
   await switchCard.locator('.card-ask').waitFor({ state: 'detached' });
   await dialog.locator('[data-card-dialog-close]').click();
   await switchCard.locator('a.board-card:focus').waitFor();
+
+  // A live answer hides its card under Needs you. Focus must land on the board's main region on close.
+  await page.locator('[data-board-toolbar] [data-filter-needs]').click();
+  const paintCard = page.locator(`#card-${paint}`);
+  await paintCard.getByRole('link', { name: 'Blue' }).click();
+  await focusedSend.waitFor();
+  await page.waitForTimeout(650);
+  await send.click();
+  await saved.waitFor();
+  stream.write('event: change\ndata: {"kinds":["card"]}\n\n');
+  await page.locator(`#card-${paint}[hidden]`).waitFor({ state: 'attached' });
+  assert.equal(await paintCard.locator('a.board-card').evaluate((link) => link.checkVisibility()), false);
+  await dialog.locator('[data-card-dialog-close]').click();
+  await page.locator('main:focus').waitFor();
 
   // On the card's own page a second click cannot send the answer again while the first is on its way.
   await page.goto(`${origin}/cards/${cord}`);
@@ -293,6 +362,7 @@ test('the card dialog widens on request, remembers it and scrolls a wide table i
   const bulbCard = page.locator(`#card-${bulb}`);
   await bulbCard.getByRole('link', { name: 'Warm' }).click();
   await focusedSend.waitFor();
+  await page.waitForTimeout(650);
   await send.click();
   await saved.waitFor();
   await dialog.locator('[data-card-dialog-close]').click();

@@ -73,7 +73,7 @@ const Face = id ? 'a' : 'div';
     {question && <div class="card-ask">
       <p id={requestId}><strong>{t('card.needs')}</strong>{' '}
         <span class="card-value">{question.needs || t('waiting.noQuestion')}</span></p>
-      {choices?.length > 0 && <div class="card-answers">
+      {choices?.length > 0 && <div class="card-answers" role="group" aria-labelledby={requestId}>
         {question.multiChoice
           ? <a class="card-answer-link" href={`/cards/${encodeURIComponent(id)}`}>{t('board.seeOptions')}</a>
           : choices.map((choice, index) => <a class="card-answer-link"
