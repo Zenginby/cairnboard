@@ -50,6 +50,32 @@ test('starter headings are added once, using existing Markdown headings and line
   assert.equal(withStarter('', 'en'), starters.en);
 });
 
+test('removing an empty heading keeps the blocks around it apart', () => {
+  assert.equal(withoutEmptyHeadings('Read [the plan][p].\n## Links\n[p]: https://example.com/plan\n'),
+    'Read [the plan][p].\n\n[p]: https://example.com/plan\n');
+  assert.equal(withoutEmptyHeadings('Intro\r\n## Empty\r\nTitle\r\n---\r\ntext\r\n'),
+    'Intro\r\n\r\nTitle\r\n---\r\ntext\r\n');
+});
+
+test('starter headings go before an unclosed comment or code fence, once', () => {
+  for (const body of ['<!-- describe the project', '```\ncode']) {
+    const text = withStarter(body, 'en');
+    assert.equal(text, `${starters.en}\n${body}`);
+    assert.equal(withStarter(text, 'en'), text);
+  }
+});
+
+test('a line with only plain document addresses is a document line, prose around one is not', () => {
+  const url = 'https://github.com/atlas/docs/blob/main/plan.md';
+  const hrefs = new Set([url]);
+  for (const line of [url, `<${url}>`, `- ${url}`, `Docs: ${url}`, `[Plan](${url}), ${url}`]) {
+    assert.equal(summaryIsEmpty(`## Docs\n\n${line}\n`, hrefs), true, line);
+  }
+  for (const line of [`See ${url} now`, `${url}/other`, 'https://example.com/plan']) {
+    assert.equal(summaryIsEmpty(`${line}\n`, hrefs), false, line);
+  }
+});
+
 function fixture(t, language = 'en') {
   const data = tempDir(t), home = tempDir(t), cwd = tempDir(t);
   seedDataDir(data, { home, language });

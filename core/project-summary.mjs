@@ -9,7 +9,9 @@ export function starterText(language) {
 
 // A line made only of links (after an optional short label such as "Docs:"), every one of which is in the tree, is
 // the project's document list; the cover shows it as the tree, so the description leaves it out.
-const LINK = /\[((?:[^\[\]]|\[[^\]]*\])*)\]\(\s*<?([^\s)>]+)>?(?:\s+"[^"]*")?\s*\)/gu;
+// The second form is a plain address, with or without angle brackets.
+const LINK = new RegExp(String.raw`\[(?:[^\[\]]|\[[^\]]*\])*\]\(\s*<?([^\s)>]+)>?(?:\s+"[^"]*")?\s*\)`
+  + String.raw`|<?((?:https?|obsidian):\/\/[^\s<>]*[^\s<>,;.])>?`, 'gu');
 export function withoutDocLines(body, hrefs) {
   if (!hrefs.size) return body;
   const tree = parseProjectMarkdown(body);
@@ -21,7 +23,7 @@ export function withoutDocLines(body, hrefs) {
   }
   return body.split('\n').filter((line, index) => {
     if (codeLines.has(index + 1)) return true;
-    const found = [...line.matchAll(LINK)].map((match) => match[2]);
+    const found = [...line.matchAll(LINK)].map((match) => match[1] ?? match[2]);
     if (!found.length || !found.every((href) => hrefs.has(href))) return true;
     const rest = line.replace(LINK, '');
     return !/^\s*(?:[-*+]\s+)?(?:[^\s:[\]][^:[\]]{0,39}:)?[\s·•|,;–-]*$/u.test(rest);
@@ -38,6 +40,8 @@ function hasVisibleContent(node) {
   if (typeof node.value === 'string') return visible(node.value);
   return (node.children ?? []).some(hasVisibleContent);
 }
+
+const lineBreak = (text) => text.match(/\r\n|\r|\n/u)?.[0] ?? '\n';
 
 export function withoutEmptyHeadings(body) {
   const tree = parseProjectMarkdown(body);
@@ -63,6 +67,8 @@ export function withoutEmptyHeadings(body) {
     const lineStart = bom + start.offset - start.column + 1;
     const lineEnd = bom + end.offset;
     text += body.slice(at, lineStart);
+    // Without the heading, a blank line must still keep the blocks around it apart.
+    if (text.trim() && !/(?:\r(?!\n)|\n)[\t ]*(?:\r\n|\r|\n)$/u.test(text)) text += lineBreak(body);
     const blank = body.slice(lineEnd).match(/^(?:[\t ]*(?:\r\n|\r|\n))+/u);
     at = lineEnd + (blank?.[0].length ?? 0);
   }
@@ -80,15 +86,21 @@ function headingText(node) {
   return node.value ?? node.alt ?? (node.children ?? []).map(headingText).join('');
 }
 
-export function withStarter(body, language) {
-  const tree = parseProjectMarkdown(body);
-  if (!tree) return body;
-  const headings = new Set(tree.children.filter((node) => node.type === 'heading')
+function missingStarters(body, language) {
+  const headings = new Set((parseProjectMarkdown(body)?.children ?? []).filter((node) => node.type === 'heading')
     .map((node) => foldTr(headingText(node)).trim()));
-  const missing = STARTER[language].filter((title) => !headings.has(foldTr(title)));
+  return STARTER[language].filter((title) => !headings.has(foldTr(title)));
+}
+
+export function withStarter(body, language) {
+  if (!parseProjectMarkdown(body)) return body;
+  const missing = missingStarters(body, language);
   if (!missing.length) return body;
-  const eol = body.match(/\r\n|\r|\n/u)?.[0] ?? '\n';
+  const eol = lineBreak(body);
   const beforeEnd = body.replace(/(?:\r\n|\r|\n)$/u, '');
   const separator = !body ? '' : beforeEnd === body ? eol + eol : /[\r\n][\t ]*$/u.test(beforeEnd) ? '' : eol;
-  return body + separator + missing.map((title) => `## ${title}${eol}`).join(eol);
+  const starter = missing.map((title) => `## ${title}${eol}`).join(eol);
+  const text = body + separator + starter;
+  // An unclosed comment or code fence would swallow headings after it, so they go first.
+  return missingStarters(text, language).length ? starter + eol + body : text;
 }
