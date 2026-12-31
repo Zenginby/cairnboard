@@ -1,0 +1,1 @@
+- On a phone, a header tab reached with the keyboard is shown whole instead of cut off at the edge.

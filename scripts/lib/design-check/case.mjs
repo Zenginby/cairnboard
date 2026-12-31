@@ -29,7 +29,9 @@ export async function checkCase(browser, baseURL, entry, axeSource, discoverStat
       if (runtimeFrozen || message.type() !== 'error') return;
       const location = message.location().url || '';
       // Do not suppress other 404s or errors that merely mention a favicon.
-      if (/^https?:\/\/[^/]+\/favicon\.ico(?:[?#]|$)/.test(location) && /\b404\b/.test(message.text())) return;
+      // Without a session the server answers 401 to every path, the browser's own favicon request included.
+      const favicon = entry.auth === false ? /\b40[14]\b/ : /\b404\b/;
+      if (/^https?:\/\/[^/]+\/favicon\.ico(?:[?#]|$)/.test(location) && favicon.test(message.text())) return;
       // The browser logs every non-2xx document as an error; when that status is the expected one it is not a finding.
       if (entry.status !== undefined && location === `${baseURL}${entry.path}` && message.text().includes(`status of ${entry.status}`)) return;
       add('console', message.text());
