@@ -16,8 +16,11 @@ const ANNOUNCED_UPDATES = 'cairn-updates-announced';
 const UPDATES_URL = '/settings#settings-updates';
 const HIDDEN_POLL_MS = 60_000;
 const BADGE_MAX = 9;
-const WARNINGS_SHOWN = 3;
 const LIVE_KINDS = ['card', 'board', 'project', 'update'];
+
+// The tab an item belongs to.
+const sourceOf = (item) => item.kind === 'update' || item.kind === 'notes' ? 'updates'
+  : item.kind === 'warning' ? 'warnings' : 'cards';
 
 const root = document.querySelector('[data-notify]');
 const toggle = root?.querySelector('[data-notify-toggle]');
@@ -55,6 +58,8 @@ if (root && toggle && panel) {
   const status = root.querySelector('[data-notify-status]');
   const retry = root.querySelector('[data-notify-retry]');
   const groups = root.querySelectorAll('[data-notify-source]');
+  const tabs = [...root.querySelectorAll('[data-notify-tab]')];
+  const content = root.querySelector('[data-notify-content]');
   const clear = root.querySelector('[data-notify-clear]');
   const close = root.querySelector('[data-notify-close]');
   const settings = document.querySelector('[data-settings-open]');
@@ -73,21 +78,35 @@ if (root && toggle && panel) {
   let tips = [], dismissedHere = {};
   // The keys of the last answer: a key missing from it is new since then and may become a browser notification.
   let known = null;
-  // Items unread when the panel opened keep their "New" mark until it closes.
+  // Items first shown while the panel is open keep their "New" mark until it closes.
   let fresh = new Set();
+  // The tab shown, and whether the owner picked it since the panel opened.
+  let source = 'cards', picked = false;
 
   const isOpen = () => panel.dataset.open === 'true';
 
-  function unreadCount() {
-    if (!items) return 0;
+  function unread() {
     const seen = readKeys(SEEN);
-    return items.filter((item) => !seen.has(item.key)).length;
+    return (items ?? []).filter((item) => !seen.has(item.key));
   }
 
-  function renderBadge() {
-    const count = isOpen() ? 0 : unreadCount();
+  const badgeText = (count) => count > BADGE_MAX ? `${BADGE_MAX}+` : String(count);
+
+  function renderCounts() {
+    const waiting = unread();
+    for (const tab of tabs) {
+      const count = waiting.filter((item) => sourceOf(item) === tab.dataset.notifyTab).length;
+      const mark = tab.querySelector('[data-notify-tab-count]');
+      mark.hidden = count === 0;
+      mark.textContent = badgeText(count);
+      if (count) {
+        tab.setAttribute('aria-label', texts.tabUnread.replace('{name}', tab.dataset.label)
+          .replace('{count}', String(count)));
+      } else tab.removeAttribute('aria-label');
+    }
+    const count = waiting.length;
     badge.hidden = count === 0;
-    badge.textContent = count > BADGE_MAX ? `${BADGE_MAX}+` : String(count);
+    badge.textContent = badgeText(count);
     const label = count ? texts.labelUnread.replace('{count}', String(count)) : texts.label;
     toggle.setAttribute('aria-label', label);
     toggle.title = label;
@@ -231,17 +250,11 @@ if (root && toggle && panel) {
     return li;
   }
 
-  function renderGroup(group, entries, limit = entries.length) {
+  function renderGroup(group, entries) {
     const list = group.querySelector('[data-notify-list]');
     const active = document.activeElement;
     const key = list.contains(active) ? active.closest('[data-notify-key]')?.dataset.notifyKey : null;
-    const nodes = entries.slice(0, limit).map(itemNode);
-    if (entries.length > limit) {
-      const more = document.createElement('li');
-      more.className = 'notify-overflow';
-      more.textContent = texts.warningMore.replace('{count}', String(entries.length - limit));
-      nodes.push(more);
-    }
+    const nodes = entries.map(itemNode);
     list.replaceChildren(...nodes);
     group.hidden = entries.length === 0;
     if (key && isOpen()) {
@@ -252,7 +265,13 @@ if (root && toggle && panel) {
   }
 
   function render() {
-    renderBadge();
+    renderCounts();
+    for (const tab of tabs) {
+      const selected = tab.dataset.notifyTab === source;
+      tab.setAttribute('aria-selected', String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      if (selected) content.setAttribute('aria-labelledby', tab.id);
+    }
     retry.hidden = !(failed && items === null);
     if (items === null) {
       status.textContent = failed ? texts.error : texts.loading;
@@ -260,30 +279,44 @@ if (root && toggle && panel) {
       return;
     }
     const cleared = readKeys(CLEARED);
-    const visible = items.filter((item) => !cleared.has(item.key));
-    const tip = currentTip();
+    const listed = items.filter((item) => sourceOf(item) === source);
+    const visible = listed.filter((item) => !cleared.has(item.key));
+    const tip = source === 'cards' ? currentTip() : null;
     const clearFocused = document.activeElement === clear;
     clear.hidden = !isOpen() || !visible.some((item) => !fresh.has(item.key));
     if (clear.hidden && clearFocused) close.focus();
-    status.textContent = visible.length || tip ? '' : items.length ? texts.emptyCleared : texts.empty;
+    const empty = { cards: texts.empty, updates: texts.emptyUpdates, warnings: texts.emptyWarnings };
+    status.textContent = visible.length || tip ? '' : listed.length ? texts.emptyCleared : empty[source];
     for (const group of groups) {
-      const source = group.dataset.notifySource;
-      if (source === 'tips') {
-        renderGroup(group, tip ? [tip] : []);
-        continue;
-      }
-      const entries = visible.filter((item) =>
-        (item.kind === 'update' || item.kind === 'notes' ? 'updates'
-          : item.kind === 'warning' ? 'warnings' : 'cards') === source);
-      renderGroup(group, entries, source === 'warnings' ? WARNINGS_SHOWN : entries.length);
+      const name = group.dataset.notifySource;
+      renderGroup(group, name === source ? visible : name === 'tips' && tip ? [tip] : []);
     }
   }
 
+  // Only the tab shown is read; the other tabs and the bell keep counting what the owner has not looked at.
   function markRead() {
-    if (!items) return;
     const seen = readKeys(SEEN);
-    for (const item of items) seen.add(item.key);
+    for (const item of unread()) {
+      if (sourceOf(item) !== source) continue;
+      fresh.add(item.key);
+      seen.add(item.key);
+    }
     writeKeys(SEEN, seen);
+  }
+
+  // The panel opens on the first tab with something new.
+  function chooseTab() {
+    const waiting = new Set(unread().map(sourceOf));
+    source = tabs.map((tab) => tab.dataset.notifyTab).find((name) => waiting.has(name)) ?? 'cards';
+  }
+
+  function pickTab(tab) {
+    picked = true;
+    source = tab.dataset.notifyTab;
+    markRead();
+    render();
+    content.scrollTop = 0;
+    tab.focus({ preventScroll: true });
   }
 
   function showBrowserNotification(title, options, onClick) {
@@ -341,8 +374,8 @@ if (root && toggle && panel) {
           renderUpdate(next);
           failed = false;
           if (isOpen()) {
-            // Opened before the first answer: what is unread in it is new to the owner too.
-            for (const item of first ? next.filter((entry) => !seen.has(entry.key)) : added) fresh.add(item.key);
+            // Opened before the first answer: only now is it known which tab has something new.
+            if (first && !picked) chooseTab();
             markRead();
           }
           notifyBrowser(added.filter((item) => item.kind !== 'warning'));
@@ -358,8 +391,9 @@ if (root && toggle && panel) {
   // A closed panel is `hidden` once its closing fade ends, so its status line leaves the accessibility tree.
   let hideTimer;
   function open() {
-    const seen = readKeys(SEEN);
-    fresh = new Set(items ? items.filter((item) => !seen.has(item.key)).map((item) => item.key) : []);
+    fresh = new Set();
+    picked = false;
+    chooseTab();
     clearTimeout(hideTimer);
     panel.hidden = false;
     void panel.offsetWidth;
@@ -368,6 +402,7 @@ if (root && toggle && panel) {
     toggle.setAttribute('aria-expanded', 'true');
     markRead();
     render();
+    content.scrollTop = 0;
     void load();
   }
 
@@ -401,14 +436,22 @@ if (root && toggle && panel) {
   }
   clear.addEventListener('click', () => {
     const cleared = readKeys(CLEARED);
-    // Warnings behind "and 2 more" were only counted; they take the place of the cleared ones.
-    const counted = items.filter((item) => item.kind === 'warning' && !cleared.has(item.key)).slice(WARNINGS_SHOWN);
     for (const item of items) {
-      if (!fresh.has(item.key) && !counted.includes(item)) cleared.add(item.key);
+      if (sourceOf(item) === source && !fresh.has(item.key)) cleared.add(item.key);
     }
     writeKeys(CLEARED, cleared);
     render();
   });
+  for (const [index, tab] of tabs.entries()) {
+    tab.addEventListener('click', () => pickTab(tab));
+    tab.addEventListener('keydown', (event) => {
+      if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      pickTab(tabs[(next + tabs.length) % tabs.length]);
+    });
+  }
   close.addEventListener('click', () => shut({ focus: true }));
   retry.addEventListener('click', () => { failed = false; render(); void load(); });
   panel.addEventListener('keydown', (event) => {
@@ -449,7 +492,7 @@ if (root && toggle && panel) {
     if (event.key === DISMISSED_UPDATES || event.key === null) renderUpdateCard();
     if (event.key === BROWSER || event.key === null) schedule();
     if (event.key === CLEARED || event.key === DISMISSED_TIPS || event.key === null) render();
-    else if (event.key === SEEN) renderBadge();
+    else if (event.key === SEEN) renderCounts();
   });
   schedule();
   render();

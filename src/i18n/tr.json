@@ -839,6 +839,9 @@
   "notifications.empty":
     "Seni bekleyen bir şey yok. İncelemeye gelen ajan kartları ve failed ya da waiting etiketli kartlar burada çıkar.",
   "notifications.emptyCleared": "Yeni bildirim yok.",
+  "notifications.emptyUpdates": "Güncelleme yok.",
+  "notifications.emptyWarnings": "Uyarı yok.",
+  "notifications.tabUnread": "{name}, {count} yeni",
   "notifications.loading": "Bildirimler yükleniyor…",
   "notifications.error": "Bildirimler yüklenemedi.",
   "notifications.retry": "Yeniden dene",
@@ -852,7 +855,6 @@
   "notifications.warnings": "Uyarılar",
   "notifications.tips": "İpuçları",
   "notifications.kind.warning": "Uyarı",
-  "notifications.warningsMore": "{count} uyarı daha",
   "notifications.warning.claim_ended":
     "Üstlenme süresi doldu ({when}). Kartı bırakın veya çalışmaya devam edin.",
   "notifications.warning.stale_doing": "Bu kart bir süredir güncellenmedi. Durumunu güncelleyin veya kartı taşıyın.",

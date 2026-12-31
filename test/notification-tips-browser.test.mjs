@@ -91,9 +91,11 @@ test('tips and warnings in the notification panel at 390 px', { skip: appBuildSk
   assert.equal(await dismiss.locator('xpath=ancestor::a').count(), 0);
   const box = await panel.boundingBox();
   assert.ok(box.x >= 0 && box.x + box.width <= 390);
-  // The close button, then the tip link, then the dismiss button.
+  // The close button, the selected tab, the tip link, then the dismiss button.
   await page.keyboard.press('Tab');
   await page.waitForFunction(() => document.activeElement.matches('[data-notify-close]'));
+  await page.keyboard.press('Tab');
+  await page.waitForFunction(() => document.activeElement.matches('[data-notify-tab="cards"]'));
   await page.keyboard.press('Tab');
   await page.waitForFunction(() => document.activeElement.matches('[data-notify-source="tips"] a'));
   await page.keyboard.press('Tab');
@@ -134,21 +136,21 @@ test('tips and warnings in the notification panel at 390 px', { skip: appBuildSk
   await refresh();
   await page.waitForFunction(() => document.querySelector('[data-notify-badge]').textContent === '4');
   await openPanel();
-  const warnings = panel.getByRole('region', { name: 'Warnings' });
-  await warnings.getByText('and 1 more', { exact: true }).waitFor();
-  assert.equal(await warnings.getByRole('link').count(), 3);
+  // The panel opens on the only tab with something new and lists every warning.
+  const warnings = panel.getByRole('tabpanel', { name: 'Warnings' });
+  await warnings.waitFor();
+  assert.equal(await warnings.getByRole('link').count(), 4);
   assert.equal(await warnings.getByRole('link').first().getAttribute('href'), '/cards/c-000001');
   assert.equal(await tips.isHidden(), true);
   await close.press('Escape');
   await panel.waitFor({ state: 'hidden' });
   await openPanel();
+  await panel.getByRole('tab', { name: 'Warnings' }).click();
   const clear = panel.getByRole('button', { name: 'Clear read' });
   await clear.click();
-  // The fourth warning was only counted, so it appears now and is cleared on its own.
-  await warnings.getByText('Repair 4', { exact: true }).waitFor();
-  assert.equal(await warnings.getByRole('link').count(), 1);
-  await clear.click();
   await panel.getByText('Nothing new.', { exact: true }).waitFor();
+  assert.equal(await tips.isHidden(), true);
+  await panel.getByRole('tab', { name: 'Cards' }).click();
   assert.equal(await tips.isHidden(), true);
   putWarnings('backlog');
   await refresh();

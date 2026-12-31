@@ -833,6 +833,9 @@
   "notifications.empty":
     "Nothing waits for you. Agent cards that reach review, and cards tagged failed or waiting, show up here.",
   "notifications.emptyCleared": "Nothing new.",
+  "notifications.emptyUpdates": "No updates.",
+  "notifications.emptyWarnings": "No warnings.",
+  "notifications.tabUnread": "{name}, {count} new",
   "notifications.loading": "Loading notifications…",
   "notifications.error": "Notifications could not be loaded.",
   "notifications.retry": "Try again",
@@ -846,7 +849,6 @@
   "notifications.warnings": "Warnings",
   "notifications.tips": "Tips",
   "notifications.kind.warning": "Warning",
-  "notifications.warningsMore": "and {count} more",
   "notifications.warning.claim_ended": "The claim has ended ({when}). Release the card or continue work on it.",
   "notifications.warning.stale_doing":
     "This card has been in progress without an update. Update its status or move it.",

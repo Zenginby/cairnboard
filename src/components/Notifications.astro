@@ -5,6 +5,8 @@ import { t, uiLanguage } from '../i18n/index.mjs';
 
 const kinds = ['review', 'finished', 'failed', 'waiting', 'update', 'notes', 'warning'];
 const checks = ['claim_ended', 'stale_doing', 'state_mismatch'];
+// Each source is a tab of its own; tips stay below the cards.
+const tabs = ['cards', 'updates', 'warnings'];
 const tips = ['agents', 'acceptance', 'journal', 'pin', 'featured'];
 const panelId = 'notify-panel';
 ---
@@ -16,7 +18,8 @@ const panelId = 'notify-panel';
   data-more={t('notifications.more')} data-update={t('notifications.update')}
   data-update-ready={t('notifications.updateReady')} data-settings-update={t('notifications.settingsUpdate')}
   data-notes={t('notifications.notes')} data-whats-new={t('notifications.whatsNew')}
-  data-warning-more={t('notifications.warningsMore')}
+  data-empty-updates={t('notifications.emptyUpdates')} data-empty-warnings={t('notifications.emptyWarnings')}
+  data-tab-unread={t('notifications.tabUnread')}
   data-warning-texts={JSON.stringify(Object.fromEntries(checks.map((key) => [key, t(`notifications.warning.${key}`)])))}
   data-tip-texts={JSON.stringify(Object.fromEntries(tips.map((key) => [key, {
     title: t(`notifications.tip.${key}`), detail: t(`notifications.tip.${key}.detail`),
@@ -41,14 +44,27 @@ const panelId = 'notify-panel';
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>
       </button>
     </header>
-    <div class="notify-state">
-      <p class="notify-status" role="status" aria-live="polite" data-notify-status></p>
-      <button type="button" class="action-link" data-notify-retry hidden>{t('notifications.retry')}</button>
+    <div class="notify-tabs" role="tablist" aria-labelledby="notify-heading" data-notify-tabs>
+      {tabs.map((source, index) => <button type="button" class="notify-tab" role="tab" id={`notify-tab-${source}`}
+        data-notify-tab={source} data-label={t(`notifications.${source}`)} aria-controls="notify-content"
+        aria-selected={String(index === 0)} tabindex={index === 0 ? 0 : -1}>
+        <span class="notify-tab-label">{t(`notifications.${source}`)}</span>
+        <span class="notify-tab-count" data-notify-tab-count hidden></span>
+      </button>)}
     </div>
-    {['cards', 'updates', 'warnings', 'tips'].map((source) => <section class="notify-group" data-notify-source={source}
-      aria-labelledby={`notify-${source}-heading`} hidden>
-      <h3 class="notify-group-heading" id={`notify-${source}-heading`}>{t(`notifications.${source}`)}</h3>
-      <ul class="notify-list" data-notify-list></ul>
-    </section>)}
+    <div class="notify-content" id="notify-content" role="tabpanel" aria-labelledby="notify-tab-cards"
+      data-notify-content>
+      <div class="notify-state">
+        <p class="notify-status" role="status" aria-live="polite" data-notify-status></p>
+        <button type="button" class="action-link" data-notify-retry hidden>{t('notifications.retry')}</button>
+      </div>
+      {tabs.map((source) => <div class="notify-group" data-notify-source={source} hidden>
+        <ul class="notify-list" data-notify-list></ul>
+      </div>)}
+      <section class="notify-group" data-notify-source="tips" aria-labelledby="notify-tips-heading" hidden>
+        <h3 class="notify-group-heading" id="notify-tips-heading">{t('notifications.tips')}</h3>
+        <ul class="notify-list" data-notify-list></ul>
+      </section>
+    </div>
   </div>
 </div>

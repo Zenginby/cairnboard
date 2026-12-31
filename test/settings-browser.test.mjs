@@ -725,6 +725,7 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   assert.equal(await notesLink.getByText('New', { exact: true }).isVisible(), true);
   await page.reload();
   await bell.click();
+  await page.locator('[data-notify-tab="updates"]').click();
   await assertPanelNotes('en');
   assert.equal(await notesLink.getByText('New', { exact: true }).count(), 0);
   await notesLink.getByText("What's new", { exact: true }).click();
@@ -739,6 +740,7 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   // A fake install leaves the listener up. Polling must still reload the same URL and show the result just once.
   await page.goto(`${origin}/`);
   await bell.click();
+  await page.locator('[data-notify-tab="updates"]').click();
   await page.locator('[data-notify-source="updates"]').getByText('Cairnboard 99.0.0 is available').click();
   await page.waitForURL(`${origin}/settings#settings-updates`);
   await page.getByRole('button', { name: 'Check now' }).click();
@@ -795,9 +797,10 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
     for (const colorScheme of ['light', 'dark']) {
       await page.emulateMedia({ colorScheme });
       await bell.click();
+      await page.locator('[data-notify-tab="updates"]').click();
       await assertPanelNotes('en');
       assert.equal(await page.locator('.notify-kind-update').count(), 0);
-      assert.ok(await page.locator('[data-notify-panel]').evaluate((panel) => panel.scrollWidth <= panel.clientWidth));
+      assert.ok(await page.locator('[data-notify-content]').evaluate((box) => box.scrollWidth <= box.clientWidth));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
       await bell.click();
     }
@@ -810,6 +813,7 @@ test('Settings dialog, page tabs and no-script fallback save settings and stay a
   await page.waitForURL(`${origin}/settings?saved=language`);
   assert.equal(loadConfig(dataDir).language, 'tr');
   await bell.click();
+  await page.locator('[data-notify-tab="updates"]').click();
   await assertPanelNotes('tr');
   await notesLink.getByText('Yenilikler', { exact: true }).click();
   await page.waitForURL(`${origin}/settings#settings-updates`);

@@ -111,22 +111,25 @@ sürümde ya da bozuk dosya uyarıyla atlanır. Görüntüler kayıt değildir: 
 **Bildirimler.** Ajan panosu düğmesinin yanındaki zil sizi bekleyenleri listeler: ajan projesi ayarlıysa `review`
 sütunundaki ya da bir bitti sütununda işi biten ajan kartları, ayrıca bitti ve gizli sütunlar dışında `failed` ya da
 `waiting` (cevabınızı bekliyor) etiketi taşıyan her kart. Hem başarısız hem bekleyen bir kart bir kez, başarısız
-olarak görünür. Zildeki sayı bu tarayıcının henüz göstermediği öğeleri sayar; paneli açmak onları okundu sayar,
-listeden çıkıp geri dönen kart yeniden sayılır. Liste canlı güncelleme kanalını izler, sayfa açıkken değişir; sunucu
-bildirim durumu tutmaz. Ayarlar → Genel → Tarayıcı bildirimleri açıkken Cairnboard bir sekmede açık olduğu sürece
-yeni kart ve güncellemeler için sistem bildirimi gelir. Gizli sekme dakikada bir sorar, kapalı sekmeye bildirim
-gelmez. Kartı `cairn card update <ref> --tag failed` ya da `--tag waiting` ile işaretleyin. `--tag` listenin
-tamamını yazar, bu yüzden kartın diğer etiketlerini de verin. Ajanlara bunu ne zaman yapacaklarını projenin
-`AGENTS.md` dosyasında söyleyin.
-**Okunanları temizle** ile okunan öğeleri listeden çıkıp geri dönene kadar bu tarayıcıda gizleyebilirsiniz.
+olarak görünür. Zildeki sayı bu tarayıcının henüz göstermediği öğeleri sayar. Panelde kartlar, güncellemeler ve
+uyarılar için birer sekme vardır; her sekme kendi sayısını gösterir ve panel, yeni öğesi olan ilk sekmede açılır.
+Bir sekmeyi göstermek onun öğelerini okundu sayar, öbür sekmeler saymayı sürdürür. Listeden çıkıp geri dönen kart
+yeniden sayılır. Liste canlı güncelleme kanalını izler, sayfa açıkken değişir; sunucu bildirim durumu tutmaz.
+Ayarlar → Genel → Tarayıcı bildirimleri açıkken Cairnboard bir sekmede açık olduğu sürece yeni kart ve güncellemeler
+için sistem bildirimi gelir. Gizli sekme dakikada bir sorar, kapalı sekmeye bildirim gelmez. Kartı `cairn card
+update <ref> --tag failed` ya da `--tag waiting` ile işaretleyin. `--tag` listenin tamamını yazar, bu yüzden kartın
+diğer etiketlerini de verin. Ajanlara bunu ne zaman yapacaklarını projenin `AGENTS.md` dosyasında söyleyin.
+**Okunanları temizle** ile açık sekmenin okunan öğelerini listeden çıkıp geri dönene kadar bu tarayıcıda
+gizleyebilirsiniz.
 
-**Uyarılar.** Panel, üstlenme süresi dolan kartlara, güncelleme bekleyen sürüyor kartlarına ve hâlâ üstlenilmiş
-bitmiş kartlara bağlantı verir. En fazla üç uyarı gösterir ve kalanları sayar. Uyarılar zilin sayısına eklenir,
-okunduktan sonra temizlenebilir ve yalnızca panelde görünür.
+**Uyarılar.** Bu sekme, üstlenme süresi dolan kartlara, güncelleme bekleyen sürüyor kartlarına ve hâlâ üstlenilmiş
+bitmiş kartlara bağlantı verir. Uyarılar zilin sayısına eklenir, okunduktan sonra temizlenebilir ve yalnızca panelde
+görünür.
 
-**İpuçları.** En az beş kartı olan bir panoda uyarı yoksa, panelin altında kullanılmayan bir özellik için bir ipucu
-görünebilir. **Kapat**, o ipucunu bu tarayıcıda gizler. Başka bir ipucu sonraki bir gün görünebilir. İpuçları yalnızca
-panelde görünür ve zildeki sayıyı değiştirmez. Ayarlar → Genel → **İpuçlarını göster** seçeneğini kapatabilirsiniz.
+**İpuçları.** En az beş kartı olan bir panoda uyarı yoksa, Kartlar sekmesinin altında kullanılmayan bir özellik için
+bir ipucu görünebilir. **Kapat**, o ipucunu bu tarayıcıda gizler. Başka bir ipucu sonraki bir gün görünebilir.
+İpuçları yalnızca panelde görünür ve zildeki sayıyı değiştirmez. Ayarlar → Genel → **İpuçlarını göster** seçeneğini
+kapatabilirsiniz.
 
 **Güncellemeler.** Zil yeni Cairnboard sürümlerini kartlardan ayrı gösterir. Sürümü seçerek
 [Ayarlar → Güncellemeler](ayarlar.md#güncellemeler) bölümünü açabilir, yeniden denetleyebilir, sürüm
