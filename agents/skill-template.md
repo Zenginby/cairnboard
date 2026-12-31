@@ -52,17 +52,16 @@ Report `doctor --board --json` findings. Ask before each fix and never reorder t
 ```sh
 cairn card add --title '<text>' --project <project-id> --now '<text>' --next '<text>' --actor {{actor}} --json
 cairn card add --title '<text>' --column <todo-column> --after <card-id> --actor {{actor}} --json
-cairn card update <card-id> --now '<text>' --next '<text>' --needs '<text>' --actor {{actor}} --json
+cairn card update <card-id> --now '<text>' --next '<text>' --actor {{actor}} --json
 cairn card update <card-id> --needs 'Which color?' --choice 'Blue' --choice 'Green' --actor {{actor}} --json
 cairn journal add --title '<text>' --project <project-id> --item '<text>' --actor {{actor}} --json
 cairn card update <card-id> --needs 'Pets?' --choice 'Cat' --choice 'Dog' --multi-choice --actor {{actor}} --json
 ```
 
-Add `--multi-choice` to two or more choices only when several can be picked together.
-
-For owner decisions, optionally suggest 1 to 5 distinct plain-text answers of up to 200 characters each with
-repeated `--choice`, recommendation first. Wait for the owner's actual answer before acting. Each new question needs
-its own suggestions; clearing or answering the question removes them.
+When `--needs` asks for a decision, always suggest the likely answers: 1 to 5 distinct plain-text lines of up to 200
+characters, each with its own `--choice`, recommendation first. Leave them out for tasks and open questions. Add
+`--multi-choice` to two or more only when several can be picked together. Wait for the owner's actual answer before
+acting. Each new question needs its own suggestions.
 
 The project's text is its summary: goal, scope and current decisions. Never put tasks or status in it; when a decision
 changes, update it there and log it with `journal add --project <project-id> --decision`.
