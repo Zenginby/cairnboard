@@ -202,3 +202,35 @@ test('the scene fits a phone: the lake, the mountains and the cairn are in view'
       && stage.top + cairn.top * scale >= 0 && stage.top + cairn.bottom * scale <= height, `${where}: cairn in view`);
   }
 });
+
+test('a tab reached with the keyboard on a phone is shown whole', async (t) => {
+  const env = await boot(t);
+  if (!env) return;
+  const { page, visit } = env;
+  for (const path of ['/', '/board', '/journal']) {
+    await visit(375, 900, path);
+    const count = await page.locator('.app-tabs a').count();
+    const overflows = await page.locator('.app-tabs').evaluate((row) => row.scrollWidth > row.clientWidth);
+    assert.ok(overflows, `${path}: the tabs overflow`);
+    await page.locator('.app-tabs a').first().focus();
+    for (const key of ['Tab', 'Shift+Tab']) {
+      let seen = 0;
+      for (let step = 0; step < count - 1; step++) {
+        await page.keyboard.press(key);
+        const tab = await page.evaluate(() => {
+          const link = document.activeElement.closest('.app-tabs a');
+          if (!link) return null;
+          const box = link.getBoundingClientRect(), row = link.parentElement.getBoundingClientRect();
+          // The focus ring reaches up to 4px outside the tab, and the row clips at its border.
+          const room = link.parentElement.clientLeft + 4 - 1;
+          return { name: link.textContent.trim(),
+            whole: box.left >= row.left + room && box.right <= row.right - room };
+        });
+        if (!tab) continue;
+        seen++;
+        assert.ok(tab.whole, `${path}, ${key}: ${tab.name} and its focus ring are not cut off`);
+      }
+      assert.equal(seen, count - 1, `${path}, ${key}: the tabs were reached`);
+    }
+  }
+});
