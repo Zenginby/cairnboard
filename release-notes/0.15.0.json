@@ -1,0 +1,16 @@
+{
+  "en": [
+    "Split a project into topics. File cards under them and open long plans one topic at a time.",
+    "Home shows what needs you first. Answer in place and see each project's progress as stones.",
+    "Filter the board to the cards that need you. Each card separates the work from your part.",
+    "New projects start with a short summary to fill in, and agents read it when they work on the project.",
+    "The mountain button leaves only the scene. On the Pomodoro page, only the running timer stays on the screen."
+  ],
+  "tr": [
+    "Projeni konulara ayırabilirsin. Kartlar konusuna göre dizilir, uzun planlar konu konu açılır.",
+    "Ana sayfada önce seni bekleyenler var. Yerinde cevap ver, projelerin ilerleyişini taşlardan izle.",
+    "Panoyu seni bekleyen kartlara göre süzebilirsin. Kartta yapılan iş ile senden beklenen ayrı durur.",
+    "Yeni projeler dolduracağın kısa bir özetle açılır. Projede çalışan ajanlar bu özeti okur.",
+    "Dağ düğmesi yalnız manzarayı bırakır. Pomodoro sayfasında süre başlayınca ekranda yalnız sayaç kalır."
+  ]
+}

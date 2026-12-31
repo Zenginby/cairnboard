@@ -79,5 +79,10 @@ src/styles/scene/cam-light-frost.png
 src/styles/scene/cam-light-mist.png
 src/styles/scene/cam-light-water.png
 src/styles/scene/cam-light.png
+# The star layers of the scene up to 0.14.0, still in history.
+src/styles/scene/cam-dark-twinkle-a.png
+src/styles/scene/cam-dark-twinkle-b.png
+src/styles/scene/cam-light-twinkle-a.png
+src/styles/scene/cam-light-twinkle-b.png
 docs/images/logo.png
 docs/images/demo.gif

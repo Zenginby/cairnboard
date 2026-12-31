@@ -4,7 +4,7 @@ What we plan to work on, in rough order. This is a direction, not a promise: pla
 Items under **Next** link to an issue; add a 👍 there to show interest, or open a [feature request] for
 something that is missing. Shipped work is listed in the [CHANGELOG](CHANGELOG.md).
 
-Last reviewed: 0.14.0.
+Last reviewed: 0.15.0.
 
 ## Next
 
@@ -14,7 +14,6 @@ Last reviewed: 0.14.0.
 ## Later
 
 - Copy a ready prompt from a card to hand it to an agent ([#269]).
-- A new project starts with a short summary that agents read first.
 - Assign cards to an agent, and card dependencies (`card list --ready`).
 - Time, tokens and estimated cost per agent card.
 - Activity heat map on the journal page.

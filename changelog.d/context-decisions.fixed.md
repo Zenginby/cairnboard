@@ -1,1 +1,0 @@
-- Project-specific context lists only decisions linked to that project, including older decisions.
