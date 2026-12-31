@@ -52,7 +52,7 @@ test('first steps and project forms: clipboard feedback, axe clean and project s
   }
   const port = server.address().port;
   const dataDir = tempDir(t), home = tempDir(t), clock = fixedClock('2026-11-08T12:00:00Z');
-  initDataDir(dataDir, { home, env: {}, clock });
+  initDataDir(dataDir, { home, env: {}, clock, language: 'tr' });
   const options = { dataDir, home, env: {}, clock };
   const open = () => openContext({ mode: 'read', ...options });
   const openWrite = () => openContext({ mode: 'write', ...options, actor: 'web:owner' });
@@ -132,13 +132,29 @@ test('first steps and project forms: clipboard feedback, axe clean and project s
   await page.waitForURL(`${origin}/projects/new`);
 
   await audit('/projects/new');
+  const starter = '## Amaç ve kapsam\n\n## Güncel kararlar\n';
+  const description = page.getByLabel(/Açıklama/u);
+  assert.equal(await description.inputValue(), starter);
+  const hint = await description.getAttribute('aria-describedby');
+  assert.ok(hint);
+  assert.equal(await page.locator(`#${hint}`).textContent(),
+    'Projenin amacını ve şu an geçerli kararları yaz. Ajanlar önce bunu okur.');
   await page.getByLabel('Proje adı').fill('Garden plan');
-  await page.getByLabel(/Açıklama/u).fill('About the garden.');
   await page.getByLabel('Renk 4').check({ force: true });
   await page.getByRole('button', { name: 'Projeyi ekle' }).click();
   const [item] = project.list(open());
   await page.waitForURL(`${origin}/projects/${item.id}`);
   assert.equal(item.data.tone, 4);
+  assert.equal(project.resolve(open(), item.id).body, starter);
+  await audit(`/projects/${item.id}`);
+  assert.equal(await page.getByRole('heading', { name: 'Amaç ve kapsam' }).count(), 0);
+  await page.getByRole('link', { name: 'Özet ekle' }).press('Enter');
+  await page.waitForURL(`${origin}/projects/${item.id}/edit?summary=1`);
+  assert.equal(await description.inputValue(), starter);
+  await description.fill('About the garden.');
+  await page.getByRole('button', { name: 'Projeyi kaydet' }).click();
+  await page.waitForURL(`${origin}/projects/${item.id}`);
+  assert.equal(await page.getByRole('link', { name: 'Özet ekle' }).count(), 0);
 
   await audit(`/projects/${item.id}/edit`);
   await page.getByLabel('Durum').selectOption('archived');

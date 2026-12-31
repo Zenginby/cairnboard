@@ -1402,6 +1402,11 @@
           "type": "string",
           "summary": "Add an alias; repeat for multiple aliases.",
           "multiple": true
+        },
+        "topic": {
+          "type": "string",
+          "summary": "Add a topic; repeat for multiple topics.",
+          "multiple": true
         }
       },
       "mode": "write",

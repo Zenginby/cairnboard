@@ -264,6 +264,16 @@ intact seals and `cairn agent install --target <target>` for edited, unsealed or
 `warnings` contains `agent_skill_outdated` and `data.outdatedSkills` lists each `target`, `installed` (null for an
 unknown version), `current` (the package version), and `refresh` (`post-update` or `agent-install`).
 
+With `--project <project>`, or inside a repository linked with `cairn link`, the pack includes a `project` section
+straight after `projects`. It shows the project's title and reference, up to 1,000 characters of its summary without
+document-list lines or empty headings, up to ten topics by open-card count (to-do plus doing), counts for cards
+without a topic when applicable, and the first three to-do cards in board order. It reports how many more topics
+there are. The section uses at most 1,800 of the default 4,800 characters. Later sections are cut first. An explicit
+`--project` takes precedence over the repository link and limits `decisions` to the last ten decisions of jobs linked
+to that project, with no seven-day cutoff. Decisions from jobs without a project are excluded. Without
+`--project`, including in a linked repository, other sections still cover all projects and the last ten decisions
+from the last seven days.
+
 `cairn context --hook session-start` prints SessionStart JSON for Claude Code and Codex with the context and warnings in
 `hookSpecificOutput.additionalContext`. The flag selects the hook's JSON format even when `--json` is also supplied.
 The context is limited to 9,000 characters. When the data folder is missing or unreadable, or the CLI runtime is
@@ -458,6 +468,16 @@ behind them is in [Who may do what](settings.md#who-may-do-what). `init` records
 data folder only once; `--set-default` replaces it. Reads do not modify Markdown.
 External edits are checked immediately before rename; a very short race window remains between
 that check and rename.
+
+### Project summary
+
+`project add` without `--body` or `--body-file` stores two starter headings in the data folder's language,
+“Goal and scope” and “Current decisions”, and returns `project_summary_empty`. Supply the goal and scope with
+`--body -` on stdin or with `--body-file`. An explicitly empty stdin or file stores an empty body without the
+warning. `project update` never inserts the starter text. Existing projects keep their text.
+
+On `project add`, repeat `--topic '<label>'` to create multiple topics at once. Use the topic commands below to
+change a project's topics after creation.
 
 ### Topics
 

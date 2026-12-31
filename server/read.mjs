@@ -10,7 +10,8 @@ import * as entity from '../core/entity.mjs';
 import { effectiveColumn, evidenceTarget } from '../core/card.mjs';
 import { endedClaim } from '../core/claim.mjs';
 import { acceptanceItems, parseFile } from '../core/frontmatter.mjs';
-import { extractProjectLinks, markdownCode, parseProjectMarkdown } from '../core/project-links.mjs';
+import { extractProjectLinks } from '../core/project-links.mjs';
+import { summaryIsEmpty, withoutDocLines, withoutEmptyHeadings } from '../core/project-summary.mjs';
 import { cardTopic, NO_TOPIC, readTopics } from '../core/topic-names.mjs';
 import { topicCounts } from '../core/topic.mjs';
 import { documentRoots } from '../core/documents.mjs';
@@ -161,27 +162,6 @@ function projectDocs(ctx, id, body) {
   return { roots, tree: projectDocTree(id, extractProjectLinks(body), roots) };
 }
 
-// A line made only of links (after an optional short label such as "Docs:"), every one of which is in the tree, is
-// the project's document list; the cover shows it as the tree, so the description leaves it out.
-const LINK = /\[((?:[^\[\]]|\[[^\]]*\])*)\]\(\s*<?([^\s)>]+)>?(?:\s+"[^"]*")?\s*\)/gu;
-export function withoutDocLines(body, hrefs) {
-  if (!hrefs.size) return body;
-  const tree = parseProjectMarkdown(body);
-  if (!tree) return body;
-  const codeLines = new Set();
-  for (const { type, position } of markdownCode(tree)) {
-    if (type !== 'code') continue;
-    for (let line = position.start.line; line <= position.end.line; line++) codeLines.add(line);
-  }
-  return body.split('\n').filter((line, index) => {
-    if (codeLines.has(index + 1)) return true;
-    const found = [...line.matchAll(LINK)].map((match) => match[2]);
-    if (!found.length || !found.every((href) => hrefs.has(href))) return true;
-    const rest = line.replace(LINK, '');
-    return !/^\s*(?:[-*+]\s+)?(?:[^\s:[\]][^:[\]]{0,39}:)?[\s·•|,;–-]*$/u.test(rest);
-  }).join('\n');
-}
-
 function projectTopics(ctx, project) {
   if (project.id && project.id === agentProject(ctx)?.id) return [];
   const { topics, none } = topicCounts(ctx, project);
@@ -250,11 +230,13 @@ export function createRead({ open, render = createRenderPool().render }) {
     // The description leaves out the document list the tree now shows; the stored body is untouched.
     const consumed = new Set(docs ? extractProjectLinks(view.entity.body).map((link) => link.href)
       .filter((href) => !docs.tree.links.some((link) => link.href === href)) : []);
-    const shown = consumed.size
-      ? { ...view, entity: { ...view.entity, body: withoutDocLines(view.entity.body, consumed) } } : view;
+    const shown = docs
+      ? { ...view, entity: { ...view.entity, body: withoutEmptyHeadings(withoutDocLines(view.entity.body, consumed)) } }
+      : view;
     const rendered = await renderView(ctx, shown, render, type === 'research' ? { headings: true } : undefined);
     const projects = projectMap(ctx, { includeRef: type === 'card' });
     if (type === 'project') {
+      view.data.summaryEmpty = summaryIsEmpty(view.entity.body, consumed);
       projectCover(ctx, view, projects, docs);
       return okEnvelope(view.data, [...ctx.warnings, ...view.warnings]);
     }

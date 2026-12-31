@@ -15,9 +15,12 @@ const status = values.status ?? view.status;
     <input id="project-title" name="title" type="text" required maxlength="200"
       value={values.title ?? item?.title ?? ''} />
   </label>
-  <label class="card-field" for="project-body">{t('projectForm.body')}
-    <textarea id="project-body" name="body" rows="10">{`\n${values.body ?? item?.body ?? ''}`}</textarea>
-  </label>
+  <div class="card-field">
+    <label for="project-body">{t('projectForm.body')}</label>
+    <textarea id="project-body" name="body" rows="10" aria-describedby="project-body-hint">{
+      `\n${values.body ?? view.body}`}</textarea>
+    <p id="project-body-hint" class="card-field-hint">{t('projectForm.bodyHint')}</p>
+  </div>
   <fieldset class="project-tones">
     <legend>{t('projectForm.tone')}</legend>
     {view.tones.map((n) => <label class={`project-tone tone-${n}`}>

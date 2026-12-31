@@ -28,6 +28,8 @@ import { readShadow, recordShadow, shadowEntry } from '../../core/shadow.mjs';
 import { autoArchiveAgentCards, isFinishedAgentCard } from '../../core/agent-archive.mjs';
 import { unwrapUntrusted } from '../../core/untrusted.mjs';
 import { shadowClaim } from '../../core/lessons.mjs';
+import { starterText } from '../../core/project-summary.mjs';
+import { topicsField, withTopic } from '../../core/topic-names.mjs';
 
 // Card status lines (one line each): what happens now, what comes next, what the owner is needed for.
 const CARD_LINES = ['now', 'next', 'needs'];
@@ -288,14 +290,26 @@ export function writeCommands({ string, boolean }) {
     };
     const addOptions = type === 'card' ? { ...options, before: string('Place before this card in the column.'),
       after: string('Place after this card in the column.') } : { ...options };
+    if (type === 'project') addOptions.topic = multiple('Add a topic; repeat for multiple topics.');
     addOptions.title = { ...options.title, required: true };
     add(`${type} add`, `Create a ${type}.`, [], addOptions, async (ctx, args, opts, io) => {
-      const { body, warnings } = await entityBody(type, opts, io);
+      let { body, warnings } = await entityBody(type, opts, io);
       const project = selectedProject(opts);
       if (type === 'research' && typeof opts.category === 'string' && !opts.category.trim()) {
         throw new CairnError('validation', 'Research category must be one line of at most 100 characters.');
       }
       const fields = patchFields(ctx, type, { ...opts, project });
+      if (type === 'project') {
+        if (body === undefined) {
+          body = starterText(ctx.config.language);
+          warnings.push('project_summary_empty');
+        }
+        if (opts.topic !== undefined) {
+          let topics = [];
+          for (const label of opts.topic) topics = withTopic(topics, label).topics;
+          fields.topics = topicsField(topics);
+        }
+      }
       const changed = type === 'card'
         ? card.addCard(ctx, fields, body ?? '', mutationOptions(opts), { before: opts.before, after: opts.after })
         : entity.create(ctx, type, fields, body ?? '', mutationOptions(opts));

@@ -267,6 +267,16 @@ komutunu önerir. `--json` çıktısında `warnings` dizisine `agent_skill_outda
 `data.outdatedSkills` her hedefi `target`, `installed` (sürüm bilinmiyorsa `null`), `current` (paket sürümü)
 ve `refresh` (`post-update` veya `agent-install`) alanlarıyla listeler.
 
+`--project <project>` verildiğinde veya `cairn link` ile bir projeye bağlanmış depoda çalışırken bağlam paketinde
+`projects` bölümünün hemen ardından `project` bölümü gelir. Projenin adı ve referansı, belge bağlantılarının
+listesi ve boş başlıklar çıkarılmış özetin en fazla 1.000 karakteri, açık kart sayısı en yüksek on konu (yapılacak
+ve süren kartlar), varsa konusuz kartların sayıları ve pano sırasına göre ilk üç yapılacak kart gösterilir. Kalan
+konu sayısı da belirtilir. Varsayılan 4.800 karakterlik paketin en fazla 1.800 karakteri bu bölüme ayrılır. Önce
+sonraki bölümler kesilir. Açıkça verilen `--project` depo bağlantısına göre önceliklidir ve `decisions` bölümünü
+o projeye bağlı işlerin son on kararıyla sınırlar. Yedi günlük sınır uygulanmaz, projesiz işlerin kararları
+listelenmez. `--project` verilmediğinde, bağlı depoda da diğer bölümler tüm projeleri kapsar ve son yedi günün
+en yeni on kararı gösterilir.
+
 `cairn context --hook session-start` Claude Code ve Codex için SessionStart JSON'u basar. Bağlam ve uyarılar
 `hookSpecificOutput.additionalContext` alanında yer alır. `--json` da verilirse kancanın JSON biçimi kullanılır.
 Bağlam 9.000 karakterle sınırlıdır. Veri klasörü yoksa, okunamıyorsa veya çalışma ortamı desteklenmiyorsa komut çıktı
@@ -463,6 +473,16 @@ terminalde `yes` ister. Kendi sahte terminalini süren bir ajan yine de yanıt v
 veri klasörünü yalnız bir kez kaydeder; `--set-default` onu değiştirir.
 Okumalar Markdown'ı değiştirmez. Dış düzenlemeler rename'den hemen önce yeniden denetlenir;
 bu denetim ile rename arasında çok kısa bir yarış penceresi kalır.
+
+### Proje özeti
+
+`project add` komutunda `--body` veya `--body-file` verilmezse veri klasörünün diline göre “Amaç ve kapsam”
+ve “Güncel kararlar” başlıkları kaydedilir ve `project_summary_empty` uyarısı döner. Amaç ve kapsamı standart
+girdi üzerinden `--body -` ile veya `--body-file` ile verin. Standart girdi ya da dosya boşsa uyarı vermeden boş
+metin kaydedilir. `project update` başlangıç başlıklarını eklemez. Mevcut projelerin metni olduğu gibi kalır.
+
+`project add` komutunda `--topic '<label>'` seçeneğini yineleyerek birden fazla konu açabilirsiniz. Proje
+oluşturulduktan sonra konuları değiştirmek için aşağıdaki konu komutlarını kullanın.
 
 ### Konular
 
