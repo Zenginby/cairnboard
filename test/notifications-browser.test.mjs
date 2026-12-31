@@ -565,6 +565,127 @@ test('turning browser notifications on in another tab starts polling in a hidden
   assert.deepEqual(env.errors, []);
 });
 
+test('tabs count, read and clear their own items, and work with the keyboard', async (t) => {
+  const env = await boot(t, { language: 'en', cards: ['Choose the paint', 'Pick a lamp']
+    .map((title) => ({ title, tags: ['waiting'] })) });
+  if (!env) return;
+  const { page, origin } = env;
+  const warning = (n) => ({ key: `warning:stale_doing:c-00000${n}`, kind: 'warning', check: 'stale_doing',
+    at: '2026-11-18T12:00:00Z', href: `/cards/c-00000${n}`, card: { title: `Repair ${n}` } });
+  await page.route('**/api/notifications', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.data.warnings = [1, 2, 3, 4].map(warning);
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto(`${origin}/board`);
+  await page.waitForFunction(() => document.querySelector('[data-notify-badge]').textContent === '6');
+  const tab = (name) => page.locator(`[data-notify-tab="${name}"]`);
+  const shown = page.locator('.notify-item:visible');
+  const clear = page.getByRole('button', { name: 'Clear read', includeHidden: true });
+  await toggle(page).click();
+  assert.equal(await tab('cards').getAttribute('aria-selected'), 'true');
+  assert.equal(await shown.count(), 2);
+  // Only the cards are read: the warnings still count, on their tab and on the bell.
+  assert.equal(await text(badge(page)), '4');
+  assert.equal(await tab('warnings').getAttribute('aria-label'), 'Warnings, 4 new');
+  assert.equal(await tab('cards').getAttribute('aria-label'), null);
+  await tab('cards').focus();
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await tab('updates').evaluate((node) => node === document.activeElement), true);
+  assert.equal(await text(page.locator('[data-notify-status]')), 'No updates.');
+  assert.equal(await text(badge(page)), '4');
+  await page.keyboard.press('End');
+  assert.equal(await tab('warnings').getAttribute('aria-selected'), 'true');
+  assert.equal(await page.locator('[data-notify-content]').getAttribute('aria-labelledby'), 'notify-tab-warnings');
+  assert.equal(await shown.count(), 4);
+  assert.equal(await shown.first().locator('.notify-new').count(), 1);
+  assert.equal(await badge(page).isHidden(), true);
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await tab('cards').getAttribute('aria-selected'), 'true');
+  await page.keyboard.press('Escape');
+  // Nothing new: Cards again. Clearing the warnings leaves the cards.
+  await toggle(page).click();
+  assert.equal(await tab('cards').getAttribute('aria-selected'), 'true');
+  await tab('warnings').click();
+  await clear.click();
+  assert.equal(await shown.count(), 0);
+  assert.equal(await text(page.locator('[data-notify-status]')), 'Nothing new.');
+  await tab('cards').click();
+  assert.equal(await shown.count(), 2);
+  assert.deepEqual(env.errors, []);
+});
+
+test('a panel opened before the first answer picks the tab with news; later news counts on its own tab', async (t) => {
+  const env = await boot(t, { language: 'en' });
+  if (!env) return;
+  const { page, origin, openWrite } = env;
+  let answer;
+  const held = new Promise((resolve) => { answer = resolve; });
+  await page.route('**/api/notifications', async (route) => {
+    await held;
+    const response = await route.fetch();
+    const body = await response.json();
+    body.data.warnings = [{ key: 'warning:stale_doing:c-000001', kind: 'warning', check: 'stale_doing',
+      at: '2026-11-18T12:00:00Z', href: '/cards/c-000001', card: { title: 'Repair 1' } }];
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto(`${origin}/board`);
+  await toggle(page).click();
+  assert.equal(await text(page.locator('[data-notify-status]')), 'Loading notifications…');
+  answer();
+  const warnings = page.locator('[data-notify-tab="warnings"]');
+  await page.waitForFunction(() => document.querySelector('[data-notify-source="warnings"] .notify-new'));
+  assert.equal(await warnings.getAttribute('aria-selected'), 'true');
+  assert.equal(await badge(page).isHidden(), true);
+  addCard(openWrite(), { title: 'Answer the plumber', tags: ['waiting'] });
+  await liveChange(page);
+  await page.waitForFunction(() => !document.querySelector('[data-notify-badge]').hidden);
+  assert.equal(await text(badge(page)), '1');
+  assert.equal(await page.locator('[data-notify-tab="cards"]').getAttribute('aria-label'), 'Cards, 1 new');
+  assert.equal(await warnings.getAttribute('aria-selected'), 'true', 'news does not switch the tab');
+  assert.deepEqual(env.errors, []);
+});
+
+test('the tabs never overflow with counts and long titles, from the narrowest phone to a desktop', async (t) => {
+  const env = await boot(t, { width: 320 });
+  if (!env) return;
+  const { page, origin } = env;
+  await page.route('**/api/notifications', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const many = (kind) => Array.from({ length: 12 }, (_, i) => ({ key: `${kind}:${i}`, kind, version: '99.0.0',
+      check: 'stale_doing', at: '2026-11-18T12:00:00Z', href: '/board', card: { title: 'Uzunbirbaslik'.repeat(8) } }));
+    body.data.items = [...many('waiting'), ...many('notes')];
+    body.data.total = 24;
+    body.data.warnings = many('warning');
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto(`${origin}/board`);
+  await page.waitForFunction(() => document.querySelector('[data-notify-badge]').textContent === '9+');
+  for (const width of [320, 375, 430, 1280]) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.evaluate(() => localStorage.removeItem('cairn-notifications-seen'));
+    await toggle(page).click();
+    const result = await page.evaluate(() => {
+      const box = (node) => node.getBoundingClientRect();
+      const row = document.querySelector('[data-notify-tabs]'), all = [...row.children];
+      const content = document.querySelector('[data-notify-content]');
+      const labels = [...row.querySelectorAll('.notify-tab-label')];
+      return { counts: row.querySelectorAll('.notify-tab-count:not([hidden])').length,
+        inside: all.every((tab) => box(tab).left >= box(row).left && box(tab).right <= box(row).right),
+        apart: all.every((tab, i) => !i || box(tab).left >= box(all[i - 1]).right),
+        whole: labels.every((label) => label.scrollWidth <= label.clientWidth),
+        content: content.scrollWidth <= content.clientWidth,
+        page: document.documentElement.scrollWidth <= innerWidth };
+    });
+    assert.deepEqual(result, { counts: 2, inside: true, apart: true, whole: true, content: true, page: true },
+      `${width}px`);
+    await page.keyboard.press('Escape');
+  }
+  assert.deepEqual(env.errors, []);
+});
+
 test('the panel fits a phone screen', async (t) => {
   const env = await boot(t, { width: 375,
     cards: [{ title: 'Water the ferns on the north balcony every morning', tags: ['waiting'] }] });

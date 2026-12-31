@@ -160,7 +160,10 @@ test('Settings sections follow the documented order, with the section list outsi
     assert.deepEqual([...nav.matchAll(/href="#([^"]+)"/gu)].map((match) => match[1]), order);
     assert.match(nav, /<a class="action-link" href="#settings-general">General<\/a>/u);
     assert.match(nav, /<ol>/u);
-    assert.doesNotMatch(body, /role="tab(?:list|panel)?"/u, 'the server renders section links and stacked cards');
+    // The notification panel in the header has tabs of its own.
+    const main = body.match(/<main[^]*<\/main>/u)[0];
+    assert.match(main, /class="settings-nav"/u);
+    assert.doesNotMatch(main, /role="tab(?:list|panel)?"/u, 'the server renders section links and stacked cards');
     const panel = body.match(/<div class="settings" data-settings-panel>[^]*<section id="settings-updates"/u)[0];
     assert.doesNotMatch(panel, /settings-nav/u, 'the dialog gets no list');
     assert.ok(body.indexOf('class="settings-nav"') < body.indexOf('data-settings-panel'));

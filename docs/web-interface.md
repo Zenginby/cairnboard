@@ -116,20 +116,22 @@ Selecting a suggested answer on a card opens it with the answer filled in. Only 
 **Notifications.** The bell beside the agent board button lists what waits for you: agent cards in the `review`
 column or finished in a done column (with an agents project set), and any card tagged `failed` or `waiting` (on your
 answer) outside the done and hidden columns. A failed card that also waits is listed once, as failed. The number on
-the bell counts items this browser has not shown yet; opening the panel marks them read, and a card that leaves the
-list and comes back counts again. The list follows the live update channel, so it changes while the page is open;
-the server keeps no notification state. Turn on Settings → General → Browser notifications to get a system
-notification for new cards and updates while Cairnboard is open in a tab. A hidden tab asks once a minute,
-and a closed tab gets nothing. Tag a card with `cairn card update <ref> --tag failed` or `--tag waiting`
-(`--tag` sets the whole list, so repeat the card's other tags). Tell agents in a project's `AGENTS.md` when to do so.
-Use **Clear read** to hide read items in this browser until they leave the list and return.
+the bell counts items this browser has not shown yet. The panel has a tab each for cards, updates and warnings, with
+its own count, and opens on the first one with something new. Showing a tab marks its items read; the other tabs
+keep counting. A card that leaves the list and comes back counts again. The list follows the live update channel, so
+it changes while the page is open; the server keeps no notification state. Turn on Settings → General → Browser
+notifications to get a system notification for new cards and updates while Cairnboard is open in a tab. A hidden tab
+asks once a minute, and a closed tab gets nothing. Tag a card with `cairn card update <ref> --tag failed` or `--tag
+waiting` (`--tag` sets the whole list, so repeat the card's other tags). Tell agents in a project's `AGENTS.md` when
+to do so.
+Use **Clear read** to hide the read items of the open tab in this browser until they leave the list and return.
 
-**Warnings.** The panel links to cards with expired claims, in-progress cards that need an update, and done cards
-that still have a live claim. It shows up to three warnings and a count of the rest. Warnings count toward the bell
-badge and can be cleared after reading. They appear only in the panel.
+**Warnings.** This tab links to cards with expired claims, in-progress cards that need an update, and done cards
+that still have a live claim. Warnings count toward the bell badge and can be cleared after reading. They appear
+only in the panel.
 
-**Tips.** A board with at least five cards can show one tip for an unused feature at the bottom of the panel when
-there are no warnings. **Dismiss** hides that tip in this browser. Another tip can appear on a later day. Tips
+**Tips.** A board with at least five cards can show one tip for an unused feature at the bottom of the Cards tab
+when there are no warnings. **Dismiss** hides that tip in this browser. Another tip can appear on a later day. Tips
 appear only in the panel and leave the badge count as it is. Turn them off in Settings → General → **Show tips**.
 
 **Updates.** The bell lists new Cairnboard versions separately from cards. Select a version to open

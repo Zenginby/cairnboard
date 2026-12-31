@@ -2389,7 +2389,6 @@ body:has([data-settings-dialog][open], [data-notify-panel]:not([hidden])) .updat
   gap: var(--space-12);
   width: min(calc(var(--space-search-width) * 1.6), calc(100vw - var(--space-md) * 2));
   max-height: calc(100dvh - var(--space-header-height-wide) - var(--space-xl));
-  overflow-y: auto;
   padding: var(--space-md);
   border-radius: var(--radius-md);
   background: var(--color-surface);
@@ -2438,6 +2437,73 @@ body:has([data-settings-dialog][open], [data-notify-panel]:not([hidden])) .updat
   stroke-width: 1.8;
   stroke-linecap: round;
 }
+/* Three tabs in one row that never overflow: they share the width, a long label is cut with an ellipsis, and in a
+   narrow panel the counts sit on the tabs' corners instead of beside the labels. */
+.notify-tabs {
+  container: notify-tabs / inline-size;
+  display: flex;
+  flex: none;
+  gap: var(--space-2xs);
+  padding: var(--space-xs);
+  border-radius: var(--radius-full);
+  background: var(--color-pill-bg);
+}
+.notify-tab {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  min-width: 0;
+  min-height: var(--space-xl);
+  padding-inline: var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-text-2);
+  font: inherit;
+  font-weight: var(--font-ui-weight);
+  cursor: pointer;
+}
+.notify-tab[aria-selected="true"] {
+  background: var(--color-pill-indicator);
+  color: var(--color-text);
+  box-shadow: var(--shadow-indicator);
+}
+@media (forced-colors: active) {
+  .notify-tab[aria-selected="true"] { border: var(--space-hairline) solid Highlight; }
+}
+.notify-tab-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notify-tab-count {
+  flex: none;
+  min-width: var(--space-18);
+  padding-inline: var(--space-xs);
+  border-radius: var(--radius-full);
+  background: var(--color-focus);
+  color: var(--color-on-accent);
+  font-size: var(--font-caption-size);
+  font-weight: var(--font-label-weight);
+  line-height: var(--space-18);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.notify-tab-count[hidden] { display: none; }
+@container notify-tabs (width < 21rem) {
+  .notify-tab { padding-inline: var(--space-xs); }
+  .notify-tab-count { position: absolute; top: calc(-1 * var(--space-sm)); inset-inline-end: 0; }
+}
+/* The header and tabs stay in place while the list scrolls. The negative margins keep focus rings and the scroll bar
+   inside the panel's padding. */
+.notify-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-height: 0;
+  margin: calc(-1 * var(--space-sm)) calc(-1 * var(--space-md)) calc(-1 * var(--space-md));
+  padding: var(--space-sm) var(--space-md) var(--space-md);
+  overflow-y: auto;
+}
 .notify-state { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
 .notify-state:has(.notify-status:empty):has([data-notify-retry][hidden]) { display: none; }
 .notify-status { margin: 0; color: var(--color-text-2); }
@@ -2476,8 +2542,8 @@ a.notify-link:hover { background: var(--color-surface-inset); }
 .notify-new { color: var(--color-link); font-size: var(--font-caption-size); font-weight: var(--font-label-weight); }
 .notify-title { font-size: var(--font-ui-size); font-weight: var(--font-ui-weight); overflow-wrap: anywhere; }
 .notify-meta { color: var(--color-text-3); font-size: var(--font-caption-size); }
-.notify-detail, .notify-overflow { color: var(--color-text-2); font-size: var(--font-small-size); }
-.notify-overflow, .notify-dismiss-tip { margin-inline: var(--space-12); }
+.notify-detail { color: var(--color-text-2); font-size: var(--font-small-size); }
+.notify-dismiss-tip { margin-inline: var(--space-12); }
 .notify-whats-new { color: var(--color-link); }
 .update-notes-lines {
   margin: 0;
