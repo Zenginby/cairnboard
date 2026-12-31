@@ -2,6 +2,7 @@
 import { readTopics, topicsField, withLabel, withoutTopic, withTopic } from '../core/topic-names.mjs';
 import { openCardsOf, usedKeys } from '../core/topic.mjs';
 import * as project from '../core/project.mjs';
+import { starterText, withStarter } from '../core/project-summary.mjs';
 import { CairnError } from '../core/errors.mjs';
 import { stripHidden } from '../core/text.mjs';
 import { createWrites } from './writes.mjs';
@@ -63,20 +64,23 @@ export function createProjects({ key, port, open, openWrite }) {
   const editBack = ({ id }) => ({ href: `/projects/${id}`, label: 'projectForm.backToProject' });
   const bodyLimit = 4 * MAX_BODY + 4096;
   const CONFLICT = Object.freeze({ status: 409, title: 'projectForm.conflictTitle', message: 'projectForm.conflict' });
-  const failure = (error, { values, params }) => {
-    const topicError = (message) => ({
-      ...bad(message), view: { url: `/projects/${params.id}/edit`, values, message },
-    });
+  const refusalView = (result, values, id) => ({
+    ...result, view: { url: id ? `/projects/${id}/edit` : '/projects/new', values, message: result.message },
+  });
+  const failure = (error, { values, params: { id } }) => {
     const reason = error.details?.reason;
-    if (reason === 'topic_in_use') return topicError('projectForm.topicInUse');
-    if (reason === 'topic_taken') return topicError('projectForm.topicTaken');
+    if (reason === 'topic_in_use') return refusalView(bad('projectForm.topicInUse'), values, id);
+    if (reason === 'topic_taken') return refusalView(bad('projectForm.topicTaken'), values, id);
     if (['topic_label', 'topic_reserved', 'topics_full'].includes(reason)) {
-      return topicError('projectForm.invalidTopic');
+      return refusalView(bad('projectForm.invalidTopic'), values, id);
     }
-    return error.code === 'conflict' ? CONFLICT
+    const result = error.code === 'conflict' ? CONFLICT
       : ['duplicate_id', 'unsupported_frontmatter'].includes(error.code)
         ? { status: 409, title: 'projectForm.blockedTitle', message: 'projectForm.blocked' }
+        : error.code === 'locked'
+          ? { status: 503, title: 'write.busyTitle', message: 'write.busy', headers: { 'Retry-After': '1' } }
         : error.code === 'validation' ? bad('projectForm.invalidWrite') : undefined;
+    return result ? refusalView(result, values, id) : undefined;
   };
   const exact = (values, names, optional = []) => {
     const allowed = new Set([...names, ...optional]);
@@ -92,9 +96,11 @@ export function createProjects({ key, port, open, openWrite }) {
   const routes = [
     { path: '/projects', form: 'project', back, failure, bodyLimit,
       run({ values }) {
-        if (!exact(values, ['title', 'body', 'status'], ['tone'])) return bad('projectForm.invalidFields');
+        if (!exact(values, ['title', 'body', 'status'], ['tone'])) {
+          return refusalView(bad('projectForm.invalidFields'), values);
+        }
         const invalid = checkCommon(values);
-        if (invalid) return invalid;
+        if (invalid) return refusalView(invalid, values);
         const { refusal } = opened();
         if (refusal) return refusal;
         const fields = { title: values.title.trim(), status: values.status };
@@ -107,11 +113,13 @@ export function createProjects({ key, port, open, openWrite }) {
       run({ values, params: { id } }) {
         const fields = Object.keys(values).filter((name) => name.startsWith('topic:'));
         if (!exact(values, ['title', 'body', 'status', 'revision'], ['tone', 'topicNew', ...fields])) {
-          return bad('projectForm.invalidFields');
+          return refusalView(bad('projectForm.invalidFields'), values, id);
         }
         const invalid = checkCommon(values);
-        if (invalid) return invalid;
-        if (!/^[0-9a-f]{16}$/iu.test(values.revision)) return bad('projectForm.invalidRevision');
+        if (invalid) return refusalView(invalid, values, id);
+        if (!/^[0-9a-f]{16}$/iu.test(values.revision)) {
+          return refusalView(bad('projectForm.invalidRevision'), values, id);
+        }
         const { ctx, refusal } = opened();
         if (refusal) return refusal;
         const current = project.resolve(ctx, id);
@@ -134,7 +142,7 @@ export function createProjects({ key, port, open, openWrite }) {
   const writes = createWrites({ key, port, routes });
 
   /** What the form pages show; `state` is 'notReady' or 'notFound' when the form cannot open. */
-  function view(cookieHeader, id) {
+  function view(cookieHeader, id, { summary = false } = {}) {
     const csrf = writes.token(cookieHeader, 'project');
     const { ctx, refusal } = opened();
     if (refusal) return { state: 'notReady', csrf };
@@ -151,7 +159,9 @@ export function createProjects({ key, port, open, openWrite }) {
       ? item.data.tone : item ? undefined : project.list(ctx).length % 8 + 1;
     const status = item ? stored(item.data.status) || 'active' : 'active';
     const topics = readTopics(item?.data.topics);
-    return { state: 'ready', csrf, item, topics, tones: TONES, tone, status, statuses: STATUSES };
+    const body = item ? (summary ? withStarter(item.body, ctx.config.language) : item.body)
+      : starterText(ctx.config.language);
+    return { state: 'ready', csrf, item, body, topics, tones: TONES, tone, status, statuses: STATUSES };
   }
 
   return { routes, view };

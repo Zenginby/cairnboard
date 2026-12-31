@@ -50,7 +50,10 @@ const newCardHref = item?.id ? `/cards/new?${new URLSearchParams({ project: item
               {t('projectForm.edit')}</a>}
           </div>}
         </div>
-        {item.content.html != null
+        {item.summaryEmpty ? item.id && <div class="project-description">
+          <a class="project-go" href={`/projects/${encodeURIComponent(item.id)}/edit?summary=1`}>
+            {t('project.addSummary')}</a>
+        </div> : item.content.html != null
           ? item.content.html.trim() && <div class="document-body project-description" set:html={item.content.html} />
           : (item.content.body || item.content.snippet)
             && <p class="document-body plain-body project-description">{item.content.body || item.content.snippet}</p>}

@@ -11,7 +11,7 @@ import { effectiveColumn, evidenceTarget } from '../core/card.mjs';
 import { endedClaim } from '../core/claim.mjs';
 import { acceptanceItems, parseFile } from '../core/frontmatter.mjs';
 import { extractProjectLinks } from '../core/project-links.mjs';
-import { withoutDocLines } from '../core/project-summary.mjs';
+import { summaryIsEmpty, withoutDocLines, withoutEmptyHeadings } from '../core/project-summary.mjs';
 import { cardTopic, NO_TOPIC, readTopics } from '../core/topic-names.mjs';
 import { topicCounts } from '../core/topic.mjs';
 import { documentRoots } from '../core/documents.mjs';
@@ -230,11 +230,13 @@ export function createRead({ open, render = createRenderPool().render }) {
     // The description leaves out the document list the tree now shows; the stored body is untouched.
     const consumed = new Set(docs ? extractProjectLinks(view.entity.body).map((link) => link.href)
       .filter((href) => !docs.tree.links.some((link) => link.href === href)) : []);
-    const shown = consumed.size
-      ? { ...view, entity: { ...view.entity, body: withoutDocLines(view.entity.body, consumed) } } : view;
+    const shown = docs
+      ? { ...view, entity: { ...view.entity, body: withoutEmptyHeadings(withoutDocLines(view.entity.body, consumed)) } }
+      : view;
     const rendered = await renderView(ctx, shown, render, type === 'research' ? { headings: true } : undefined);
     const projects = projectMap(ctx, { includeRef: type === 'card' });
     if (type === 'project') {
+      view.data.summaryEmpty = summaryIsEmpty(view.entity.body, consumed);
       projectCover(ctx, view, projects, docs);
       return okEnvelope(view.data, [...ctx.warnings, ...view.warnings]);
     }

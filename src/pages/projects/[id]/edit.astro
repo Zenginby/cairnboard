@@ -8,7 +8,8 @@ const failed = Astro.locals.writeView;
 if (failed) Astro.response.status = failed.status;
 let view;
 try {
-  view = await Astro.locals.projects.view(Astro.request.headers.get('cookie'), Astro.params.id);
+  view = await Astro.locals.projects.view(Astro.request.headers.get('cookie'), Astro.params.id,
+    { summary: Astro.url.searchParams.get('summary') === '1' });
 } catch (error) {
   console.error(error);
   Astro.response.status = 500;
