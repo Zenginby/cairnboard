@@ -2,6 +2,64 @@
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-31
+
+### Added
+
+- Suggested answers on board cards open the card with an editable reply filled in, ready to send.
+- Filter the board to see only the cards that need you, with counts in the toolbar and each column.
+- Use `cairn topic` to manage project topics and `--topic` to file and filter cards. The project page and
+  `topic list` show counts. Filter the board by topic, edit topics on the project form and choose one on the card form.
+- Cards in projects with topics show their topic on every board and in the archives.
+- `cairn project doc --outline` lists a document's sections with their open jobs, and `--section` reads one of them.
+- Long project documents with task lists open one topic at a time, with open-job counts, a job search and a link for
+  each job code.
+- New projects start with a summary to fill in, and agents working on a project see its summary, topics and next cards
+  in their context.
+- A mountain button beside the light and dark button hides everything except the moving background. Esc, a click or
+  **Back** brings the page back as it was. To make room for it on a phone held upright, the top bar shows only the mark
+  there, without the name.
+- On the Pomodoro page, starting the timer leaves only a small timer on the screen. Turn it off with **Show only the
+  timer while it runs** in the timer settings.
+
+### Changed
+
+- Board cards separate the work from what needs your attention, show next steps on to-do cards without a request,
+  and simplify titles, priority labels and details.
+- Move and highlight both parts of a board card together, and announce its full title.
+- Home puts requests that need you above the projects. Open a request in place to read its details and choose an answer.
+- Home and Projects show the percentage done and a row of stones that fills as cards are finished, with a wave while
+  work is in progress. Turn off **Background motion** in Settings to stop the wave.
+- The five-week journal calendar shows how much work was recorded each day and links to recorded days.
+- See the latest agent jobs and a compact summary of what happened while you were away.
+- Cam scene: a richer drawing in both modes, with lit mountains, branched pines, round clouds, reflections in the lake
+  and a footpath to the cairn; birds pass by day, and at night a small tent glows beside the cairn. Switching between
+  light and dark no longer moves the mountains or the trees.
+- Cam scene: the clouds and mist glide in fine steps instead of jumping a pixel a second, the lake ripples, stars come
+  and go in their own rhythm, and opening a page no longer sends the clouds back to the start.
+
+### Fixed
+
+- An answer sent from an old page is refused when the card no longer asks anything.
+- A card whose column was removed from the settings can be archived, restored and completed like the board shows it.
+- `card done` and `card claim` pick a visible column before a hidden one with the same role.
+- Project-specific context lists only decisions linked to that project, including older decisions.
+- A journal file with an impossible date, such as `2026-02-30`, no longer breaks Home and Projects.
+- The agent board marks an ended claim also when the agent's name has a capital letter.
+- Ticks in Home's project picker are no longer lost when a card changes before you save them.
+- Changing **Background motion** in one tab now reaches the other open tabs.
+- On a phone held sideways, the top bar is now one row and the floating buttons are round, so they no longer hide most
+  of the page.
+- Cam scene: on a phone the picture is drawn smaller, so the mountains, the lake and the cairn are in view instead of a
+  small part of it.
+- On a phone, a header tab reached with the keyboard is shown whole instead of cut off at the edge.
+- `config`, `config get`, `topic list`, `project docs` and `project doc` accept `--preset` like the other read
+  commands, so a Turkish wiki that is not set up can be read with them too.
+- The agent skill explains card topics, `cairn schema` lists the `sources` field, and the Turkish CLI and wiki docs
+  cover questions for the owner, suggested answers and the change log.
+- Cam scene: a large or tall window shows more of the place, with new hills, trees, sky and meadow around it, instead of
+  the same picture in larger pixels.
+
 ## [0.14.0] - 2026-12-28
 
 ### Added
