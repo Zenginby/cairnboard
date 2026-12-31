@@ -380,7 +380,8 @@ read('context', 'Print the session-start context pack.', [], contextOptions, (ct
   const session = isSessionHook(opts.hook);
   const assemble = () => {
     const built = buildContext(ctx, { budget: opts.budget === undefined ? undefined : Number(opts.budget),
-      project: opts.project, advanceCursor: !session && !opts['dry-run'], home: io.env.HOME ?? io.env.USERPROFILE,
+      project: opts.project, linked: opts.project === undefined ? listProject(ctx, opts) : undefined,
+      advanceCursor: !session && !opts['dry-run'], home: io.env.HOME ?? io.env.USERPROFILE,
       session });
     // Shadow mode logs the lessons this context would show and adds none of them (#145); a failed log only warns.
     if (!session && !opts['dry-run']) {

@@ -18,6 +18,12 @@ import { withLock } from './lock.mjs';
 import { ensureDataIgnore } from './roots.mjs';
 import { readFeatureSettings, readSettings, staleDays } from './settings.mjs';
 import { installedAgentSkills } from './agent.mjs';
+import { topicCounts } from './topic.mjs';
+import { documentRoots } from './documents.mjs';
+import { extractProjectLinks } from './project-links.mjs';
+import { locateLink } from './project-docs.mjs';
+import { withoutDocLines, withoutEmptyHeadings } from './project-summary.mjs';
+import { projectAt } from './journal.mjs';
 
 const DAY = 86_400_000;
 const SECTION_MAX_BYTES = 16 * 1024;
@@ -25,6 +31,7 @@ const SESSION_CONTEXT_LIMIT = 9_000;
 const SESSION_WAKEUP_LIMIT = 3_000;
 const LIMIT = 10;
 const LINE_MAX = 200;
+const PROJECT_MAX = 1800;
 const OPEN_PRIORITIES = ['urgent', 'important'];
 
 // Secrets are hidden before the cut: a shortened key would no longer be recognized.
@@ -154,15 +161,75 @@ function settingsSummary(ctx, warnings, session) {
   return lines.join('\n');
 }
 
+const projectLine = (value, max = LINE_MAX) => fit(line(value, Infinity), max);
+const openCount = ({ todo, doing }) => todo + doing;
+const topicLine = (topic) => `${projectLine(topic.label)} ${openCount(topic)} open`
+  + (topic.doing ? `, ${topic.doing} doing` : '');
+
+function projectSection(ctx, project) {
+  const cards = listCards(ctx, { project: `@${project.path}`, includeDone: true });
+  const { topics, none } = topicCounts(ctx, project, cards);
+  const shown = topics.sort((a, b) => openCount(b) - openCount(a)).slice(0, LIMIT).map(topicLine);
+  const next = ctx.config.columns.filter((column) => column.role === 'todo' && !column.hidden)
+    .flatMap((column) => cards.filter((card) => effectiveColumn(ctx.config, card).key === column.key))
+    .slice(0, 3).map((card) => `${projectLine(card.id ?? card.path, Infinity)} ${projectLine(card.title, 80)}`);
+  const head = fit(`${projectLine(project.title)} ${projectLine(project.id ?? project.path, Infinity)}`, PROJECT_MAX);
+  const rest = () => {
+    const rows = [...shown];
+    if (topics.length && openCount(none) + none.done) rows.push(topicLine({ label: 'No topic', ...none }));
+    if (topics.length > shown.length) rows.push(`and ${topics.length - shown.length} more topics`);
+    return [rows.length ? `Topics: ${rows.join('; ')}` : '', next.length ? `Next: ${next.join('; ')}` : '']
+      .filter(Boolean);
+  };
+  // Hand-written labels and path references can be longer than the usual stored values. Keep entries whole.
+  let tail = rest();
+  while ([head, ...tail].join('\n').length > PROJECT_MAX && (shown.length || next.length)) {
+    if (shown.length) shown.pop();
+    else next.pop();
+    tail = rest();
+  }
+  if ([head, ...tail].join('\n').length > PROJECT_MAX) tail = [];
+
+  const roots = documentRoots(ctx);
+  const hrefs = new Set(extractProjectLinks(project.body).filter(({ href }) => locateLink(href, roots))
+    .map(({ href }) => href));
+  const body = withoutEmptyHeadings(withoutDocLines(project.body, hrefs));
+  const clean = hideSecrets(stripHidden(body).text).trim();
+  const room = Math.min(1000, PROJECT_MAX - [head, ...tail].join('\n').length - 1);
+  const summary = room <= 0 ? '' : clean.length <= room ? clean : `${fit(clean, room - 1)}…`;
+  return [head, summary, ...tail].filter(Boolean).join('\n');
+}
+
+function projectDecisions(ctx, project) {
+  const refs = entity.projectRefs(project);
+  const byPath = new Map();
+  for (const entry of journalEntries(ctx, { type: 'decision' }).reverse()) {
+    if (!byPath.has(entry.path)) byPath.set(entry.path, []);
+    byPath.get(entry.path).push(entry);
+  }
+  const found = [];
+  for (const [path, entries] of byPath) {
+    const at = projectAt(readFile(ctx, path)?.text ?? '');
+    for (const entry of entries) {
+      if (refs.has(at(entry.line))) found.push(entry);
+      if (found.length === LIMIT) return found;
+    }
+  }
+  return found;
+}
+
 /**
  * The session-start context pack (wiki spec §11): sections in priority order, each `{ name, source, content: { text },
  * truncated }`, plus warnings. Reads the cache through the ordinary readers (no strict index), never writes pages.
  */
 /**
  * @param {*} ctx
- * @param {{ budget?: number, project?: string, advanceCursor?: boolean, home?: string, session?: boolean }} [options]
+ * @param {{ budget?: number, project?: string, linked?: string, advanceCursor?: boolean,
+ *   home?: string, session?: boolean }} [options]
  */
-export function buildContext(ctx, { budget = 1200, project, advanceCursor = true, home, session = false } = {}) {
+export function buildContext(ctx, {
+  budget = 1200, project, linked, advanceCursor = true, home, session = false,
+} = {}) {
   if (!Number.isSafeInteger(budget) || budget < 0) throw new CairnError('validation', 'Invalid budget.');
   const warnings = [];
   const outdatedSkills = installedAgentSkills(home).filter(({ installed, current }) => installed !== current);
@@ -180,6 +247,8 @@ export function buildContext(ctx, { budget = 1200, project, advanceCursor = true
 
   const projects = selected ? [selected] : entity.list(ctx, 'project').filter((item) => (item.data.status ?? 'active') === 'active');
   add('projects', bullets(projects.map((item) => `${line(item.title)} (${item.data.status ?? 'active'}) ${item.id ?? item.path}`)));
+  const focus = selected ?? (linked === undefined ? null : entity.resolve(ctx, 'project', linked));
+  if (focus) add('project', projectSection(ctx, focus));
   const owner = ownerChanges(ctx, warnings);
   add('owner_changes', owner.text);
 
@@ -197,7 +266,8 @@ export function buildContext(ctx, { budget = 1200, project, advanceCursor = true
   }
 
   const since = new Date(ctx.clock.now().getTime() - 7 * DAY).toISOString().slice(0, 10);
-  const decisions = journalEntries(ctx, { type: 'decision', since }).reverse().slice(0, LIMIT);
+  const decisions = selected ? projectDecisions(ctx, selected)
+    : journalEntries(ctx, { type: 'decision', since }).reverse().slice(0, LIMIT);
   add('decisions', bullets(decisions.map((item) => `${item.date} ${line(item.text)}`)));
 
   const hubs = rows(ctx, 'note').filter((row) => row.kind !== 'note')
