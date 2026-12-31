@@ -9,9 +9,7 @@ export function starterText(language) {
 
 // A line made only of links (after an optional short label such as "Docs:"), every one of which is in the tree, is
 // the project's document list; the cover shows it as the tree, so the description leaves it out.
-// The second form is a plain address, with or without angle brackets.
-const LINK = new RegExp(String.raw`\[(?:[^\[\]]|\[[^\]]*\])*\]\(\s*<?([^\s)>]+)>?(?:\s+"[^"]*")?\s*\)`
-  + String.raw`|<?((?:https?|obsidian):\/\/[^\s<>]*[^\s<>,;.])>?`, 'gu');
+const LINK = /\[((?:[^\[\]]|\[[^\]]*\])*)\]\(\s*<?([^\s)>]+)>?(?:\s+"[^"]*")?\s*\)/gu;
 export function withoutDocLines(body, hrefs) {
   if (!hrefs.size) return body;
   const tree = parseProjectMarkdown(body);
@@ -23,7 +21,7 @@ export function withoutDocLines(body, hrefs) {
   }
   return body.split('\n').filter((line, index) => {
     if (codeLines.has(index + 1)) return true;
-    const found = [...line.matchAll(LINK)].map((match) => match[1] ?? match[2]);
+    const found = [...line.matchAll(LINK)].map((match) => match[2]);
     if (!found.length || !found.every((href) => hrefs.has(href))) return true;
     const rest = line.replace(LINK, '');
     return !/^\s*(?:[-*+]\s+)?(?:[^\s:[\]][^:[\]]{0,39}:)?[\s·•|,;–-]*$/u.test(rest);
@@ -66,9 +64,10 @@ export function withoutEmptyHeadings(body) {
     const { start, end } = node.position;
     const lineStart = bom + start.offset - start.column + 1;
     const lineEnd = bom + end.offset;
-    text += body.slice(at, lineStart);
+    const kept = body.slice(at, lineStart);
+    text += kept;
     // Without the heading, a blank line must still keep the blocks around it apart.
-    if (text.trim() && !/(?:\r(?!\n)|\n)[\t ]*(?:\r\n|\r|\n)$/u.test(text)) text += lineBreak(body);
+    if (kept.trim() && !/(?:\r(?!\n)|\n)[\t ]*(?:\r\n|\r|\n)$/u.test(kept)) text += kept.match(/(?:\r\n|\r|\n)$/u)[0];
     const blank = body.slice(lineEnd).match(/^(?:[\t ]*(?:\r\n|\r|\n))+/u);
     at = lineEnd + (blank?.[0].length ?? 0);
   }

@@ -14,7 +14,7 @@ every time and keep its quoting, even if the path has spaces.
 {{invocation}} schema --json
 ```
 
-For commands not shown here, read the allowed commands and required arguments in nearby `commands.md`.
+For commands not shown here, read the allowed commands and required arguments in `commands.md` beside this file.
 `cairn help <command>` prints its options; `schema` prints all options. After an error, read `error.hint` first
 for accepted values or the closest command.
 
@@ -42,7 +42,7 @@ cairn card done <card-id> --if-revision <revision> --actor {{actor}} --json
 
 When a plan is accepted, record it as an open card linked to its project, with a one-line `now` (and `next`
 if known). Log the day's work with `journal add --project <project-id>`. When ending a session with unfinished work,
-update the card's status lines, not its body. Finish separately with `card done`.
+update the card's status lines, not its body. Only `card done` finishes it.
 
 Work that starts later goes into the to-do column (`--column` with its key from `config get columns`), placed by
 priority among the cards already there with `--before` or `--after` (top is next); only work that starts now goes
@@ -61,14 +61,14 @@ cairn card update <card-id> --needs 'Pets?' --choice 'Cat' --choice 'Dog' --mult
 Add `--multi-choice` to two or more choices only when several can be picked together.
 
 For owner decisions, optionally suggest 1 to 5 distinct plain-text answers of up to 200 characters each with
-repeated `--choice`, recommendation first. Wait for the owner's answer before acting. Each new question needs
+repeated `--choice`, recommendation first. Wait for the owner's actual answer before acting. Each new question needs
 its own suggestions; clearing or answering the question removes them.
 
 The project's text is its summary: goal, scope and current decisions. Never put tasks or status in it; when a decision
 changes, update it there and log it with `journal add --project <project-id> --decision`.
 Pass the goal on stdin with `project add --body -`.
-Every job is one card; its steps are Acceptance items. If `topic list` shows topics, give the card a `--topic`. Do not
-add topics to a project that has none unless the owner asks.
+Every job is one card; its steps are Acceptance items. If `topic list --project <project-id>` shows topics,
+give the card a `--topic`. Do not add topics to a project that has none unless the owner asks.
 Link a note to the project when a topic needs a long explanation.
 
 Settings are readable but owner-only to change: `config --json` prints them all, and `config get <feature>` one of

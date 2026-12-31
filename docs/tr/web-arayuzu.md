@@ -164,12 +164,12 @@ metniniz korunarak geri gelir (409); `error` düzeyindeki bir yazma kuralı da f
 düzeyindeki bir kural kaydı engellemez ve not sayfasında tek bir uyarı satırı gösterir. Genel bakış sayfası, kimliği
 bozuk notlar ve ajan projesinin notlarında Düzenle eylemi yoktur; bunlar dosyalarında düzenlenir.
 
-**Proje özeti.** Yeni proje formunun Açıklama alanında veri klasörünün diline göre “Amaç ve kapsam” ve
-“Güncel kararlar” başlıkları hazır gelir. Kaydetmeden önce bu başlıkları doldurabilir, değiştirebilir veya
-silebilirsin. Ajanlar önce bu özeti okur. İşleri kartlarda, adımlarını kabul maddelerinde tut. Güncel kararları
-özete yaz ve karar değişikliklerini günlüğe kaydet. Mevcut proje metinleri olduğu gibi kalır. Proje sayfasında
-boş başlıklar gösterilmez. Özetin görünür içeriği yalnızca boş başlıklardan ve belge bağlantılarının listesinden
-oluşuyorsa **Özet ekle** ile düzenleme formunu açabilirsin. Eksik başlangıç başlıkları mevcut metnin sonuna
+**Proje özeti.** Yeni proje formunun Açıklama alanında veri klasörünün diline göre “Amaç ve kapsam” ve “Güncel
+kararlar” başlıkları hazır gelir. Kaydetmeden önce bu başlıkları doldurabilir, değiştirebilir veya silebilirsin. Bağlı
+bir depoda çalışan ajanlar bu özeti işin başında alır. İşleri kartlarda, adımlarını kabul maddelerinde tut. Güncel
+kararları özete yaz ve karar değişikliklerini günlüğe kaydet. Mevcut proje metinleri olduğu gibi kalır. Proje
+sayfasında boş başlıklar gösterilmez. Özetin görünür içeriği yalnızca boş başlıklardan ve belge bağlantılarının
+listesinden oluşuyorsa **Özet ekle** ile düzenleme formunu açabilirsin. Eksik başlangıç başlıkları mevcut metne
 eklenir. Değişiklikler ancak formu kaydettiğinde yazılır.
 
 **Proje sayfası ve belgeler.** Proje sayfası bir belge sitesinin kapağı gibi çalışır: solda belge ağacı, yanında proje

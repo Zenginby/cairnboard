@@ -164,13 +164,13 @@ elsewhere meanwhile, the form comes back (409) with your text kept; an `error` w
 naming the rule, and a `warn` rule saves and shows one warning line on the note page. The overview page, notes with a
 broken id and notes of the agents project have no Edit action; edit those in their files.
 
-**Project summary.** The New project form starts its Description field with “Goal and scope” and “Current
-decisions” in the data folder's language. Fill in the headings, change them or delete them before saving. Agents
-read this summary first. Keep jobs in cards, with their steps as Acceptance items. Record current decisions in
-the summary and log changes in the journal. Existing project text stays as saved. Empty headings are hidden on
-the project page. When the summary has no visible text beyond empty headings and document-list links, choose
-**Add a summary** to open the edit form with the missing starter headings appended to the existing text.
-Changes are saved only when the form is submitted.
+**Project summary.** The New project form starts its Description field with “Goal and scope” and “Current decisions”
+in the data folder's language. Fill in the headings, change them or delete them before saving. Agents working in a
+linked repository get this summary at the start. Keep jobs in cards, with their steps as Acceptance items. Record
+current decisions in the summary and log changes in the journal. Existing project text stays as saved. Empty headings
+are hidden on the project page. When the summary has no visible text beyond empty headings and document-list links,
+choose **Add a summary** to open the edit form with the missing starter headings added to the existing text. Changes
+are saved only when the form is submitted.
 
 **Project page and documents.** A project page is the cover of a document site: a document tree on the left, followed
 by the project summary, open cards, jobs and notes. Links in the project body that point into a configured document
