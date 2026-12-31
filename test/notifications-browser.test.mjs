@@ -44,6 +44,12 @@ after(async () => {
   await sharedBrowser?.close();
 });
 
+// A fixed answer for /api/notifications. `route.fetch()` cannot resolve *.cairnboard.localhost on Windows (#184).
+const answer = (route, items, warnings = []) =>
+  route.fulfill({ json: { data: { items, total: items.length, warnings, tips: [] } } });
+const waitingCard = (title, n) => ({ key: `waiting:c-10000${n}`, kind: 'waiting', at: '2026-11-18T12:00:00Z',
+  href: `/cards/c-10000${n}`, card: { title } });
+
 async function boot(t, { language = 'tr', width = 1280, cards = [], permission = false,
   latest, registry, live = false, pomodoro = false } = {}) {
   useLanguage(language);
@@ -566,18 +572,13 @@ test('turning browser notifications on in another tab starts polling in a hidden
 });
 
 test('tabs count, read and clear their own items, and work with the keyboard', async (t) => {
-  const env = await boot(t, { language: 'en', cards: ['Choose the paint', 'Pick a lamp']
-    .map((title) => ({ title, tags: ['waiting'] })) });
+  const env = await boot(t, { language: 'en' });
   if (!env) return;
   const { page, origin } = env;
   const warning = (n) => ({ key: `warning:stale_doing:c-00000${n}`, kind: 'warning', check: 'stale_doing',
     at: '2026-11-18T12:00:00Z', href: `/cards/c-00000${n}`, card: { title: `Repair ${n}` } });
-  await page.route('**/api/notifications', async (route) => {
-    const response = await route.fetch();
-    const body = await response.json();
-    body.data.warnings = [1, 2, 3, 4].map(warning);
-    await route.fulfill({ response, json: body });
-  });
+  await page.route('**/api/notifications', (route) =>
+    answer(route, ['Choose the paint', 'Pick a lamp'].map(waitingCard), [1, 2, 3, 4].map(warning)));
   await page.goto(`${origin}/board`);
   await page.waitForFunction(() => document.querySelector('[data-notify-badge]').textContent === '6');
   const tab = (name) => page.locator(`[data-notify-tab="${name}"]`);
@@ -619,26 +620,24 @@ test('tabs count, read and clear their own items, and work with the keyboard', a
 test('a panel opened before the first answer picks the tab with news; later news counts on its own tab', async (t) => {
   const env = await boot(t, { language: 'en' });
   if (!env) return;
-  const { page, origin, openWrite } = env;
-  let answer;
-  const held = new Promise((resolve) => { answer = resolve; });
+  const { page, origin } = env;
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  const cards = [];
   await page.route('**/api/notifications', async (route) => {
     await held;
-    const response = await route.fetch();
-    const body = await response.json();
-    body.data.warnings = [{ key: 'warning:stale_doing:c-000001', kind: 'warning', check: 'stale_doing',
-      at: '2026-11-18T12:00:00Z', href: '/cards/c-000001', card: { title: 'Repair 1' } }];
-    await route.fulfill({ response, json: body });
+    await answer(route, cards, [{ key: 'warning:stale_doing:c-000001', kind: 'warning', check: 'stale_doing',
+      at: '2026-11-18T12:00:00Z', href: '/cards/c-000001', card: { title: 'Repair 1' } }]);
   });
   await page.goto(`${origin}/board`);
   await toggle(page).click();
   assert.equal(await text(page.locator('[data-notify-status]')), 'Loading notifications…');
-  answer();
+  release();
   const warnings = page.locator('[data-notify-tab="warnings"]');
   await page.waitForFunction(() => document.querySelector('[data-notify-source="warnings"] .notify-new'));
   assert.equal(await warnings.getAttribute('aria-selected'), 'true');
   assert.equal(await badge(page).isHidden(), true);
-  addCard(openWrite(), { title: 'Answer the plumber', tags: ['waiting'] });
+  cards.push(waitingCard('Answer the plumber', 1));
   await liveChange(page);
   await page.waitForFunction(() => !document.querySelector('[data-notify-badge]').hidden);
   assert.equal(await text(badge(page)), '1');
@@ -651,15 +650,10 @@ test('the tabs never overflow with counts and long titles, from the narrowest ph
   const env = await boot(t, { width: 320 });
   if (!env) return;
   const { page, origin } = env;
-  await page.route('**/api/notifications', async (route) => {
-    const response = await route.fetch();
-    const body = await response.json();
+  await page.route('**/api/notifications', (route) => {
     const many = (kind) => Array.from({ length: 12 }, (_, i) => ({ key: `${kind}:${i}`, kind, version: '99.0.0',
       check: 'stale_doing', at: '2026-11-18T12:00:00Z', href: '/board', card: { title: 'Uzunbirbaslik'.repeat(8) } }));
-    body.data.items = [...many('waiting'), ...many('notes')];
-    body.data.total = 24;
-    body.data.warnings = many('warning');
-    await route.fulfill({ response, json: body });
+    return answer(route, [...many('waiting'), ...many('notes')], many('warning'));
   });
   await page.goto(`${origin}/board`);
   await page.waitForFunction(() => document.querySelector('[data-notify-badge]').textContent === '9+');
