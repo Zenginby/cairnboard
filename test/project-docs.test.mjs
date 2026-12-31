@@ -10,7 +10,8 @@ import {
   encodePath, locateLink, markCurrent, projectDocTree, readDoc, wikiResolutions,
 } from '../core/project-docs.mjs';
 import { initDataDir } from '../core/roots.mjs';
-import { createRead, withoutDocLines } from '../server/read.mjs';
+import { createRead } from '../server/read.mjs';
+import { withoutDocLines } from '../core/project-summary.mjs';
 import { createRenderPool } from '../server/render-pool.mjs';
 import { fixedClock, tempDir } from './support/env.mjs';
 

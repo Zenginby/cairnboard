@@ -10,7 +10,8 @@ import * as entity from '../core/entity.mjs';
 import { effectiveColumn, evidenceTarget } from '../core/card.mjs';
 import { endedClaim } from '../core/claim.mjs';
 import { acceptanceItems, parseFile } from '../core/frontmatter.mjs';
-import { extractProjectLinks, markdownCode, parseProjectMarkdown } from '../core/project-links.mjs';
+import { extractProjectLinks } from '../core/project-links.mjs';
+import { withoutDocLines } from '../core/project-summary.mjs';
 import { cardTopic, NO_TOPIC, readTopics } from '../core/topic-names.mjs';
 import { topicCounts } from '../core/topic.mjs';
 import { documentRoots } from '../core/documents.mjs';
@@ -159,27 +160,6 @@ function linkMovedJobs(ctx, view) {
 function projectDocs(ctx, id, body) {
   const roots = documentRoots(ctx);
   return { roots, tree: projectDocTree(id, extractProjectLinks(body), roots) };
-}
-
-// A line made only of links (after an optional short label such as "Docs:"), every one of which is in the tree, is
-// the project's document list; the cover shows it as the tree, so the description leaves it out.
-const LINK = /\[((?:[^\[\]]|\[[^\]]*\])*)\]\(\s*<?([^\s)>]+)>?(?:\s+"[^"]*")?\s*\)/gu;
-export function withoutDocLines(body, hrefs) {
-  if (!hrefs.size) return body;
-  const tree = parseProjectMarkdown(body);
-  if (!tree) return body;
-  const codeLines = new Set();
-  for (const { type, position } of markdownCode(tree)) {
-    if (type !== 'code') continue;
-    for (let line = position.start.line; line <= position.end.line; line++) codeLines.add(line);
-  }
-  return body.split('\n').filter((line, index) => {
-    if (codeLines.has(index + 1)) return true;
-    const found = [...line.matchAll(LINK)].map((match) => match[2]);
-    if (!found.length || !found.every((href) => hrefs.has(href))) return true;
-    const rest = line.replace(LINK, '');
-    return !/^\s*(?:[-*+]\s+)?(?:[^\s:[\]][^:[\]]{0,39}:)?[\s·•|,;–-]*$/u.test(rest);
-  }).join('\n');
 }
 
 function projectTopics(ctx, project) {
