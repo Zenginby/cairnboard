@@ -110,8 +110,9 @@ cairn journal add --label acme --title zorblax --item "Completed both checks" \
 `card add` appends the card to the end of its column (the first column unless `--column` is given); `--before <ref>`
 and `--after <ref>` place it next to a card in that column, as with `card move`.
 
-Use `--needs` on `card add` or `card update` to ask the owner a question. Optionally provide 1 to 5 distinct
-suggested answers with repeated `--choice`, recommended first.
+Use `--needs` on `card add` or `card update` to ask the owner a question. When the question
+is a decision, add 1 to 5 distinct suggested answers with repeated `--choice`, recommended first. The installed
+agent skill tells agents to do this; tasks and open questions need no suggestions.
 
 ```sh
 cairn card update <ref> --needs 'Which color?' --choice 'Blue' --choice 'Green' --actor agent --json

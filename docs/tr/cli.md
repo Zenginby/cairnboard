@@ -111,8 +111,9 @@ cairn journal add --label acme --title zorblax --item "Completed both checks" \
 `card add` kartı sütununun sonuna ekler (`--column` verilmezse ilk sütun); `--before <ref>` ve `--after <ref>`
 `card move` gibi kartı o sütundaki bir kartın önüne ya da arkasına koyar.
 
-Sahibe soru sormak için `card add` ya da `card update` komutunda `--needs` kullanın. İsterseniz `--choice`
-seçeneğini yineleyerek, önerdiğiniz başta olmak üzere 1-5 farklı cevap önerin.
+Sahibe soru sormak için `card add` ya da `card update` komutunda `--needs` kullanın. Soru bir karar
+istiyorsa `--choice` seçeneğini yineleyerek, önerdiğiniz başta olmak üzere 1-5 farklı cevap ekleyin. Kurulan ajan
+yeteneği ajanlardan bunu ister; yapılacak işte ve açık uçlu soruda öneri gerekmez.
 
 ```sh
 cairn card update <ref> --needs 'Hangi renk?' --choice 'Mavi' --choice 'Yeşil' --actor agent --json

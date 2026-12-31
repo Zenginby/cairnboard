@@ -118,6 +118,13 @@ test('the skill tells agents where project summaries, jobs and decisions belong'
   assert.doesNotMatch(skill, /put long plan text in a note/u);
 });
 
+test('the skill tells agents to suggest answers to a decision', () => {
+  const skill = renderSkill({ version: '1.2.3', invocation: 'cairn', actor: 'codex', commands });
+  assert.match(skill, /When `--needs` asks for a decision, always suggest the likely answers/u);
+  assert.match(skill, /recommendation first/u);
+  assert.match(skill, /Wait for the owner's actual answer/u);
+});
+
 test('the skill stays small with a 200-character package path, and a longer path still installs', () => {
   for (const actor of ['claude', null]) {
     const options = { version: packageVersion, actor, commands };
