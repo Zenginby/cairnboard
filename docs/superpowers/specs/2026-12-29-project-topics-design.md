@@ -2,7 +2,8 @@
 
 Status: approved by the owner · 2026-12-29. Plans: step 1 (done),
 `docs/superpowers/plans/2026-12-29-project-topics-reading.md`; step 2 (done, #283),
-`docs/superpowers/plans/2026-12-30-project-topics-cards.md`; step 3 has no plan yet.
+`docs/superpowers/plans/2026-12-30-project-topics-cards.md`; step 3 (implemented),
+`docs/superpowers/plans/2026-12-31-project-summary.md`.
 
 ## Why
 
@@ -307,12 +308,12 @@ Step 2:
 
 Step 3:
 
-- [ ] A new project from the web and from the CLI has the starter text in the folder's language. A given body, an empty
+- [x] A new project from the web and from the CLI has the starter text in the folder's language. A given body, an empty
       body and an update without a body do not get it.
-- [ ] `context` in a linked repository shows the project section within its limit with 50 long topics, and the session
+- [x] `context` in a linked repository shows the project section within its limit with 50 long topics, and the session
       hook stays within its own.
-- [ ] `context --project` lists only that project's decisions, including older ones.
-- [ ] A fresh agent given only the installed skill and `context` adds a job to the right topic and reads one section of
+- [x] `context --project` lists only that project's decisions, including older ones.
+- [x] A fresh agent given only the installed skill and `context` adds a job to the right topic and reads one section of
       a long document. Tried by hand with Claude Code and Codex.
 
 All steps: keyboard and 390 px, English and Turkish, docs in both languages, a `changelog.d/` line, `npm test`.

@@ -110,6 +110,14 @@ test('every fenced skill command succeeds with real fixtures and dry-run', async
   assert.deepEqual(fs.readdirSync(home).filter((name) => ['.claude', '.agents', '.gemini'].includes(name)), []);
 });
 
+test('the skill tells agents where project summaries, jobs and decisions belong', () => {
+  const skill = renderSkill({ version: '1.2.3', invocation: 'cairn', actor: 'codex', commands });
+  assert.ok(skill.includes("The project's text is its summary"));
+  assert.match(skill, /project add[^\n]*--body/u);
+  assert.match(skill, /project doc --outline`?, then `?--section/u);
+  assert.doesNotMatch(skill, /put long plan text in a note/u);
+});
+
 test('the skill stays small with a 200-character package path, and a longer path still installs', () => {
   for (const actor of ['claude', null]) {
     const options = { version: packageVersion, actor, commands };

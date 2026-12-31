@@ -164,6 +164,14 @@ metniniz korunarak geri gelir (409); `error` düzeyindeki bir yazma kuralı da f
 düzeyindeki bir kural kaydı engellemez ve not sayfasında tek bir uyarı satırı gösterir. Genel bakış sayfası, kimliği
 bozuk notlar ve ajan projesinin notlarında Düzenle eylemi yoktur; bunlar dosyalarında düzenlenir.
 
+**Proje özeti.** Yeni proje formunun Açıklama alanında veri klasörünün diline göre “Amaç ve kapsam” ve
+“Güncel kararlar” başlıkları hazır gelir. Kaydetmeden önce bu başlıkları doldurabilir, değiştirebilir veya
+silebilirsin. Ajanlar önce bu özeti okur. İşleri kartlarda, adımlarını kabul maddelerinde tut. Güncel kararları
+özete yaz ve karar değişikliklerini günlüğe kaydet. Mevcut proje metinleri olduğu gibi kalır. Proje sayfasında
+boş başlıklar gösterilmez. Özetin görünür içeriği yalnızca boş başlıklardan ve belge bağlantılarının listesinden
+oluşuyorsa **Özet ekle** ile düzenleme formunu açabilirsin. Eksik başlangıç başlıkları mevcut metnin sonuna
+eklenir. Değişiklikler ancak formu kaydettiğinde yazılır.
+
 **Proje sayfası ve belgeler.** Proje sayfası bir belge sitesinin kapağı gibi çalışır: solda belge ağacı, yanında proje
 özeti, açık kartlar, işler ve notlar yer alır. Proje gövdesinde yapılandırılmış bir belge kaynağına
 ([Ayarlar](ayarlar.md)) giden bağlantılar ağaç öğesine dönüşür: `obsidian://open?vault=…&file=…` (örneğin
@@ -187,3 +195,9 @@ bakarak bir konu seçebilir ya da **Tümü** ile belgenin tamamını görebilirs
 iptal edilmiş işleri görebilirsin. `/` tuşuyla **İş bul** alanına geçip kapalı işler dahil tüm konularda kod, başlık
 ya da metin arayabilirsin. Enter tuşu, kodunu tam yazdığın işi ya da tek eşleşen işi açar. Kodlu bir işi açınca
 bağlantısını adres çubuğundan kopyalayabilirsin (örneğin `#job-orb-3`).
+
+Eski bir dış planın bir konusunda işe başlandığında her açık iş için projeye bağlı bir kart aç. Projede konular
+varsa kartın konusunu da seç. Taşınan her işin onay kutusu yerine kart kimliğini yaz. Örneğin
+`- c-xxxxxx · ORB-10 · …`. Belge bu işi taşınmış olarak sayar, böylece açık iş yalnızca panoda bir kez sayılır.
+Taşıma için ayrı bir komut yoktur. Belge kaynakları salt okunur kalır. Ajanlar kartları açıp değiştirilecek
+satırları sahibine verir. Planı ancak sahibi bu düzenlemeyi isterse değiştirirler.
